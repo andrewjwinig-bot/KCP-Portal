@@ -107,8 +107,9 @@ describe("the fully-funded (prepaid) marker", () => {
         name: "Non-Reimbursable Expenses",
         role: "non-reimbursable-expense",
         lines: [
-          { label: "Insurance", mask: "6400-*" },
+          { label: "Licenses & Permits", mask: "6400-*" },
           { label: "Legal & Accounting", mask: "6500-*" },
+          { label: "Insurance", mask: "6600-*" },
         ],
       },
     ],
@@ -154,11 +155,23 @@ describe("the fully-funded (prepaid) marker", () => {
   });
 
   it("leaves room for a renewal increase", () => {
-    // A premium up 35% on renewal is still a prepaid annual obligation.
+    // An annual bill up 35% on renewal is still a prepaid annual obligation.
     const [ins] = run(
       [{ account: "6400-8501", periodActual: 0, ytdActual: 16_200 }],
       { "Non-Reimbursable Expenses|6400-*": { periodBudget: 1_000, ytdBudget: 7_000, annualBudget: 12_000 } },
     );
     expect(ins.fullyFundedYtd).toEqual({ ytdActual: 16_200, annualBudget: 12_000 });
+  });
+
+  it("INSURANCE / RET are prepaid and expensed monthly — a $0 month is NOT POSTED, never '✓ paid'", () => {
+    // Owner: "even though it was paid in march we still should be booking the
+    // prepaids monthly". The year expensed in March leaves July at $0: a
+    // missing amortization entry, about 1/12 of the year.
+    const [, , ins] = run(
+      [{ account: "6600-8501", periodActual: 0, ytdActual: 12_000 }],
+      { "Non-Reimbursable Expenses|6600-*": { periodBudget: 0, ytdBudget: 12_000, annualBudget: 12_000 } },
+    );
+    expect(ins.fullyFundedYtd).toBeNull();
+    expect(ins.expectedMissing).toEqual({ expected: 1_000, basis: "budget", scope: "period" });
   });
 });

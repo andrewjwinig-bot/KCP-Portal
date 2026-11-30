@@ -7,7 +7,7 @@
 // importer, and budget wiring all layer on top.
 
 import { claimMapping } from "./mask";
-import { isDiscretionaryLine, isKnownObligation, isManagementFeeLine } from "./flagRules";
+import { isDiscretionaryLine, isKnownObligation, isMonthlyBookedLine, isPrepaidMonthlyLine } from "./flagRules";
 import {
   EXPENSE_ROLES,
   type GlSummaryRow,
@@ -147,14 +147,16 @@ function computeLine(
   );
   const expectedMissing =
     budgetExpectedMissing(role, line, ytdActual, b?.ytdBudget ?? null, sectionName) ??
-    feeMonthMissing(role, line, periodActual, ytdActual, b?.periodBudget ?? null);
+    monthlyEntryMissing(role, line, periodActual, ytdActual, b?.periodBudget ?? null, b?.annualBudget ?? null);
   return {
     label: line.label,
     mask: line.mask,
     accounts: matched,
     ...t,
     expectedMissing,
-    fullyFundedYtd: expectedMissing
+    // No "✓ paid <month>" on insurance / RET: they are prepaid and expensed
+    // monthly, so a lump that "funded the year" is itself the error.
+    fullyFundedYtd: expectedMissing || isPrepaidMonthlyLine(line.label)
       ? null
       : fullyFundedYtd(role, line, periodActual, b?.periodBudget ?? null, ytdActual, b?.annualBudget ?? null),
   };
@@ -250,22 +252,27 @@ function budgetExpectedMissing(
   return { expected: ytdBudget, basis: "budget", scope: "ytd" };
 }
 
-// A management fee reading $0 for the month is NOT POSTED — LIK bills every
-// building every month (`isManagementFeeLine`). Asked only where the fee is
-// expected: the month carries a budget, or the fee has posted in other months.
-function feeMonthMissing(
+// A line booked EVERY MONTH reading $0 is NOT POSTED (`isMonthlyBookedLine`):
+// the management fee (LIK bills every building monthly) and the prepaid
+// insurance / RET amortization. Asked only where the line is expected — it
+// carries a budget, or has posted in other months. A prepaid line expects
+// 1/12 of the year (its budget is often a lump in the month it is paid).
+function monthlyEntryMissing(
   role: SectionRole,
   line: { label: string },
   periodActual: number,
   ytdActual: number,
   periodBudget: number | null,
+  annualBudget: number | null,
 ): StatementLine["expectedMissing"] {
   if (role !== "reimbursable-expense" && role !== "non-reimbursable-expense" && role !== "residential-expense") return null;
-  if (!isManagementFeeLine(line.label)) return null;
+  if (!isMonthlyBookedLine(line.label)) return null;
   if (Math.abs(periodActual) >= 0.5) return null;
-  const budgeted = periodBudget != null && periodBudget >= 0.5;
-  if (!budgeted && Math.abs(ytdActual) < 0.5) return null;
-  return { expected: budgeted ? periodBudget! : 0, basis: "budget", scope: "period" };
+  const monthly = isPrepaidMonthlyLine(line.label)
+    ? (annualBudget != null && annualBudget >= 0.5 ? Math.round(annualBudget / 12) : 0)
+    : (periodBudget != null && periodBudget >= 0.5 ? periodBudget : 0);
+  if (!monthly && Math.abs(ytdActual) < 0.5) return null;
+  return { expected: monthly, basis: "budget", scope: "period" };
 }
 
 function computeSection(

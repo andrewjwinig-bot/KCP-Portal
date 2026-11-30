@@ -333,6 +333,25 @@ export function isManagementFeeLine(label: string): boolean {
   return /(manage(?:ment)?\s*fees?|mgmt\s*fees?)/i.test(label);
 }
 
+/**
+ * INSURANCE AND REAL ESTATE TAXES ARE PREPAID AND BOOKED MONTHLY (owner:
+ * "insurance and RET is prepaid so even though it was paid in march we still
+ * should be booking the prepaids monthly"). The bill is paid to a prepaid
+ * account and 1/12 is expensed each month, so a $0 month on the EXPENSE line is
+ * a missing amortization entry — and a whole year expensed in one month leaves
+ * the rest at $0, which is how it surfaces. Business taxes (annual filings) are
+ * not prepaid and are not matched.
+ */
+export function isPrepaidMonthlyLine(label: string): boolean {
+  if (/business/i.test(label)) return false;
+  return /insurance|real\s*estate\s*tax|\bre\s*tax|\bret\b|property\s*tax/i.test(label);
+}
+
+/** Booked EVERY month: the management fee, and the prepaid insurance / RET. */
+export function isMonthlyBookedLine(label: string): boolean {
+  return isManagementFeeLine(label) || isPrepaidMonthlyLine(label);
+}
+
 export function isKnownObligation(l: { label: string; section?: string }): boolean {
   return KNOWN_OBLIGATION.test(l.label) || (!!l.section && KNOWN_OBLIGATION.test(l.section));
 }

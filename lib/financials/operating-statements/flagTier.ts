@@ -21,6 +21,7 @@
 // be handed to someone (Randy) and worked without a walkthrough. Pure — read by
 // the Flags page, the printed list, the checklist workbook and Randy's card.
 
+import { isPrepaidMonthlyLine } from "./flagRules";
 import type { ReviewResult } from "./review";
 
 export type FlagTier = "fix" | "look";
@@ -80,11 +81,15 @@ export function flagItems(r: ReviewResult): FlagItem[] {
         amount: Math.abs(i.expected), actual: 0, budget: i.expected || null, variance: i.expected ? -i.expected : null,
         why: debt
           ? `The loan schedule has a ${money(i.expected)} payment due in ${i.monthLabel} and nothing is posted to ${i.line}.`
+          : i.monthly && isPrepaidMonthlyLine(i.line)
+            ? `${i.line} is $0 for ${i.monthLabel}. It is prepaid and expensed monthly, so ${i.monthLabel}'s amortization entry was not posted${i.expected ? ` (about ${money(i.expected)}, 1/12 of the year)` : ""}.`
           : i.monthly
             ? `${i.line} is $0 for ${i.monthLabel}. LIK bills the fee every month, so the entry was not posted${i.expected ? ` (budget about ${money(i.expected)})` : ""}.`
             : `Nothing is posted to ${i.line} this year, and it is a bill that always comes — the budget expects about ${money(i.expected)} by ${i.monthLabel}.`,
         todo: debt
           ? "Post the payment from the lender's statement (interest and principal), or confirm the loan was paid off or refinanced and dismiss it."
+          : i.monthly && isPrepaidMonthlyLine(i.line)
+            ? `Book ${i.monthLabel}'s 1/12 from the prepaid account to this line. If the year was expensed in one month, move it to prepaid and amortize it.`
           : i.monthly
             ? `Post ${i.monthLabel}'s management fee (the % of the month's revenue) to 6610, and make sure 2010's 4510 entry carries it too.`
             : "Find the bill (AvidXchange / Skyline AP) and post it to this line, or confirm it does not apply this year and dismiss it.",
