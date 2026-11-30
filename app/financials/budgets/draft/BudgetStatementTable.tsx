@@ -43,6 +43,7 @@ import type { SectionRole } from "@/lib/financials/operating-statements/types";
 import { NoteMark, type LineNote } from "./LineNote";
 import { HoverCard, type TipRow } from "@/app/components/HoverCard";
 import { negativeLines } from "@/lib/financials/budgets/negativeLines";
+import { snowYearsText } from "@/lib/financials/budgets/snowAverage";
 import { recoveryCategory, recoveryMakeup, tenantLabel, SPEC_TENANT, CATEGORY_LABEL, type RecoveryCategory } from "@/lib/financials/budgets/recoveryMakeup";
 import { RecoveryMakeupModal } from "./RecoveryMakeupModal";
 import { OccupancyBySuiteModal } from "./OccupancyBySuiteModal";
@@ -97,13 +98,13 @@ type EditAt = { row: string; m: number } | null;
  *  bank balances … using current balance plus reprojections"). */
 const BANK_BALANCE_SHOWN = true;
 export const growthOnNothing = (source: string, months: number[]) =>
-  (source === "reproj-growth" || source === "reproj-flat" || source === "ret-default") && months.every((v) => Math.abs(v || 0) < 0.5);
+  (source === "reproj-growth" || source === "reproj-flat" || source === "ret-default" || source === "snow-avg") && months.every((v) => Math.abs(v || 0) < 0.5);
 
 /** Nor on a line someone has typed over — a month cleared to zero included:
  *  "+3%" claims the figure was grown, and a typed month was not. The
  *  line-history popup already drops its pill the same way. */
 export const growthOverTyped = (source: string, typed?: boolean[]) =>
-  (source === "reproj-growth" || source === "reproj-flat" || source === "ret-default") && !!typed?.some(Boolean);
+  (source === "reproj-growth" || source === "reproj-flat" || source === "ret-default" || source === "snow-avg") && !!typed?.some(Boolean);
 
 /** A negative figure on a revenue or expense line — almost always a miscoded
  *  credit or a typo, never a budget. Filled amber (the warn tone) to be fixed. */
@@ -459,6 +460,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     if (l.inputSource || growthOnNothing(l.source, l.months) || growthOverTyped(l.source, l.typed)) return undefined;
     if (l.source === "reproj-growth") return draft.growthBasis?.kind === "t12" ? `+3% over the last 12 months' actuals (${draft.growthBasis.span})` : `+3% over the ${yy(draft.basisYear)} reprojection`;
     if (l.source === "ret-default") return `${yy(draft.basisYear)} taxes +3%`;
+    if (l.source === "snow-avg" && l.snowAverage) return `Trailing ${l.snowAverage.years.length}-year average, no growth: ${snowYearsText(l.snowAverage)} = ${money0(l.snowAverage.average)} a year, averaged month by month`;
     if (l.source === "schedule") return "Each filing in the month it is paid — type over any row";
     if (l.source === "reproj-flat") return draft.growthBasis?.kind === "t12" ? `Carried flat from the last 12 months' actuals (${draft.growthBasis.span})` : `Carried flat from the ${yy(draft.basisYear)} reprojection`;
     return undefined;
@@ -496,6 +498,10 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     if (l.source === "fee") return <SourceIcon title={`Management Fee · ${l.feePct ?? "–"}% of Revenue`} label="How the Management Fee is figured"
       rows={[{ label: "× Total Revenue, by month", value: `${l.feePct ?? "–"}%` }]}
       footer={{ label: "Year", value: money0(l.total), color: COLOR_BRAND }} />;
+    if (l.source === "snow-avg" && l.snowAverage) return <SourceIcon title={`Snow · Trailing ${l.snowAverage.years.length}-Year Average`} label="How snow is budgeted"
+      rows={[...l.snowAverage.years.map((y) => ({ label: `${y.year}${y.from === "reprojection" ? " reprojection" : " actual"}`, value: money0(y.total) })),
+        { label: "Averaged month by month", value: "no growth" }]}
+      footer={{ label: `${yy(draft.budgetYear)} budget`, value: money0(l.snowAverage.average), color: COLOR_BRAND }} />;
     if (l.source === "fee-rollup") return <SourceIcon title="Sum of the Buildings' Management Fees" label="How 2010's Management Fee revenue is figured"
       rows={[{ label: "Each fee-paying building's", value: "6610 Management Fee" }]} footer={{ label: "Hover a month", value: "for the buildings" }} />;
     if (l.source === "loans" && draft.debt?.loans.length) return <DebtIcon debt={draft.debt} year={draft.budgetYear} part={/amorti[sz]ation|principal/i.test(l.label) ? "principal" : "interest"} />;

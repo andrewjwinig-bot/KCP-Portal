@@ -49,6 +49,8 @@ import { applyManagementFee, priorFeeRates } from "./managementFee";
 import { mixedCenterFor, splitLine } from "./mixedPools";
 import { availableStatements } from "@/lib/financials/operating-statements/mappingStore";
 import { glKeysFor } from "@/lib/financials/cash-analysis/funds";
+import { averageSnow, isSnowLine, SNOW_YEARS, type SnowAverage, type SnowYear } from "./snowAverage";
+import { lineMonthly } from "@/lib/financials/operating-statements/lineSeries";
 import { groupOf } from "@/lib/reports/monthly";
 import { listBudgets } from "./storage";
 import { preferredWorkbooks } from "./inForce";
@@ -92,7 +94,9 @@ export type DraftSource = "reproj-growth" | "reproj-flat" | "leases" | "cam-esti
   | "office-lease"
   /** A line budgeted as a fixed list of named payments (2010's Business
    *  Taxes — `LIK_BUSINESS_TAXES`), each a typeable row. */
-  | "schedule";
+  | "schedule"
+  /** Snow: the trailing three-year average, month by month (`snowAverage.ts`). */
+  | "snow-avg";
 
 export type BudgetDraftLine = {
   label: string;
@@ -135,6 +139,8 @@ export type BudgetDraftLine = {
   /** 2010's Rent Reimbursement: the shared office's square feet billed back
    *  to the properties each month (`sharedOffice.ts`). */
   sharedOffice?: { sharedSqft: number; officeSqft: number };
+  /** Snow: the years averaged and the average (source `snow-avg`). */
+  snowAverage?: Omit<SnowAverage, "months" | "accounts">;
 };
 
 export type BudgetSubLine = {
@@ -464,7 +470,7 @@ function withSubLines(
   // not others — the difference was only how many accounts each had used).
   // Every other line splits only when there is more than one account.
   if (accts.length < (ALWAYS_SPLIT.test(line.label.trim()) ? 1 : 2)) return line;
-  const computed = line.source === "reproj-growth" || line.source === "reproj-flat";
+  const computed = line.source === "reproj-growth" || line.source === "reproj-flat" || line.source === "snow-avg";
   if (computed) {
     const subLines: BudgetSubLine[] = accts.map((a) => {
       const months = factor != null ? grow(a.blended, factor) : a.blended.map(r0);
@@ -736,6 +742,16 @@ async function likOfficeRent(budgetYear: number) {
   };
 }
 
+/** A snow line's accounts with their AVERAGED months as the basis, so its
+ *  sub-lines add to the averaged line (the "26 Reproj" column keeps the
+ *  reprojection). */
+function snowAccounts(l: ReprojLine, avg: SnowAverage | undefined): ReprojLine["accounts"] {
+  if (!avg) return l.accounts;
+  return (l.accounts ?? []).map((a) => ({
+    ...a, blended: avg.accounts[a.account] ?? a.blended, reprojTotal: sum(a.blended),
+  } as NonNullable<ReprojLine["accounts"]>[number] & { reprojTotal: number }));
+}
+
 /** Properties whose growth basis is the trailing twelve months of actuals. */
 export const T12_BASIS = new Set(["2010"]);
 
@@ -947,6 +963,34 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   }
 
   const typedDoc = await getLineOverrides(budgetYear, meta.propertyCode).catch(() => ({} as LineOverrides));
+
+  // SNOW: the trailing three-year average (`snowAverage.ts`) — the two
+  // complete years before this one from their GLs, this year from its
+  // reprojection, averaged month by month with no growth.
+  const snowAvg = new Map<string, SnowAverage>();
+  const snowLines = r.sections.flatMap((sec) => sec.lines.filter((l) => isSnowLine(sec.role, l.label)).map((l) => ({ sec, l })));
+  if (snowLines.length) {
+    const priorGls = await Promise.all(
+      Array.from({ length: SNOW_YEARS - 1 }, (_, i) => basisYear - (SNOW_YEARS - 1) + i)
+        .map(async (y) => ({ y, gl: await assembledGlConsolidated(key, y).catch(() => null) })),
+    );
+    for (const { sec, l } of snowLines) {
+      const accts = (l.accounts ?? []).map((a) => a.account);
+      const years: SnowYear[] = [];
+      for (const { y, gl } of priorGls) {
+        if (!gl || (gl.maxPeriodInFile ?? 0) < 12) continue;
+        const months = lineMonthly(gl.monthly, l.mask, 1, 12);
+        const accounts = Object.fromEntries(accts.map((a) => [a, lineMonthly(gl.monthly, a, 1, 12)]));
+        years.push({ year: y, from: "actual", months, total: sum(months), accounts });
+      }
+      years.push({
+        year: basisYear, from: "reprojection", months: l.blended.map((v) => v || 0), total: sum(l.blended),
+        accounts: Object.fromEntries((l.accounts ?? []).map((a) => [a.account, a.blended])),
+      });
+      const avg = averageSnow(years);
+      if (avg) snowAvg.set(`${sec.name}::${l.label}`, avg);
+    }
+  }
   const estimateOverrides = await getEstimateOverrides(budgetYear, meta.propertyCode).catch(() => ({}));
 
   const sections: BudgetDraftSection[] = r.sections.map((sec) => {
@@ -976,6 +1020,14 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
           ...(keyed.from ? { inputSource: keyed.from } : {}),
         };
       }
+      const snow = snowAvg.get(`${sec.name}::${l.label}`);
+      if (snow) {
+        const { months: sm, accounts: _a, ...info } = snow;
+        return {
+          label: l.label, mask: l.mask, months: sm, total: r0(sum(sm)),
+          basisTotal: r0(l.reprojTotal), source: "snow-avg" as DraftSource, snowAverage: info,
+        };
+      }
       // Expenses/capital grow by the assumption; debt + other revenue/
       // reimbursement carry flat (CAM/RET reimbursements refined in Phase 3).
       const grown = isExpense;
@@ -991,7 +1043,9 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
       };
     });
     const lines = built.map((b, i) => ({
-      ...withSubLines(b, accountsOf(sec.name, sec.lines[i]), r.accountNames ?? {}, isExpense ? factor : null, sec.role),
+      ...(b.source === "snow-avg"
+        ? withSubLines(b, snowAccounts(sec.lines[i], snowAvg.get(`${sec.name}::${b.label}`)), r.accountNames ?? {}, 1, sec.role)
+        : withSubLines(b, accountsOf(sec.name, sec.lines[i]), r.accountNames ?? {}, isExpense ? factor : null, sec.role)),
       glAccounts: (sec.lines[i].accounts ?? []).map((x) => x.account),
     }));
     const subtotal = new Array(12).fill(0);
@@ -1275,6 +1329,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     // centre, whose retail pool is an allocation of each line (mixedPools.ts).
     camLines: mixed ? null : sections.filter((sec) => sec.role === "reimbursable-expense").flatMap((sec) => sec.lines.map((l) => ({
       label: l.label, mask: l.mask, glAccounts: l.glAccounts, total: l.total, basisTotal: l.basisTotal,
+      snowAvg: l.source === "snow-avg" && !l.typed?.some(Boolean),
       subLines: l.subLines?.map((x) => ({ account: x.account, total: x.total, basisTotal: x.basisTotal })),
     }))),
   }).catch(() => null)) ?? undefined;

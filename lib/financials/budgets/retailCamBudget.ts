@@ -23,13 +23,15 @@ import { accountMatchesMask } from "@/lib/financials/operating-statements/mask";
 export type BudgetLineRef = {
   label: string;
   mask: string;
+  /** The draft budgets this line at its trailing three-year average (snow). */
+  snowAvg?: boolean;
   glAccounts?: string[];
   total: number;
   basisTotal: number;
   subLines?: { account: string; total: number; basisTotal: number }[];
 };
 
-export type CamLineSource = "account" | "label" | "liability" | "ratio" | "capex";
+export type CamLineSource = "account" | "label" | "liability" | "ratio" | "capex" | "snow-avg";
 export type CamLineBudget = { budget: number; projected: number; from: CamLineSource };
 
 export type RetailCamLineOut = {
@@ -80,22 +82,22 @@ export function camLineBudgetResolver(lines: BudgetLineRef[]) {
     const spec = String(rl.glAccount ?? "").trim();
     const masks = spec && spec !== "—" ? spec.split(",").map((s) => s.trim()).filter(Boolean) : [];
     if (masks.length) {
-      let budget = 0, projected = 0, hit = false;
+      let budget = 0, projected = 0, hit = false, avg = false;
       for (const l of lines) {
         const subs = (l.subLines ?? []).filter((s) => ACCT.test(s.account));
         if (subs.length) {
-          for (const s of subs) if (masks.some((m) => accountMatchesMask(m, s.account))) { budget += s.total; projected += s.basisTotal; hit = true; }
+          for (const s of subs) if (masks.some((m) => accountMatchesMask(m, s.account))) { budget += s.total; projected += s.basisTotal; hit = true; avg ||= !!l.snowAvg; }
           continue;
         }
         const accts = (l.glAccounts ?? []).filter((a) => ACCT.test(a));
         const own = accts.length ? accts : ACCT.test(l.mask.trim()) ? [l.mask.trim()] : [];
-        if (own.length && own.every((a) => masks.some((m) => accountMatchesMask(m, a)))) { budget += l.total; projected += l.basisTotal; hit = true; }
+        if (own.length && own.every((a) => masks.some((m) => accountMatchesMask(m, a)))) { budget += l.total; projected += l.basisTotal; hit = true; avg ||= !!l.snowAvg; }
       }
-      if (hit) return { budget: r0(budget), projected: r0(projected), from: "account" };
+      if (hit) return { budget: r0(budget), projected: r0(projected), from: avg ? "snow-avg" : "account" };
     }
     const key = norm(rl.label);
     const byLabel = lines.find((l) => norm(l.label) === key);
-    if (byLabel) return { budget: r0(byLabel.total), projected: r0(byLabel.basisTotal), from: "label" };
+    if (byLabel) return { budget: r0(byLabel.total), projected: r0(byLabel.basisTotal), from: byLabel.snowAvg ? "snow-avg" : "label" };
     return null;
   };
 }
