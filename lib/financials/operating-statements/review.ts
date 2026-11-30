@@ -23,6 +23,7 @@ import { markMissingDebt, mortgagePaymentsFor } from "./debtFlag";
 import { mortgageSplitsFor, type PaymentSplit } from "@/lib/financials/cash-sheet/mortgage";
 import { expectedPostedThroughFor } from "./outstanding";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
+import { saveReviewSweep } from "./flagStore";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -59,6 +60,15 @@ export type ReviewMonth = {
   /** Who wrote the note: "ai" (auto-explain) or "user" (a person wrote or
    *  edited it). Null when there is no note. */
   noteSource?: "ai" | "user" | null;
+  /** KNOWN ERROR ("fix") or LOOKS OFF ("look") — `flagTier.ts`. A tenant
+   *  billed off the rent roll, or a note that concluded a correction is
+   *  needed, is a fix; a trend or a revenue line short of budget is a look. */
+  tier?: "fix" | "look";
+  /** Auto-explain concluded a correction is needed (recode, capitalize,
+   *  duplicate, missing bill). */
+  verdict?: "fix";
+  /** A lease-billed revenue line short of budget — said apart from the trend. */
+  shortfall?: string;
 };
 
 /** A statement line and every month of the year it was flagged. */
@@ -330,6 +340,7 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
       amounts: Map<string, { actual: number; budget: number | null; variance: number | null }>;
       notes: Record<string, string>;
       sources: Record<string, string>;
+      verdicts: Record<string, string>;
       dismissed: Set<string>;
     };
     const perPeriod = new Map<number, PeriodData>();
@@ -341,11 +352,11 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
           amounts.set(`${sec.name}::${l.label}`, { actual: l.periodActual, budget: l.periodBudget, variance: l.periodVariance });
         }
       }
-      const [{ notes, sources }, dismissedArr] = await Promise.all([
+      const [{ notes, sources, verdicts }, dismissedArr] = await Promise.all([
         getNotesBundle(m.key, year, P),
         getDismissedFlags(m.key, year, P),
       ]);
-      perPeriod.set(P, { amounts, notes, sources, dismissed: new Set(dismissedArr) });
+      perPeriod.set(P, { amounts, notes, sources, verdicts: verdicts ?? {}, dismissed: new Set(dismissedArr) });
     }));
 
     // Assemble, dropping dismissed (line, month) instances.
@@ -380,8 +391,11 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
         const shortfall = shortfallByLineMonth.get(`${lineKey}|${period}`);
         const flags = [...(billing ? [billing] : []), ...(shortfall ? [shortfall] : []), ...(keepTrend ? trend : [])];
         if (!flags.length) continue;
+        const verdict = pp.notes[lineKey] && pp.verdicts[lineKey] === "fix" ? "fix" as const : undefined;
         months.push({
           period, monthLabel: MONTHS[period - 1], flags, ...(billing ? { billing } : {}),
+          ...(shortfall ? { shortfall } : {}),
+          tier: billing || verdict ? "fix" : "look", ...(verdict ? { verdict } : {}),
           actual: a?.actual ?? 0, budget: a?.budget ?? null, variance: a?.variance ?? null,
           note: pp.notes[lineKey] ?? null,
           noteSource: pp.notes[lineKey] ? (pp.sources[lineKey] === "user" ? "user" : "ai") : null,
@@ -410,5 +424,8 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
     tieOutIssues: properties.filter((p) => (p.tieOut?.mismatches ?? 0) > 0).length,
     coverageGaps: properties.filter((p) => p.coverage?.behind).length,
   };
-  return { year, generatedAt: new Date().toISOString(), properties, totals };
+  const result: ReviewResult = { year, generatedAt: new Date().toISOString(), properties, totals };
+  // Kept, so a dashboard card can read the last sweep without running one.
+  await saveReviewSweep(result).catch(() => {});
+  return result;
 }

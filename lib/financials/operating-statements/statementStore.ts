@@ -228,7 +228,11 @@ export type NoteMeta = { editedAt: string; editedBy: string };
 // notes in a single blob and did a read-modify-write on every save — with the
 // auto-save firing frequently, concurrent saves raced and silently dropped each
 // other's notes (lost-update). One blob per line removes the shared write path.
-type NoteLineRecord = { key: string; year: number; period: number; lineKey: string; note: string; source: NoteSource; editedAt: string; editedBy: string };
+/** "fix": the note concludes something must be CORRECTED (recode, capitalize,
+ *  reverse a duplicate, post / chase a missing bill) — the line is a known error
+ *  (`flagTier.ts`), not just one to look at. */
+export type NoteVerdict = "fix";
+type NoteLineRecord = { key: string; year: number; period: number; lineKey: string; note: string; source: NoteSource; editedAt: string; editedBy: string; verdict?: NoteVerdict };
 
 // Notes are scoped per (property, year, PERIOD/month) so each month's variance
 // explanations are independent — a comment on January never shows on February.
@@ -259,19 +263,21 @@ async function recoverLegacyYearNotes(key: string, year: number): Promise<void> 
 }
 
 /** All of a property/year/period's notes, sources, and edit metadata in one read. */
-export async function getNotesBundle(key: string, year: number, period: number): Promise<{ notes: Record<string, string>; sources: Record<string, NoteSource>; meta: Record<string, NoteMeta> }> {
+export async function getNotesBundle(key: string, year: number, period: number): Promise<{ notes: Record<string, string>; sources: Record<string, NoteSource>; meta: Record<string, NoteMeta>; verdicts: Record<string, NoteVerdict> }> {
   await recoverLegacyYearNotes(key, year);
   const recs = (await listJSON(noteScope(key, year, period))) as NoteLineRecord[];
   const notes: Record<string, string> = {};
   const sources: Record<string, NoteSource> = {};
   const meta: Record<string, NoteMeta> = {};
+  const verdicts: Record<string, NoteVerdict> = {};
   for (const r of recs) {
     if (!r?.lineKey || !r.note) continue;
     notes[r.lineKey] = r.note;
     sources[r.lineKey] = r.source ?? "ai";
     if (r.editedAt) meta[r.lineKey] = { editedAt: r.editedAt, editedBy: r.editedBy ?? "Unknown" };
+    if (r.verdict) verdicts[r.lineKey] = r.verdict;
   }
-  return { notes: withCurrentLineKeys(key, notes), sources: withCurrentLineKeys(key, sources), meta: withCurrentLineKeys(key, meta) };
+  return { notes: withCurrentLineKeys(key, notes), sources: withCurrentLineKeys(key, sources), meta: withCurrentLineKeys(key, meta), verdicts: withCurrentLineKeys(key, verdicts) };
 }
 
 export async function getNotes(key: string, year: number, period: number): Promise<Record<string, string>> {
@@ -285,7 +291,9 @@ export async function saveNote(
   lineKey: string,
   note: string,
   source: NoteSource = "user",
-  editor?: string
+  editor?: string,
+  /** The auto-explain verdict; a person's edit keeps the one already there. */
+  verdict?: NoteVerdict,
 ): Promise<void> {
   const scope = noteScope(key, year, period);
   const slug = noteSlug(lineKey);
@@ -295,6 +303,7 @@ export async function saveNote(
       key, year, period, lineKey, note: note.trim(), source,
       editedAt: new Date().toISOString(),
       editedBy: source === "ai" ? "Auto-explain" : (editor || "Unknown"),
+      ...((source === "ai" ? verdict : verdict ?? prev?.verdict) ? { verdict: (source === "ai" ? verdict : verdict ?? prev?.verdict) as NoteVerdict } : {}),
     } satisfies NoteLineRecord);
     // Training signal: a human editing an AI note into something different.
     if (source === "user" && prev?.source === "ai" && prev.note && note.trim() !== prev.note) {

@@ -277,6 +277,7 @@ export async function POST(req: Request) {
     `GOOD (year-to-date scope): "Year to date: three unbudgeted tree removals (Feb, Apr, Jun) put the line 80% over. ${through} itself is on budget — raise next year's provision."\n\n` +
     `Amounts are dollars; a "favorable" variance is good (revenue over / expense under budget). ` +
     `WHEN THERE IS NOTHING TO SAY, SAY NOTHING. If a line has no error and nothing to do — a clean recurring pattern, one invoice a month, a cost simply running above last year on rate escalation — return the single word NONE for it. Do NOT write a note explaining that everything is fine: "Single Waste Management invoice each month, clean pattern; costs running ~8% over last year on rate escalation. No error — raise the budget and confirm surcharges are CAM-billable" spends four lines saying nothing needs doing. NONE removes the mark from the statement, which is the useful outcome.\n\n` +
+    `KNOWN ERROR OR NOT. When the note asks someone to CORRECT something — recode a charge to another account, capitalize it, move it to another property, reverse a duplicate, or post / chase a bill that is missing — begin the note with "FIX: ". Those lines go on the list of errors to fix, so use it only when you have the evidence in the charges in front of you. A line that is simply higher or lower than usual, or genuinely over budget, does NOT begin with "FIX: ".\n\n` +
     `Return ONLY a JSON object mapping each line's exact "lineKey" to its note string.\n\n` +
     `FLAGGED LINES:\n${JSON.stringify(flagged, null, 1)}\n\n` +
     `ACCOUNT DIRECTORY for ${statement.propertyCode} — every operating account on this property, for naming where a mis-coded charge belongs:\n${JSON.stringify(accountDirectory.slice(0, 400))}`;
@@ -358,8 +359,12 @@ export async function POST(req: Request) {
         cleared.push(lk);
         continue;
       }
-      await saveNote(key, year, period, lk, body, "ai");
-      saved[lk] = body;
+      // "FIX: …" = the note concludes a correction is needed — the line is a
+      // known error (flagTier.ts). The prefix is the verdict, not the note.
+      const fix = /^fix\s*[:\-–—]\s*/i.test(body);
+      const text = fix ? body.replace(/^fix\s*[:\-–—]\s*/i, "") : body;
+      await saveNote(key, year, period, lk, text, "ai", undefined, fix ? "fix" : undefined);
+      saved[lk] = text;
     }
     return NextResponse.json({ notes: saved, cleared, analyzed: flagged.length });
   } catch (e) {

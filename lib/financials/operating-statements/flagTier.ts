@@ -1,0 +1,166 @@
+// KNOWN ERRORS vs THINGS THAT LOOK OFF — one list, two tiers (owner, 11/2026:
+// "separate known errors vs like looks off from prior months/years …
+// prioritize the known errors that have to be fixed vs the potential errors
+// that need investigating. its not uncommon for things to be off from the
+// budget"; "a list for randy to fix every identified error").
+//
+// TO FIX — there is EVIDENCE something is wrong, and it must be corrected:
+//   not-posted    a known obligation (taxes, insurance, the management fee)
+//                 with nothing posted year to date
+//   missing-debt  a payment the lender scheduled, not posted that month
+//   billing       tenants charged something other than the rent roll says
+//   gl-tie        the GL file does not tie to its own ending balances
+//   verdict       auto-explain read the charges and concluded a correction is
+//                 needed (recode, capitalize, duplicate, missing bill)
+// TO LOOK AT — looks off, may well be fine:
+//   trend         moved against its own recent months / the same month last year
+//   shortfall     a lease-billed revenue line short of budget
+// Off budget with nothing else odd is NOT flagged at all — budgets miss.
+//
+// Every item says WHY it is flagged and WHAT TO DO in words, so the list can
+// be handed to someone (Randy) and worked without a walkthrough. Pure — read by
+// the Flags page, the printed list, the checklist workbook and Randy's card.
+
+import type { ReviewResult } from "./review";
+
+export type FlagTier = "fix" | "look";
+export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "shortfall";
+
+export type FlagItem = {
+  /** Stable across re-runs — what a "marked fixed" tick is keyed by. */
+  id: string;
+  tier: FlagTier;
+  kind: FlagKind;
+  propertyKey: string;
+  propertyCode: string;
+  propertyName: string;
+  section: string;
+  line: string;
+  lineKey: string;
+  period: number | null;
+  monthLabel: string | null;
+  /** The dollars at stake — what the list is sorted by. */
+  amount: number;
+  actual: number | null;
+  budget: number | null;
+  variance: number | null;
+  /** Why it is flagged, in words. */
+  why: string;
+  /** What to do about it. */
+  todo: string;
+  /** The auto-explain (or a person's) note on the line, when there is one. */
+  note: string | null;
+  noteSource: "ai" | "user" | null;
+};
+
+export const KIND_LABEL: Record<FlagKind, string> = {
+  "not-posted": "Not posted",
+  "missing-debt": "Debt not posted",
+  billing: "Billed wrong",
+  "gl-tie": "GL doesn't tie",
+  verdict: "Coding error",
+  trend: "Looks off",
+  shortfall: "Revenue short",
+};
+
+const money = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
+
+/** Every open item, both tiers, from one review sweep. */
+export function flagItems(r: ReviewResult): FlagItem[] {
+  const out: FlagItem[] = [];
+  for (const p of r.properties) {
+    const base = { propertyKey: p.key, propertyCode: p.propertyCode, propertyName: p.propertyName };
+
+    for (const i of p.issues) {
+      const debt = i.type === "missing-debt";
+      out.push({
+        ...base, id: `${p.key}|${i.type}|${i.lineKey}|${i.period}`,
+        tier: "fix", kind: debt ? "missing-debt" : "not-posted",
+        section: i.section, line: i.line, lineKey: i.lineKey, period: i.period, monthLabel: i.monthLabel,
+        amount: Math.abs(i.expected), actual: 0, budget: i.expected || null, variance: i.expected ? -i.expected : null,
+        why: debt
+          ? `The loan schedule has a ${money(i.expected)} payment due in ${i.monthLabel} and nothing is posted to ${i.line}.`
+          : `Nothing is posted to ${i.line} this year, and it is a bill that always comes — the budget expects about ${money(i.expected)} by ${i.monthLabel}.`,
+        todo: debt
+          ? "Post the payment from the lender's statement (interest and principal), or confirm the loan was paid off or refinanced and dismiss it."
+          : "Find the bill (AvidXchange / Skyline AP) and post it to this line, or confirm it does not apply this year and dismiss it.",
+        note: null, noteSource: null,
+      });
+    }
+
+    if ((p.tieOut?.mismatches ?? 0) > 0) {
+      const n = p.tieOut!.mismatches;
+      out.push({
+        ...base, id: `${p.key}|gl-tie`, tier: "fix", kind: "gl-tie",
+        section: "", line: "General Ledger", lineKey: "", period: null, monthLabel: null,
+        amount: 0, actual: null, budget: null, variance: null,
+        why: `The imported GL does not tie to its own ending balances on ${n} account${n === 1 ? "" : "s"} — the file is partial or was cut off, so the statement may be missing activity.`,
+        todo: "Re-run the Detailed General Ledger in Skyline for the year to date and re-import it.",
+        note: null, noteSource: null,
+      });
+    }
+
+    for (const l of p.lines) {
+      for (const mo of l.months) {
+        const trend = mo.flags.filter((f) => f !== mo.billing && f !== mo.shortfall);
+        const common = {
+          ...base, section: l.section, line: l.line, lineKey: l.lineKey, period: mo.period, monthLabel: mo.monthLabel,
+          actual: mo.actual, budget: mo.budget, variance: mo.variance,
+          note: mo.note, noteSource: mo.noteSource ?? null,
+        };
+        const amount = Math.abs(mo.variance ?? mo.actual ?? 0);
+        if (mo.billing) {
+          out.push({
+            ...common, id: `${p.key}|billing|${l.lineKey}|${mo.period}`, tier: "fix", kind: "billing", amount,
+            why: mo.billing,
+            todo: "Open the line's GL detail and compare each named tenant's charge with the rent roll. Correct the recurring charge in Skyline and post the difference.",
+          });
+        } else if (mo.verdict === "fix") {
+          out.push({
+            ...common, id: `${p.key}|verdict|${l.lineKey}|${mo.period}`, tier: "fix", kind: "verdict", amount,
+            why: mo.note ?? "Auto-explain found a charge that needs correcting.",
+            todo: "Make the correction the note describes in Skyline, then re-import the month's GL so the statement picks it up.",
+          });
+        } else if (mo.shortfall && !trend.length) {
+          out.push({
+            ...common, id: `${p.key}|shortfall|${l.lineKey}|${mo.period}`, tier: "look", kind: "shortfall", amount,
+            why: mo.shortfall,
+            todo: "Check the rent roll: a lease the budget expected may not be billing yet, or a tenant has left. If it is just a budget miss, dismiss it.",
+          });
+        } else {
+          out.push({
+            ...common, id: `${p.key}|trend|${l.lineKey}|${mo.period}`, tier: "look", kind: "trend", amount,
+            why: [...trend, ...(mo.shortfall ? [mo.shortfall] : [])].join("; ") || "Looks off this month.",
+            todo: "Open the line's GL detail and confirm the charges are right. If they are, dismiss it.",
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** Biggest dollars first, a GL that doesn't tie leading its property. */
+export function sortItems(items: FlagItem[]): FlagItem[] {
+  return [...items].sort((a, b) => (a.kind === "gl-tie" ? -1 : 0) - (b.kind === "gl-tie" ? -1 : 0) || b.amount - a.amount);
+}
+
+/** Items grouped by property — properties with the most to fix first. */
+export function byProperty(items: FlagItem[]): { propertyKey: string; propertyCode: string; propertyName: string; items: FlagItem[]; amount: number }[] {
+  const map = new Map<string, { propertyKey: string; propertyCode: string; propertyName: string; items: FlagItem[]; amount: number }>();
+  for (const it of items) {
+    const g = map.get(it.propertyKey) ?? { propertyKey: it.propertyKey, propertyCode: it.propertyCode, propertyName: it.propertyName, items: [], amount: 0 };
+    g.items.push(it);
+    g.amount += it.amount;
+    map.set(it.propertyKey, g);
+  }
+  return [...map.values()]
+    .map((g) => ({ ...g, items: sortItems(g.items) }))
+    .sort((a, b) => b.items.length - a.items.length || b.amount - a.amount);
+}
+
+export const TIER_LABEL: Record<FlagTier, string> = { fix: "To Fix", look: "To Look At" };
+export const TIER_HELP: Record<FlagTier, string> = {
+  fix: "Known errors — there is evidence something is wrong. Correct these first.",
+  look: "Looks off against its own history — may well be fine. Confirm or dismiss.",
+};

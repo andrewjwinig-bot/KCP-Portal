@@ -26,8 +26,11 @@ import {
 } from "@/lib/excel/theme";
 import type { ReviewResult, ReviewProperty } from "./review";
 
+// TO FIX (known errors — `flagTier.ts`): MISSING, BILLING, ERROR (auto-explain
+// concluded a correction is needed), GL (the file doesn't tie to itself).
+// TO LOOK AT: REVIEW.
 type Item = {
-  kind: "MISSING" | "BILLING" | "REVIEW";
+  kind: "MISSING" | "BILLING" | "ERROR" | "GL" | "REVIEW";
   month: string;
   section: string;
   line: string;
@@ -62,6 +65,14 @@ function itemsFor(p: ReviewProperty): Item[] {
     });
   }
 
+  if ((p.tieOut?.mismatches ?? 0) > 0) {
+    items.push({
+      kind: "GL", month: "", section: "", line: "General Ledger",
+      whatToCheck: `The imported GL doesn't tie to its own ending balances on ${p.tieOut!.mismatches} account${p.tieOut!.mismatches === 1 ? "" : "s"} — re-run the Detailed GL in Skyline for the year to date and re-import it.`,
+      actual: null, budget: null, variance: null, weight: Number.MAX_SAFE_INTEGER,
+    });
+  }
+
   for (const l of p.lines) {
     for (const mo of l.months) {
       // A BILLING mismatch is never displaced by a note. The note is an
@@ -73,7 +84,7 @@ function itemsFor(p: ReviewProperty): Item[] {
       const whatToCheck = [mo.billing, trendHalf].filter(Boolean).join(" — ")
         || "Looks off this month.";
       items.push({
-        kind: mo.billing ? "BILLING" : "REVIEW",
+        kind: mo.billing ? "BILLING" : mo.verdict === "fix" ? "ERROR" : "REVIEW",
         month: mo.monthLabel,
         section: l.section,
         line: l.line,
@@ -89,7 +100,7 @@ function itemsFor(p: ReviewProperty): Item[] {
   // MISSING and BILLING are errors of FACT — a figure that should be there and
   // is not, a tenant charged the wrong amount. They sort above REVIEW, which is
   // a judgement call about whether a movement matters.
-  const rank = (k: Item["kind"]) => (k === "MISSING" ? 0 : k === "BILLING" ? 1 : 2);
+  const rank = (k: Item["kind"]) => ({ GL: 0, MISSING: 1, BILLING: 2, ERROR: 3, REVIEW: 4 } as const)[k];
   items.sort((a, b) => rank(a.kind) - rank(b.kind) || b.weight - a.weight);
   return items;
 }
@@ -106,6 +117,7 @@ export async function buildReviewChecklistXlsx(data: ReviewResult): Promise<Buff
   const total = withItems.reduce((s, x) => s + x.items.length, 0);
   const missing = withItems.reduce((s, x) => s + x.items.filter((i) => i.kind === "MISSING").length, 0);
   const billing = withItems.reduce((s, x) => s + x.items.filter((i) => i.kind === "BILLING").length, 0);
+  const toFix = withItems.reduce((s, x) => s + x.items.filter((i) => i.kind !== "REVIEW").length, 0);
 
   const headerRow = titleBlock(ws, {
     entity: "Korman Commercial Properties",
@@ -114,6 +126,7 @@ export async function buildReviewChecklistXlsx(data: ReviewResult): Promise<Buff
       `${total} item${total === 1 ? "" : "s"} across ${withItems.length} propert${withItems.length === 1 ? "y" : "ies"}`,
       missing ? `${missing} missing / not posted` : null,
       billing ? `${billing} billing mismatch${billing === 1 ? "" : "es"}` : null,
+      `${toFix} to fix · ${total - toFix} to look at`,
       `Prepared ${new Date(data.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`,
     ],
     width: HEAD.length,
@@ -155,8 +168,8 @@ export async function buildReviewChecklistXlsx(data: ReviewResult): Promise<Buff
         right: { style: "thin", color: { argb: COLOR.border } },
       };
 
-      const isMissing = it.kind === "MISSING";
-      const isBilling = it.kind === "BILLING";
+      const isMissing = it.kind === "MISSING" || it.kind === "GL";
+      const isBilling = it.kind === "BILLING" || it.kind === "ERROR";
       put(2, it.kind, undefined, { bold: true, color: { argb: isMissing || isBilling ? COLOR.negative : COLOR.warn } });
       put(3, it.month);
       put(4, it.section);
@@ -192,7 +205,9 @@ export async function buildReviewChecklistXlsx(data: ReviewResult): Promise<Buff
     ws, r + 1,
     "MISSING = a line that should carry a figure and reads $0 — the statement isn't finished until it's posted or ruled out. " +
     "BILLING = the named tenants were charged something other than what the rent roll says their lease calls for; open the line's GL detail to see them suite by suite. " +
-    "REVIEW = a line that posted something that looks off. Dismissing an item on the statement or in Flags to Investigate drops it from next month's list. " +
+    "ERROR = auto-explain read the charges and found one to correct (recode, capitalize, duplicate, missing bill). GL = the imported file doesn't tie to its own balances. " +
+    "MISSING, BILLING, ERROR and GL are TO FIX — known errors. " +
+    "REVIEW = TO LOOK AT: a line that moved against its own history; off budget alone is never listed. Dismissing an item on the statement or in Flags to Investigate drops it from next month's list. " +
     "Only variances of $500 or more are listed; anything smaller isn't worth the time.",
     HEAD.length, 32,
   );

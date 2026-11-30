@@ -235,6 +235,18 @@ function investigateCount(s: PropertyStatement, dismissed: Set<string>): number 
   return s.sections.reduce((n, sec) => n + sec.lines.filter((l) => carriesInvestigateMark(sec.name, l, dismissed)).length, 0);
 }
 
+/**
+ * Of those, the KNOWN ERRORS (To Fix — `flagTier.ts`): a not-posted known
+ * obligation, a tenant billed off the rent roll, or a line auto-explain found
+ * needs correcting (`fixLines`, from the server). The rest are To Look At.
+ */
+function isFixLine(sectionName: string, l: StatementLine, fixLines: Set<string>): boolean {
+  return showsUnposted(l) || fixLines.has(`${sectionName}::${l.label}`);
+}
+function fixCount(s: PropertyStatement, dismissed: Set<string>, fixLines: Set<string>): number {
+  return s.sections.reduce((n, sec) => n + sec.lines.filter((l) => carriesInvestigateMark(sec.name, l, dismissed) && isFixLine(sec.name, l, fixLines)).length, 0);
+}
+
 // Segmented two-button toggle, matching the Operating Budgets controls.
 // Consolidated "View ▾" popover — the four display toggles (Amounts, Variance,
 // Empty rows, GL) in one menu instead of cluttering the toolbar. Closes on
@@ -299,6 +311,7 @@ export default function OperatingStatementsPage() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [operatingCash, setOperatingCash] = useState<number | null>(null);
   const [noteSources, setNoteSources] = useState<Record<string, "user" | "ai">>({});
+  const [fixLines, setFixLines] = useState<Set<string>>(new Set());
   const [noteMeta, setNoteMeta] = useState<Record<string, { editedAt: string; editedBy: string }>>({});
   const [dismissedFlags, setDismissedFlags] = useState<Set<string>>(new Set()); // "?" flags dismissed this session
   const [debtCheck, setDebtCheck] = useState<{ scheduled: number; posted: number; missing: boolean } | null>(null);
@@ -378,6 +391,7 @@ export default function OperatingStatementsPage() {
       setDismissedFlags(new Set()); // server already filtered dismissed flags
       setOperatingCash(j.operatingCash ?? null);
       setNoteSources(j.noteSources ?? {});
+      setFixLines(new Set(j.fixLines ?? []));
       setNoteMeta(j.noteMeta ?? {});
       setMessage(j.message ?? null);
       setBudgetYear(j.budgetYear ?? null);
@@ -784,6 +798,7 @@ export default function OperatingStatementsPage() {
   // The header's one number, recomputed from the SAME dismissed-flag state the
   // "?" reads — so dismissing a mark ticks it down without a refetch.
   const openItems = statement ? investigateCount(statement, dismissedFlags) : 0;
+  const toFix = statement ? fixCount(statement, dismissedFlags, fixLines) : 0;
   const hasAiNotes = Object.keys(notes).some((k) => !!notes[k] && noteSources[k] === "ai");
   const showBudgetKpi = !budgetFallback;
   const isFullYear = period === FULL_YEAR;
@@ -910,10 +925,10 @@ export default function OperatingStatementsPage() {
                 <StatPill label={`NOI · ${mon}`} value={signed(noi.periodActual)} sub={vs(noi.periodVariance)} />
                 <StatPill label="NOI · Year to Date" value={signed(noi.ytdActual)} sub={vs(noi.ytdVariance)} />
                 <StatPill
-                  label={`Items to Investigate · ${mon}`}
-                  value={openItems}
-                  sub={openItems ? (flagFilter === "flagged" ? "Showing only these" : "Click to show only these") : "Nothing open"}
-                  accent={openItems > 0 ? "var(--c-b45309)" : "var(--c-15803d)"}
+                  label={`To Fix · ${mon}`}
+                  value={toFix}
+                  sub={openItems ? `${openItems - toFix} to look at · ${flagFilter === "flagged" ? "showing only these" : "click to show"}` : "Nothing open"}
+                  accent={toFix > 0 ? "var(--c-b91c1c)" : openItems > 0 ? "var(--c-b45309)" : "var(--c-15803d)"}
                   onClick={openItems || flagFilter ? () => setFlagFilter((f) => (f === "flagged" ? null : "flagged")) : undefined}
                 />
               </div>
@@ -1018,7 +1033,7 @@ export default function OperatingStatementsPage() {
       {!loading && statement && isFullYear && fullYear && (
         <RecoveriesCard statementKey={key} year={year} />
       )}
-      {!loading && statement && !isFullYear && <StatementTable s={statement} viewKey={key} budgetYear={budgetYear} budgetFallback={budgetFallback} notes={notes} noteSources={noteSources} noteMeta={noteMeta} editorLabel={user.label} onSaveNote={saveNote} dismissedFlags={dismissedFlags} onDismissFlag={onDismissFlag} view={{ psf, sqft, hideEmpty, showGL, varMode }} thresh={thresh} flagFilter={flagFilter} onClearFilter={() => setFlagFilter(null)} />}
+      {!loading && statement && !isFullYear && <StatementTable s={statement} fixLines={fixLines} viewKey={key} budgetYear={budgetYear} budgetFallback={budgetFallback} notes={notes} noteSources={noteSources} noteMeta={noteMeta} editorLabel={user.label} onSaveNote={saveNote} dismissedFlags={dismissedFlags} onDismissFlag={onDismissFlag} view={{ psf, sqft, hideEmpty, showGL, varMode }} thresh={thresh} flagFilter={flagFilter} onClearFilter={() => setFlagFilter(null)} />}
 
       {/* G&A allocation — a small pending-memo footnote (not in totals), below the
           statement so it doesn't overweight a relatively small allocated share. */}
@@ -1039,7 +1054,7 @@ export default function OperatingStatementsPage() {
 
 // ── Statement (one card per section, like the Budgets page) ──────────────────
 
-type NoteFns = { notes: Record<string, string>; noteSources: Record<string, "user" | "ai">; noteMeta: Record<string, { editedAt: string; editedBy: string }>; editorLabel: string; onSaveNote: (lineKey: string, note: string) => void; dismissedFlags: Set<string>; onDismissFlag: (lineKey: string) => void };
+type NoteFns = { fixLines?: Set<string>; notes: Record<string, string>; noteSources: Record<string, "user" | "ai">; noteMeta: Record<string, { editedAt: string; editedBy: string }>; editorLabel: string; onSaveNote: (lineKey: string, note: string) => void; dismissedFlags: Set<string>; onDismissFlag: (lineKey: string) => void };
 
 // "Jun 1, 2026 at 10:19 AM" — matches the rent roll's last-imported stamp.
 function fmtNoteEdited(iso: string): string {
@@ -1096,7 +1111,8 @@ function HeaderRow({ monthLabel, varMode, notes = true }: { monthLabel: string; 
   );
 }
 
-function StatementTable({ s, viewKey, budgetYear, budgetFallback, notes, noteSources, noteMeta, editorLabel, onSaveNote, dismissedFlags, onDismissFlag, view, thresh, flagFilter, onClearFilter }: {
+function StatementTable({ s, fixLines, viewKey, budgetYear, budgetFallback, notes, noteSources, noteMeta, editorLabel, onSaveNote, dismissedFlags, onDismissFlag, view, thresh, flagFilter, onClearFilter }: {
+  fixLines: Set<string>;
   s: PropertyStatement; viewKey: string; budgetYear: number | null; budgetFallback: boolean; view: ViewOpts;
   thresh: Thresh; flagFilter: "flagged" | null; onClearFilter: () => void;
 } & NoteFns) {
@@ -1113,7 +1129,7 @@ function StatementTable({ s, viewKey, budgetYear, budgetFallback, notes, noteSou
     secs.some((sec) => sec.lines.some((l) => !isLineEmpty(l) || l.expectedMissing) || !isLineEmpty(sec.subtotal));
   const showCapital = capitalSecs.length > 0 && (!view.hideEmpty || groupHasActivity(capitalSecs));
   const showDebt = debtSecs.length > 0 && (!view.hideEmpty || groupHasActivity(debtSecs));
-  const nf: NoteFns = { notes, noteSources, noteMeta, editorLabel, onSaveNote, dismissedFlags, onDismissFlag };
+  const nf: NoteFns = { fixLines, notes, noteSources, noteMeta, editorLabel, onSaveNote, dismissedFlags, onDismissFlag };
   view = { ...view, notesCol: s.sections.some((sec) => sec.lines.some((l) => !!notes[lineKeyOf(sec.name, l.label)])) };
   const monthLabel = MONTHS[s.period - 1];
   // Line drill-down — Budget detail ⇄ GL transactions, opened from a cell.
@@ -1480,9 +1496,11 @@ function SectionCard({ sec, nf, monthLabel, view, thresh, onOpenDetail, filterCl
                     <button
                       type="button"
                       onClick={() => nf.onDismissFlag(lineKeyOf(sec.name, l.label))}
-                      title={`Looks off this month — ${l.flags.join("; ")}. Click to dismiss once you've confirmed it's correct.`}
-                      style={{ marginLeft: 6, display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, borderRadius: "50%", background: "var(--tint-amber-bg, rgba(180,83,9,0.12))", border: "1px solid var(--tint-amber-line, rgba(180,83,9,0.45))", color: "var(--c-b45309)", fontSize: "var(--fs-10)", fontWeight: 800, cursor: "pointer", verticalAlign: "middle", padding: 0, fontFamily: "inherit" }}
-                    >?</button>
+                      title={`${nf.fixLines?.has(lineKeyOf(sec.name, l.label)) ? "To fix" : "Looks off this month"} — ${l.flags.join("; ")}. Click to dismiss once you've confirmed it's correct.`}
+                      style={nf.fixLines?.has(lineKeyOf(sec.name, l.label))
+                        ? { marginLeft: 6, display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, borderRadius: "50%", background: "var(--tint-red-bg, rgba(185,28,28,0.10))", border: "1px solid var(--tint-red-line, rgba(185,28,28,0.45))", color: "var(--c-b91c1c)", fontSize: "var(--fs-10)", fontWeight: 800, cursor: "pointer", verticalAlign: "middle", padding: 0, fontFamily: "inherit" }
+                        : { marginLeft: 6, display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, borderRadius: "50%", background: "var(--tint-amber-bg, rgba(180,83,9,0.12))", border: "1px solid var(--tint-amber-line, rgba(180,83,9,0.45))", color: "var(--c-b45309)", fontSize: "var(--fs-10)", fontWeight: 800, cursor: "pointer", verticalAlign: "middle", padding: 0, fontFamily: "inherit" }}
+                    >{nf.fixLines?.has(lineKeyOf(sec.name, l.label)) ? "!" : "?"}</button>
                   ) : null}
                   {/* A not-posted known obligation: the ⚠ in its cells says
                       what is wrong; this is the way to clear it once checked. */}

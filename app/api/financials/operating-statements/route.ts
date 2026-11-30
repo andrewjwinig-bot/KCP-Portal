@@ -168,7 +168,11 @@ export async function GET(req: Request) {
   const sameYearBudget = budget && !budget.fallback ? budget : null;
   const budgetHidden = !!(budget && budget.fallback);
   const budgetLookup = sameYearBudget ? makeBudgetLookup(sameYearBudget, period) : undefined;
-  const { notes, sources: rawSources, meta: noteMeta } = await getNotesBundle(key, year, period);
+  const { notes, sources: rawSources, meta: noteMeta, verdicts } = await getNotesBundle(key, year, period);
+  // Lines that are KNOWN ERRORS (To Fix): a tenant billed off the rent roll,
+  // or auto-explain concluded a correction is needed. A not-posted obligation
+  // is decided on the page (it depends on the ⚠ for the month in view).
+  const fixLines: string[] = [];
   // Every existing note gets a source. A note with no recorded source can only
   // be an AI note — manual saves always stamp "user" — so default missing to
   // "ai". Keeps the ✨ on auto-explained notes across refreshes (incl. notes
@@ -240,6 +244,7 @@ export async function GET(req: Request) {
       const shortfall = revenueShortfallReason(sec.role, l, l.periodActual, l.periodBudget);
       const all = [...(billing ? [billing] : []), ...(shortfall ? [shortfall] : []), ...flags];
       if (all.length) l.flags = all;
+      if (all.length && (billing || verdicts[`${sec.name}::${l.label}`] === "fix")) fixLines.push(`${sec.name}::${l.label}`);
     }
   }
   // Record which month a paid-up-front line's cost posted (for "paid in March").
@@ -349,6 +354,7 @@ export async function GET(req: Request) {
     notes,
     noteSources,
     noteMeta,
+    fixLines,
     operatingCash,
     statement,
     fullYear,
