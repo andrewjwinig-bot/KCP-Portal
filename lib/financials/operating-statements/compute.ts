@@ -7,7 +7,7 @@
 // importer, and budget wiring all layer on top.
 
 import { claimMapping } from "./mask";
-import { isDiscretionaryLine, isKnownObligation } from "./flagRules";
+import { isDiscretionaryLine, isKnownObligation, isManagementFeeLine } from "./flagRules";
 import {
   EXPENSE_ROLES,
   type GlSummaryRow,
@@ -145,7 +145,9 @@ function computeLine(
     b?.annualBudget ?? null,
     favorability(role)
   );
-  const expectedMissing = budgetExpectedMissing(role, line, ytdActual, b?.ytdBudget ?? null, sectionName);
+  const expectedMissing =
+    budgetExpectedMissing(role, line, ytdActual, b?.ytdBudget ?? null, sectionName) ??
+    feeMonthMissing(role, line, periodActual, ytdActual, b?.periodBudget ?? null);
   return {
     label: line.label,
     mask: line.mask,
@@ -246,6 +248,24 @@ function budgetExpectedMissing(
   if (ytdBudget == null || ytdBudget <= EXPECTED_MISSING_MIN) return null;
   if (Math.abs(ytdActual) >= 0.5) return null; // something posted YTD — not missing
   return { expected: ytdBudget, basis: "budget", scope: "ytd" };
+}
+
+// A management fee reading $0 for the month is NOT POSTED — LIK bills every
+// building every month (`isManagementFeeLine`). Asked only where the fee is
+// expected: the month carries a budget, or the fee has posted in other months.
+function feeMonthMissing(
+  role: SectionRole,
+  line: { label: string },
+  periodActual: number,
+  ytdActual: number,
+  periodBudget: number | null,
+): StatementLine["expectedMissing"] {
+  if (role !== "reimbursable-expense" && role !== "non-reimbursable-expense" && role !== "residential-expense") return null;
+  if (!isManagementFeeLine(line.label)) return null;
+  if (Math.abs(periodActual) >= 0.5) return null;
+  const budgeted = periodBudget != null && periodBudget >= 0.5;
+  if (!budgeted && Math.abs(ytdActual) < 0.5) return null;
+  return { expected: budgeted ? periodBudget! : 0, basis: "budget", scope: "period" };
 }
 
 function computeSection(

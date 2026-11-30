@@ -2998,6 +2998,18 @@ time — and the team does not have time to open the GL over $80.
     **Randy's dashboard card** (`FlagsToFixCard.tsx`, under his Orientation)
     reads it (`?snapshot=1`) without sweeping: errors left, the first five
     with why, Print List, Open Flags.
+  - **A $0 MANAGEMENT FEE MONTH IS NOT POSTED** (owner: "if a management fee
+    is 0 then its clearly not posted"; `isManagementFeeLine`, `feeMonthMissing`
+    in `compute.ts`): LIK bills every building every month, so unlike taxes /
+    insurance (missing only when the whole YEAR is $0) a single $0 month is
+    `expectedMissing` scope `period` — a red "!", To Fix (`monthly` on the
+    review issue), asked for every month in the Review. Only where a fee is
+    expected (a month budget, or the fee posted in other months).
+  - **RECOVERIES OFF THE TENANTS' ESTIMATES ARE TO FIX AT $100** (owner: "if
+    the sum of recoveries doesnt match the tenant estimates that would be a !";
+    `RECOVERY_BILLING_MIN_DOLLARS` in `rentCheckRun.ts`): the billing check on a
+    CAM / RET / insurance line flags $100 of untied estimates (base rent keeps
+    `FLAG_MIN_DOLLARS`), and a billing finding is always a "!".
   - **The statement page says the same**: a known error's mark is a red "!"
     (`fixLines` from the statement route — billing or a FIX verdict — plus a
     not-posted obligation), a look-at stays the amber "?", and the header tile
