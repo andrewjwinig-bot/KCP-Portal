@@ -3005,6 +3005,14 @@ time — and the team does not have time to open the GL over $80.
     `expectedMissing` scope `period` — a red "!", To Fix (`monthly` on the
     review issue), asked for every month in the Review. Only where a fee is
     expected (a month budget, or the fee posted in other months).
+  - **INSURANCE AND RET ARE PREPAID AND BOOKED MONTHLY** (owner: "even
+    though it was paid in march we still should be booking the prepaids
+    monthly"; `isPrepaidMonthlyLine`, `monthlyEntryMissing` in `compute.ts`):
+    a $0 month on an insurance / real estate tax EXPENSE line is a missing
+    amortization entry — red "!", To Fix, expected 1/12 of the annual budget —
+    and those lines never carry the green "✓ paid <month>" (a year expensed in
+    one month is itself the error; `fullyFundedYtd` stays for other annual
+    bills). Business taxes are not prepaid and are not matched.
   - **RECOVERIES OFF THE TENANTS' ESTIMATES ARE TO FIX AT $100** (owner: "if
     the sum of recoveries doesnt match the tenant estimates that would be a !";
     `RECOVERY_BILLING_MIN_DOLLARS` in `rentCheckRun.ts`): the billing check on a
