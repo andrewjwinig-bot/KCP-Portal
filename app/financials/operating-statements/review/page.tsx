@@ -147,21 +147,44 @@ export default function OperatingStatementsReviewPage() {
   // dismiss, note or run auto-explain (the server refuses those).
   const readOnly = !!user && READ_ONLY_USERS.has(user.id as UserId);
 
+  // A full sweep reads every property's every month and takes minutes, so the
+  // page OPENS ON THE LAST SWEEP KEPT (`snapshot=1`, instant) and runs a fresh
+  // one in the background, swapping it in when it lands. After an
+  // auto-explain or a dismissal it reads fresh (`quiet`).
+  const [refreshing, setRefreshing] = useState(false);
+  const [sweptAt, setSweptAt] = useState<string | null>(null);
+  const apply = useCallback((j: ReviewResult & { error?: string }) => {
+    if (j.error) { setError(j.error); return false; }
+    // Fresh data already leaves out everything dismissed on the server, so
+    // the session's dimmed rows go with it — keeping them would subtract
+    // them from the counts a second time.
+    setData(j); setError(null); setResolved(new Set()); setMarks(j.marks ?? {}); setSweptAt(j.generatedAt ?? null);
+    return true;
+  }, []);
   const load = useCallback((quiet = false) => {
     if (!quiet) setLoading(true);
+    setRefreshing(true);
     return fetch(`/api/financials/operating-statements/review?year=${year}`)
       .then((r) => r.json())
-      .then((j: ReviewResult & { error?: string }) => {
-        if (j.error) { setError(j.error); setData(null); }
-        // Fresh data already leaves out everything dismissed on the server, so
-        // the session's dimmed rows go with it — keeping them would subtract
-        // them from the counts a second time.
-        else { setData(j); setError(null); setResolved(new Set()); setMarks(j.marks ?? {}); }
-      })
+      .then((j) => { if (!apply(j) && !quiet) setData(null); })
       .catch((e) => setError(e?.message ?? "Failed to load"))
-      .finally(() => setLoading(false));
-  }, [year]);
-  useEffect(() => { load(); }, [load]);
+      .finally(() => { setLoading(false); setRefreshing(false); });
+  }, [year, apply]);
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    fetch(`/api/financials/operating-statements/review?year=${year}&snapshot=1`)
+      .then((r) => r.json())
+      .then((j) => {
+        if (!live) return;
+        const ok = apply(j);
+        setLoading(false);
+        // A kept sweep shows at once; bring it up to date behind it.
+        if (ok && j.fromSnapshot) load(true);
+      })
+      .catch(() => { if (live) load(); });
+    return () => { live = false; };
+  }, [year, apply, load]);
 
   // Properties in rent-roll order — the order the portfolio is always read in.
   const ordered = useMemo(() => {
@@ -391,6 +414,9 @@ export default function OperatingStatementsReviewPage() {
         <div className="card muted small" style={{ padding: 18 }}>No properties with an uploaded GL for {year}.</div>
       ) : (
         <>
+          <div className="muted" style={{ fontSize: "var(--fs-13)", marginBottom: -6 }}>
+            {refreshing ? "Showing the last check — re-checking every property now…" : sweptAt ? `Checked ${new Date(sweptAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })}` : null}
+          </div>
           <div className="pills" style={{ justifyContent: "flex-start" }}>
             <StatPill label="To fix" value={fixCount - fixedCount} sub={fixedCount ? `${fixedCount} marked fixed` : "known errors"} accent={fixCount - fixedCount ? "var(--c-b91c1c)" : "var(--c-15803d)"} />
             <StatPill label="To look at" value={lookCount} sub="looks off vs its history" accent={lookCount ? "var(--c-b45309)" : undefined} />
