@@ -386,7 +386,8 @@ export const WRITE_SCOPE: Partial<Record<UserId, string[]>> = {
  *  grant. Signing in / out, 2FA and asking the assistant still work. */
 export const READ_ONLY_USERS: ReadonlySet<UserId> = new Set<UserId>(["randy"]);
 // /api/onboarding: a read-only learner still records his own orientation progress.
-const READ_ONLY_WRITES_ALLOWED = ["/api/site", "/api/2fa", "/api/search/agent", "/api/search/ask", "/api/onboarding"];
+// The Flags page's "marked fixed" tick: Randy, read-only, works that list.
+const READ_ONLY_WRITES_ALLOWED = ["/api/site", "/api/2fa", "/api/search/agent", "/api/search/ask", "/api/onboarding", "/api/financials/operating-statements/review/fix"];
 
 // Access groups — users who share a role / access tier belong to one group, so
 // related logins can be shown "grouped" (e.g. one avatar color per group). The

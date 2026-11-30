@@ -2973,6 +2973,35 @@ time — and the team does not have time to open the GL over $80.
   That is exactly how "it isn't overriding the comments" happened. The Review
   page keeps its checkbox, since there is no cross-property clear; `force`
   stays on the endpoint either way.
+- **KNOWN ERRORS (TO FIX) ARE KEPT APART FROM WHAT ONLY LOOKS OFF (TO LOOK
+  AT)** (owner, 11/2026: "separate known errors vs like looks off … its not
+  uncommon for things to be off from the budget … a list for randy to fix
+  every identified error"; `flagTier.ts`, pinned by `flagTier.test.ts`). TO
+  FIX: a known obligation not posted (taxes, insurance, management fee, debt),
+  a tenant billed off the rent roll, a GL that doesn't tie to its own
+  balances, and a line where AUTO-EXPLAIN concluded a correction is needed —
+  the note starts "FIX:", which is stripped and stored as the note's
+  `verdict: "fix"` (`saveNote`; a person's edit keeps it). TO LOOK AT:
+  everything else (a trend, a revenue line short of budget). Off budget ALONE
+  is never flagged. Every item carries `why` and `todo` in plain words.
+  - **Flags to Investigate opens on TO FIX, portfolio-wide** (tabs To Fix ·
+    To Look At · By Property; `FixList.tsx`, a band per property). A To Fix
+    item is ticked **marked fixed** (`POST …/review/fix`, `flags-fix-marks` —
+    Randy, read-only, is allowed it via `READ_ONLY_WRITES_ALLOWED`); a tick
+    never hides it — it stays struck through with who and when until the next
+    GL import clears the error. Randy sees no Explain / Email / Dismiss / Note.
+  - **Errors to Fix PDF** (`fixListPdf.ts`, `…/review/checklist?format=pdf
+    &tiers=fix|all`): grouped by property, each item with why, to-do, the
+    auto-explain note and a box to tick — the list to hand Randy. The Excel
+    checklist leads with GL / MISSING / BILLING / ERROR (to fix), then REVIEW.
+  - **Every full sweep is KEPT** (`flagStore.ts`, `flags-review-sweep`), so
+    **Randy's dashboard card** (`FlagsToFixCard.tsx`, under his Orientation)
+    reads it (`?snapshot=1`) without sweeping: errors left, the first five
+    with why, Print List, Open Flags.
+  - **The statement page says the same**: a known error's mark is a red "!"
+    (`fixLines` from the statement route — billing or a FIX verdict — plus a
+    not-posted obligation), a look-at stays the amber "?", and the header tile
+    is "To Fix · <Mon>" with "n to look at" under it.
 - **FLAGS TO INVESTIGATE IS A REVIEW-SESSION PAGE, and the goal is an EMPTY
   LIST** (`app/financials/operating-statements/review/page.tsx`). One property
   at a time (brand `Select` + ← / →, rent-roll order, "Next: <property> (n) →"

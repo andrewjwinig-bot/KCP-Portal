@@ -1,7 +1,14 @@
 "use client";
 import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 
-// Flags to Investigate — built for a REVIEW SESSION.
+// Flags to Investigate — KNOWN ERRORS FIRST (owner, 11/2026: "separate known
+// errors vs like looks off … prioritize the known errors that have to be
+// fixed"). Three tabs: TO FIX — every known error across the portfolio, one
+// list Randy can print and tick off; TO LOOK AT — everything that merely moved
+// against its own history; BY PROPERTY — the review session below. Tiers come
+// from `flagTier.ts`; off budget alone is never flagged.
+//
+// BY PROPERTY — built for a REVIEW SESSION.
 //
 // One property at a time (the dropdown, with ← / → to walk the portfolio),
 // its open items YEAR TO DATE in ONE table banded by month, January down. Each row reads
@@ -17,7 +24,6 @@ import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { jsPDF } from "jspdf";
 import { StatPill, Pill, TONE_RED, TONE_AMBER, TONE_PURPLE, TONE_GREEN } from "@/app/components/Pill";
 import { PageHeader } from "@/app/components/PageHeader";
 import { HeaderSelect } from "@/app/components/HeaderSelect";
@@ -28,11 +34,16 @@ import LoadingState from "@/app/components/LoadingState";
 import { AnalyzingBar } from "@/app/components/ai/AiKit";
 import { useUser } from "@/app/components/UserProvider";
 import { groupByRentRoll, type RentRollGroup } from "@/lib/financials/operating-statements/propertyGroups";
+import { TabButton } from "@/app/components/TabButton";
+import { READ_ONLY_USERS, type UserId } from "@/lib/users";
+import { TIER_HELP, type FlagItem } from "@/lib/financials/operating-statements/flagTier";
+import { FixList, type FixMarks } from "./FixList";
 
 type ReviewMonth = {
   period: number; monthLabel: string; flags: string[]; billing?: string;
   actual: number; budget: number | null; variance: number | null;
   note: string | null; noteSource?: "ai" | "user" | null;
+  tier?: "fix" | "look"; verdict?: "fix"; shortfall?: string;
 };
 type ReviewLine = { lineKey: string; section: string; line: string; months: ReviewMonth[] };
 type ReviewIssue = {
@@ -44,70 +55,13 @@ type ReviewProperty = {
   latestPeriod: number; latestMonthLabel: string; monthsCovered: number;
   lines: ReviewLine[]; flaggedMonthCount: number; issues: ReviewIssue[];
 };
-type ReviewResult = { year: number; generatedAt: string; properties: ReviewProperty[] };
+type ReviewResult = { year: number; generatedAt: string; properties: ReviewProperty[]; items?: FlagItem[]; marks?: FixMarks };
 
 function money(v: number | null): string {
   if (v == null) return "—";
   const n = Math.round(v);
   const s = Math.abs(n).toLocaleString("en-US");
   return n < 0 ? `($${s})` : `$${s}`;
-}
-
-function exportPdf(data: ReviewResult, grouped: { group: RentRollGroup; rows: ReviewProperty[] }[]) {
-  const doc = new jsPDF({ unit: "pt", format: "letter" });
-  const W = doc.internal.pageSize.getWidth();
-  const H = doc.internal.pageSize.getHeight();
-  const M = 40;
-  let y = M;
-  const ensure = (h: number) => { if (y + h > H - M) { doc.addPage(); y = M; } };
-  const totalMonths = data.properties.reduce((s, p) => s + p.flaggedMonthCount, 0);
-  const withFlags = data.properties.filter((p) => p.flaggedMonthCount > 0).length;
-
-  doc.setFont("helvetica", "bold"); doc.setFontSize(16);
-  doc.text(`Flags to Investigate — ${data.year}`, M, y); y += 20;
-  doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(120);
-  doc.text(`Operating Statements · generated ${new Date(data.generatedAt).toLocaleString()} · ${totalMonths} flagged line-months across ${withFlags} properties`, M, y);
-  doc.setTextColor(0); y += 20;
-
-  for (const { group, rows } of grouped) {
-    if (!rows.some((p) => p.flaggedMonthCount > 0)) continue;
-    ensure(30);
-    doc.setFont("helvetica", "bold"); doc.setFontSize(12.5); doc.setTextColor(11, 74, 125);
-    doc.text(group.toUpperCase(), M, y); y += 5;
-    doc.setDrawColor(11, 74, 125); doc.setLineWidth(1.2); doc.line(M, y, W - M, y);
-    doc.setLineWidth(0.5); doc.setTextColor(0); y += 14;
-
-    for (const p of rows) {
-      if (!p.flaggedMonthCount) continue;
-      ensure(28);
-      doc.setFont("helvetica", "bold"); doc.setFontSize(11.5);
-      doc.text(`${p.propertyCode} — ${p.propertyName} · ${p.flaggedMonthCount} flagged line-month${p.flaggedMonthCount === 1 ? "" : "s"}`, M, y);
-      y += 6; doc.setDrawColor(210); doc.line(M, y, W - M, y); y += 12;
-      for (const l of p.lines) {
-        ensure(16);
-        doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.setTextColor(0);
-        doc.text(`• ${l.line}`, M + 10, y);
-        doc.setFont("helvetica", "normal"); doc.setTextColor(120);
-        doc.text(`(${l.section})`, M + 12 + doc.getTextWidth(`• ${l.line} `), y);
-        y += 12;
-        for (const mo of l.months) {
-          ensure(24);
-          doc.setTextColor(40); doc.setFont("helvetica", "bold"); doc.setFontSize(9);
-          doc.text(`${mo.monthLabel}:`, M + 22, y);
-          doc.setFont("helvetica", "normal"); doc.setTextColor(90);
-          doc.text(`${money(mo.actual)}  ·  Budget ${money(mo.budget)}  ·  Var ${money(mo.variance)}`, M + 22 + doc.getTextWidth(`${mo.monthLabel}:  `), y);
-          y += 11;
-          for (const wl of doc.splitTextToSize(`Looks off: ${mo.flags.join("; ")}`, W - 2 * M - 36) as string[]) { ensure(11); doc.text(wl, M + 30, y); y += 10; }
-          if (mo.note) for (const nl of doc.splitTextToSize(`Note: ${mo.note}`, W - 2 * M - 36) as string[]) { ensure(11); doc.text(nl, M + 30, y); y += 10; }
-          y += 3;
-        }
-        y += 4;
-      }
-      y += 8;
-    }
-    y += 6;
-  }
-  doc.save(`Operating Statements - Flags to Investigate - ${data.year}.pdf`);
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -124,6 +78,8 @@ type Item = {
   reasons: string[]; billing?: string;
   note: string | null; noteSource: "ai" | "user" | null;
   missingType?: ReviewIssue["type"]; expected?: number;
+  /** To Fix (a known error) or To Look At. */
+  tier: "fix" | "look";
 };
 
 function itemsFor(p: ReviewProperty): Item[] {
@@ -133,7 +89,7 @@ function itemsFor(p: ReviewProperty): Item[] {
       id: `m::${iss.lineKey}::${iss.period}`, kind: "missing",
       lineKey: iss.lineKey, line: iss.line, section: iss.section, period: iss.period,
       actual: 0, budget: null, variance: null, reasons: [], note: null, noteSource: null,
-      missingType: iss.type, expected: iss.expected,
+      missingType: iss.type, expected: iss.expected, tier: "fix",
     });
   }
   for (const l of p.lines) for (const m of l.months) {
@@ -143,6 +99,7 @@ function itemsFor(p: ReviewProperty): Item[] {
       actual: m.actual, budget: m.budget, variance: m.variance,
       reasons: m.flags.filter((f) => f !== m.billing), billing: m.billing,
       note: m.note, noteSource: m.note ? (m.noteSource ?? "ai") : null,
+      tier: m.billing || m.verdict === "fix" ? "fix" : "look",
     });
   }
   return out;
@@ -151,7 +108,7 @@ function itemsFor(p: ReviewProperty): Item[] {
 /** Within a month: missing postings, then wrong billing (both errors of FACT),
  *  then the rest by the size of the variance — the order you'd work them in. */
 function rank(a: Item, b: Item): number {
-  const k = (i: Item) => (i.kind === "missing" ? 0 : i.billing ? 1 : 2);
+  const k = (i: Item) => (i.kind === "missing" ? 0 : i.billing ? 1 : i.tier === "fix" ? 2 : 3);
   return k(a) - k(b) || Math.abs(b.variance ?? b.expected ?? 0) - Math.abs(a.variance ?? a.expected ?? 0);
 }
 
@@ -182,6 +139,13 @@ export default function OperatingStatementsReviewPage() {
   const [forceReexplain, setForceReexplain] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const [emailMsg, setEmailMsg] = useState<string | null>(null);
+  // The list leads with what must be FIXED, portfolio-wide.
+  const [view, setView] = useState<"fix" | "look" | "property">("fix");
+  const [marks, setMarks] = useState<FixMarks>({});
+  const [marking, setMarking] = useState<Set<string>>(new Set());
+  // Randy is read-only while onboarding: he can tick an item fixed, but not
+  // dismiss, note or run auto-explain (the server refuses those).
+  const readOnly = !!user && READ_ONLY_USERS.has(user.id as UserId);
 
   const load = useCallback((quiet = false) => {
     if (!quiet) setLoading(true);
@@ -192,7 +156,7 @@ export default function OperatingStatementsReviewPage() {
         // Fresh data already leaves out everything dismissed on the server, so
         // the session's dimmed rows go with it — keeping them would subtract
         // them from the counts a second time.
-        else { setData(j); setError(null); setResolved(new Set()); }
+        else { setData(j); setError(null); setResolved(new Set()); setMarks(j.marks ?? {}); }
       })
       .catch((e) => setError(e?.message ?? "Failed to load"))
       .finally(() => setLoading(false));
@@ -350,6 +314,26 @@ export default function OperatingStatementsReviewPage() {
     }
   }, [year]);
 
+  const mark = useCallback(async (id: string, fixed: boolean) => {
+    setMarking((s) => new Set(s).add(id));
+    try {
+      const j = await fetch("/api/financials/operating-statements/review/fix", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ year, id, fixed }),
+      }).then((r) => r.json());
+      if (j.error) throw new Error(j.error);
+      setMarks(j.marks ?? {});
+    } catch {
+      alert("Couldn't save that — please try again.");
+    } finally {
+      setMarking((s) => { const n = new Set(s); n.delete(id); return n; });
+    }
+  }, [year]);
+
+  const allItems = data?.items ?? [];
+  const fixCount = allItems.filter((i) => i.tier === "fix").length;
+  const lookCount = allItems.filter((i) => i.tier === "look").length;
+  const fixedCount = allItems.filter((i) => i.tier === "fix" && marks[i.id]).length;
+
   const statementHref = (period: number) => prop
     ? `/financials/operating-statements?key=${encodeURIComponent(prop.key)}&year=${year}&period=${period}`
     : "#";
@@ -358,8 +342,9 @@ export default function OperatingStatementsReviewPage() {
     <main style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <PageHeader title="Flags to Investigate"
         info={<>
-          Work through one property at a time. Each row is a line that looks off that month — what posted, what was budgeted, and why it&rsquo;s on the list.{" "}
-          <b>Dismiss</b> it once you&rsquo;ve checked it, or write a note — the goal is an empty list.
+          <b>To Fix</b> lists every known error across the portfolio: a bill not posted, a tenant billed off the rent roll, a GL that doesn&rsquo;t tie, or a charge auto-explain found miscoded. Fix these first.{" "}
+          <b>To Look At</b> is what moved against its own history and may be fine. Being off budget alone is never flagged.{" "}
+          Every item says why it&rsquo;s flagged and what to do; tick it once fixed.
         </>}
         pickers={
           <HeaderSelect value={String(year)} onChange={(v) => { setYear(Number(v)); setPropKey(null); setResolved(new Set()); }} ariaLabel="Year" displayLabel={String(year)}>
@@ -367,7 +352,7 @@ export default function OperatingStatementsReviewPage() {
           </HeaderSelect>
         }
         actions={<>
-          <button className="btn ai" onClick={() => runExplain(pairsFor(flat))} disabled={!portfolioOpen || !!explaining}
+          {!readOnly && <><button className="btn ai" onClick={() => runExplain(pairsFor(flat))} disabled={!portfolioOpen || !!explaining}
             title="Write an AI note for every flagged line across every property (skips lines already explained unless re-explain is ticked)">
             <Sparkles size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0, verticalAlign: "-3px", marginRight: 4 }} />Explain All Properties
           </button>
@@ -378,12 +363,13 @@ export default function OperatingStatementsReviewPage() {
           <button className="btn" onClick={emailChecklist} disabled={emailing}
             title="Email the printable checklist — every property's open items, missing postings first. Sent automatically after each import.">
             {emailing ? "Sending…" : "Email checklist"}
-          </button>
+          </button></>}
           <DownloadMenu
             disabled={!portfolioOpen}
             items={[
-              { label: "Checklist (Excel)", description: "Every property's open items, with a box to tick — the same file the import emails", href: `/api/financials/operating-statements/review/checklist?year=${year}` },
-              { label: "Checklist (PDF)", description: "Every property, grouped like the rent roll", onClick: () => data && exportPdf(data, ordered.map((g) => ({ group: g.group, rows: g.rows }))) },
+              { label: "Errors to Fix (PDF)", description: "Every known error, grouped by property — why, what to do, a box to tick", href: `/api/financials/operating-statements/review/checklist?year=${year}&format=pdf&tiers=fix&snapshot=1` },
+              { label: "Fix + Look At (PDF)", description: "The errors first, then everything to look at", href: `/api/financials/operating-statements/review/checklist?year=${year}&format=pdf&tiers=all&snapshot=1` },
+              { label: "Checklist (Excel)", description: "Every open item, To Fix first — the same file the import emails", href: `/api/financials/operating-statements/review/checklist?year=${year}&snapshot=1` },
             ]}
           />
         </>} />
@@ -405,6 +391,24 @@ export default function OperatingStatementsReviewPage() {
         <div className="card muted small" style={{ padding: 18 }}>No properties with an uploaded GL for {year}.</div>
       ) : (
         <>
+          <div className="pills" style={{ justifyContent: "flex-start" }}>
+            <StatPill label="To fix" value={fixCount - fixedCount} sub={fixedCount ? `${fixedCount} marked fixed` : "known errors"} accent={fixCount - fixedCount ? "var(--c-b91c1c)" : "var(--c-15803d)"} />
+            <StatPill label="To look at" value={lookCount} sub="looks off vs its history" accent={lookCount ? "var(--c-b45309)" : undefined} />
+            <StatPill label="Properties with errors" value={new Set(allItems.filter((i) => i.tier === "fix").map((i) => i.propertyKey)).size} sub={`of ${flat.length}`} />
+          </div>
+          <div style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--border)" }}>
+            <TabButton active={view === "fix"} onClick={() => setView("fix")}>To Fix · {fixCount}</TabButton>
+            <TabButton active={view === "look"} onClick={() => setView("look")}>To Look At · {lookCount}</TabButton>
+            <TabButton active={view === "property"} onClick={() => setView("property")}>By Property</TabButton>
+          </div>
+          {view !== "property" && (
+            <>
+              <div className="muted small">{TIER_HELP[view]}</div>
+              <FixList items={allItems} tier={view} year={year} marks={marks} busy={marking}
+                onMark={view === "fix" ? mark : undefined} />
+            </>
+          )}
+          {view === "property" && <>
           {/* THE ONE CONTROL THE PAGE IS DRIVEN BY — the property — plus the
               two buttons that make it a walk-through rather than a lookup. */}
           <div className="card" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -414,7 +418,8 @@ export default function OperatingStatementsReviewPage() {
                 <optgroup key={g.group} label={g.group}>
                   {g.rows.map((p) => {
                     const n = openCount(p);
-                    return <option key={p.key} value={p.key}>{p.propertyCode} — {p.propertyName} · {n ? `${n} open` : "clear"}</option>;
+                    const f = allItems.filter((i) => i.propertyKey === p.key && i.tier === "fix").length;
+                    return <option key={p.key} value={p.key}>{p.propertyCode} — {p.propertyName} · {n ? `${f} to fix · ${n - f} to look at` : "clear"}</option>;
                   })}
                 </optgroup>
               ))}
@@ -441,8 +446,8 @@ export default function OperatingStatementsReviewPage() {
           </div>
 
           <div className="pills" style={{ justifyContent: "flex-start" }}>
-            <StatPill label="Open here" value={openHere} accent={openHere ? "var(--c-b45309)" : "var(--c-15803d)"} />
-            <StatPill label="Not posted" value={missingHere} accent={missingHere ? "var(--c-b91c1c)" : undefined} />
+            <StatPill label="To fix here" value={items.filter((i) => i.tier === "fix" && !resolved.has(i.id)).length} accent={items.some((i) => i.tier === "fix" && !resolved.has(i.id)) ? "var(--c-b91c1c)" : "var(--c-15803d)"} sub={missingHere ? `${missingHere} not posted` : undefined} />
+            <StatPill label="To look at here" value={items.filter((i) => i.tier === "look" && !resolved.has(i.id)).length} accent={openHere ? "var(--c-b45309)" : undefined} />
             <StatPill label="Dismissed this session" value={resolved.size} accent={resolved.size ? "var(--c-15803d)" : undefined} />
             <StatPill label="Portfolio open" value={portfolioOpen - resolved.size} sub={`${flat.filter((p) => openCount(p) > 0).length} properties`} />
           </div>
@@ -491,7 +496,7 @@ export default function OperatingStatementsReviewPage() {
                           </td>
                         </tr>
                         {rows.map((it) => (
-                          <ItemRow key={it.id} it={it}
+                          <ItemRow key={it.id} it={it} readOnly={readOnly}
                             resolved={resolved.has(it.id)} busy={busy.has(it.id)}
                             editing={editing?.id === it.id ? editing.text : null}
                             onEdit={(text) => setEditing(text == null ? null : { id: it.id, text })}
@@ -519,14 +524,15 @@ export default function OperatingStatementsReviewPage() {
               </button>
             </div>
           )}
+          </>}
         </>
       )}
     </main>
   );
 }
 
-function ItemRow({ it, resolved, busy, editing, onEdit, onSaveNote, onResolve, href }: {
-  it: Item; resolved: boolean; busy: boolean; editing: string | null;
+function ItemRow({ it, resolved, busy, editing, onEdit, onSaveNote, onResolve, href, readOnly }: {
+  it: Item; resolved: boolean; busy: boolean; editing: string | null; readOnly?: boolean;
   onEdit: (text: string | null) => void; onSaveNote: (text: string) => void;
   onResolve: (dismissed: boolean) => void; href: string;
 }) {
@@ -537,6 +543,9 @@ function ItemRow({ it, resolved, busy, editing, onEdit, onSaveNote, onResolve, h
       <td style={{ ...tdL, whiteSpace: "normal", minWidth: 180 }}>
         <Link href={href} style={{ color: "var(--text)", fontWeight: 700, textDecoration: resolved ? "line-through" : "none" }}>{it.line}</Link>
         <div className="muted" style={{ fontSize: "var(--fs-11-5)" }}>{it.section}</div>
+        <div style={{ fontSize: "var(--fs-11)", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", marginTop: 3, color: it.tier === "fix" ? "var(--c-b91c1c)" : "var(--c-b45309)" }}>
+          {it.tier === "fix" ? "To fix" : "To look at"}
+        </div>
       </td>
       <td style={td}>{money(it.actual)}</td>
       <td style={{ ...td, color: "var(--muted)" }}>{missing ? <span title="Budgeted or scheduled year to date">~{money(it.expected ?? null)}</span> : money(it.budget)}</td>
@@ -576,7 +585,7 @@ function ItemRow({ it, resolved, busy, editing, onEdit, onSaveNote, onResolve, h
         )}
       </td>
       <td style={{ ...td, whiteSpace: "nowrap" }}>
-        {editing == null && (
+        {editing == null && !readOnly && (
           <div style={{ display: "inline-flex", gap: 6 }}>
             {!missing && !resolved && (
               <button className="btn" disabled={busy} onClick={() => onEdit(it.note ?? "")} style={{ fontSize: "var(--fs-12)", padding: "4px 10px" }}
