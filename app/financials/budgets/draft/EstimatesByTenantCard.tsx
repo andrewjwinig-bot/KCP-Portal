@@ -383,7 +383,7 @@ function CamWorksheet({ b, year, ry, final }: { b: NonNullable<Extract<NonNullab
           const off: React.CSSProperties = l.billed ? {} : { textDecoration: "line-through", color: "var(--muted)" };
           return (
             <tr key={l.label}>
-              <td style={{ ...lab, ...off }}>{l.label}{l.billed && l.adminExcluded ? " †" : ""}{l.from === "ratio" ? " *" : ""}</td>
+              <td style={{ ...lab, ...off }}>{l.label}{l.billed && l.adminExcluded ? " †" : ""}{l.from === "ratio" ? " *" : ""}{l.from === "snow-avg" ? " ‡" : ""}</td>
               <td style={{ ...num, ...off, fontWeight: l.billed ? 700 : 400 }}>{n0(l.budget)}</td>
             </tr>
           );
@@ -401,6 +401,7 @@ function CamWorksheet({ b, year, ry, final }: { b: NonNullable<Extract<NonNullab
         {b.adminPct ? kv(`Administrative fee ${b.adminPct}%${adminEx.length ? ` († excluded — on ${money0(b.adminBase ?? 0)})` : ""}`, money0(b.admin)) : null}
         {kv("Total tenant expense / budget", money0(b.year), true)}
         {Math.abs(final - b.year) >= 1 && kv("After the recovery-ratio check", money0(final), false, UP)}
+        {lines.some((l) => l.from === "snow-avg") && <tr><td colSpan={2} style={{ ...lab, color: "var(--muted)", fontSize: "var(--fs-11)", paddingTop: 4 }}>‡ trailing 3-year average, no growth</td></tr>}
         {lines.some((l) => l.from === "ratio") && <tr><td colSpan={2} style={{ ...lab, color: "var(--muted)", fontSize: "var(--fs-11)", paddingTop: 4 }}>* no budget line found — grown at the pool&apos;s rate</td></tr>}
       </tbody>
     </table>

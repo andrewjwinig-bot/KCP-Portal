@@ -45,7 +45,7 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
         sum += v; priorSum += pv;
         out.push({ key: `${p}:${l.label}`, label: `${l.label}${l.from === "ratio" ? " *" : ""}`, part: p,
           priorPool: l.actual, pool: l.budget, annual: v, prior: pv,
-          struck: !l.billed, note: !l.billed ? "Excluded by lease" : undefined });
+          struck: !l.billed, note: !l.billed ? "Excluded by lease" : l.from === "snow-avg" ? "Budget is the trailing 3-year average" : undefined });
       }
       if (b.adminPct && (Math.abs(b.admin) >= 0.5)) {
         const priorBase = billed.filter((l) => !l.adminExcluded).reduce((a, l) => a + l.actual, 0);

@@ -3548,6 +3548,22 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   (`reimbursable-expense`), as the 2026 Office Works workbook lays them out.
   NOI is unchanged — the expenses were netted against the reimbursements
   before; now they read as expenses.
+- **SNOW IS BUDGETED AT ITS TRAILING THREE-YEAR AVERAGE, NO GROWTH** (owner,
+  11/2026: "lets do snow on a trailing 3 year average and make it very clear
+  thats how its calculated"; `snowAverage.ts`, pinned by its test, source
+  `snow-avg` in `draft.ts`). Every expense-side snow line: the two complete
+  years before the basis year from their GLs (`assembledGlConsolidated`, a
+  year whose GL stops short of December is left out) and the basis year's
+  REPROJECTION, averaged MONTH BY MONTH so the season keeps its shape; fewer
+  than two years → the ordinary +3%. Sub-lines average per account. A typed
+  figure still wins (9000's $4,000 × 4). Said in words where it is read: the
+  line's comment ("Trailing 3-year average, no growth: 2024 $44,290 · 2025
+  $47,294 · 2026 $22,900 (reproj.) = $38,161 a year …"), its ⓘ (each year and
+  the average), and on CAM Estimates by Tenant (‡ on the worksheet hover,
+  "Budget is the trailing 3-year average" in the breakdown — `CamLineSource`
+  `snow-avg`, only while the line is untyped). The 2026 estimates were built
+  on 2024's GL with snow zeroed out (the owner's workbooks), which is why
+  snow reads as the big driver of 2027's increases.
 - **2010 GROWS OFF THE LAST TWELVE MONTHS OF ACTUALS, not the reprojection**
   (`T12_BASIS` / `t12Basis` in `draft.ts`; owner: "a lot of 2010 budget is
   just carrying over last years budget"). The reprojection is actual to date
