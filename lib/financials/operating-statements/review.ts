@@ -92,6 +92,8 @@ export type ReviewIssue = {
   monthLabel: string;
   /** Roughly how much is expected (budgeted YTD, or scheduled debt). */
   expected: number;
+  /** A monthly obligation (the management fee) with nothing posted THIS month. */
+  monthly?: boolean;
 };
 
 /** A property with its flagged lines (each carrying its flagged months). */
@@ -213,8 +215,9 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
     // checked and ruled out ("no insurance bill this month, it's annual") sat
     // on it for good. The page is meant to be chipped down to nothing.
     const issues: ReviewIssue[] = [];
-    const hasDebt = statementMax.sections.some((sec) => sec.role === "debt-service" && sec.lines.length);
-    for (let M = hasDebt ? firstMonth : max; M <= max; M++) {
+    // Every month is asked: debt is scheduled monthly, and so is the management
+    // fee (a $0 month is a missing entry).
+    for (let M = firstMonth; M <= max; M++) {
       const st = monthStatement(M);
       await markMissingDebt(st, m.key, m.propertyCode, year, M, await debtFor(M), undefined, await splitsFor(M));
       const dismissedM = new Set(await getDismissedFlags(m.key, year, M).catch(() => [] as string[]));
@@ -222,13 +225,15 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
         for (const l of sec.lines) {
           const em = l.expectedMissing;
           if (!em) continue;
-          // Earlier months: debt only (the budget kind is YTD, asked at the latest).
-          if (M < max && em.basis !== "debt") continue;
+          // Earlier months: the monthly kinds only (debt, the management fee) —
+          // the YTD budget kind is asked at the latest month.
+          if (M < max && em.scope !== "period") continue;
           if (dismissedM.has(`${sec.name}::${l.label}`)) continue;
           issues.push({
             type: em.basis === "debt" ? "missing-debt" : "not-posted",
             lineKey: `${sec.name}::${l.label}`, section: sec.name, line: l.label,
             period: M, monthLabel: MONTHS[M - 1], expected: em.expected,
+            ...(em.basis === "budget" && em.scope === "period" ? { monthly: true } : {}),
           });
         }
       }

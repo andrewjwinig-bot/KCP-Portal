@@ -322,6 +322,17 @@ export function nothingPosted(
 const KNOWN_OBLIGATION =
   /(manage(?:ment)?\s*fee|mgmt\s*fee|insurance|real\s*estate\s*tax|\br\.?e\.?\s*tax|property\s*tax|\btaxes?\b|debt|mortgage)/i;
 
+/**
+ * THE MANAGEMENT FEE IS BILLED EVERY MONTH (owner: "if a management fee is 0
+ * then its clearly not posted"). LIK charges every building a percentage of
+ * that month's revenue, so a $0 month is a missing entry, never timing — unlike
+ * taxes or insurance, which post in lumps and are only "missing" when the whole
+ * year is $0.
+ */
+export function isManagementFeeLine(label: string): boolean {
+  return /(manage(?:ment)?\s*fees?|mgmt\s*fees?)/i.test(label);
+}
+
 export function isKnownObligation(l: { label: string; section?: string }): boolean {
   return KNOWN_OBLIGATION.test(l.label) || (!!l.section && KNOWN_OBLIGATION.test(l.section));
 }

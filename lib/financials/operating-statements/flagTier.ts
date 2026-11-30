@@ -80,10 +80,14 @@ export function flagItems(r: ReviewResult): FlagItem[] {
         amount: Math.abs(i.expected), actual: 0, budget: i.expected || null, variance: i.expected ? -i.expected : null,
         why: debt
           ? `The loan schedule has a ${money(i.expected)} payment due in ${i.monthLabel} and nothing is posted to ${i.line}.`
-          : `Nothing is posted to ${i.line} this year, and it is a bill that always comes — the budget expects about ${money(i.expected)} by ${i.monthLabel}.`,
+          : i.monthly
+            ? `${i.line} is $0 for ${i.monthLabel}. LIK bills the fee every month, so the entry was not posted${i.expected ? ` (budget about ${money(i.expected)})` : ""}.`
+            : `Nothing is posted to ${i.line} this year, and it is a bill that always comes — the budget expects about ${money(i.expected)} by ${i.monthLabel}.`,
         todo: debt
           ? "Post the payment from the lender's statement (interest and principal), or confirm the loan was paid off or refinanced and dismiss it."
-          : "Find the bill (AvidXchange / Skyline AP) and post it to this line, or confirm it does not apply this year and dismiss it.",
+          : i.monthly
+            ? `Post ${i.monthLabel}'s management fee (the % of the month's revenue) to 6610, and make sure 2010's 4510 entry carries it too.`
+            : "Find the bill (AvidXchange / Skyline AP) and post it to this line, or confirm it does not apply this year and dismiss it.",
         note: null, noteSource: null,
       });
     }

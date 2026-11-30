@@ -69,3 +69,14 @@ describe("the billing '?' on a statement line", () => {
     expect(billingFlagReason(res, "cam", FLAG_MIN_DOLLARS)).toBeNull();
   });
 });
+
+describe("recoveries off the tenants' estimates are a known error at $100", () => {
+  it("flags $150 of untied CAM estimates, which base rent's floor would not", () => {
+    const res = run([unit({ unitRef: "1100-30", tenant: "Ferry Good", opexMonth: 400 })], { "1100-30": 250 });
+    expect(billingFlagReason(res, "cam", FLAG_MIN_DOLLARS)).toContain("1 suite does not tie");
+  });
+  it("leaves under $100 alone", () => {
+    const res = run([unit({ unitRef: "1100-30", tenant: "Ferry Good", opexMonth: 400 })], { "1100-30": 350 });
+    expect(billingFlagReason(res, "cam", FLAG_MIN_DOLLARS)).toBeNull();
+  });
+});

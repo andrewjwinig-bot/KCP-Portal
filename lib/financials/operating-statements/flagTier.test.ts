@@ -63,3 +63,19 @@ describe("flagItems — To Fix vs To Look At", () => {
     expect(Buffer.from(buf).subarray(0, 4).toString()).toBe("%PDF");
   });
 });
+
+import { isManagementFeeLine } from "./flagRules";
+describe("the management fee is billed every month", () => {
+  it("recognises the chart's spellings", () => {
+    expect(isManagementFeeLine("Management Fee")).toBe(true);
+    expect(isManagementFeeLine("Mgmt Fees - Other")).toBe(true);
+    expect(isManagementFeeLine("Building Maintenance")).toBe(false);
+  });
+  it("a $0 fee month is To Fix, said as this month's entry", () => {
+    const items = flagItems(result([prop({
+      issues: [{ type: "not-posted", lineKey: "Exp::Management Fee", section: "Exp", line: "Management Fee", period: 8, monthLabel: "Aug", expected: 1800, monthly: true }],
+    })]));
+    expect(items[0].tier).toBe("fix");
+    expect(items[0].why).toContain("$0 for Aug");
+  });
+});

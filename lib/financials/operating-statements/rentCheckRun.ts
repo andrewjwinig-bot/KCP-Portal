@@ -183,6 +183,16 @@ const dollars = (v: number) => `$${Math.round(Math.abs(v)).toLocaleString("en-US
  * and so does a rate change that left nine suites $60 short each, which is the
  * more interesting of the two and would never clear a per-suite test.
  */
+/**
+ * A RECOVERY BILLED OFF THE TENANTS' ESTIMATES IS A KNOWN ERROR AT A LOWER BAR
+ * (owner: "if the sum of recoveries doesnt match the tenant estimates that would
+ * be a ! … we would need to look into that"). CAM / RET / insurance estimates
+ * are fixed monthly charges, so the GL should tie to the rent roll's columns to
+ * the dollar; $100 of untied estimates across the line is worth looking into,
+ * where base rent keeps the general floor.
+ */
+export const RECOVERY_BILLING_MIN_DOLLARS = 100;
+
 export function billingFlagReason(
   res: RentCheckResult,
   basis: RentCheckBasis,
@@ -192,7 +202,8 @@ export function billingFlagReason(
   const off = res.rows.filter((r) => MISMATCH.has(r.status));
   if (!off.length) return null;
   const total = off.reduce((s, r) => s + Math.abs(r.variance), 0);
-  if (total < minDollars) return null;
+  const floor = basis === "base" ? minDollars : Math.min(minDollars, RECOVERY_BILLING_MIN_DOLLARS);
+  if (total < floor) return null;
   const worst = [...off].sort((a, b) => Math.abs(b.variance) - Math.abs(a.variance));
   const named = worst.slice(0, maxNamed)
     .map((r) => `${r.tenant || r.unitRef} (${STATUS_WORD[r.status] ?? r.status} ${dollars(r.variance)})`);
