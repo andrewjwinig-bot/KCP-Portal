@@ -4277,7 +4277,11 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     snow, named with the project and its term ("adds $X a month — your share of
     the capital cost for the parking lot paving (2021), newly amortized into
     CAM, billed 2026–2031"). The breakdown modal carries the project's ⓘ
-    (`CapexInfo`). **Brookwood's is NOT new either** (owner, 12/2026): billed
+    (`CapexInfo`). **A CURRENT ESTIMATE SET IN ERROR IS SAID FIRST**
+    (`ESTIMATE_ERROR_NOTES` in `estimateWhy.ts`, keyed unit ref → that
+    estimate's year): Wawa at Brookwood's 2026 RET / INS were the 2025 recon
+    BALANCE ($64 / $116 a month), not the full share — so 2027's ~$1,000 RET
+    reads as a correction. **Brookwood's is NOT new either** (owner, 12/2026): billed
     since 2021 INSIDE Parking Lot Maintenance (2024: $55,597.44 = $46,353.44 +
     $9,244.00 of repairs), 2025 skipped (`recoveredSince`, `missedYears`), so
     2025 NOT billed late — the term runs to 2031 instead of 2030 to add it on (owner); its why reads "billed since 2021 through 2031 … billed at year-end inside

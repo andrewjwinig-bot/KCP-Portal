@@ -38,8 +38,27 @@ export function budgetNoteIndex(sections: NoteSection[] | undefined, notes: Reco
   };
 }
 
+/** A tenant whose CURRENT estimate was set in error, keyed unit ref → the
+ *  year of that estimate. Said first, so the jump from it is read as a
+ *  correction, not an increase (owner, 12/2026). Wawa at Brookwood: the 2026
+ *  estimate workbook's CAM EST BILLING row pointed at Wawa's 2025 recon
+ *  BALANCE DUE ($771 RET, $1,394 INS) instead of its full-year share ($11,775,
+ *  $3,206), so 2026 billed $64 and $116 a month against 2025's $917 RET. */
+export const ESTIMATE_ERROR_NOTES: Record<string, { year: number; text: string }> = {
+  "2300-1883": {
+    year: 2026,
+    text: "The 2026 RET and INS estimates were set too low in error ($64 and $116 a month — the 2025 reconciliation balance, not the full year's share; 2025 was $917 a month for RET). The new estimate returns to the full share, and the 2026 reconciliation will bill the difference.",
+  },
+};
+
 /** The explanation, as short sentences. */
 export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budgetNoteIndex>): string[] {
+  const err = ESTIMATE_ERROR_NOTES[e.unitRef];
+  const lead = err && ry != null && err.year === ry + 1 ? [err.text] : [];
+  return [...lead, ...whyOf(e, ry, notes)];
+}
+
+function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budgetNoteIndex>): string[] {
   const m = e.method;
   if (e.overridden) return [e.overrideNote ? `Set by hand: ${e.overrideNote}` : "Set by hand."];
   if (!e.now || e.now.total < 0.5 || e.next.total < 0.5 || Math.abs(e.change) < 1) return [e.reason];
