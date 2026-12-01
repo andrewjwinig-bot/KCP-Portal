@@ -4746,6 +4746,17 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   it is built; a building reads it, else builds the condo's draft once.
   2026's quarterly fees (`CONDO_FEES_PRIOR`) were typed in the workbook at a
   6 : 7 : 7 : 7 split, not SF — 2027 is SF.
+  **SPLIT 6 : 7 : 7 : 7, NOT SF** (owner: "use the 6 7 7 7 i think thats like a
+  loosely rounded version of sq feet"; `parts` on `CONDO_UNITS`) — 2026's
+  fees were exactly 6/27 and 7/27. **Greg types the reserve contribution**
+  (the card's input). **Building 3 is Jefferson's, and its invoice is
+  GENERATED, then emailed to DREW to send on — never to Jefferson directly**
+  (`condoInvoice.ts` PDF in the invoice look, `CF3630MMYY`, dated / due the
+  quarter's 1st; `condoInvoiceSend.ts`, from the 15th of the month before each
+  quarter, once a quarter — `condo-invoices`, run by `/api/cron/quarterly-cam`;
+  `CONDO_INVOICE_TO` overrides). The amount is the condo draft's kept fee for
+  the year, else `CONDO_FEES_PRIOR`. The card links the PDF (`GET
+  /api/financials/budgets/condo-fees?invoice=1&year=&quarter=`).
 - **EVERY PROPERTY'S SKYLINE BUDGET IMPORT IS THE TEAM'S OWN LAYOUT**
   (owner, 12/2026: "the area inside the box is what gets imported to skyline
   … everything outside the shaded box is to help me verify … they need to

@@ -8,8 +8,9 @@
 // someone else and is INVOICED its quarterly fee. The association's budget is
 // its expense lines (Greg types them on the condo's draft) plus the 3%
 // management fee and any capital-reserve contribution; the year's
-// assessments cover exactly that, split by each building's share of the
-// association's SF (the workbook's "Building %", ROUND(SF ÷ total, 4)), paid
+// assessments cover exactly that, split 6 : 7 : 7 : 7 (owner, 12/2026: "use
+// the 6 7 7 7 i think thats like a loosely rounded version of sq feet" — the
+// 2026 fees were exactly 6/27 and 7/27 of the total), paid
 // QUARTERLY in January, April, July and October. Each building's quarterly fee
 // becomes its budget's "Other-Condo Fee" (6990-8502) in those months.
 //
@@ -19,12 +20,15 @@
 /** The association's buildings and their SF as the condo budget carries them
  *  (the 2026 workbook's Adjusted sheet) — the declaration's, not the rent
  *  roll's, which measures rentable space. */
-export const CONDO_UNITS: { code: string; name: string; sf: number; owned: boolean }[] = [
-  { code: "3610", name: "Building 1", sf: 43_742, owned: true },
-  { code: "3620", name: "Building 2", sf: 49_538, owned: true },
-  { code: "3630", name: "Building 3", sf: 49_538, owned: false },
-  { code: "3640", name: "Building 4", sf: 49_538, owned: true },
+export const CONDO_UNITS: { code: string; name: string; sf: number; parts: number; owned: boolean }[] = [
+  { code: "3610", name: "Building 1", sf: 43_742, parts: 6, owned: true },
+  { code: "3620", name: "Building 2", sf: 49_538, parts: 7, owned: true },
+  { code: "3630", name: "Building 3", sf: 49_538, parts: 7, owned: false },
+  { code: "3640", name: "Building 4", sf: 49_538, parts: 7, owned: true },
 ];
+
+/** Building 3 is Jefferson's — invoiced its quarterly fee (condoInvoice.ts). */
+export const BUILDING_3_OWNER = "Jefferson";
 
 /** The condo statement's key and its Skyline property code. */
 export const CONDO_KEY = "CONDO";
@@ -46,10 +50,10 @@ export const CONDO_FEES_PRIOR: Record<number, Record<string, number>> = {
 
 export type CondoUnitFee = {
   code: string; name: string; sf: number; owned: boolean;
-  /** Share of the association, 4 decimals (0.2274) — as the workbook shows it. */
+  /** Share of the association, 4 decimals (0.2222) — for display. */
   pct: number;
-  /** The exact share (SF ÷ total) the money is figured on, so the four add to
-   *  100% — the 4-place figures add to 99.99%. */
+  /** The exact share (parts ÷ 27) the money is figured on, so the four add to
+   *  100% — the 4-place figures do not. */
   share: number;
   quarterly: number;
   annual: number;
@@ -76,8 +80,8 @@ export type CondoFees = {
 };
 
 export function unitShares(units = CONDO_UNITS): { code: string; pct: number }[] {
-  const tot = units.reduce((s, u) => s + u.sf, 0);
-  return units.map((u) => ({ code: u.code, pct: tot ? Math.round((u.sf / tot) * 1e4) / 1e4 : 0 }));
+  const tot = units.reduce((s, u) => s + u.parts, 0);
+  return units.map((u) => ({ code: u.code, pct: tot ? Math.round((u.parts / tot) * 1e4) / 1e4 : 0 }));
 }
 
 /** The year's assessments: what covers the expenses, the reserve and a 3%
@@ -86,10 +90,10 @@ export function unitShares(units = CONDO_UNITS): { code: string; pct: number }[]
 export function computeCondoFees(year: number, expenses: number, reserve = 0, mgmtPct = CONDO_MGMT_PCT): CondoFees {
   const need = Math.max(0, expenses + reserve) / (1 - mgmtPct / 100);
   const shares = unitShares();
-  const totSf = CONDO_UNITS.reduce((s, u) => s + u.sf, 0);
+  const totParts = CONDO_UNITS.reduce((s, u) => s + u.parts, 0);
   const units: CondoUnitFee[] = CONDO_UNITS.map((u) => {
     const pct = shares.find((s) => s.code === u.code)!.pct;
-    const share = totSf ? u.sf / totSf : 0;
+    const share = totParts ? u.parts / totParts : 0;
     const quarterly = Math.round((need * share) / 4);
     return { ...u, pct, share, quarterly, annual: quarterly * 4, prior: CONDO_FEES_PRIOR[year - 1]?.[u.code] ?? null };
   });

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { autoSendQuarterly, remindOverdueQuarters } from "@/lib/cam/retail/quarterlySend";
 import { sendCapexJeReminders } from "@/lib/cam/retail/capexJeReminderSend";
 import { cronAuthorized } from "@/lib/cronAuth";
+import { sendCondoInvoiceToDrew } from "@/lib/financials/budgets/condoInvoiceSend";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,5 +30,8 @@ export async function GET(req: Request) {
   // Each December 1st through the term: the capitalized CAM project's journal
   // entry (2300's 2021 paving, 2026–2031).
   const jeReminders = await sendCapexJeReminders().catch(() => []);
-  return NextResponse.json({ results, reminded, jeReminders });
+  // Building 3's quarterly condo invoice, to Drew to send on (from the 15th
+  // of the month before each quarter; once a quarter).
+  const condoInvoice = await sendCondoInvoiceToDrew().catch((e) => `failed: ${e instanceof Error ? e.message : e}`);
+  return NextResponse.json({ results, reminded, jeReminders, condoInvoice });
 }
