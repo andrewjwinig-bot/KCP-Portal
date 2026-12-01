@@ -20,6 +20,7 @@ import { HoverCard } from "@/app/components/HoverCard";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { breakdownRows, type BRow } from "@/lib/financials/budgets/estimateBreakdown";
 import { budgetNoteIndex, plainWhy, speculative } from "@/lib/financials/budgets/estimateWhy";
+import WhyText from "@/app/components/WhyText";
 import { InfoPopover } from "@/app/components/InfoPopover";
 import type { EstimatePart } from "@/lib/financials/budgets/estimateOverrides";
 import { estimateRows, estimateTotals, skylineEstimateRows, type EstimateRow } from "@/lib/financials/budgets/estimatesByTenant";
@@ -248,7 +249,7 @@ function Row({ e, why, year, ry, showPrs, onOpen }: { e: EstimateRow; why: strin
         {signed(e.change)}{e.changePct != null && Math.abs(e.change) >= 0.5 && <div style={{ fontSize: "var(--fs-12)", fontWeight: 600 }}>{pctS(e.changePct)}</div>}
       </td>
       <td style={{ ...td, textAlign: "left", whiteSpace: "normal", minWidth: 260, paddingRight: 16, fontSize: "var(--fs-13-5)", lineHeight: 1.4 }}>
-        {why.map((w, i) => <div key={i}>{w}</div>)}
+        {why.map((w, i) => <div key={i}><WhyText text={w} /></div>)}
       </td>
     </tr>
   );
@@ -367,7 +368,7 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
           <div style={secLabel}>{year} monthly estimate</div>
           <div style={{ fontSize: 17, fontWeight: 800, marginTop: 2 }}>{e.tenant || "Spec tenant"} · <code style={SUITE}>{e.unitRef}</code></div>
           <div style={{ marginTop: 6, fontSize: "var(--fs-14)" }}>
-            <b style={{ color: tone(e.change) }}>{signed(e.change)} a month{e.changePct != null ? ` (${pctS(e.changePct)})` : ""}.</b> {why.join(" ")}
+            <b style={{ color: tone(e.change) }}>{signed(e.change)} a month{e.changePct != null ? ` (${pctS(e.changePct)})` : ""}.</b> {why.map((w, i) => <span key={i}>{i ? " " : ""}<WhyText text={w} /></span>)}
           </div>
         </div>
         <div style={{ padding: "12px 18px", display: "grid", gap: 12 }}>

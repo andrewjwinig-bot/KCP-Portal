@@ -51,6 +51,12 @@ export const ESTIMATE_ERROR_NOTES: Record<string, { year: number; text: string }
   },
 };
 
+/** A why sentence marks each expense name as **Name** so the page can draw
+ *  it bold; this strips the marks for plain text. */
+export function whyPlain(s: string): string {
+  return s.replace(/\*\*([^*]+)\*\*/g, "$1");
+}
+
 /** The explanation, as short sentences. */
 export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budgetNoteIndex>): string[] {
   const err = ESTIMATE_ERROR_NOTES[e.unitRef];
@@ -87,14 +93,14 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
       const c = capexByLabelAny(d.label);
       if (c?.recoveredSince || c?.billedBefore?.length) {
         const through = c.lastYear ? ` — billed through ${yy(c.lastYear)}` : "";
-        return `${name} (${mo(d.monthly, false)})${through}; was in Parking Lot Maint. at year-end, now monthly${tail}.`;
+        return `**${name}** (${mo(d.monthly, false)})${through}; was in Parking Lot Maint. at year-end, now monthly${tail}.`;
       }
       const term = c?.firstYear && c?.lastYear ? `, billed ${yy(c.firstYear)}–${yy(c.lastYear)}` : "";
-      return `${name} (${mo(d.monthly)}) — new capital amortization${term}${tail}.`;
+      return `**${name}** (${mo(d.monthly)}) — new capital amortization${term}${tail}.`;
     }
-    if (d.notInToday) return `${name} (${mo(d.monthly)}) — left out of ${ry != null ? `${yy(ry + 1)} ` : "this year's "}estimate${tail}.`;
-    const what = d.poolPct != null && Math.abs(d.poolPct) >= 1 ? `${name} ${d.poolPct > 0 ? "up" : "down"} ${Math.abs(d.poolPct).toFixed(0)}%`
-      : name;
+    if (d.notInToday) return `**${name}** (${mo(d.monthly)}) — left out of ${ry != null ? `${yy(ry + 1)} ` : "this year's "}estimate${tail}.`;
+    const what = d.poolPct != null && Math.abs(d.poolPct) >= 1 ? `**${name}** ${d.poolPct > 0 ? "up" : "down"} ${Math.abs(d.poolPct).toFixed(0)}%`
+      : `**${name}**`;
     return `${what} (${mo(d.monthly)})${tail}.`;
   });
   // No "this year's estimate was below what <recon year> cost" line: the
