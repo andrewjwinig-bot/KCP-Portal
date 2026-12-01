@@ -1548,6 +1548,11 @@ html:not([data-skin="studio"]) .btn > svg:first-child { margin-right: 6px; verti
 .os-note-add { opacity: 0.35; transition: opacity 0.15s; }
 tr:hover .os-note-add, .os-cell:focus-visible .os-note-add { opacity: 1; }
 
+/* Budget draft totals: full dollars on a wide grid, $49.1K when it is narrow. */
+.mk-short { display: none; }
+.money-scope { container-name: money; container-type: inline-size; }
+@container money (max-width: 1400px) { .mk-full { display: none; } .mk-short { display: inline; } }
+
 /* <Abbr>: the full name, or its shared short form (lib/ui/abbrev.ts) when the
    statement card or KPI tile holding it is narrow. */
 .ab-short { display: none; }

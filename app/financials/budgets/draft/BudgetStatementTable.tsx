@@ -83,6 +83,19 @@ const lab: React.CSSProperties = { textAlign: "left", verticalAlign: "middle", f
 const headR: React.CSSProperties = { textAlign: "right", whiteSpace: "nowrap" };
 
 const money0 = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toLocaleString("en-US");
+/** $49.1K / $1.25M — a big total's short form. */
+const moneyK = (n: number) => {
+  const a = Math.abs(n), sign = n < 0 ? "-$" : "$";
+  if (a >= 999_500) return `${sign}${(a / 1e6).toFixed(2)}M`;
+  if (a >= 1_000) return `${sign}${(a / 1e3).toFixed(1)}K`;
+  return money0(n);
+};
+/** Totals (subtotal rows, the total cards) in full on a wide window and as
+ *  $49.1K when the grid is narrow (owner: "if its a big enough window show it
+ *  fully") — `.mk-*` in globals.css, switched on `.money-scope`. */
+const Big = ({ n }: { n: number }) => (
+  <><span className="mk-full">{money0(n)}</span><span className="mk-short">{moneyK(n)}</span></>
+);
 const sum = (a: number[]) => a.reduce((s, n) => s + (n || 0), 0);
 const addInto = (acc: number[], xs: number[]) => { for (let i = 0; i < 12; i++) acc[i] += xs[i] || 0; };
 
@@ -280,7 +293,7 @@ function Row({ icon, extra, label, months, total, basis, variant = "line", badge
       : mark ? <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", lineHeight: 1.15 }}>
           {money0(v)}<span style={{ fontSize: 9.5, fontWeight: 700, color: "var(--c-b45309)", textTransform: "uppercase", letterSpacing: "0.04em" }}>{mark}</span>
         </span>
-      : money0(v);
+      : subtotal ? <Big n={v} /> : money0(v);
     return (
       <td key={key} style={{ ...style, ...(clickable ? { cursor: "pointer" } : {}) }} className={(editable || clickable) && m != null ? "os-cell" : undefined}
         onClick={editable && m != null && !open ? () => setEdit!({ row: rowKey!, m }) : clickable ? () => onCellClick!(m!) : undefined}>
@@ -422,10 +435,10 @@ function RollupCard({ label, months, total, basis, favorableUp, tip }: {
           <Colgroup />
           <tbody>
             <tr>
-              <td style={{ ...lab, fontSize: "var(--fs-13)", fontWeight: 900, letterSpacing: "0.04em", textTransform: "uppercase", color: COLOR_BRAND, borderBottom: "none" }}>{label}</td>
-              {months.map((m, i) => <td key={i} style={{ ...cell, color: m < 0 ? "var(--c-b91c1c)" : undefined }}>{hov(i, money0(m))}</td>)}
-              <td style={{ ...cell, fontSize: "var(--fs-14)", fontWeight: 900, color: total < 0 ? "var(--c-b91c1c)" : COLOR_BRAND }}>{hov(null, money0(total))}</td>
-              <td style={{ ...cell, fontWeight: 600, fontSize: "var(--fs-12)", color: "var(--muted)" }}>{money0(basis)}</td>
+              <td style={{ ...lab, fontSize: "var(--fs-13)", fontWeight: 900, letterSpacing: "0.04em", textTransform: "uppercase", color: COLOR_BRAND, borderBottom: "none", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={label}>{abbrev(label)}</td>
+              {months.map((m, i) => <td key={i} style={{ ...cell, color: m < 0 ? "var(--c-b91c1c)" : undefined }}>{hov(i, <Big n={m} />)}</td>)}
+              <td style={{ ...cell, fontSize: "var(--fs-14)", fontWeight: 900, color: total < 0 ? "var(--c-b91c1c)" : COLOR_BRAND }}>{hov(null, <Big n={total} />)}</td>
+              <td style={{ ...cell, fontWeight: 600, fontSize: "var(--fs-12)", color: "var(--muted)" }}><Big n={basis} /></td>
               <td style={{ ...cell, fontSize: "var(--fs-12)", color: good == null ? "var(--muted)" : good ? "var(--c-15803d)" : "var(--c-b91c1c)" }}>
                 {pct == null ? "–" : `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`}
               </td>
@@ -1159,7 +1172,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <div className="money-scope" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {body}
       {occOpen && <OccupancyBySuiteModal suites={recTenants.filter((t) => !t.recoveryOnly && t.sqft > 0)} year={draft.budgetYear} buildings={rollupProps} onClose={() => setOccOpen(false)} />}
       {feeGroupOpen && (
