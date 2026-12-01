@@ -3,7 +3,7 @@ import { budgetUser } from "@/lib/financials/budgets/currentUser";
 import { canSeePayroll } from "@/lib/financials/budgets/contributors";
 import { getPayrollBudget, savePayrollBudget } from "@/lib/financials/budgets/payrollBudgetStore";
 import { sanitizePayrollDoc, withRollSqft } from "@/lib/financials/budgets/payrollBudget";
-import { rollSqft } from "@/lib/financials/budgets/payrollFlowLoad";
+import { sqftForYear } from "@/lib/financials/budgets/payrollFlowLoad";
 import { allocatePayroll } from "@/lib/financials/budgets/payrollBudget";
 import { payrollFlowCheck, payrollTargetsOf } from "@/lib/financials/budgets/payrollFlow";
 import { getMapping } from "@/lib/financials/operating-statements/mappingStore";
@@ -45,9 +45,9 @@ export async function GET(req: Request) {
   const user = await budgetUser();
   if (!canSeePayroll(user)) return NextResponse.json({ error: "The payroll budget is restricted." }, { status: 403 });
   const year = yearOf(new URL(req.url).searchParams.get("year")) ?? new Date().getFullYear() + 1;
-  const [{ doc, seeded }, workbooks, sqft] = await Promise.all([getPayrollBudget(year), listBudgets().catch(() => []), rollSqft()]);
+  const [{ doc, seeded }, workbooks, { sqft, lockedAt }] = await Promise.all([getPayrollBudget(year), listBudgets().catch(() => []), sqftForYear(year)]);
   const withSqft = withRollSqft(doc, sqft);
-  return NextResponse.json({ doc: withSqft, seeded, context: payrollContextFrom(workbooks, year), landing: await flowOf(withSqft) });
+  return NextResponse.json({ doc: withSqft, seeded, sqftLockedAt: lockedAt, context: payrollContextFrom(workbooks, year), landing: await flowOf(withSqft) });
 }
 
 export async function PUT(req: Request) {
@@ -61,5 +61,5 @@ export async function PUT(req: Request) {
   doc.updatedBy = USERS[user!]?.label ?? String(user);
   doc.updatedAt = new Date().toISOString();
   await savePayrollBudget(doc);
-  return NextResponse.json({ ok: true, doc: withRollSqft(doc, await rollSqft()) });
+  return NextResponse.json({ ok: true, doc: withRollSqft(doc, (await sqftForYear(year)).sqft) });
 }

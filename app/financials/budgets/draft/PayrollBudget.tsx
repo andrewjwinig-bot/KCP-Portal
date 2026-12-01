@@ -82,6 +82,9 @@ const newId = () => `emp-${Date.now().toString(36)}`;
 export function PayrollBudget({ year }: { year: number }) {
   const [doc, setDoc] = useState<PayrollBudgetDoc | null>(null);
   const [seeded, setSeeded] = useState(false);
+  // When the Payroll Invoicer first allocated by this year, building SF was
+  // locked so the rent roll no longer moves the shares.
+  const [sqftLockedAt, setSqftLockedAt] = useState<string | null>(null);
   const [context, setContext] = useState<Record<string, BuildingContext>>({});
   const [landing, setLanding] = useState<Landing | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -103,7 +106,7 @@ export function PayrollBudget({ year }: { year: number }) {
     setDoc(null); setError(null);
     fetch(`/api/financials/budgets/payroll?year=${year}`, { cache: "no-store" })
       .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j?.error ?? "Couldn't load the payroll budget."); return j; })
-      .then((j) => { setDoc(j.doc); setSeeded(!!j.seeded); setContext(j.context ?? {}); setLanding(j.landing ?? null); })
+      .then((j) => { setDoc(j.doc); setSeeded(!!j.seeded); setSqftLockedAt(j.sqftLockedAt ?? null); setContext(j.context ?? {}); setLanding(j.landing ?? null); })
       .catch((e) => setError(e.message));
   }, [year]);
 
@@ -500,6 +503,11 @@ export function PayrollBudget({ year }: { year: number }) {
             <div style={{ padding: "10px 14px 4px", display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ fontWeight: 800, fontSize: 15 }}>{fa.label}</span>
               <span className="muted small">{money0(fa.office + fa.maintenance + fa.marketing)} a year</span>
+              <span className="muted small" style={{ marginLeft: "auto" }}>
+                {sqftLockedAt
+                  ? `Sq ft locked for ${year} on ${new Date(sqftLockedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} — the payroll invoices use it`
+                  : "Sq ft from the current rent roll — locked for the year at the first payroll allocated by it"}
+              </span>
             </div>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead><tr>

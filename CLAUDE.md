@@ -4006,8 +4006,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     january use the 2027 budgeted payroll allocation"; `invoicerAllocation`
     in `lib/allocation/`, the ONE loader for parse-payroll, generate-all and
     the Avid send). A pay date in 2027 or later (`BUDGET_ALLOCATION_FROM`)
-    takes EVERY employee's split from that year's payroll budget (rent-roll
-    SF, as the page shows it); an earlier one reads the workbook and fills
+    takes EVERY employee's split from that year's payroll budget; an earlier one reads the workbook and fills
     anyone on the register it has no row for from next year's budget (else
     this year's) — the page says who. Each row is entity % × the fund's
     building share on the budget's own basis (`employeeShares`, the same
@@ -4017,6 +4016,14 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     accepted ~95%). Only percentages leave the budget, never pay. Register
     names are matched by first name + surname (`samePerson`). Pinned by
     `fromPayrollBudget.test.ts`.
+  - **BUILDING SF IS LOCKED FOR THE YEAR at the first payroll allocated by
+    it** (owner: "lets just follow the budgeted line … we rarely change
+    allocations midyear"; `sqftForYear` in `payrollFlowLoad.ts`,
+    `payroll-alloc-sqft/<year>`): the rent roll's SF then, kept, so a rent-roll
+    change never moves anyone's building shares mid-year. The Payroll Budget
+    page and the drafts read the same lock (the page says when it was set);
+    before it, the live roll. An allocation % changed on the page still takes
+    effect on the next payroll.
 - **A LEASE IN PLACE CAN BE BACKED OUT** (`kind: "stop"` + `startMonth`,
   applied LAST in `projectLeaseRevenue` over every suite with a tenant). A
   tenant who will not pay — Rite Aid at 7010, in bankruptcy — earns no rent

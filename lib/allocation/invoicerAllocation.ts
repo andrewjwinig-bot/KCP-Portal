@@ -6,7 +6,8 @@
 //
 //  - Pay date in BUDGET_ALLOCATION_FROM (2027) or later → the WHOLE
 //    allocation is that year's payroll budget (as the Payroll Budget page
-//    shows it — building SF off the rent roll). Only percentages leave the
+//    shows it — building SF locked for the year on first use,
+//    `payrollFlowLoad.ts`). Only percentages leave the
 //    budget; never pay.
 //  - Earlier → the allocation workbook, plus anyone on the register it has no
 //    row for, from next year's payroll budget (else this year's).
@@ -47,7 +48,7 @@ export async function invoicerAllocation(payDate: string | null | undefined, reg
   const workbook = await readWorkbook();
 
   if (year >= BUDGET_ALLOCATION_FROM) {
-    const pb = await payrollDocForBudgets(year);
+    const pb = await payrollDocForBudgets(year, { lock: true });
     if (!pb?.doc) throw new Error(`The ${year} payroll budget couldn't be read, and from ${BUDGET_ALLOCATION_FROM} payroll is allocated by it.`);
     const table = budgetAllocationTable(pb.doc, register, workbook?.propertyMeta ?? {}, NAMES);
     return { table, source: { kind: "budget", budgetYear: year, fromBudget: table.employees.map((e) => e.name) } };
@@ -58,7 +59,7 @@ export async function invoicerAllocation(payDate: string | null | undefined, reg
   const missing = register.filter((p) => p.name && !match(p as any));
   if (!missing.length) return { table: workbook, source: { kind: "workbook", fromBudget: [] } };
   for (const y of [year + 1, year]) {
-    const pb = await payrollDocForBudgets(y).catch(() => null);
+    const pb = await payrollDocForBudgets(y, { lock: true }).catch(() => null);
     if (!pb?.doc) continue;
     const { table, filled } = fillFromBudget(workbook, pb.doc, missing, NAMES);
     if (filled.length) return { table, source: { kind: "workbook+budget", budgetYear: y, fromBudget: filled } };
