@@ -70,7 +70,7 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
         priorSum = priorTotal;
       }
     } else if (final || priorTotal) {
-      const label = p === "cam" ? "Common area maintenance" : p === "ins" ? "Property insurance" : "Real estate taxes";
+      const label = p === "cam" ? "Common Area Maintenance" : p === "ins" ? "Property Insurance" : "Real Estate Taxes";
       out.push({ key: `${p}:all`, label, part: p, priorPool: b?.actual ?? null, pool: b ? b.expense : null, annual: final, prior: priorTotal,
         note: b?.flat ? "Own parcel — a fixed amount" : w.annual ? "Collected at reconciliation, not monthly" : undefined });
       sum = final; priorSum = priorTotal ?? 0;

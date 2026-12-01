@@ -25,7 +25,7 @@ export type ExpenseInputKind = "ret" | "insurance" | "building-maintenance";
 export const EXPENSE_INPUT_KINDS: ExpenseInputKind[] = ["ret", "insurance", "building-maintenance"];
 
 export const EXPENSE_INPUT_LABEL: Record<ExpenseInputKind, string> = {
-  ret: "Real estate taxes",
+  ret: "Real Estate Taxes",
   insurance: "Insurance",
   "building-maintenance": "Building maintenance",
 };
