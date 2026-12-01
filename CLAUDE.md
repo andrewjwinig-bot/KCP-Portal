@@ -4720,6 +4720,52 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   `book:business-parks`), the same $1.00 default, and a fully leased building
   at $0 — `sharedRateFor(allocGroup)` picks the group. Other properties keep a per-property rate, and with no vacancy and no
   typed rate keep their grown figure.
+- **THE JV III CONDO BUDGET SETS THE CONDO FEES** (owner, 12/2026: "Greg
+  just set the expenses and then it calculated the quarterly condo fees ..
+  those should trickle down to … the respective building budgets … building 3
+  which we dont own but we still need to invoice"; `condoFees.ts`, pure,
+  pinned by `condoFees.test.ts`). The Condo book's one tab (3610A in the
+  books, PIIICO / statement CONDO in the GL — `statementCodeOf` /
+  `bookCodeOf` in `books.ts`; the tab never opened before this) is the
+  Neshaminy III Condominium Association's budget. Greg types its expense lines
+  in the grid as on any draft; `applyCondo` (draft.ts) then sets the year's
+  ASSESSMENTS = (expenses + the capital-reserve contribution) ÷ (1 − 3%), the
+  3% management fee on them, split by each building's share of the
+  association's SF (`CONDO_UNITS`: 3610 43,742 · 3620 / 3630 / 3640 49,538 —
+  the workbook's, not the rent roll's; money on the EXACT share, the 4-place
+  % shown), billed Jan / Apr / Jul / Oct. On the condo: 4970-8502 = the
+  assessments, the true-up $0, Management Fee = 3% (source `condo`, locked).
+  On Buildings 1 / 2 / 4: their quarterly fee on Other-Condo Fee (6990-8502,
+  reimbursable — in the CAM pool) in those months, set BEFORE the recoveries
+  run, locked, ⓘ with the share. **Building 3 (3630) is not ours** — the
+  Condo Fees card (`CondoFeesCard.tsx`, on the condo's tab and each
+  building's) shows its quarterly fee to INVOICE. The reserve contribution is
+  typed on that card (`POST /api/financials/budgets/condo-fees`, Drew /
+  Alison / admin / Greg; `budget-condo-settings/<year>`). The condo's draft
+  KEEPS its result (`budget-condo-fees/<year>`, `condoFeeStore.ts`) each time
+  it is built; a building reads it, else builds the condo's draft once.
+  2026's quarterly fees (`CONDO_FEES_PRIOR`) were typed in the workbook at a
+  6 : 7 : 7 : 7 split, not SF — 2027 is SF.
+- **EVERY PROPERTY'S SKYLINE BUDGET IMPORT IS THE TEAM'S OWN LAYOUT**
+  (owner, 12/2026: "the area inside the box is what gets imported to skyline
+  … everything outside the shaded box is to help me verify … they need to
+  match the budgeted figures exactly"; `skylineImportSheet.ts`). One sheet
+  per Skyline property: "Budget Import - <code>", Expense name, then the
+  SHADED BOX — Account + months 1–12, VALUES not formulas, revenue negative —
+  then (outside it) a live Total, the BUDGET'S own figure for that account
+  (`budgetByGl`, read off the budget's SECTIONS, independent of the import
+  rows), a Check that reads "-" when it ties, a Net row under the box and its
+  check against −1 × Cash Flow After Debt Service. Served for a published
+  budget (`/api/financials/budgets/[id]/skyline`) and straight from a draft
+  (`/api/financials/budgets/draft/skyline?key=|book=`, the Download menu's
+  "Skyline Import"), the draft through Publish's own `draftToPropertyBudget`.
+  **The condo's import is a sheet per building** (3610A / 3620A / 3630A /
+  3640A, `condoSkyline.ts`): its own assessment on 4970-8502 (a credit) and
+  its share of every expense MONTH BY MONTH to the cent, Building 4 taking the
+  rounding, so the four add back to the condo budget for every account and
+  month — proven on a "Condo - Ties to Budget" sheet. `isIncomeSection`:
+  "Reimbursable Expenses" is NOT income (a bare /reimburs/ test flipped it,
+  in `build.ts` too). It is a machine import — never theme the box.
 - **PUBLISH TO BUDGETS** (`publish.ts`, `POST/GET/DELETE
   /api/financials/budgets/publish`, `PublishCard` on a book's roll-up tab or a
   one-property book's own tab; Drew / Alison / admin — `isBudgetAuthor`). The

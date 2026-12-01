@@ -21,7 +21,8 @@ import { MetaLine } from "@/app/components/LastImported";
 import { PropertyBreakdownModal } from "./PropertyBreakdownModal";
 import { useUser } from "@/app/components/UserProvider";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
-import { bookById, bookForProperty, budgetBooks, bookProperties } from "@/lib/financials/budgets/books";
+import { CondoFeesCard, canEditCondoReserve } from "./CondoFeesCard";
+import { bookById, bookForProperty, budgetBooks, bookProperties, statementCodeOf, bookCodeOf } from "@/lib/financials/budgets/books";
 import { LineHistoryModal } from "./LineHistoryModal";
 import { SourceDetail } from "./SourceBadge";
 import { DebtDetail } from "./DebtDetail";
@@ -61,6 +62,7 @@ function sourceBadge(source: DraftSource, growthPct: number, feePct?: number): {
     case "fee-rollup": return { tone: TONE_TEAL, text: "Buildings' fees" };
     case "fee": return { tone: TONE_TEAL, text: `${feePct ?? "–"}%` };
     case "vacancy": return { tone: TONE_TEAL, text: "Vacant SF" };
+    case "condo": return { tone: TONE_TEAL, text: "Condo" };
     case "office-lease": return null;
     case "schedule": return null;
   }
@@ -90,7 +92,7 @@ export default function BudgetDraftPage() {
         setProps(list);
         // Land on the first property of the book that is open, not simply the
         // first on file — Nancy opens on a park, not a shopping centre.
-        const inBook = (bookById(bookId)?.properties ?? []).map((c) => list.find((p) => p.propertyCode === c)).find(Boolean);
+        const inBook = (bookById(bookId)?.properties ?? []).map((c) => list.find((p) => p.propertyCode === statementCodeOf(c))).find(Boolean);
         const first = inBook ?? list[0];
         if (first) setKey(first.key);
       }).catch(() => {});
@@ -380,18 +382,18 @@ export default function BudgetDraftPage() {
     // the page showing a building that is not in the book you opened.
     const b = bookById(id);
     const first = b?.properties[0];
-    const match = first ? props.find((p) => p.propertyCode === first) : undefined;
+    const match = first ? props.find((p) => p.propertyCode === statementCodeOf(first)) : undefined;
     if (match) setKey(match.key);
   };
   const onProperty = (code: string | null) => {
     // The book's roll-up: every property in it, summed (consolidate.ts).
     if (!code) { if (book.rollsUp) setKey(`book:${book.id}`); return; }
-    const match = props.find((p) => p.propertyCode === code);
+    const match = props.find((p) => p.propertyCode === statementCodeOf(code));
     if (match) setKey(match.key);
   };
   // The meta line says which budget is open: the year's kind, then the
   // property (or the book's roll-up).
-  const openName = label?.propertyCode && !key.startsWith("book:") ? bookProperties(book).find((p) => p.code === label.propertyCode)?.name : null;
+  const openName = label?.propertyCode && !key.startsWith("book:") ? bookProperties(book).find((p) => p.code === bookCodeOf(label.propertyCode))?.name : null;
   const metaText = `${year} ${isPayroll ? "Payroll Budget" : "Operating Budget"}`
     + (openName ? ` · ${label!.propertyCode} · ${openName}` : key.startsWith("book:") ? ` · All ${book.name}` : "");
 
@@ -422,11 +424,19 @@ export default function BudgetDraftPage() {
             ...(book.properties.length ? [{ label: `${book.rollsUp ? `All ${book.name}` : book.name} (PDF)`,
               description: book.rollsUp ? "The roll-up, then each property — marked DRAFT" : "Marked DRAFT",
               href: `/api/financials/budgets/draft/pdf?book=${encodeURIComponent(book.id)}&year=${year}` }] : []),
+            // The Skyline Budget Import — the budget to the cent in the shaded
+            // box Skyline reads, with the checks around it (skylineImportSheet.ts).
+            ...(!onBookTab && label ? [{ label: "Skyline Import (this property)",
+              description: book.id === "condo" ? "A sheet per building — 3610A, 3620A, 3630A, 3640A — and a sheet tying them to the condo budget" : `${label.propertyCode} — GL by month, with checks against the budget`,
+              href: `/api/financials/budgets/draft/skyline?key=${encodeURIComponent(key)}&year=${year}` }] : []),
+            ...(book.properties.length && book.id !== "condo" && book.properties.length > 1 ? [{ label: `Skyline Import (all ${book.name})`,
+              description: "A sheet per property",
+              href: `/api/financials/budgets/draft/skyline?book=${encodeURIComponent(book.id)}&year=${year}` }] : []),
           ];
           return items.length ? <DownloadMenu label="Download draft" items={items} /> : undefined;
         })()}
         meta={<MetaLine style={{ marginTop: 0 }}>{metaText}</MetaLine>} />
-      <BookTabs book={book} propertyCode={label?.propertyCode ?? null} onProperty={onProperty} />
+      <BookTabs book={book} propertyCode={label?.propertyCode ? bookCodeOf(label.propertyCode) : null} onProperty={onProperty} />
 
       {/* The property's budget at a glance — revenue, operating expenses,
           NOI and cash flow, each against this year's forecast. */}
@@ -436,8 +446,14 @@ export default function BudgetDraftPage() {
       {draft && <BudgetKpis draft={draft} />}
       {/* Publish to Budgets — on the book's roll-up, or a one-property book's
           own tab: the draft becomes the budget of record for its year. */}
-      {draft && (draft.consolidated || (!book.rollsUp && book.properties.includes(draft.propertyCode))) && (
+      {draft && (draft.consolidated || (!book.rollsUp && book.properties.includes(bookCodeOf(draft.propertyCode)))) && (
         <PublishCard book={book} draft={draft} />
+      )}
+      {/* The JV III condo: the assessments its expenses set, by building
+          (condoFees.ts) — on the condo's own tab and each building's. */}
+      {draft?.condoFees && !key.startsWith("book:") && (
+        <CondoFeesCard fees={draft.condoFees} propertyCode={bookCodeOf(draft.propertyCode)} canEdit={canEditCondoReserve(user.id as UserId)}
+          onSaved={() => setRefreshTick((t) => t + 1)} />
       )}
 
 
@@ -479,7 +495,7 @@ export default function BudgetDraftPage() {
             onOpenPayroll={payrollOk ? () => { setBookId("lik-payroll"); window.scrollTo({ top: 0, behavior: "smooth" }); } : undefined}
             onLine={draft.consolidated
               ? (sec, l) => setBreakdown({ label: l.label, section: sec.name, rows: (l.byProperty ?? []).map((b) => ({ code: b.code, name: b.name, total: b.total, months: b.months })) })
-              : (sec, l) => setHistLine({ label: l.label, mask: l.mask, section: sec.name, sign: sec.role === "revenue" || sec.role === "reimbursement" ? -1 : 1, locked: !!l.inputKind || l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "items" || l.source === "pool" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "loans", forecast: l.basisTotal, budget: l.total, months: l.months, poolKeys: l.pool?.filter((p) => !p.payrollBudget).map((p) => p.key) })}
+              : (sec, l) => setHistLine({ label: l.label, mask: l.mask, section: sec.name, sign: sec.role === "revenue" || sec.role === "reimbursement" ? -1 : 1, locked: !!l.inputKind || l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "items" || l.source === "pool" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "loans" || l.source === "condo", forecast: l.basisTotal, budget: l.total, months: l.months, poolKeys: l.pool?.filter((p) => !p.payrollBudget).map((p) => p.key) })}
           />
 
 
@@ -553,7 +569,7 @@ export default function BudgetDraftPage() {
         const hSec = draft?.sections.find((x) => x.name === histLine.section);
         const hLine = hSec?.lines.find((x) => x.label === histLine.label);
         // A line with parts is typed here as a whole-line override (editLine).
-        const hLocked = !hLine || hLine.source === "cam-estimate" || hLine.source === "leases" || hLine.source === "office-lease" || hLine.source === "pool" || hLine.source === "fee" || hLine.source === "fee-rollup" || hLine.source === "loans" || hLine.source === "vacancy";
+        const hLocked = !hLine || hLine.source === "cam-estimate" || hLine.source === "leases" || hLine.source === "office-lease" || hLine.source === "pool" || hLine.source === "fee" || hLine.source === "fee-rollup" || hLine.source === "loans" || hLine.source === "vacancy" || hLine.source === "condo";
         const hCanType = !!draft?.lineEditScope && !hLocked && scopeAllowsLine(draft.lineEditScope ?? null, histLine.section, histLine.label);
         return (
         <LineHistoryModal

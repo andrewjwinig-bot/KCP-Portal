@@ -10,6 +10,7 @@
 // one's available; otherwise we emit our own GL set.
 
 import "server-only";
+import { isIncomeSection } from "./skylineExport";
 import type { Loan } from "@/lib/debt/amortization";
 import { buildSchedule } from "@/lib/debt/amortization";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
@@ -441,7 +442,8 @@ function buildSkylineImport(
   // reimbursements become credits / negatives — Skyline convention).
   const byGl = new Map<string, { label: string; months: number[]; total: number }>();
   for (const sec of sections) {
-    const isCredit = /reven|reimburs/i.test(sec.name);
+    // "Reimbursable Expenses" is an EXPENSE — only Revenue / Reimbursements are credits.
+    const isCredit = isIncomeSection(sec.name);
     for (const l of sec.lines) {
       if (l.isSubtotal || !l.glAccount) continue;
       const months = isCredit ? l.months.map((m) => -m) : l.months;

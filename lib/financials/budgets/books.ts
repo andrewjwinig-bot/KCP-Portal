@@ -110,6 +110,13 @@ export function budgetBooks(): BudgetBook[] {
   ];
 }
 
+/** A book's property code where its statement goes by another: the JV III
+ *  condo is 3610A in the books and PIIICO (statement CONDO) in Skyline's GL. */
+const STATEMENT_CODE: Record<string, string> = { "3610A": "PIIICO" };
+export const statementCodeOf = (code: string) => STATEMENT_CODE[String(code).toUpperCase()] ?? code;
+export const bookCodeOf = (statementCode: string) =>
+  Object.entries(STATEMENT_CODE).find(([, v]) => v === String(statementCode).toUpperCase())?.[0] ?? statementCode;
+
 export function bookById(id: string): BudgetBook | null {
   return budgetBooks().find((b) => b.id === id) ?? null;
 }

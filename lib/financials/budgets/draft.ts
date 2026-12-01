@@ -46,6 +46,8 @@ import { getPoolEntries } from "./payrollPoolStore";
 import { bookForProperty } from "./books";
 import { accountMatchesMask } from "@/lib/financials/operating-statements/mask";
 import { applyManagementFee, priorFeeRates } from "./managementFee";
+import { CONDO_KEY, computeCondoFees, condoUnitOf, isCondoAssociation, isCondoFeeLine, mgmtFeeMonths, quarterMonths, type CondoFees } from "./condoFees";
+import { getCondoFees, getCondoSettings, saveCondoFees } from "./condoFeeStore";
 import { mixedCenterFor, splitLine } from "./mixedPools";
 import { availableStatements } from "@/lib/financials/operating-statements/mappingStore";
 import { glKeysFor } from "@/lib/financials/cash-analysis/funds";
@@ -85,6 +87,10 @@ export type DraftSource = "reproj-growth" | "reproj-flat" | "leases" | "cam-esti
   | "pool"
   /** The management fee: last year's rate × this budget's gross revenue. */
   | "fee"
+  /** The JV III condo's assessments (`condoFees.ts`): on the condo, its fee
+   *  revenue and 3% management fee; on Buildings 1 / 2 / 4, their quarterly
+   *  Other-Condo Fee. Computed, never typed. */
+  | "condo"
   /** LIK Management (2010)'s fee REVENUE: every building's budgeted fee. */
   | "fee-rollup"
   /** Non-reimbursable utilities: vacant SF × a $/SF rate (`vacancyUtilities.ts`). */
@@ -139,6 +145,8 @@ export type BudgetDraftLine = {
   /** 2010's Rent Reimbursement: the shared office's square feet billed back
    *  to the properties each month (`sharedOffice.ts`). */
   sharedOffice?: { sharedSqft: number; officeSqft: number };
+  /** A building's Other-Condo Fee: its share of the JV III condo budget. */
+  condo?: { code: string; name: string; pct: number; quarterly: number; annual: number; prior: number | null };
   /** Snow: the years averaged and the average (source `snow-avg`). */
   snowAverage?: Omit<SnowAverage, "months" | "accounts">;
 };
@@ -228,6 +236,8 @@ export type BudgetDraft = {
   /** 2010 only: each building's budgeted management fee, which is 2010's
    *  fee revenue (4510) — the two sides of one intercompany entry. */
   feeRollup?: FeeRollupRow[];
+  /** The JV III condo's assessments — on the condo's draft and its buildings'. */
+  condoFees?: CondoFees;
   /** The tie-out: each recovery category's tenant total against the budget
    *  line(s) it lands on. */
   recoveryTie?: RecoveryTie[];
@@ -527,7 +537,7 @@ export const LINE_OVERRIDE = "@line";
  *  to them. Only lines WITH parts take it — a plain line is typed directly. */
 export function withLineOverride(sec: BudgetDraftSection, l: BudgetDraftLine, doc: LineOverrides): BudgetDraftLine {
   if (!l.subLines?.length) return l;
-  if (l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "loans") return l;
+  if (l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "loans" || l.source === "condo") return l;
   const ov = doc[`${lineKey(sec.name, l.label)}#${LINE_OVERRIDE}`];
   if (!ov?.months?.some((v) => v != null)) return l;
   const { months, typed } = mergeMonths(l.months, ov);
@@ -560,6 +570,8 @@ export function typedLine(sec: BudgetDraftSection, l: BudgetDraftLine, doc: Line
   if (l.source === "office-lease" && !l.subLines?.some((s) => s.typeable)) return l;
   // The management fee is a formula on revenue — typed revenue moves it.
   if (l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy") return l;
+  // The condo's assessments are computed from its expenses (condoFees.ts).
+  if (l.source === "condo") return l;
   // Debt service is the lender's schedule (Debt Tracker) — change the loan's
   // terms there; a typed month would let the budget drift off the note.
   if (l.source === "loans") return l;
@@ -872,6 +884,77 @@ function blanketReimbursements(r: Reprojection): Reprojection {
       return { ...sec, lines: [line] };
     }),
   };
+}
+
+function resum(sec: BudgetDraftSection) {
+  const subtotal = new Array(12).fill(0);
+  for (const x of sec.lines) addInto(subtotal, x.months);
+  sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
+}
+
+const OPEX_ROLES = new Set(["reimbursable-expense", "non-reimbursable-expense"]);
+
+/** The condo's assessments, as its draft last computed them — else built now. */
+async function condoFeesFor(budgetYear: number, growthPct: number): Promise<CondoFees | null> {
+  const kept = await getCondoFees(budgetYear).catch(() => null);
+  if (kept) return kept;
+  const d = await buildBudgetDraft(CONDO_KEY, budgetYear, growthPct).catch(() => null);
+  return d?.condoFees ?? null;
+}
+
+/** On the condo: assessments = its expenses + reserve + 3%; the fee revenue
+ *  and the management fee set from them, and the result kept for the
+ *  buildings. On Buildings 1 / 2 / 4: their quarterly share on Other-Condo
+ *  Fee. Anything else: nothing. */
+async function applyCondo(sections: BudgetDraftSection[], key: string, propertyCode: string, budgetYear: number, growthPct: number): Promise<CondoFees | undefined> {
+  if (isCondoAssociation(key) || isCondoAssociation(propertyCode)) {
+    let expenses = 0;
+    for (const sec of sections) {
+      if (!OPEX_ROLES.has(sec.role)) continue;
+      for (const l of sec.lines) if (!/management\s+fee/i.test(l.label) && !isCondoFeeLine(l.label, l.mask)) expenses += l.total;
+    }
+    const settings = await getCondoSettings(budgetYear).catch(() => ({ reserve: 0 }));
+    const fees = computeCondoFees(budgetYear, expenses, settings.reserve);
+    const perQuarter = fees.total / 4;
+    let feeSet = false;
+    for (const sec of sections) {
+      sec.lines = sec.lines.map((l) => {
+        if ((sec.role === "reimbursement" || sec.role === "revenue") && /4970-/.test(l.mask)) {
+          // The assessments on 4970-8502; a year-end true-up is not budgeted.
+          const months = /4970-8502/.test(l.mask) ? quarterMonths(perQuarter) : new Array(12).fill(0);
+          return { ...l, months, total: r0(sum(months)), source: "condo" as DraftSource, subLines: undefined, typed: undefined };
+        }
+        if (OPEX_ROLES.has(sec.role) && /management\s+fee/i.test(l.label)) {
+          // One fee, on the reimbursable line (6610-8502) as the workbook books it.
+          const months = !feeSet && sec.role === "reimbursable-expense" ? mgmtFeeMonths(fees.mgmtFee) : new Array(12).fill(0);
+          if (sec.role === "reimbursable-expense") feeSet = true;
+          return { ...l, months, total: r0(sum(months)), source: "condo" as DraftSource, subLines: undefined, typed: undefined, feePct: fees.mgmtPct };
+        }
+        return l;
+      });
+      resum(sec);
+    }
+    await saveCondoFees(fees).catch(() => {});
+    return fees;
+  }
+  const unit = condoUnitOf(propertyCode);
+  if (!unit) return undefined;
+  const fees = await condoFeesFor(budgetYear, growthPct);
+  const mine = fees?.units.find((u) => u.code === unit.code);
+  if (!fees || !mine) return undefined;
+  for (const sec of sections) {
+    if (!OPEX_ROLES.has(sec.role)) continue;
+    const idx = sec.lines.findIndex((l) => isCondoFeeLine(l.label, l.mask));
+    if (idx < 0) continue;
+    const months = quarterMonths(mine.quarterly);
+    sec.lines[idx] = {
+      ...sec.lines[idx], months, total: r0(sum(months)), source: "condo", subLines: undefined, typed: undefined,
+      condo: { code: mine.code, name: mine.name, pct: mine.pct, quarterly: mine.quarterly, annual: mine.annual, prior: mine.prior },
+    };
+    resum(sec);
+    break;
+  }
+  return fees;
 }
 
 export async function buildBudgetDraft(key: string, budgetYear: number, growthPct: number): Promise<BudgetDraft | null> {
@@ -1245,6 +1328,11 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   const priorProperty = await priorBudgetProperty(meta.propertyCode, basisYear);
   const itemized = itemizedLines(priorProperty, sections, typedDoc);
   applyTyped(sections, typedDoc, itemized);
+  // THE JV III CONDO (condoFees.ts). The association's expenses — Greg's, typed
+  // on its own draft — set the year's assessments; each building's quarterly
+  // share lands on its Other-Condo Fee in Jan / Apr / Jul / Oct, before the
+  // recoveries read the CAM pool (the fee is reimbursable).
+  const condoFees = await applyCondo(sections, key, meta.propertyCode, budgetYear, growthPct);
   // NON-REIMBURSABLE UTILITIES are the vacant space's: vacant SF by month ×
   // a $/SF rate, so a lease-up takes its suite off the line from its start.
   // Every shopping centre shares ONE typed rate (the book's key).
@@ -1268,7 +1356,8 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   }
   // The fee on revenue as it stands, so the CAM pool carries it (a business
   // park's fee is recoverable); set again once the recoveries are in.
-  const feeRates = priorFeeRates(priorProperty);
+  // The condo's fee is its own: 3% of the assessments, set by applyCondo.
+  const feeRates = isCondoAssociation(key) ? [] : priorFeeRates(priorProperty);
   let fee = applyManagementFee(sections, feeRates);
 
   // What each tenant is billed TODAY, off their monthly statements' dated
@@ -1593,6 +1682,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     } : undefined,
     reimbursementEstimate,
     feeRollup,
+    ...(condoFees ? { condoFees } : {}),
     recoveryTie,
     deals: lease.hasData ? lease.deals : undefined,
     tenantRevenue,
