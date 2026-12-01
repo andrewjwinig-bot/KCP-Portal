@@ -4176,9 +4176,11 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   sentences a tenant can be read** (`plainWhy`, `estimateWhy.ts`): up to two
   expenses moving the bill, each with the BUDGET LINE'S NOTE where one was
   left ("Parking Lot Maintenance is up 180% — new parking lot expansion";
-  `budgetNoteIndex` finds it by GL account, then name), plus "this year's
-  estimate was also below what <recon year> actually cost" when that is most
-  of it. A row opens the tenant (everyone): the sentence, today / recon / the
+  `budgetNoteIndex` finds it by GL account, then name) — new snow first, then
+  up to three expenses in all. **The columns are <recon year> Actual / mo ·
+  <year−1> Est. / mo · <year> Est. / mo** (owner: the reconciled actual beside
+  the estimates shows the catch-up, so the why no longer says "this year's
+  estimate was below what 2025 cost"); the same three on the Estimates page. A row opens the tenant (everyone): the sentence, today / recon / the
   year by CAM-INS-RET, and the expense-by-expense breakdown with each line's
   note; Drew / Alison / admin set an estimate by hand there. The recovery
   review banner stays, one line per group. Pinned by `estimateWhy.test.ts`.

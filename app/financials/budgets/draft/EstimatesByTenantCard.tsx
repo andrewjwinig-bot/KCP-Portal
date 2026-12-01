@@ -130,18 +130,20 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
           <thead>
             <tr>
               <th style={{ ...th, textAlign: "left", paddingLeft: 16 }}>Tenant</th>
-              <th style={th}>Today / mo</th>
-              <th style={th}>{year} / mo</th>
+              {ry != null && <th style={th}>{ry} Actual / mo</th>}
+              <th style={th}>{year - 1} Est. / mo</th>
+              <th style={th}>{year} Est. / mo</th>
               <th style={th}>Change</th>
               <th style={{ ...th, textAlign: "left", paddingRight: 16 }}>Why</th>
             </tr>
           </thead>
           <tbody>
             {listed.map((e) => (
-              <Row key={e.unitRef + e.tenant} e={e} why={why(e)} year={year} onOpen={() => setOpen(e)} />
+              <Row key={e.unitRef + e.tenant} e={e} why={why(e)} year={year} ry={ry} onOpen={() => setOpen(e)} />
             ))}
             <tr style={{ fontWeight: 800 }}>
               <td style={{ ...td, textAlign: "left", paddingLeft: 16, borderTop: DIVIDE }}>Total</td>
+              {ry != null && <td style={{ ...td, borderTop: DIVIDE, color: "var(--muted)" }}>{money0(tot.recon.total)}</td>}
               <td style={{ ...td, borderTop: DIVIDE }}>{money0(tot.now.total)}</td>
               <td style={{ ...td, borderTop: DIVIDE }}>{money0(tot.next.total)}</td>
               <td style={{ ...td, borderTop: DIVIDE, color: tone(tot.change) }}>{signed(tot.change)}</td>
@@ -161,7 +163,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
 
 const pct0 = (r: number | null | undefined) => (r == null ? "–" : `${(r * 100).toFixed(1)}%`);
 
-function Row({ e, why, year, onOpen }: { e: EstimateRow; why: string[]; year: number; onOpen: () => void }) {
+function Row({ e, why, year, ry, onOpen }: { e: EstimateRow; why: string[]; year: number; ry: number | null; onOpen: () => void }) {
   const split = (x: EstimateRow["next"] | null) => x ? (["cam", "ins", "ret"] as const).filter((p) => Math.abs(x[p]) >= 0.5)
     .map((p) => ({ label: LABEL[p], value: money0(x[p]) })) : [];
   const atRecon = (["cam", "ins", "ret"] as const).filter((p) => e.annual?.[p]);
@@ -171,7 +173,9 @@ function Row({ e, why, year, onOpen }: { e: EstimateRow; why: string[]; year: nu
         <div style={{ fontWeight: 600 }}>{e.tenant || "Spec tenant"}{e.overridden && <span style={{ color: "var(--brand)", fontWeight: 700, fontSize: "var(--fs-12)" }}> · set by hand</span>}</div>
         <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code style={SUITE}>{e.unitRef}</code>{e.assumed ? " · assumed lease" : !e.now ? " · new" : ""}</div>
       </td>
-      <td style={{ ...td, color: "var(--muted)" }}>{e.now ? <HoverCard title={`${e.tenant} · today`} rows={split(e.now)}>{money0(e.now.total)}</HoverCard> : "–"}</td>
+      {ry != null && <td style={{ ...td, color: "var(--muted)" }}>{e.recon && e.recon.total >= 0.5
+        ? <HoverCard title={`${e.tenant} · ${ry} actual (reconciled)`} rows={split(e.recon)}>{money0(e.recon.total)}</HoverCard> : "–"}</td>}
+      <td style={{ ...td, color: "var(--muted)" }}>{e.now ? <HoverCard title={`${e.tenant} · ${year - 1} estimate, billed today`} rows={split(e.now)}>{money0(e.now.total)}</HoverCard> : "–"}</td>
       <td style={{ ...td, fontWeight: 700, ...(e.overridden ? { color: "var(--brand)" } : {}) }}>
         <HoverCard title={`${e.tenant} · ${year}`} rows={[...split(e.next), ...atRecon.map((p) => ({ label: `${LABEL[p]} at reconciliation`, value: `${money0(e.annual![p]!)} in May` }))]}>
           {Math.abs(e.next.total) < 0.5 ? "–" : money0(e.next.total)}

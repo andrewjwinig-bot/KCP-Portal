@@ -46,7 +46,7 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   // Snow is named whenever it is NEW — it is the expense being added this
   // year (the 2026 centre estimates left it out), so it leads, with dollars.
   const snow = all.find((d) => d.notInToday);
-  const others = all.filter((d) => d !== snow && Math.sign(d.monthly) === Math.sign(e.change)).slice(0, snow ? 1 : 2);
+  const others = all.filter((d) => d !== snow && Math.sign(d.monthly) === Math.sign(e.change)).slice(0, snow ? 2 : 3);
   const drivers = snow ? [snow, ...others] : others;
   if (!drivers.length) return [e.reason];
   const acctOf = (label: string) => (m?.kind === "retail" ? m.basis?.cam?.lines?.find((l) => l.label === label)?.glAccount : undefined);
@@ -61,11 +61,9 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
       : `${name} ${d.monthly > 0 ? "costs more" : "costs less"}`;
     return `${what} (${d.monthly > 0 ? "+" : "−"}${usd(d.monthly)} a month)${tail}.`;
   });
-  // Most of the rest: today's estimate sat below what the last year cost.
-  const explained = drivers.reduce((a, d) => a + d.monthly, 0);
-  if (ry != null && e.recon && e.change > 0 && e.recon.total - e.now.total >= Math.max(10, 0.25 * e.change) && Math.abs(e.change - explained) >= 10) {
-    out.push(`This year's estimate was also below what ${ry} actually cost.`);
-  }
+  // No "this year's estimate was below what <recon year> cost" line: the
+  // recon year's actual sits in its own column beside it (owner).
+  void ry;
   return out;
 }
 

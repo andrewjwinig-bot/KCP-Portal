@@ -40,7 +40,7 @@ function save(data: BlobPart, name: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-const sum = (ts: KeptTenant[], k: "now" | "next") => ts.reduce((a, t) => a + (t[k]?.total ?? 0), 0);
+const sum = (ts: KeptTenant[], k: "now" | "next" | "recon") => ts.reduce((a, t) => a + (t[k]?.total ?? 0), 0);
 
 export default function CamEstimatesPage() {
   const year = new Date().getFullYear() + 1;
@@ -126,8 +126,9 @@ export default function CamEstimatesPage() {
           <thead>
             <tr>
               <th style={{ ...thL, paddingLeft: 16 }}>Tenant</th>
-              <th style={th}>{year - 1} / mo</th>
-              <th style={th}>{year} / mo</th>
+              <th style={th}>{year - 2} Actual / mo</th>
+              <th style={th}>{year - 1} Est. / mo</th>
+              <th style={th}>{year} Est. / mo</th>
               <th style={th}>Change</th>
               <th style={{ ...thL, paddingRight: 16 }}>Why</th>
             </tr>
@@ -135,7 +136,7 @@ export default function CamEstimatesPage() {
           <tbody>
             {shown.map((p) => {
               const ts = p.kept?.tenants ?? [];
-              const pn = sum(ts, "now"), px = sum(ts, "next");
+              const pn = sum(ts, "now"), px = sum(ts, "next"), pr = sum(ts, "recon");
               const isOpen = !!open[p.code];
               return (
                 <Fragment key={p.code}>
@@ -149,12 +150,13 @@ export default function CamEstimatesPage() {
                       </span>
                     </td>
                     {p.kept ? <>
+                      <td style={{ ...td, fontWeight: 700, color: "var(--muted)" }}>{num(pr)}</td>
                       <td style={{ ...td, fontWeight: 700 }}>{num(pn)}</td>
                       <td style={{ ...td, fontWeight: 700 }}>{num(px)}</td>
                       <td style={{ ...td, fontWeight: 700, color: tone(px - pn) }}>{signed(px - pn)}</td>
                       <td style={{ ...tdL, paddingRight: 16 }} className="muted">Updated {when(p.kept.at)}</td>
                     </> : (
-                      <td colSpan={4} style={{ ...tdL, paddingRight: 16 }}>
+                      <td colSpan={5} style={{ ...tdL, paddingRight: 16 }}>
                         <button type="button" className="btn sm" disabled={!!busy} onClick={(e) => { e.stopPropagation(); refresh([p.code]); }}>Build</button>
                       </td>
                     )}
@@ -165,6 +167,7 @@ export default function CamEstimatesPage() {
             })}
             <tr style={{ fontWeight: 800 }}>
               <td style={{ ...tdL, paddingLeft: 16, borderTop: "2px solid var(--border)" }}>Total</td>
+              <td style={{ ...td, borderTop: "2px solid var(--border)", color: "var(--muted)" }}>${num(sum(tenants, "recon"))}</td>
               <td style={{ ...td, borderTop: "2px solid var(--border)" }}>${num(now)}</td>
               <td style={{ ...td, borderTop: "2px solid var(--border)" }}>${num(next)}</td>
               <td style={{ ...td, borderTop: "2px solid var(--border)", color: tone(next - now) }}>{signed(next - now)}</td>
@@ -185,6 +188,7 @@ function TenantRow({ t, year }: { t: KeptTenant; year: number }) {
         <div style={{ fontWeight: 600 }}>{t.tenant || "Spec tenant"}{t.overridden && <span style={{ color: "var(--brand)", fontWeight: 700, fontSize: "var(--fs-12)" }}> · set by hand</span>}</div>
         <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code>{t.unitRef}</code>{t.skip ? ` · not imported — ${t.skip.toLowerCase()}` : ""}</div>
       </td>
+      <td style={{ ...td, color: "var(--muted)" }}>{t.recon && t.recon.total >= 0.5 ? <HoverCard title={`${t.tenant} · ${year - 2} actual (reconciled)`} rows={split(t.recon)}>{num(t.recon.total)}</HoverCard> : "—"}</td>
       <td style={{ ...td, color: "var(--muted)" }}>{t.now ? <HoverCard title={`${t.tenant} · billed today`} rows={split(t.now)}>{num(t.now.total)}</HoverCard> : "—"}</td>
       <td style={{ ...td, fontWeight: 700 }}><HoverCard title={`${t.tenant} · ${year}`} rows={split(t.next)}>{num(t.next.total)}</HoverCard></td>
       <td style={{ ...td, fontWeight: 700, color: tone(t.change) }}>

@@ -19,13 +19,15 @@ import type { SkylineChargeRow } from "@/lib/cam/office/exports";
 type Money = { cam: number; ins: number; ret: number; total: number };
 export type KeptTenant = {
   unitRef: string; tenant: string; sqft: number;
-  now: Money | null; next: Money; change: number; changePct: number | null;
+  now: Money | null; next: Money;
+  /** The last reconciliation's actual, a month (amount due ÷ 12). */
+  recon?: Money | null; change: number; changePct: number | null;
   why: string[]; overridden: boolean;
   /** Why it is NOT in the Skyline import (a vacant suite on a lease-up). */
   skip?: string;
   charges: SkylineChargeRow[];
 };
-export type KeptProperty = { code: string; name: string; year: number; at: string; tenants: KeptTenant[] };
+export type KeptProperty = { code: string; name: string; year: number; reconYear?: number | null; at: string; tenants: KeptTenant[] };
 
 const PREFIX = "budget-estimates";
 type Doc = { rows: Record<string, KeptProperty> };
@@ -40,7 +42,7 @@ export function keepRowsOf(draft: Pick<BudgetDraft, "tenantRevenue" | "reimburse
     const skip = undefined as string | undefined;
     return {
       unitRef: e.unitRef, tenant: e.tenant, sqft: e.sqft,
-      now: e.now, next: e.next, change: e.change, changePct: e.changePct,
+      now: e.now, recon: e.recon, next: e.next, change: e.change, changePct: e.changePct,
       why: plainWhy(e, ry, idx), overridden: e.overridden,
       ...(skip ? { skip } : {}),
       charges: skip ? [] : skylineEstimateRows([e], draft.budgetYear).filter((c) => c.amount !== 0),
@@ -56,7 +58,7 @@ export async function getKeptEstimates(year: number): Promise<Record<string, Kep
 export async function keepEstimates(draft: BudgetDraft, notes?: LineNotes): Promise<KeptProperty | null> {
   if (!draft.tenantRevenue?.length || !draft.reimbursementEstimate) return null;
   const row: KeptProperty = {
-    code: draft.propertyCode, name: draft.propertyName, year: draft.budgetYear,
+    code: draft.propertyCode, name: draft.propertyName, year: draft.budgetYear, reconYear: draft.reimbursementEstimate?.reconYear ?? null,
     at: new Date().toISOString(), tenants: keepRowsOf(draft, notes),
   };
   const doc = ((await getJSON(PREFIX, String(draft.budgetYear))) as Doc | null) ?? { rows: {} };
