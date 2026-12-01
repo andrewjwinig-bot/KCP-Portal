@@ -36,7 +36,7 @@ export type ContributionKind =
 export const CONTRIBUTION_LABEL: Record<ContributionKind, string> = {
   vacancy: "Vacancies",
   renewal: "Lease renewals",
-  ret: "Real estate taxes",
+  ret: "Real Estate Taxes",
   insurance: "Insurance",
   "building-maintenance": "Building maintenance",
 };

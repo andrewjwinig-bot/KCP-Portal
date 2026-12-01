@@ -83,7 +83,7 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
   const acctOf = (label: string) => (m?.kind === "retail" ? m.basis?.cam?.lines?.find((l) => l.label === label)?.glAccount : undefined);
   const usd = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
   const out = drivers.map((d) => {
-    const name = d.part === "ins" ? "Insurance" : d.part === "ret" ? "Real estate taxes" : d.label;
+    const name = d.part === "ins" ? "Insurance" : d.part === "ret" ? "Real Estate Taxes" : d.label;
     const note = notes?.find(d.part === "cam" ? d.label : name, acctOf(d.label))
       ?? (d.part !== "cam" ? notes?.find(d.part === "ins" ? "Insurance" : "Real Estate Taxes") : null);
     const tail = note ? ` — ${note.replace(/[.\s]+$/, "")}` : "";
