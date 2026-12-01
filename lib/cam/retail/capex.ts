@@ -93,9 +93,10 @@ export const CAPEX_AMORTIZATIONS: CapexAmortization[] = [
     occupiedBy: "2021-12-10",
     // The 2024 reconciliation billed it INSIDE Parking Lot Maintenance:
     // 6360-8502 read $55,597.44 = $46,353.44 of this + $9,244.00 of repairs
-    // (owner's 2024 CAM Billings workbook). 2025 was missed (owner). From 2026
-    // it is its own line, and the recon backs the booked entry out of 6360.
-    billedBefore: [{ year: 2024, amount: 46353.44 }],
+    // (owner's 2024 CAM Billings workbook). Owner confirmed it was billed the
+    // same way every year 2021–2024; 2025 was missed. From 2026 it is its own
+    // line, and the recon backs the booked entry out of 6360.
+    billedBefore: [2021, 2022, 2023, 2024].map((year) => ({ year, amount: 46353.44 })),
     // Billed since 2021 inside Parking Lot Maintenance. 2025 was skipped and is
     // NOT billed late: the term was pushed to 2031 (from 2030) to add it on
     // at the end instead (owner, 12/2026).
