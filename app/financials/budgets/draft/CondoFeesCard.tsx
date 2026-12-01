@@ -11,7 +11,7 @@ import { useState } from "react";
 import { StatPill } from "@/app/components/Pill";
 import { th, thL, td, tdL } from "@/app/components/tableStyles";
 import { isBudgetAuthor } from "@/lib/financials/budgets/contributors";
-import type { CondoFees } from "@/lib/financials/budgets/condoFees";
+import { CONDO_UNITS, type CondoFees } from "@/lib/financials/budgets/condoFees";
 import type { UserId } from "@/lib/users";
 
 const money = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
@@ -44,7 +44,7 @@ export function CondoFeesCard({ fees, propertyCode, canEdit, onSaved }: { fees: 
         <div style={{ fontSize: 17, fontWeight: 800 }}>{fees.year} Condo Fees · Neshaminy III Condominium Association</div>
         <div className="muted" style={{ fontSize: "var(--fs-14)", marginTop: 2 }}>
           {isCondo
-            ? "Set by the expenses above: they, the reserve and the 3% management fee are split by each building's share of the association's square feet and billed quarterly — January, April, July and October."
+            ? "Set by the expenses above: they, the reserve and the 3% management fee are split 6 : 7 : 7 : 7 among the four buildings and billed quarterly — January, April, July and October."
             : mine
               ? `${mine.name}'s quarterly fee is its Other-Condo Fee in this budget — ${money(mine.quarterly)} in January, April, July and October, set by the condo's budget.`
               : "Set by the condo's budget."}
@@ -62,7 +62,7 @@ export function CondoFeesCard({ fees, propertyCode, canEdit, onSaved }: { fees: 
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
-              <th style={thL}>Building</th><th style={th}>Condo SF</th><th style={th}>Share</th>
+              <th style={thL}>Building</th><th style={th}>Condo SF</th><th style={th}>Parts</th><th style={th}>Share</th>
               <th style={th}>Quarterly</th><th style={th}>Annual</th><th style={th}>{fees.year - 1} Quarterly</th><th style={th}>Change / Qtr</th>
               <th style={thL}>Billing</th>
             </tr>
@@ -72,6 +72,7 @@ export function CondoFeesCard({ fees, propertyCode, canEdit, onSaved }: { fees: 
               <tr key={u.code} style={u.code === propertyCode ? { fontWeight: 700 } : undefined}>
                 <td style={tdL}><code>{u.code}</code> · {u.name}</td>
                 <td style={td}>{u.sf.toLocaleString("en-US")}</td>
+                <td style={td}>{CONDO_UNITS.find((c) => c.code === u.code)?.parts ?? "—"}</td>
                 <td style={td}>{(u.pct * 100).toFixed(2)}%</td>
                 <td style={td}>{num(u.quarterly)}</td>
                 <td style={td}>{num(u.annual)}</td>
@@ -79,13 +80,15 @@ export function CondoFeesCard({ fees, propertyCode, canEdit, onSaved }: { fees: 
                 <td style={td}>{u.prior == null ? "—" : num(u.quarterly - u.prior)}</td>
                 <td style={tdL}>{u.owned
                   ? <span className="muted">Other-Condo Fee in its budget</span>
-                  : <span style={{ color: "var(--c-b45309)", fontWeight: 700 }}>Not ours — invoice {money(u.quarterly)} each quarter</span>}</td>
+                  : <span style={{ color: "var(--c-b45309)", fontWeight: 700 }}>Jefferson's — invoiced {money(u.quarterly)} each quarter (to Drew first)</span>}
+                  {!u.owned && <> · <a className="text-link" href={`/api/financials/budgets/condo-fees?invoice=1&year=${fees.year}&quarter=1`} target="_blank" rel="noreferrer">Q1 invoice PDF</a></>}</td>
               </tr>
             ))}
             <tr>
               <td style={{ ...tdL, fontWeight: 800, borderTop: "2px solid var(--border)" }}>Total</td>
               <td style={{ ...td, fontWeight: 800, borderTop: "2px solid var(--border)" }}>{fees.units.reduce((a, u) => a + u.sf, 0).toLocaleString("en-US")}</td>
-              <td style={{ ...td, fontWeight: 800, borderTop: "2px solid var(--border)" }}>{(fees.units.reduce((a, u) => a + u.pct, 0) * 100).toFixed(2)}%</td>
+              <td style={{ ...td, fontWeight: 800, borderTop: "2px solid var(--border)" }}>{CONDO_UNITS.reduce((a, c) => a + c.parts, 0)}</td>
+              <td style={{ ...td, fontWeight: 800, borderTop: "2px solid var(--border)" }}>100.00%</td>
               <td style={{ ...td, fontWeight: 800, borderTop: "2px solid var(--border)" }}>${num(fees.total / 4)}</td>
               <td style={{ ...td, fontWeight: 800, borderTop: "2px solid var(--border)" }}>${num(fees.total)}</td>
               <td style={{ ...td, fontWeight: 800, borderTop: "2px solid var(--border)" }}>{fees.units.every((u) => u.prior != null) ? `$${num(fees.units.reduce((a, u) => a + (u.prior ?? 0), 0))}` : "—"}</td>
@@ -106,7 +109,7 @@ export function CondoFeesCard({ fees, propertyCode, canEdit, onSaved }: { fees: 
         </div>
       )}
       <div className="muted" style={{ fontSize: "var(--fs-13)" }}>
-        Rounding leaves {money(fees.surplus)} over the year. Each building's share is its square feet over the association's 192,356.
+        Rounding leaves {money(fees.surplus)} over the year. The split is 6 : 7 : 7 : 7 — Building 1 is the smaller — roughly each building's square feet.
       </div>
     </section>
   );

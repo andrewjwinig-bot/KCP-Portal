@@ -6,8 +6,11 @@ import { buildSkylineImportWorkbook } from "./skylineImportSheet";
 import type { PropertyBudget } from "./types";
 
 describe("the JV III condo's assessments", () => {
-  it("shares are the workbook's Building % — SF over 192,356, 4 places", () => {
-    expect(unitShares().map((s) => s.pct)).toEqual([0.2274, 0.2575, 0.2575, 0.2575]);
+  it("shares are 6 : 7 : 7 : 7 — the 2026 fees exactly", () => {
+    expect(unitShares().map((s) => s.pct)).toEqual([0.2222, 0.2593, 0.2593, 0.2593]);
+    // 2026: $55,593 a quarter → 12,354 / 14,413 ×3, as the workbook billed.
+    const f26 = computeCondoFees(2026, 55_593 * 4 * 0.97, 0);
+    expect(f26.units.map((u) => u.quarterly)).toEqual([12_354, 14_413, 14_413, 14_413]);
   });
 
   it("assessments cover the expenses, the reserve and 3% of themselves", () => {
@@ -17,7 +20,7 @@ describe("the JV III condo's assessments", () => {
     const need = 214_376 / 0.97;
     expect(Math.abs(f.total - need)).toBeLessThan(8); // quarterly rounding only
     expect(f.mgmtFee).toBe(Math.round(f.total * 0.03));
-    expect(f.units.find((u) => u.code === "3610")!.quarterly).toBe(Math.round((need * 43_742 / 192_356) / 4));
+    expect(f.units.find((u) => u.code === "3610")!.quarterly).toBe(Math.round((need * 6 / 27) / 4));
     expect(f.units.find((u) => u.code === "3630")!.owned).toBe(false);
     expect(f.units.find((u) => u.code === "3620")!.prior).toBe(14_413);
     expect(f.total).toBe(f.units.reduce((a, u) => a + u.quarterly * 4, 0));
@@ -71,5 +74,21 @@ describe("the condo's Skyline imports tie to the cent", () => {
     expect(ws.getCell("C4").value).toBe(-fees.units[0].quarterly);
     expect(typeof ws.getCell("D5").value).toBe("number");
     expect(wb.getWorksheet("Condo - Ties to Budget")).toBeTruthy();
+  });
+});
+
+import { quarterToInvoice, condoInvoiceId, buildCondoInvoicePdf } from "./condoInvoice";
+describe("Building 3's quarterly invoice", () => {
+  it("is for the coming quarter from the 15th of the month before", () => {
+    expect(quarterToInvoice(new Date("2026-12-14T12:00Z"))).toEqual({ year: 2026, quarter: 4 });
+    expect(quarterToInvoice(new Date("2026-12-15T12:00Z"))).toEqual({ year: 2027, quarter: 1 });
+    expect(quarterToInvoice(new Date("2027-03-20T12:00Z"))).toEqual({ year: 2027, quarter: 2 });
+    expect(quarterToInvoice(new Date("2027-05-02T12:00Z"))).toEqual({ year: 2027, quarter: 2 });
+  });
+  it("numbers by quarter and draws a PDF", () => {
+    expect(condoInvoiceId({ year: 2027, quarter: 1 })).toBe("CF36300127");
+    expect(condoInvoiceId({ year: 2027, quarter: 4 })).toBe("CF36301027");
+    const pdf = buildCondoInvoicePdf({ year: 2027, quarter: 1 }, 14_413, 7 / 27);
+    expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe("%PDF-");
   });
 });
