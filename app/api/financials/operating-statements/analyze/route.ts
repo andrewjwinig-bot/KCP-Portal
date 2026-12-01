@@ -174,6 +174,14 @@ export async function POST(req: Request) {
         budgetedFor: bd.map((b) => ({ label: b.label, ytd: r0(b.ytd) })),
         ...(tenants.length ? { tenants } : {}),
         accountsOnThisLine: accts,
+        // What the line is MAPPED to, whether or not anything posted there. A
+        // line whose account has no postings is NOT unmapped — 2300's Parking
+        // Lot Cleaning is 6330-8502 with nothing on it all year (the sweeping
+        // was coded to 6360-8502), and a note read the empty activity list as
+        // "the property has no GL account mapped to this line" and advised
+        // folding the budget away.
+        mappedTo: l.mask,
+        ...(accts.length === 0 ? { nothingPostedToTheMappedAccount: true } : {}),
         // Deal-driven spend: the budget is not a commitment here, so the note
         // must not make a $0 budget the finding. The KEY NAME carries the rule.
         ...(isCapitalLine(l, sec.role) ? { budgetIsNotACommitment_thisIsCapitalOrTI: true } : {}),
@@ -207,11 +215,21 @@ export async function POST(req: Request) {
   // whole operating chart — account, name, and the line it rolls into — so a
   // note can say "move it to 6350-0000 Pest Control" and name why.
   const acctNames = stored.names ?? {};
-  const accountDirectory: { account: string; name: string; line: string }[] = [];
+  const accountDirectory: { account: string; name: string; line: string; noPostingsThisYear?: true }[] = [];
   for (const sec of statement.sections) {
     for (const l of sec.lines) {
+      const seen = new Set<string>();
       for (const a of l.accounts ?? []) {
+        seen.add(a);
         accountDirectory.push({ account: a, name: acctNames[a] ?? "", line: `${sec.name} › ${l.label}` });
+      }
+      // An exact account the line is mapped to but nothing has posted to is
+      // still a real home for a charge — the obvious one, when it is the
+      // line's own (sweeping → 6330-8502 Parking Lot Cleaning).
+      for (const part of String(l.mask ?? "").split(",").map((x) => x.trim())) {
+        if (/^\d{4}-\d{4}$/.test(part) && !seen.has(part)) {
+          accountDirectory.push({ account: part, name: acctNames[part] ?? "", line: `${sec.name} › ${l.label}`, noPostingsThisYear: true });
+        }
       }
     }
   }
@@ -232,7 +250,8 @@ export async function POST(req: Request) {
     `• thisMonthsCharges — what posted in ${through}, each with the GL ACCOUNT it actually posted to, the vendor/description, the date and the amount. YOUR FINDING COMES FROM HERE.\n` +
     `• priorMonthsForContextOnly — earlier months, provided ONLY so you can tell whether this month's amount is normal for the line. NEVER report one of these as the finding.\n` +
     `• scope — "this month" or "year-to-date". See the rule below.\n` +
-    `• accountsOnThisLine — every GL account rolling into this line, so you can tell whether a charge sits on the right one.\n` +
+    `• accountsOnThisLine — every GL account with activity rolling into this line, so you can tell whether a charge sits on the right one. mappedTo is the account(s) the line is MAPPED to, whether or not anything posted there.\n` +
+    `• nothingPostedToTheMappedAccount — the line IS mapped (see mappedTo); its account simply has no postings. NEVER say the line or the property has "no GL account mapped". If the charges this line expects (a sweeping contract on Parking Lot Cleaning, say) are sitting on another line's account in accountDirectory, the finding is that THOSE charges are miscoded: name the vendor and the account they are on, and say to recode them to this line's own account (mappedTo). Never advise folding this line's budget into another line or remapping the line — the coding is what is wrong.\n` +
     `• accountDirectory (at the end of this prompt, shared by every line) — the property's whole operating chart: account, name, and the line it rolls into. THIS IS WHERE A MIS-CODED CHARGE SHOULD BE SENT.\n` +
     `• budgetedFor / tenants — what the budget expected, and who the money relates to.\n\n` +
     `THE NOTE IS ABOUT ${through.toUpperCase()}. It sits beside ${through}'s figure, so it has to be about ${through}. Lead with a charge that posted in ${through}. A charge from an earlier month is NEVER the finding — you may mention one only as a comparison ("roughly double the March bill"), never as the thing to look into.\n` +
