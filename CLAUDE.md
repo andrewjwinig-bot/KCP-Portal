@@ -4280,7 +4280,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     (`CapexInfo`). **Brookwood's is NOT new either** (owner, 12/2026): billed
     since 2021 INSIDE Parking Lot Maintenance (2024: $55,597.44 = $46,353.44 +
     $9,244.00 of repairs), 2025 skipped (`recoveredSince`, `missedYears`), so
-    its why reads "billed since 2021 through 2031 … billed at year-end inside
+    2025 NOT billed late — the term runs to 2031 instead of 2030 to add it on (owner); its why reads "billed since 2021 through 2031 … billed at year-end inside
     Parking Lot Maintenance and is now in your monthly estimate". From 2026
     the recon bills it as its OWN line and BACKS the booked journal entry
     (Dr 6360-8502 / Cr the 6360-9999 contra, capped at the year's amount) out
