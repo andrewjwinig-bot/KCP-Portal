@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { readSecureFile, SECURE_FILES } from "@/lib/secureFiles";
 import { saveSentInvoiceArchive } from "@/lib/invoicing/sentInvoiceArchive";
 import archiver from "archiver";
 import { PassThrough } from "stream";
@@ -8,7 +7,7 @@ import { buildInvoices } from "../../../../lib/invoicing/buildInvoices";
 import { renderInvoicePdf } from "../../../../lib/pdf/renderInvoicePdf";
 import { sendApRegister } from "@/lib/invoicing/apRegister";
 import { payrollInvoiceNumber } from "../../../../lib/payroll/invoiceNumber";
-import { parseAllocationWorkbook } from "../../../../lib/allocation/parseAllocationWorkbook";
+import { invoicerAllocation } from "../../../../lib/allocation/invoicerAllocation";
 import { buildPayrollExportXlsx, buildPayrollGLXlsx } from "../../../../lib/payroll/export";
 import { isMailConfigured } from "@/lib/mail";
 import { reportAlreadySent, markReportSent } from "@/lib/invoicing/reportSent";
@@ -61,8 +60,7 @@ export async function POST(req: Request) {
     const payDate: string = body.payroll?.payDate ?? "";
     if (!payDate) return NextResponse.json({ error: "Payroll has no pay date." }, { status: 400 });
 
-    const allocBuf = await readSecureFile(SECURE_FILES.allocation);
-    const allocation = parseAllocationWorkbook(allocBuf);
+    const { table: allocation } = await invoicerAllocation(body.payroll?.payDate, body.payroll?.employees ?? []);
     const invoices = body.invoices?.length ? body.invoices : buildInvoices(body.payroll, allocation as any);
     if (!invoices.length) return NextResponse.json({ error: "No payroll invoices to send." }, { status: 400 });
 

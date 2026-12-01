@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
-import { readSecureFile, SECURE_FILES } from "@/lib/secureFiles";
 import archiver from "archiver";
 import { PassThrough } from "stream";
 import { z } from "zod";
 import { buildInvoices } from "../../../lib/invoicing/buildInvoices";
 import { renderInvoicePdf } from "../../../lib/pdf/renderInvoicePdf";
 import { payrollInvoiceNumber } from "../../../lib/payroll/invoiceNumber";
-import { parseAllocationWorkbook } from "../../../lib/allocation/parseAllocationWorkbook";
+import { invoicerAllocation } from "../../../lib/allocation/invoicerAllocation";
 import { buildPayrollExportXlsx, buildPayrollGLXlsx } from "../../../lib/payroll/export";
 import { storeJSON, listJSON } from "@/lib/storage";
 import { readFile } from "fs/promises";
@@ -24,8 +23,7 @@ export async function POST(req: Request) {
   try {
     const body = BodySchema.parse(await req.json());
 
-    const allocBuf = await readSecureFile(SECURE_FILES.allocation);
-    const allocation = parseAllocationWorkbook(allocBuf);
+    const { table: allocation } = await invoicerAllocation(body.payroll?.payDate, body.payroll?.employees ?? []);
 
     const invoices = body.invoices?.length ? body.invoices : buildInvoices(body.payroll, allocation as any);
 

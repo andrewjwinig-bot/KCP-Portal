@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { readSecureFile, SECURE_FILES } from "@/lib/secureFiles";
 import { readFile } from "fs/promises";
 import path from "path";
 
-import { parseAllocationWorkbook } from "../../../lib/allocation/parseAllocationWorkbook";
+import { invoicerAllocation } from "../../../lib/allocation/invoicerAllocation";
 import { parsePayrollRegisterExcel } from "../../../lib/payroll/parsePayrollRegisterExcel";
 import { buildInvoices } from "../../../lib/invoicing/buildInvoices";
 import { reconcilePayroll } from "../../../lib/payroll/tieOut";
@@ -48,9 +47,9 @@ export async function POST(req: Request) {
     console.log(`[parse1] taxesEr=${payroll.totals.taxesErAmt} other=${payroll.totals.otherAmt} er401k=${payroll.totals.er401kAmt} salary=${payroll.totals.salaryAmt} emp=${payroll.employees.length}`);
     console.log(`[parse2] ${payroll.employees.map(e=>`${e.name}:tEr=${e.taxesErAmt}`).join(' | ')}`);
 
-    // Load allocation workbook from the fixed location on disk
-    const allocBuf = await readSecureFile(SECURE_FILES.allocation);
-    const allocation = parseAllocationWorkbook(allocBuf);
+    // The allocation for this pay date: the workbook (anyone it is missing
+    // filled from the payroll budget), or from 2027 the payroll budget itself.
+    const { table: allocation, source: allocationSource } = await invoicerAllocation(payroll.payDate, payroll.employees);
 
     // Build invoices: matching is done internally by buildInvoices
     const invoices = buildInvoices(payroll, allocation);
@@ -122,6 +121,7 @@ export async function POST(req: Request) {
       invoices,
       properties,
       tieOut,
+      allocationSource,
     });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message ?? String(err) }, { status: 500 });
