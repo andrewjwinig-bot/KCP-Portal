@@ -110,10 +110,27 @@ export async function loadRetailRecon(property: string, year: number): Promise<L
   const gl = year >= GL_FROM_YEAR ? await assembledGl(property, year) : null;
   // GL actual for a pool line, mask-aware, falling back to the hand-seeded value
   // when there's no GL (pre-2026) or the line has no GL account ("—").
+  // A capital project whose yearly journal entry is booked ONTO a CAM line
+  // (2300: Dr 6360-8502 Parking Lot Maintenance / Cr 6360-9999 contra) would
+  // otherwise be counted twice — once inside that line from the GL, and again
+  // as its own Cap Ex line below. Back out what the contra shows was booked
+  // (capped at the year's amount), so the project is billed once, on its own
+  // line, where the later-tenant exclusion can apply.
+  const bookedOut = new Map<string, number>();
+  if (gl) for (const c of capex) {
+    const dr = c.jeReminder?.entry?.find((e) => e.side === "Dr")?.account;
+    const cr = c.jeReminder?.entry?.find((e) => e.side === "Cr")?.account;
+    if (!dr || !cr) continue;
+    const booked = Math.min(Math.abs(glAnnualForSpec(gl, cr) ?? 0), Math.round(capexAmountIn(c, year)));
+    if (booked > 0) bookedOut.set(dr, (bookedOut.get(dr) ?? 0) + booked);
+  }
   const glBase = (spec: string, seed: number) => {
     if (!gl) return seed;
     const v = glAnnualForSpec(gl, spec);
-    return v == null ? seed : v;
+    if (v == null) return seed;
+    let out = v;
+    for (const [acct, amt] of bookedOut) if (spec.split(",").some((m) => accountMatchesMask(m.trim(), acct))) out -= amt;
+    return out;
   };
 
   // A capital project billed this year that the seeded pool doesn't carry yet.

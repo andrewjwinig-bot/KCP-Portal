@@ -40,6 +40,12 @@ export type CapexAmortization = {
   cost?: { invoices: number; less?: { label: string; amount: number }; amortized: number; years: number };
   /** Recovered before the schedule starts. */
   billedBefore?: { year: number; amount: number }[];
+  /** The first year tenants were billed for it, where that is earlier than
+   *  the portal's own schedule (`firstYear`) — the year the tenant-facing
+   *  explanation says it has been billed since. */
+  recoveredSince?: number;
+  /** Years it should have been billed and was not. */
+  missedYears?: number[];
   note?: string;
   /** An email each year of the term, on this date (Eastern), asking for the
    *  year's journal entry (capexJeReminder.ts; owner, 11/2026: "an annual
@@ -85,6 +91,14 @@ export const CAPEX_AMORTIZATIONS: CapexAmortization[] = [
     firstYear: 2026,
     lastYear: 2031,
     occupiedBy: "2021-12-10",
+    // The 2024 reconciliation billed it INSIDE Parking Lot Maintenance:
+    // 6360-8502 read $55,597.44 = $46,353.44 of this + $9,244.00 of repairs
+    // (owner's 2024 CAM Billings workbook). 2025 was missed (owner). From 2026
+    // it is its own line, and the recon backs the booked entry out of 6360.
+    billedBefore: [{ year: 2024, amount: 46353.44 }],
+    // Billed since 2021 inside Parking Lot Maintenance; 2025 was skipped (owner).
+    recoveredSince: 2021,
+    missedYears: [2025],
     jeReminder: {
       to: ["rlee@kormancommercial.com", "mjaster@kormancommercial.com", "dwinig@kormancommercial.com"],
       month: 12,

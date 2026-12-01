@@ -1,4 +1,5 @@
 "use client";
+import { capexFor, capexAmountIn } from "@/lib/cam/retail/capex";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { abbrev } from "@/lib/ui/abbrev"; // the grid always uses the short forms
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -456,6 +457,21 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
   // The draft's own comment on a GROWN line — where the "+3%" pill used to
   // say it. Only while it is still true: nothing typed and something to grow.
   const yy = (y: number) => String(y);
+  // A capital project whose yearly entry is booked ONTO this line (2300's Cap
+  // Ex Amortization onto 6360-8502) is billed to tenants as its own CAM line
+  // and nets to zero against its contra, so the budget leaves it out — and
+  // SAYS so here, so it is never lost again (owner, 12/2026: "i just dont want
+  // to like lose it again in the future").
+  const capexCallout = (l: Line): string | undefined => {
+    const raw = l as unknown as { glAccounts?: string[]; mask?: string };
+    const accts = new Set<string>([...(raw.glAccounts ?? []), ...String(raw.mask ?? "").split(",").map((x) => x.trim())]);
+    const hits = capexFor(String(draft.propertyCode ?? "")).filter((c) => {
+      const dr = c.jeReminder?.entry?.find((e) => e.side === "Dr")?.account;
+      return !!dr && accts.has(dr) && capexAmountIn(c, draft.budgetYear) > 0;
+    });
+    if (!hits.length) return undefined;
+    return hits.map((c) => "Not in this line: " + c.label + ", $" + Math.round(capexAmountIn(c, draft.budgetYear)).toLocaleString("en-US") + " a year" + (c.lastYear ? " through " + c.lastYear : "") + ", billed to tenants as its own CAM line. Its December entry books here against the contra, so NOI is unchanged.").join(" ");
+  };
   const basisComment = (l: Line): string | undefined => {
     if (l.inputSource || growthOnNothing(l.source, l.months) || growthOverTyped(l.source, l.typed)) return undefined;
     if (l.source === "reproj-growth") return draft.growthBasis?.kind === "t12" ? `+3% over the last 12 months' actuals (${draft.growthBasis.span})` : `+3% over the ${yy(draft.basisYear)} reprojection`;
@@ -860,7 +876,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                       onLabel={() => onLine(sec, l)} favorableUp={favorableUp}
                       typed={viaSubs ? (l.lineOverride ? l.typed : undefined) : entered ? new Array(12).fill(true) : l.typed}
                       onAccept={typeable && keyed && !entered && !subs.length ? () => onEdit!(sec, l, "accept", null) : undefined}
-                      note={onNote ? { note: notes?.[key], auto: l.lineOverride ? "Typed over as a whole — the rows under it no longer add to it (↺ to hand it back)" : basisComment(l), onOpen: () => onNote(sec, l.label) } : undefined}
+                      note={onNote ? { note: notes?.[key], auto: [l.lineOverride ? "Typed over as a whole — the rows under it no longer add to it (↺ to hand it back)" : basisComment(l), capexCallout(l)].filter(Boolean).join(" ") || undefined, onOpen: () => onNote(sec, l.label) } : undefined}
                       rowKey={typeable || overridable ? key : undefined} edit={edit} setEdit={typeable || overridable ? setEdit : undefined}
                       onCommit={typeable ? (m, v) => onEdit!(sec, l, m, v) : overridable ? (m, v) => onEdit!(sec, l, m, v, ovAcct) : undefined}
                       onReset={typeable && (!subs.length || l.lineOverride) ? () => onEdit!(sec, l, "all", null) : overridable && l.lineOverride ? () => onEdit!(sec, l, "all", null, ovAcct) : undefined}
