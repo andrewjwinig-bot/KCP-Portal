@@ -42,17 +42,24 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   const m = e.method;
   if (e.overridden) return [e.overrideNote ? `Set by hand: ${e.overrideNote}` : "Set by hand."];
   if (!e.now || e.now.total < 0.5 || e.next.total < 0.5 || Math.abs(e.change) < 1) return [e.reason];
-  const drivers = expenseDrivers(m, e.why).filter((d) => Math.sign(d.monthly) === Math.sign(e.change) && Math.abs(d.monthly) >= 5).slice(0, 2);
+  const all = expenseDrivers(m, e.why).filter((d) => Math.abs(d.monthly) >= 5);
+  // Snow is named whenever it is NEW — it is the expense being added this
+  // year (the 2026 centre estimates left it out), so it leads, with dollars.
+  const snow = all.find((d) => d.notInToday);
+  const others = all.filter((d) => d !== snow && Math.sign(d.monthly) === Math.sign(e.change)).slice(0, snow ? 1 : 2);
+  const drivers = snow ? [snow, ...others] : others;
   if (!drivers.length) return [e.reason];
   const acctOf = (label: string) => (m?.kind === "retail" ? m.basis?.cam?.lines?.find((l) => l.label === label)?.glAccount : undefined);
+  const usd = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
   const out = drivers.map((d) => {
     const name = d.part === "ins" ? "Insurance" : d.part === "ret" ? "Real estate taxes" : d.label;
     const note = notes?.find(d.part === "cam" ? d.label : name, acctOf(d.label))
       ?? (d.part !== "cam" ? notes?.find(d.part === "ins" ? "Insurance" : "Real Estate Taxes") : null);
-    const what = d.notInToday ? `${name} wasn't in this year's estimate`
-      : d.poolPct != null && Math.abs(d.poolPct) >= 1 ? `${name} is ${d.poolPct > 0 ? "up" : "down"} ${Math.abs(d.poolPct).toFixed(0)}%`
+    const tail = note ? ` — ${note.replace(/[.\s]+$/, "")}` : "";
+    if (d.notInToday) return `${name} adds ${usd(d.monthly)} a month — it was left out of this year's estimate${tail}.`;
+    const what = d.poolPct != null && Math.abs(d.poolPct) >= 1 ? `${name} is ${d.poolPct > 0 ? "up" : "down"} ${Math.abs(d.poolPct).toFixed(0)}%`
       : `${name} ${d.monthly > 0 ? "costs more" : "costs less"}`;
-    return `${what}${note ? ` — ${note.replace(/[.\s]+$/, "")}` : ""}.`;
+    return `${what} (${d.monthly > 0 ? "+" : "−"}${usd(d.monthly)} a month)${tail}.`;
   });
   // Most of the rest: today's estimate sat below what the last year cost.
   const explained = drivers.reduce((a, d) => a + d.monthly, 0);

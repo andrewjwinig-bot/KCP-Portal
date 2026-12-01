@@ -4262,11 +4262,14 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     give "+$185/mo: Snow Removal +$140 (not in today's estimate) · Landscaping
     +$30, line up 50%" — up to three lines moving the bill the same way, each
     $5+ a month, plus any catch-up to the recon actual no line explains. **SNOW
-    LEFT OUT OF TODAY'S ESTIMATE IS DETECTED, not assumed** (owner believes
-    2026's estimates excluded snow): when today's CAM sits short of the recon
-    actual by 60–160% of the tenant's snow share, the whole snow line is named
-    as the driver, and the modal says so. Other tenants read the old catch-up /
-    pool wording.
+    IS NEW FOR EVERY SHOPPING-CENTRE TENANT IN 2027** (owner, 12/2026: "now were
+    adding in a new expense … isnt that part of the sharp increase"): all five
+    centres' 2026 ESTIMATED CAM Billings workbooks zeroed Snow Removal
+    (6370-8502), so a retail tenant budgeted line by line has its WHOLE snow
+    share as a driver (`notInToday`), and `plainWhy` LEADS with it, in dollars:
+    "Snow Removal adds $140 a month — it was left out of this year's estimate."
+    Every other driver now carries its monthly dollars too. Office tenants keep
+    the catch-up test (60–160% of the snow share).
   - **"RECOVERIES TO REVIEW" NAMES THE TENANTS** (owner: "call out specific
     tenants paying above their share … or is it from the annual recon";
     `diagnoseRecovery` / `mainCause` in `recoveryDiagnosis.ts`, pinned by its
