@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { budgetNoteIndex, plainWhy } from "./estimateWhy";
+import { budgetNoteIndex, plainWhy, whyPlain } from "./estimateWhy";
 import type { EstimateRow } from "./estimatesByTenant";
 
 const line = (label: string, glAccount: string, actual: number, budget: number) =>
@@ -24,17 +24,17 @@ describe("why an estimate moved, for the tenant", () => {
 
   it("quotes the budget line's note on the expense driving it", () => {
     const notes = budgetNoteIndex(sections, { "Reimbursable Expenses::Parking Lot Maintenance": { text: "New parking lot expansion." } });
-    expect(plainWhy(row, 2025, notes)).toEqual(["Parking Lot Maintenance up 180% (+$300/mo) — New parking lot expansion."]);
+    expect(plainWhy(row, 2025, notes).map(whyPlain)).toEqual(["Parking Lot Maintenance up 180% (+$300/mo) — New parking lot expansion."]);
   });
 
   it("reads plainly without a note", () => {
-    expect(plainWhy(row, 2025, budgetNoteIndex(sections, {}))).toEqual(["Parking Lot Maintenance up 180% (+$300/mo)."]);
+    expect(plainWhy(row, 2025, budgetNoteIndex(sections, {})).map(whyPlain)).toEqual(["Parking Lot Maintenance up 180% (+$300/mo)."]);
   });
 
   it("new snow leads, with its dollars", () => {
     const withSnow = { ...row, method: { ...row.method, basis: { cam: { ...(row.method as any).basis.cam,
       lines: [...(row.method as any).basis.cam.lines, line("Snow Removal", "6370-8502", 12_000, 12_000)] } } } } as unknown as EstimateRow;
-    const w = plainWhy(withSnow, 2025, budgetNoteIndex(sections, {}));
+    const w = plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain);
     expect(w[0]).toBe("Snow Removal (+$91/mo) — left out of '26 estimate.");
     expect(w[1]).toMatch(/^Parking Lot Maintenance up 180%/);
   });

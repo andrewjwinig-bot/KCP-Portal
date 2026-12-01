@@ -9,6 +9,7 @@
 // draft's own (keptEstimates.ts), kept when its draft is built; "Refresh"
 // rebuilds them.
 
+import WhyText from "@/app/components/WhyText";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/app/components/PageHeader";
@@ -195,7 +196,7 @@ function TenantRow({ t, year }: { t: KeptTenant; year: number }) {
         {signed(t.change)}{t.changePct != null && Math.abs(t.change) >= 0.5 && <div style={{ fontSize: "var(--fs-12)", fontWeight: 600 }}>{pctS(t.changePct)}</div>}
       </td>
       <td style={{ ...tdL, whiteSpace: "normal", minWidth: 260, paddingRight: 16, fontSize: "var(--fs-13-5)", lineHeight: 1.4 }}>
-        {t.why.map((w, i) => <div key={i}>{w}</div>)}
+        {t.why.map((w, i) => <div key={i}><WhyText text={w} /></div>)}
       </td>
     </tr>
   );
