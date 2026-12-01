@@ -81,25 +81,24 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
     const note = notes?.find(d.part === "cam" ? d.label : name, acctOf(d.label))
       ?? (d.part !== "cam" ? notes?.find(d.part === "ins" ? "Insurance" : "Real Estate Taxes") : null);
     const tail = note ? ` — ${note.replace(/[.\s]+$/, "")}` : "";
+    const yy = (y: number) => `'${String(y).slice(-2)}`;
+    const mo = (n: number, sign = true) => `${sign ? (n > 0 ? "+" : "−") : ""}${usd(n)}/mo`;
     if (d.newCapex) {
       const c = capexByLabelAny(d.label);
-      const what = c?.project ? ` for the ${c.project.replace(/, completed .*/i, "").toLowerCase()}${c.projectYear ? ` (${c.projectYear})` : ""}` : "";
-      const term = c?.firstYear && c?.lastYear ? `, billed ${c.firstYear}–${c.lastYear}` : "";
       if (c?.recoveredSince || c?.billedBefore?.length) {
-        const since = c.recoveredSince ?? c.billedBefore![0].year;
-        const through = c.lastYear ? ` through ${c.lastYear}` : "";
-        return `${name} is ${usd(d.monthly)} a month — your share of the capital cost${what}, billed since ${since}${through}. It was billed at year-end inside Parking Lot Maintenance and is now in your monthly estimate${tail}.`;
+        const through = c.lastYear ? ` — billed through ${yy(c.lastYear)}` : "";
+        return `${name} (${mo(d.monthly, false)})${through}; was in Parking Lot Maint. at year-end, now monthly${tail}.`;
       }
-      return `${name} adds ${usd(d.monthly)} a month — your share of the capital cost${what}, newly amortized into CAM${term}${tail}.`;
+      const term = c?.firstYear && c?.lastYear ? `, billed ${yy(c.firstYear)}–${yy(c.lastYear)}` : "";
+      return `${name} (${mo(d.monthly)}) — new capital amortization${term}${tail}.`;
     }
-    if (d.notInToday) return `${name} adds ${usd(d.monthly)} a month — it was left out of this year's estimate${tail}.`;
-    const what = d.poolPct != null && Math.abs(d.poolPct) >= 1 ? `${name} is ${d.poolPct > 0 ? "up" : "down"} ${Math.abs(d.poolPct).toFixed(0)}%`
-      : `${name} ${d.monthly > 0 ? "costs more" : "costs less"}`;
-    return `${what} (${d.monthly > 0 ? "+" : "−"}${usd(d.monthly)} a month)${tail}.`;
+    if (d.notInToday) return `${name} (${mo(d.monthly)}) — left out of ${ry != null ? `${yy(ry + 1)} ` : "this year's "}estimate${tail}.`;
+    const what = d.poolPct != null && Math.abs(d.poolPct) >= 1 ? `${name} ${d.poolPct > 0 ? "up" : "down"} ${Math.abs(d.poolPct).toFixed(0)}%`
+      : name;
+    return `${what} (${mo(d.monthly)})${tail}.`;
   });
   // No "this year's estimate was below what <recon year> cost" line: the
   // recon year's actual sits in its own column beside it (owner).
-  void ry;
   return out;
 }
 
