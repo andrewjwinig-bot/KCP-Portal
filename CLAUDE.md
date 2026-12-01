@@ -269,7 +269,10 @@ touched UI to it.
   $ on totals and tiles, negatives in (parens), zero as an em dash.
 - **One Export menu** per page (`DownloadMenu`), expand by clicking the row,
   row actions as a PDF chip + a ⋯ menu.
-- **Writing**: buttons say what happens ("Send $18,327 to AvidXchange");
+- **Writing**: LEAN TIGHTER AND CLEANER (owner: "tighter and cleaner is
+  usually better way to lean") — short form over sentences ("Snow Removal
+  (+$81/mo) — left out of '26 estimate"), one format for every row of a list
+  (no % on some lines and not others). Buttons say what happens ("Send $18,327 to AvidXchange");
   errors in plain English; one word per status; names in Title Case ("Harry",
   not "HARRY").
 - **A page header is ONE row of controls and ONE meta line** (Operating
