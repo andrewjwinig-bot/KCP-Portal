@@ -73,6 +73,10 @@ export const FMT = {
   moneyCents: '_("$"* #,##0.00_);[Red]_("$"* (#,##0.00);_("$"* "—"_);_(@_)',
   number: '#,##0',
   numberCents: '#,##0.00',
+  /** A machine-import figure shown the way the import sheets show it:
+   *  plain cents, negatives in parentheses, zero as a dash — no $ or colour,
+   *  since the cell's VALUE is what the bookkeeping system reads. */
+  importCents: '#,##0.00;(#,##0.00);"-"',
   percent: '0.0%',
   percent2: '0.00%',
   // A ratio the model or a caller already expressed as 0-100 rather than 0-1.

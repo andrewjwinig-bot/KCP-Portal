@@ -21,7 +21,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     if (!property) {
       return NextResponse.json({ error: `Property ${propertyCode} not in this budget` }, { status: 404 });
     }
-    const buf = generateSkylineImportXlsx(wb, property);
+    const buf = await generateSkylineImportXlsx(wb, property);
     return new NextResponse(new Uint8Array(buf), {
       status: 200,
       headers: {

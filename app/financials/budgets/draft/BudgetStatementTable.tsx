@@ -502,6 +502,14 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
       rows={[...l.snowAverage.years.map((y) => ({ label: `${y.year}${y.from === "reprojection" ? " reprojection" : " actual"}`, value: money0(y.total) })),
         { label: "Averaged month by month", value: "no growth" }]}
       footer={{ label: `${yy(draft.budgetYear)} budget`, value: money0(l.snowAverage.average), color: COLOR_BRAND }} />;
+    if (l.source === "condo" && l.condo) return <SourceIcon title={`${l.condo.name}'s Condo Fee`} label="How the condo fee is figured"
+      rows={[{ label: "Share of the JV III condo", value: `${(l.condo.pct * 100).toFixed(2)}%` },
+        { label: "Each quarter (Jan · Apr · Jul · Oct)", value: money0(l.condo.quarterly) },
+        ...(l.condo.prior != null ? [{ label: `${draft.budgetYear - 1} quarterly`, value: money0(l.condo.prior) }] : [])]}
+      footer={{ label: "Year", value: money0(l.total), color: COLOR_BRAND }} />;
+    if (l.source === "condo") return <SourceIcon title="Set by the Condo's Expenses" label="How the condo's assessments are figured"
+      rows={[{ label: "Assessments cover", value: "expenses + reserve + 3% fee" }, { label: "Billed", value: "Jan · Apr · Jul · Oct" }]}
+      footer={{ label: "Year", value: money0(l.total), color: COLOR_BRAND }} />;
     if (l.source === "fee-rollup") return <SourceIcon title="Sum of the Buildings' Management Fees" label="How 2010's Management Fee revenue is figured"
       rows={[{ label: "Each fee-paying building's", value: "6610 Management Fee" }]} footer={{ label: "Hover a month", value: "for the buildings" }} />;
     if (l.source === "loans" && draft.debt?.loans.length) return <DebtIcon debt={draft.debt} year={draft.budgetYear} part={/amorti[sz]ation|principal/i.test(l.label) ? "principal" : "interest"} />;
@@ -831,7 +839,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                 // save to the Budget Inputs store (the same figures Greg keys on his
                 // page), so the grid and his page cannot disagree.
                 // A payroll share is set by the book's total above the grid.
-        const locked = l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "pool" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "loans";
+        const locked = l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "pool" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "loans" || l.source === "condo";
                 const mayType = !!onEdit && (!canType || canType(sec.name, l.label));
                 const typeable = mayType && !locked && !viaSubs;
                 // A line built from parts (buckets, items, accounts) can ALSO be
