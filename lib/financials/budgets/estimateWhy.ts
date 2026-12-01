@@ -66,6 +66,11 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
       const c = capexByLabelAny(d.label);
       const what = c?.project ? ` for the ${c.project.replace(/, completed .*/i, "").toLowerCase()}${c.projectYear ? ` (${c.projectYear})` : ""}` : "";
       const term = c?.firstYear && c?.lastYear ? `, billed ${c.firstYear}–${c.lastYear}` : "";
+      if (c?.recoveredSince || c?.billedBefore?.length) {
+        const since = c.recoveredSince ?? c.billedBefore![0].year;
+        const through = c.lastYear ? ` through ${c.lastYear}` : "";
+        return `${name} is ${usd(d.monthly)} a month — your share of the capital cost${what}, billed since ${since}${through}. It was billed at year-end inside Parking Lot Maintenance and is now in your monthly estimate${tail}.`;
+      }
       return `${name} adds ${usd(d.monthly)} a month — your share of the capital cost${what}, newly amortized into CAM${term}${tail}.`;
     }
     if (d.notInToday) return `${name} adds ${usd(d.monthly)} a month — it was left out of this year's estimate${tail}.`;

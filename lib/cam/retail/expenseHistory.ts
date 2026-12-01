@@ -22,21 +22,25 @@ export const RETAIL_EXPENSE_HISTORY: Record<string, RetailExpenseHistory> = {
   // CAM/RET reconciliation FINAL (seed pool + any Final Expense Summary
   // overrides) so the history always shows the actual finalized amount. Only
   // prior, frozen years live in this seed.
+  // 2024 re-keyed 12/2026 from the 2024 CAM Billings workbook (the recon as
+  // billed); it had carried the 2026 ESTIMATE's figures (Parking Lot
+  // Maintenance $31,600, snow $44,290) by mistake.
   "2300": {
     lines: {
-      "Maintenance Salaries": { "2024": 22752, "2023": 17880 },
-      "Electric (Common)": { "2024": 8078, "2023": 6426.54 },
+      "Maintenance Salaries": { "2024": 20886.70, "2023": 17880 },
+      "Electric (Common)": { "2024": 7117.71, "2023": 6426.54 },
       "Water / Sewer": { "2024": 0, "2023": 0 },
-      "Building Maintenance": { "2024": 35350, "2023": 19484.44 },
-      "Parking Lot Cleaning": { "2024": 34608, "2023": 32134.44 },
-      "Trash Removal": { "2024": 1236 },
-      "Security": { "2024": 14400, "2023": 0 },
-      "Parking Lot Maintenance": { "2024": 31600, "2023": 62821.44 },
-      "Snow Removal": { "2024": 44290, "2023": 1655 },
-      "Landscaping": { "2024": 33339, "2023": 11255.02 },
-      "Liability Insurance": { "2024": 39479 },
+      "Building Maintenance": { "2024": 39647.08, "2023": 19484.44 },
+      "Parking Lot Cleaning": { "2024": 34147.76, "2023": 32134.44 },
+      "Security": { "2024": 0, "2023": 0 },
+      // 2024 includes the $46,353.44 Cap Ex Amortization (2021 paving), billed
+      // inside this line that year ($9,244.00 of it was repairs).
+      "Parking Lot Maintenance": { "2024": 55597.44, "2023": 62821.44 },
+      "Snow Removal": { "2024": 47514, "2023": 1655 },
+      "Landscaping": { "2024": 38156.97, "2023": 11255.02 },
+      "Liability Insurance": { "2024": 38499.76 },
     },
-    ins: { "2024": 9488 },
+    ins: { "2024": 9170.39 },
     ret: { "2024": 147961.59 },
   },
 

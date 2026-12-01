@@ -23,9 +23,16 @@ export function CapexInfo({ label, year }: { label: string; year?: number }) {
         <div>
           <div style={{ fontWeight: 800 }}>{c.project ?? label}</div>
           <div className="muted" style={{ fontSize: "var(--fs-13)" }}>
-            {money(c.annual)} a year{c.firstYear && c.lastYear ? ` · ${c.firstYear}–${c.lastYear}` : c.lastYear ? ` · through ${c.lastYear}` : ""}
+            {money(c.annual)} a year{(c.recoveredSince ?? c.firstYear) && c.lastYear ? ` · ${c.recoveredSince ?? c.firstYear}–${c.lastYear}` : c.lastYear ? ` · through ${c.lastYear}` : ""}
             {c.cost ? ` · over ${c.cost.years} years` : ""}
           </div>
+          {(c.recoveredSince || c.missedYears?.length) && (
+            <div className="muted" style={{ fontSize: "var(--fs-13)" }}>
+              {c.recoveredSince ? `Billed since ${c.recoveredSince}` : ""}
+              {c.recoveredSince && c.missedYears?.length ? " · " : ""}
+              {c.missedYears?.length ? `Not billed ${c.missedYears.join(", ")}` : ""}
+            </div>
+          )}
         </div>
         {c.cost && (
           <table style={{ borderCollapse: "collapse", width: "100%" }}>

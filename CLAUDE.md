@@ -4277,7 +4277,16 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     snow, named with the project and its term ("adds $X a month — your share of
     the capital cost for the parking lot paving (2021), newly amortized into
     CAM, billed 2026–2031"). The breakdown modal carries the project's ⓘ
-    (`CapexInfo`). Lafayette Hill's Parking Lot Cap Ex is NOT new — the same
+    (`CapexInfo`). **Brookwood's is NOT new either** (owner, 12/2026): billed
+    since 2021 INSIDE Parking Lot Maintenance (2024: $55,597.44 = $46,353.44 +
+    $9,244.00 of repairs), 2025 skipped (`recoveredSince`, `missedYears`), so
+    its why reads "billed since 2021 through 2031 … billed at year-end inside
+    Parking Lot Maintenance and is now in your monthly estimate". From 2026
+    the recon bills it as its OWN line and BACKS the booked journal entry
+    (Dr 6360-8502 / Cr the 6360-9999 contra, capped at the year's amount) out
+    of Parking Lot Maintenance (`bookedOut` in `loadResult.ts`), so it is
+    never counted twice. The 2026 estimates fell because both it and snow
+    were left out of the pool ($220,842 vs 2024's $281,567). Lafayette Hill's Parking Lot Cap Ex is NOT new — the same
     $35,571 was in the 2025 recon and the 2026 estimates — so it moves nothing. Office tenants keep
     the catch-up test (60–160% of the snow share).
   - **"RECOVERIES TO REVIEW" NAMES THE TENANTS** (owner: "call out specific
