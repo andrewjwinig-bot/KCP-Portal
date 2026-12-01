@@ -56,6 +56,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
 }) {
   const [open, setOpen] = useState<EstimateRow | null>(null);
   const [showSpec, setShowSpec] = useState(false);
+  const [showPrs, setShowPrs] = useState(false);
   const every = useMemo(() => estimateRows(rows, est), [rows, est]);
   // Vacant suites and assumed lease-ups are speculative — hidden unless asked
   // for, and never in the Skyline import (owner).
@@ -118,20 +119,25 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
         </StatusBanner>
       )}
 
-      {specCount > 0 && (
-        <div style={{ padding: "0 16px 8px" }}>
+      <div style={{ padding: "0 16px 8px", display: "flex", gap: 18, flexWrap: "wrap" }}>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "var(--fs-13)", cursor: "pointer" }} className="muted">
+          <input type="checkbox" checked={showPrs} onChange={(ev) => setShowPrs(ev.target.checked)} />
+          Show each tenant&rsquo;s share (PRS)
+        </label>
+        {specCount > 0 && (
           <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "var(--fs-13)", cursor: "pointer" }} className="muted">
             <input type="checkbox" checked={showSpec} onChange={(ev) => setShowSpec(ev.target.checked)} />
             Show {specCount} assumed lease-up{specCount === 1 ? "" : "s"} (speculative, not in the totals or the import)
           </label>
-        </div>
-      )}
+        )}
+      </div>
 
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
               <th style={{ ...th, textAlign: "left", paddingLeft: 16 }}>Tenant</th>
+              {showPrs && PARTS.map((p) => <th key={p} style={th}>{LABEL[p]} PRS</th>)}
               {ry != null && <th style={th}>{ry} Actual / mo</th>}
               <th style={th}>{year - 1} Est. / mo</th>
               <th style={th}>{year} Est. / mo</th>
@@ -141,10 +147,11 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
           </thead>
           <tbody>
             {listed.map((e) => (
-              <Row key={e.unitRef + e.tenant} e={e} why={why(e)} year={year} ry={ry} onOpen={() => setOpen(e)} />
+              <Row key={e.unitRef + e.tenant} e={e} why={why(e)} year={year} ry={ry} showPrs={showPrs} onOpen={() => setOpen(e)} />
             ))}
             <tr style={{ fontWeight: 800 }}>
               <td style={{ ...td, textAlign: "left", paddingLeft: 16, borderTop: DIVIDE }}>Total</td>
+              {showPrs && PARTS.map((p) => <td key={p} style={{ ...td, borderTop: DIVIDE }}><PrsTotal rows={listed} part={p} /></td>)}
               {ry != null && <td style={{ ...td, borderTop: DIVIDE, color: "var(--muted)" }}>{money0(tot.recon.total)}</td>}
               <td style={{ ...td, borderTop: DIVIDE }}>{money0(tot.now.total)}</td>
               <td style={{ ...td, borderTop: DIVIDE }}>{money0(tot.next.total)}</td>
@@ -165,7 +172,60 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
 
 const pct0 = (r: number | null | undefined) => (r == null ? "–" : `${(r * 100).toFixed(1)}%`);
 
-function Row({ e, why, year, ry, onOpen }: { e: EstimateRow; why: string[]; year: number; ry: number | null; onOpen: () => void }) {
+const PARTS = ["cam", "ins", "ret"] as const;
+
+/** A tenant's share of one pool, as the estimate used it: SF ÷ the GLA the
+ *  pool is divided over, or the PRS the LEASE stipulates where that differs
+ *  (owner, 12/2026: "i need to know what the tenants PRS is for these
+ *  estimates … i should be able to check the PRS calculations"). */
+function prsOf(e: EstimateRow, p: EstimatePart) {
+  const b = e.method?.kind === "retail" ? e.method.basis?.[p] : undefined;
+  if (!b || b.flat) return null;
+  const bySf = b.gla > 0 ? (b.sf / b.gla) * 100 : null;
+  const stipulated = bySf == null || Math.abs(bySf - b.prs) >= 0.01;
+  return { prs: b.prs, sf: b.sf, gla: b.gla, bySf, stipulated, adminPct: b.adminPct, discountPct: b.discountPct };
+}
+const pctP = (n: number) => `${n.toFixed(2)}%`;
+
+function PrsCell({ e, part }: { e: EstimateRow; part: EstimatePart }) {
+  const x = prsOf(e, part);
+  if (!x) return <span className="muted">–</span>;
+  const rows = [
+    { label: "Tenant SF", value: Math.round(x.sf).toLocaleString("en-US") },
+    ...(x.gla > 0 ? [{ label: "÷ GLA of the pool", value: Math.round(x.gla).toLocaleString("en-US") }] : []),
+    ...(x.bySf != null ? [{ label: "= SF share", value: pctP(x.bySf) }] : []),
+    ...(x.stipulated ? [{ label: "Lease sets the share at", value: pctP(x.prs), color: "var(--c-b54708)" }] : []),
+    ...(part === "cam" && x.adminPct ? [{ label: "Admin fee", value: `${x.adminPct}%` }] : []),
+    ...(part === "ret" && x.discountPct ? [{ label: "RET discount", value: `${x.discountPct}%` }] : []),
+  ];
+  return (
+    <HoverCard title={`${e.tenant} · ${LABEL[part]} share`} rows={rows}>
+      <span style={x.stipulated ? { color: "var(--c-b54708)" } : undefined}>{pctP(x.prs)}{x.stipulated ? "*" : ""}</span>
+    </HoverCard>
+  );
+}
+
+/** The shares added up: past 100% the pool is recovered more than once over
+ *  (before admin fees) — the first thing to look at when a pool over-recovers. */
+function PrsTotal({ rows, part }: { rows: EstimateRow[]; part: EstimatePart }) {
+  const xs = rows.map((e) => ({ e, x: prsOf(e, part) })).filter((r) => r.x && r.x.prs > 0) as { e: EstimateRow; x: NonNullable<ReturnType<typeof prsOf>> }[];
+  if (!xs.length) return <span className="muted">–</span>;
+  const sum = xs.reduce((a, r) => a + r.x.prs, 0);
+  const over = sum > 100.05;
+  const glas = [...new Set(xs.map((r) => Math.round(r.x.gla)).filter((g) => g > 0))];
+  return (
+    <HoverCard title={`${LABEL[part]} shares added up`} rows={[
+      { label: "Tenants sharing", value: String(xs.length) },
+      { label: "Shares add to", value: pctP(sum), ...(over ? { color: "var(--c-b42318)" } : {}) },
+      ...(glas.length ? [{ label: glas.length > 1 ? "GLAs used" : "GLA used", value: glas.map((g) => g.toLocaleString("en-US")).join(" · ") }] : []),
+      { label: "Stipulated by lease", value: String(xs.filter((r) => r.x.stipulated).length) },
+    ]} footer={{ label: over ? "Over 100% — the pool is billed more than once" : sum < 99.95 ? "Under 100% — vacancy / excluded space is not recovered" : "Exactly 100%", value: "" }}>
+      <span style={over ? { color: "var(--c-b42318)" } : undefined}>{pctP(sum)}</span>
+    </HoverCard>
+  );
+}
+
+function Row({ e, why, year, ry, showPrs, onOpen }: { e: EstimateRow; why: string[]; year: number; ry: number | null; showPrs?: boolean; onOpen: () => void }) {
   const split = (x: EstimateRow["next"] | null) => x ? (["cam", "ins", "ret"] as const).filter((p) => Math.abs(x[p]) >= 0.5)
     .map((p) => ({ label: LABEL[p], value: money0(x[p]) })) : [];
   const atRecon = (["cam", "ins", "ret"] as const).filter((p) => e.annual?.[p]);
@@ -175,6 +235,7 @@ function Row({ e, why, year, ry, onOpen }: { e: EstimateRow; why: string[]; year
         <div style={{ fontWeight: 600 }}>{e.tenant || "Spec tenant"}{e.overridden && <span style={{ color: "var(--brand)", fontWeight: 700, fontSize: "var(--fs-12)" }}> · set by hand</span>}</div>
         <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code style={SUITE}>{e.unitRef}</code>{e.assumed ? " · assumed lease" : !e.now ? " · new" : ""}</div>
       </td>
+      {showPrs && PARTS.map((p) => <td key={p} style={td} onClick={(ev) => ev.stopPropagation()}><PrsCell e={e} part={p} /></td>)}
       {ry != null && <td style={{ ...td, color: "var(--muted)" }}>{e.recon && e.recon.total >= 0.5
         ? <HoverCard title={`${e.tenant} · ${ry} actual (reconciled)`} rows={split(e.recon)}>{money0(e.recon.total)}</HoverCard> : "–"}</td>}
       <td style={{ ...td, color: "var(--muted)" }}>{e.now ? <HoverCard title={`${e.tenant} · ${year - 1} estimate, billed today`} rows={split(e.now)}>{money0(e.now.total)}</HoverCard> : "–"}</td>
