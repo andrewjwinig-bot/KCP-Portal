@@ -4270,7 +4270,15 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     (6370-8502), so a retail tenant budgeted line by line has its WHOLE snow
     share as a driver (`notInToday`), and `plainWhy` LEADS with it, in dollars:
     "Snow Removal adds $140 a month — it was left out of this year's estimate."
-    Every other driver now carries its monthly dollars too. Office tenants keep
+    Every other driver now carries its monthly dollars too.
+    **A CAPITAL PROJECT BILLED FOR THE FIRST TIME IS NEW TOO** (`newCapex` —
+    a `from: "capex"` line with no recon-year actual; owner: Brookwood's Cap Ex
+    Amortization is "a big chunk of the cam estimate increases"): led with
+    snow, named with the project and its term ("adds $X a month — your share of
+    the capital cost for the parking lot paving (2021), newly amortized into
+    CAM, billed 2026–2031"). The breakdown modal carries the project's ⓘ
+    (`CapexInfo`). Lafayette Hill's Parking Lot Cap Ex is NOT new — the same
+    $35,571 was in the 2025 recon and the 2026 estimates — so it moves nothing. Office tenants keep
     the catch-up test (60–160% of the snow share).
   - **"RECOVERIES TO REVIEW" NAMES THE TENANTS** (owner: "call out specific
     tenants paying above their share … or is it from the annual recon";

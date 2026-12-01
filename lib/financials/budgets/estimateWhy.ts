@@ -7,6 +7,7 @@
 // else the engine's one-line reason. Pure.
 
 import { expenseDrivers } from "./estimateBreakdown";
+import { capexByLabelAny } from "@/lib/cam/retail/capex";
 import type { EstimateRow } from "./estimatesByTenant";
 
 type NoteLine = { label: string; glAccounts?: string[]; mask?: string; subLines?: { account: string }[] };
@@ -46,8 +47,13 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   // Snow is named whenever it is NEW — it is the expense being added this
   // year (the 2026 centre estimates left it out), so it leads, with dollars.
   const snow = all.find((d) => d.notInToday);
-  const others = all.filter((d) => d !== snow && Math.sign(d.monthly) === Math.sign(e.change)).slice(0, snow ? 2 : 3);
-  const drivers = snow ? [snow, ...others] : others;
+  // A capital project billed for the first time is NEW too, and named with
+  // what it is (owner, 12/2026: Brookwood's Cap Ex Amortization is "a big
+  // chunk of the cam estimate increases").
+  const capex = all.filter((d) => d.newCapex);
+  const lead = [...(snow ? [snow] : []), ...capex];
+  const others = all.filter((d) => !lead.includes(d) && Math.sign(d.monthly) === Math.sign(e.change)).slice(0, Math.max(1, 3 - lead.length));
+  const drivers = [...lead, ...others];
   if (!drivers.length) return [e.reason];
   const acctOf = (label: string) => (m?.kind === "retail" ? m.basis?.cam?.lines?.find((l) => l.label === label)?.glAccount : undefined);
   const usd = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
@@ -56,6 +62,12 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
     const note = notes?.find(d.part === "cam" ? d.label : name, acctOf(d.label))
       ?? (d.part !== "cam" ? notes?.find(d.part === "ins" ? "Insurance" : "Real Estate Taxes") : null);
     const tail = note ? ` — ${note.replace(/[.\s]+$/, "")}` : "";
+    if (d.newCapex) {
+      const c = capexByLabelAny(d.label);
+      const what = c?.project ? ` for the ${c.project.replace(/, completed .*/i, "").toLowerCase()}${c.projectYear ? ` (${c.projectYear})` : ""}` : "";
+      const term = c?.firstYear && c?.lastYear ? `, billed ${c.firstYear}–${c.lastYear}` : "";
+      return `${name} adds ${usd(d.monthly)} a month — your share of the capital cost${what}, newly amortized into CAM${term}${tail}.`;
+    }
     if (d.notInToday) return `${name} adds ${usd(d.monthly)} a month — it was left out of this year's estimate${tail}.`;
     const what = d.poolPct != null && Math.abs(d.poolPct) >= 1 ? `${name} is ${d.poolPct > 0 ? "up" : "down"} ${Math.abs(d.poolPct).toFixed(0)}%`
       : `${name} ${d.monthly > 0 ? "costs more" : "costs less"}`;

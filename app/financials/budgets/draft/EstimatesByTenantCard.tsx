@@ -1,5 +1,7 @@
 "use client";
 
+import { CapexInfo } from "@/app/cam-recon/CapexInfo";
+
 // CAM ESTIMATES BY TENANT — the review before the estimates go into Skyline as
 // each tenant's monthly charges, and the answer when a tenant calls. Per
 // tenant: the monthly CAM / INS / RET billed TODAY (rent roll), the last
@@ -234,6 +236,7 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
                 <tr key={r.key}>
                   <td style={{ ...td, textAlign: "left", whiteSpace: "normal" }}>
                     {r.label.replace(/ \*$/, "")}
+                    {r.part === "cam" && <span style={{ marginLeft: 6, verticalAlign: "middle" }}><CapexInfo label={r.label.replace(/ \*$/, "")} year={year} /></span>}
                     {note && <div className="muted" style={{ fontSize: "var(--fs-12)" }}>{note}</div>}
                   </td>
                   {hasPrior && <td style={{ ...td, color: pc == null ? "var(--muted)" : tone(pc) }}>{pc == null ? "–" : pctS(pc)}</td>}

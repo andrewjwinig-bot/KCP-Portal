@@ -89,6 +89,9 @@ export type Driver = {
   monthly: number;
   /** Left out of today's estimate (snow), so the whole line is new. */
   notInToday?: boolean;
+  /** An amortized capital project billed for the first time in the budget
+   *  year (its recon-year actual is $0) — new, and named as such. */
+  newCapex?: boolean;
   /** The part of the catch-up (today to the recon actual) it accounts for, a month. */
   catchUp?: number;
   /** The expense's own change against the recon year, %. */
@@ -127,7 +130,9 @@ export function expenseDrivers(m: EstimateRow["method"], why: WhyPart[]): Driver
     const monthly = isSnow ? r.annual / months(r.part) : r.annual / months(r.part) - r.prior / 12;
     if (Math.abs(monthly) < 1) continue;
     const pct = r.priorPool && r.pool != null && r.priorPool > 0 ? ((r.pool - r.priorPool) / r.priorPool) * 100 : null;
-    out.push({ label: r.label.replace(/ \*$/, ""), part: r.part, monthly, notInToday: isSnow || undefined, ...(isSnow ? { catchUp: (r.prior ?? 0) / 12 } : {}), poolPct: pct });
+    const capex = m?.kind === "retail" && m.basis?.[r.part]?.lines?.find((l) => l.label === r.label.replace(/ \*$/, ""))?.from === "capex";
+    const newCapex = capex && !(r.priorPool && r.priorPool > 0);
+    out.push({ label: r.label.replace(/ \*$/, ""), part: r.part, monthly, notInToday: isSnow || undefined, newCapex: newCapex || undefined, ...(isSnow ? { catchUp: (r.prior ?? 0) / 12 } : {}), poolPct: pct });
   }
   return out.sort((a, b) => Math.abs(b.monthly) - Math.abs(a.monthly));
 }
