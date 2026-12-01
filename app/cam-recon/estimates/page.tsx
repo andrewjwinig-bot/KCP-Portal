@@ -1,172 +1,198 @@
 "use client";
+
+// CAM / RET ESTIMATES — EVERY office building and shopping centre (owner,
+// 12/2026: "you only have 2025 and only have the office buildings? what about
+// all the rest? … the 2026 rent roll charges are the estimates for 2026").
+// Each tenant's estimate billed today (2026) beside the budget year's, the
+// change and why in plain words, grouped by property — and ONE master Skyline
+// charge import for all of them. The figures are each property's budget
+// draft's own (keptEstimates.ts), kept when its draft is built; "Refresh"
+// rebuilds them.
+
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/app/components/PageHeader";
-import { HeaderSelect, propertyLabel, tenantLabel } from "@/app/components/HeaderSelect";
+import { HeaderSelect } from "@/app/components/HeaderSelect";
+import { MetaLine } from "@/app/components/LastImported";
+import { DownloadMenu } from "@/app/components/DownloadMenu";
+import { StatPill } from "@/app/components/Pill";
+import { StatusBanner } from "@/app/components/StatusBanner";
+import { HoverCard } from "@/app/components/HoverCard";
+import LoadingState from "@/app/components/LoadingState";
+import { th, thL, td, tdL } from "@/app/components/tableStyles";
+import type { KeptProperty, KeptTenant } from "@/lib/financials/budgets/keptEstimates";
+import { masterCsv, masterRows, masterXlsx } from "@/lib/financials/budgets/masterChargeImport";
 
-import { useEffect, useState } from "react";
-import type { BuildingReconResult } from "@/lib/cam/office/types";
-import { estimateChargeRows, chargeRowsToCSV, type NextYearEstimate } from "@/lib/cam/office/exports";
-import { ImportInstructions } from "@/app/components/ImportInstructions";
+type Prop = { code: string; name: string; book: string; kept: KeptProperty | null };
 
-function money0(n: number): string {
-  const v = Math.round(n);
-  return (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US");
-}
+const money0 = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toLocaleString("en-US");
+const num = (n: number | null | undefined) => (n == null || Math.abs(n) < 0.5 ? "—" : Math.round(n).toLocaleString("en-US"));
+const signed = (n: number) => (Math.abs(n) < 0.5 ? "—" : `${n > 0 ? "+" : "−"}${Math.abs(Math.round(n)).toLocaleString("en-US")}`);
+const pctS = (n: number | null) => (n == null ? "new" : `${n > 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}%`);
+const tone = (n: number) => (n > 0.5 ? "var(--c-b45309)" : n < -0.5 ? "var(--c-067647)" : "var(--muted)");
+const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const LABEL = { cam: "CAM", ins: "INS", ret: "RET" } as const;
 
-function downloadCSV(filename: string, csv: string) {
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
+function save(data: BlobPart, name: string, type: string) {
+  const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement("a");
-  a.href = url; a.download = filename;
-  a.click();
+  a.href = url; a.download = name; a.click();
   URL.revokeObjectURL(url);
 }
 
-const SECTION_LABEL: React.CSSProperties = {
-  fontSize: "var(--fs-11)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted)",
-};
-const th: React.CSSProperties = {
-  textAlign: "right", padding: "6px 10px", fontSize: "var(--fs-11)", fontWeight: 700, textTransform: "uppercase",
-  letterSpacing: "0.04em", color: "var(--muted)", borderBottom: "1px solid var(--border)", whiteSpace: "nowrap",
-};
-const td: React.CSSProperties = { textAlign: "right", padding: "7px 10px", fontSize: "var(--fs-14)", whiteSpace: "nowrap" };
-
-
-
-type Available = { propertyCode: string; name: string; years: number[] };
-
-// Spike threshold — flag a >50% jump in a tenant's monthly estimate.
-const SPIKE = 0.5;
-function pctChange(prev: number, next: number): number | null {
-  if (prev <= 0) return next > 0 ? Infinity : null;
-  return (next - prev) / prev;
-}
-function changeCell(prev: number, next: number) {
-  const c = pctChange(prev, next);
-  if (c == null) return <span style={{ color: "var(--muted)" }}>—</span>;
-  if (c === Infinity) return <span style={{ color: "var(--c-b45309)", fontWeight: 700 }}>new</span>;
-  const spike = Math.abs(c) >= SPIKE;
-  return <span style={{ color: spike ? "var(--c-b91c1c)" : c < 0 ? "var(--c-15803d)" : "var(--text)", fontWeight: spike ? 800 : 500 }}>{c >= 0 ? "+" : ""}{(c * 100).toFixed(0)}%</span>;
-}
+const sum = (ts: KeptTenant[], k: "now" | "next") => ts.reduce((a, t) => a + (t[k]?.total ?? 0), 0);
 
 export default function CamEstimatesPage() {
-  const [available, setAvailable] = useState<Available[]>([]);
-  const [property, setProperty] = useState("");
-  const [year, setYear] = useState(0);
-  const [result, setResult] = useState<BuildingReconResult | null>(null);
-  const [estimates, setEstimates] = useState<NextYearEstimate[]>([]);
-  const [loading, setLoading] = useState(false);
+  const year = new Date().getFullYear() + 1;
+  const [props, setProps] = useState<Prop[] | null>(null);
+  const [book, setBook] = useState("all");
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState<{ done: number; total: number; on: string } | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
 
-  useEffect(() => {
-    fetch("/api/cam-recon/office")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        const list: Available[] = j?.available ?? [];
-        setAvailable(list);
-        if (list.length) { setProperty(list[0].propertyCode); setYear(list[0].years[0]); }
-      })
-      .catch(() => {});
-  }, []);
+  const load = useCallback(() => {
+    fetch(`/api/cam-recon/estimates?year=${year}`).then((r) => r.json()).then((j) => setProps(j.properties ?? [])).catch(() => setProps([]));
+  }, [year]);
+  useEffect(() => { load(); }, [load]);
 
-  useEffect(() => {
-    if (!property || !year) return;
-    setLoading(true);
-    fetch(`/api/cam-recon/office?property=${property}&year=${year}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { setResult(j?.result ?? null); setEstimates(j?.estimates ?? []); })
-      .finally(() => setLoading(false));
-  }, [property, year]);
+  const refresh = async (codes: string[]) => {
+    setErrors([]);
+    const errs: string[] = [];
+    for (let i = 0; i < codes.length; i++) {
+      setBusy({ done: i, total: codes.length, on: codes[i] });
+      const r = await fetch("/api/cam-recon/estimates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ year, code: codes[i] }) })
+        .then(async (x) => ({ ok: x.ok, j: await x.json().catch(() => ({})) })).catch(() => ({ ok: false, j: { error: "Couldn't reach the server." } }));
+      if (!r.ok) errs.push(`${codes[i]}: ${r.j?.error ?? "failed"}`);
+      else setProps((ps) => ps?.map((p) => (p.code === codes[i] ? { ...p, kept: r.j.kept ?? p.kept } : p)) ?? ps);
+    }
+    setBusy(null);
+    setErrors(errs);
+  };
 
-  const years = available.find((a) => a.propertyCode === property)?.years ?? [];
-  const propName = available.find((a) => a.propertyCode === property)?.name ?? "";
-  const estByUnit = new Map(estimates.map((e) => [e.unitRef, e]));
-  const tenants = result?.tenants ?? [];
-  const prevYear = year;        // current rent-roll charge = the recon year's estimate
-  const newYear = year + 1;     // budget/recon-derived new estimate
+  const books = useMemo(() => [...new Set((props ?? []).map((p) => p.book))], [props]);
+  const shown = (props ?? []).filter((p) => book === "all" || p.book === book);
+  const ready = shown.filter((p) => p.kept);
+  const tenants = ready.flatMap((p) => p.kept!.tenants);
+  const rows = useMemo(() => masterRows(ready.map((p) => p.kept!)), [ready]);
+  const missing = shown.filter((p) => !p.kept);
+  const oldest = ready.map((p) => p.kept!.at).sort()[0];
+  const now = sum(tenants, "now"), next = sum(tenants, "next");
 
-  // New recurring monthly charges start 1/1 of the estimate year.
-  function exportEstimate() {
-    if (!result) return;
-    downloadCSV(`${property}_${newYear}_CAM_RET_Estimate.csv`, chargeRowsToCSV(estimateChargeRows(result, `${newYear}-01-01`)));
-  }
+  if (!props) return <main><LoadingState status="Loading estimates" /></main>;
 
+  const scope = book === "all" ? "All" : book.replace(/\s+/g, "");
   return (
     <main style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <PageHeader
         title="CAM / RET Estimates"
-        info={<>Monthly CAM / RET escrow per tenant: {prevYear} (current charge) vs. the {newYear} estimate, with the change. A jump over {Math.round(SPIKE * 100)}% is flagged red so you can review before it reaches a tenant.</>}
-        pickers={<>
-          <HeaderSelect value={property} onChange={setProperty} maxWidth={460} displayLabel={property ? propertyLabel(property, propName) : "Property"} ariaLabel="Property">
-            {available.map((a) => <option key={a.propertyCode} value={a.propertyCode}>{propertyLabel(a.propertyCode, a.name)}</option>)}
+        info={<>Every office building and shopping centre&rsquo;s monthly CAM, insurance and tax estimate per tenant: {year - 1} is what each tenant is billed today, {year} is its budget&rsquo;s. Export builds ONE Skyline charge import for every property shown — no header row, vacant suites, assumed lease-ups and $0 lines left off, effective 1/1/{year}. Figures come from each property&rsquo;s budget draft; Refresh rebuilds them after the budgets change.</>}
+        pickers={
+          <HeaderSelect value={book} onChange={setBook} displayLabel={book === "all" ? "All Properties" : book} ariaLabel="Properties">
+            <option value="all">All Properties</option>
+            {books.map((b) => <option key={b} value={b}>{b}</option>)}
           </HeaderSelect>
-          <HeaderSelect value={String(year)} onChange={(v) => setYear(Number(v))} displayLabel={String(year || "Year")} ariaLabel="Year" muted>
-            {years.map((y) => <option key={y} value={y}>{y}</option>)}
-          </HeaderSelect>
-        </>}
-      />
-
-      {loading && <div className="card"><div className="muted small">Loading…</div></div>}
-
-      {result && (
-        <div className="card" style={{ overflowX: "auto" }}>
-          <div style={SECTION_LABEL}>Monthly Estimates — {result.propertyCode}</div>
-          <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 10, minWidth: 820 }}>
-            <thead>
-              <tr>
-                <th style={{ ...th, textAlign: "left" }}>Suite</th>
-                <th style={{ ...th, textAlign: "left" }}>Tenant</th>
-                <th style={{ ...th, textAlign: "center" }}>Base Yr</th>
-                <th style={th}>{prevYear} CAM</th>
-                <th style={th}>{newYear} CAM</th>
-                <th style={th}>Δ</th>
-                <th style={th}>{prevYear} RET</th>
-                <th style={th}>{newYear} RET</th>
-                <th style={th}>Δ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tenants.map((t) => {
-                const e = estByUnit.get(t.unitRef);
-                const newCam = e?.monthlyCam ?? 0;
-                const newRet = e?.monthlyRet ?? 0;
-                return (
-                  <tr key={t.unitRef} style={{ borderBottom: "1px solid var(--border)" }}>
-                    <td style={{ ...td, textAlign: "left", fontWeight: 700 }}>{t.suite}</td>
-                    <td style={{ ...td, textAlign: "left" }}>{t.name}</td>
-                    <td style={{ ...td, textAlign: "center", fontWeight: 700 }}>
-                      {t.noBaseStop ? "NNN" : t.baseYear}
-                      {t.baseYearResetISO && (
-                        <span title={`Base year reset ${t.baseYearResetISO}`} style={{ color: "var(--c-b45309)" }}> ↺</span>
-                      )}
-                    </td>
-                    <td style={td}>{money0(t.camMonthly)}</td>
-                    <td style={{ ...td, fontWeight: 700 }}>{money0(newCam)}</td>
-                    <td style={td}>{changeCell(t.camMonthly, newCam)}</td>
-                    <td style={td}>{money0(t.retMonthly)}</td>
-                    <td style={{ ...td, fontWeight: 700 }}>{money0(newRet)}</td>
-                    <td style={td}>{changeCell(t.retMonthly, newRet)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <p className="small muted" style={{ marginTop: 8 }}>
-            {prevYear} = current monthly charge on the rent roll. {newYear} = recon-derived estimate (will switch to budget-driven once the {newYear} budget is loaded). Δ flags spikes ≥ {Math.round(SPIKE * 100)}%.
-          </p>
-        </div>
-      )}
-
-      {result && (
-        <div className="card">
-          <div style={SECTION_LABEL}>Export {newYear} Estimate — {result.propertyCode}</div>
-          <p className="small muted" style={{ marginTop: 6 }}>
-            New recurring monthly CAM / RET charges per tenant, effective 1/1/{newYear}.
-          </p>
-          <button onClick={exportEstimate} className="btn primary" style={{ fontSize: "var(--fs-13)", padding: "9px 14px", fontWeight: 700, marginTop: 12 }}>
-            Download {newYear} Estimate CSV
+        }
+        actions={<>
+          <button type="button" className="btn" disabled={!!busy} onClick={() => refresh(shown.map((p) => p.code))}>
+            <RefreshCw size={16} strokeWidth={1.75} /> {busy ? `Refreshing ${busy.on} (${busy.done + 1} of ${busy.total})` : missing.length ? `Build ${missing.length} Missing` : "Refresh"}
           </button>
-          <ImportInstructions stop />
+          <DownloadMenu label="Export" disabled={!rows.length} items={[
+            { label: "Master Skyline import (.xlsx)", description: `${rows.length} charges · ${ready.length} properties · effective 1/1/${year}`,
+              onClick: async () => save(await masterXlsx(rows), `${scope} ${year} CAM Estimates - Skyline Import.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") },
+            { label: "Master Skyline import (.csv)", description: "The same rows as CSV",
+              onClick: () => save(masterCsv(rows), `${scope} ${year} CAM Estimates - Skyline Import.csv`, "text/csv;charset=utf-8") },
+          ]} />
+        </>}
+        meta={<MetaLine at={oldest ?? null} label="Built from the budgets">{missing.length ? <> · {missing.length} not built yet</> : null}</MetaLine>}
+      >
+        <div className="pills" style={{ justifyContent: "flex-start" }}>
+          <StatPill label={`${year - 1} · billed today`} value={`${money0(now)}/mo`} sub={`${tenants.filter((t) => t.now).length} tenants`} />
+          <StatPill label={`${year} estimates`} value={`${money0(next)}/mo`} sub={`${ready.length} of ${shown.length} properties`} />
+          <StatPill label="Change" value={`${next - now >= 0 ? "+" : "−"}${money0(Math.abs(next - now))}`} sub={now ? pctS(((next - now) / now) * 100) + " a month" : ""} accent={tone(next - now)} />
+          <StatPill label="Charges to import" value={String(rows.length)} sub="current tenants only" />
         </div>
+      </PageHeader>
+
+      <StatusBanner tone="warning" icon="clock" title={`Before importing: stop each tenant's ${year - 1} CAM, INS and RET charges in Skyline`}>
+        End them 12/31/{year - 1}, then import the master file — otherwise {year} bills on top of {year - 1}.
+      </StatusBanner>
+
+      {errors.length > 0 && (
+        <StatusBanner tone="danger" title="Some properties couldn't be built">{errors.join(" · ")}</StatusBanner>
       )}
+
+      <section className="card" style={{ padding: 0, overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr>
+              <th style={{ ...thL, paddingLeft: 16 }}>Tenant</th>
+              <th style={th}>{year - 1} / mo</th>
+              <th style={th}>{year} / mo</th>
+              <th style={th}>Change</th>
+              <th style={{ ...thL, paddingRight: 16 }}>Why</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((p) => {
+              const ts = p.kept?.tenants ?? [];
+              const pn = sum(ts, "now"), px = sum(ts, "next");
+              const isOpen = !!open[p.code];
+              return (
+                <Fragment key={p.code}>
+                  <tr onClick={() => p.kept && setOpen((o) => ({ ...o, [p.code]: !o[p.code] }))}
+                    style={{ background: "var(--canvas, #F4F6F9)", cursor: p.kept ? "pointer" : "default" }}>
+                    <td style={{ ...tdL, fontWeight: 800, paddingLeft: 16 }}>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        {p.kept ? (isOpen ? <ChevronDown size={16} strokeWidth={1.75} /> : <ChevronRight size={16} strokeWidth={1.75} />) : <span style={{ width: 16 }} />}
+                        <code>{p.code}</code> {p.name}
+                        <span className="muted" style={{ fontWeight: 500, fontSize: "var(--fs-13)" }}>· {p.kept ? `${ts.length} tenants` : "not built yet"}</span>
+                      </span>
+                    </td>
+                    {p.kept ? <>
+                      <td style={{ ...td, fontWeight: 700 }}>{num(pn)}</td>
+                      <td style={{ ...td, fontWeight: 700 }}>{num(px)}</td>
+                      <td style={{ ...td, fontWeight: 700, color: tone(px - pn) }}>{signed(px - pn)}</td>
+                      <td style={{ ...tdL, paddingRight: 16 }} className="muted">Updated {when(p.kept.at)}</td>
+                    </> : (
+                      <td colSpan={4} style={{ ...tdL, paddingRight: 16 }}>
+                        <button type="button" className="btn sm" disabled={!!busy} onClick={(e) => { e.stopPropagation(); refresh([p.code]); }}>Build</button>
+                      </td>
+                    )}
+                  </tr>
+                  {isOpen && ts.map((t) => <TenantRow key={t.unitRef + t.tenant} t={t} year={year} />)}
+                </Fragment>
+              );
+            })}
+            <tr style={{ fontWeight: 800 }}>
+              <td style={{ ...tdL, paddingLeft: 16, borderTop: "2px solid var(--border)" }}>Total</td>
+              <td style={{ ...td, borderTop: "2px solid var(--border)" }}>${num(now)}</td>
+              <td style={{ ...td, borderTop: "2px solid var(--border)" }}>${num(next)}</td>
+              <td style={{ ...td, borderTop: "2px solid var(--border)", color: tone(next - now) }}>{signed(next - now)}</td>
+              <td style={{ ...tdL, borderTop: "2px solid var(--border)" }} />
+            </tr>
+          </tbody>
+        </table>
+      </section>
     </main>
+  );
+}
+
+function TenantRow({ t, year }: { t: KeptTenant; year: number }) {
+  const split = (x: KeptTenant["next"] | null) => (x ? (["cam", "ins", "ret"] as const).filter((k) => Math.abs(x[k]) >= 0.5).map((k) => ({ label: LABEL[k], value: money0(x[k]) })) : []);
+  return (
+    <tr className="task-row">
+      <td style={{ ...tdL, whiteSpace: "normal", minWidth: 200, paddingLeft: 38 }}>
+        <div style={{ fontWeight: 600 }}>{t.tenant || "Spec tenant"}{t.overridden && <span style={{ color: "var(--brand)", fontWeight: 700, fontSize: "var(--fs-12)" }}> · set by hand</span>}</div>
+        <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code>{t.unitRef}</code>{t.skip ? ` · not imported — ${t.skip.toLowerCase()}` : ""}</div>
+      </td>
+      <td style={{ ...td, color: "var(--muted)" }}>{t.now ? <HoverCard title={`${t.tenant} · billed today`} rows={split(t.now)}>{num(t.now.total)}</HoverCard> : "—"}</td>
+      <td style={{ ...td, fontWeight: 700 }}><HoverCard title={`${t.tenant} · ${year}`} rows={split(t.next)}>{num(t.next.total)}</HoverCard></td>
+      <td style={{ ...td, fontWeight: 700, color: tone(t.change) }}>
+        {signed(t.change)}{t.changePct != null && Math.abs(t.change) >= 0.5 && <div style={{ fontSize: "var(--fs-12)", fontWeight: 600 }}>{pctS(t.changePct)}</div>}
+      </td>
+      <td style={{ ...tdL, whiteSpace: "normal", minWidth: 260, paddingRight: 16, fontSize: "var(--fs-13-5)", lineHeight: 1.4 }}>
+        {t.why.map((w, i) => <div key={i}>{w}</div>)}
+      </td>
+    </tr>
   );
 }

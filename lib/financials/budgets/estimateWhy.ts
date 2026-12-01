@@ -61,3 +61,13 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   }
   return out;
 }
+
+/** A vacant suite or an assumed lease-up — no tenant is billed an estimate
+ *  for it, so it stays off the estimates and the Skyline import (owner: "there
+ *  are none on vacant suites … theyre speculative and we really care about
+ *  the current tenants charges"). */
+export function speculative(e: Pick<EstimateRow, "method" | "tenant" | "assumed" | "now">): boolean {
+  if (e.method?.kind === "leaseup") return true;
+  if (!e.tenant?.trim() || /^vacant\b/i.test(e.tenant)) return true;
+  return !!e.assumed && !e.now;
+}
