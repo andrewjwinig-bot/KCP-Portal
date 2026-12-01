@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HoverCard } from "@/app/components/HoverCard";
+import { titleName } from "@/app/components/LastImported";
 
 export type LineNote = { text: string; by: string; at: string };
 
@@ -45,9 +46,15 @@ export function NoteMark({ label, note, auto, onOpen }: { label: string; note?: 
     <HoverCard title={label} width={300} rows={[]}
       body={<div style={{ fontSize: "var(--fs-13)", lineHeight: 1.45 }}>
         <div style={{ whiteSpace: "pre-wrap" }}>{note ? note.text : auto}</div>
+        {/* Who wrote it, right under the note (owner: "so we know who made
+            which notes"). Stored as the login's label ("DREW"), shown in
+            Title Case. */}
+        {note && <div style={{ marginTop: 6, fontSize: "var(--fs-12)" }}>
+          <b>{titleName(note.by)}</b> <span className="muted">· {stamp(note.at)}</span>
+        </div>}
         {note && auto && <div className="muted" style={{ fontSize: "var(--fs-12)", marginTop: 6 }}>Basis: {auto}</div>}
       </div>}
-      footer={note ? { label: note.by, value: stamp(note.at) } : { label: "Set by the draft", value: "click to add a note" }}>
+      footer={note ? undefined : { label: "Set by the draft", value: "click to add a note" }}>
       {btn}
     </HoverCard>
   );
@@ -92,7 +99,7 @@ export function NoteDialog({ label, section, note, onSave, onClose }: {
             placeholder="Why this figure — a quote, an assumption, something to follow up…"
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save(text); }}
             style={{ width: "100%", resize: "vertical" }} />
-          {note && <div className="muted small">Last edited by {note.by} · {stamp(note.at)}</div>}
+          {note && <div className="muted small">Last edited by {titleName(note.by)} · {stamp(note.at)}</div>}
           {err && <div className="small" style={{ color: "var(--c-b91c1c)", fontWeight: 700 }}>{err}</div>}
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
             <span>{note && <button type="button" className="btn sm" disabled={busy} onClick={() => save("")} style={{ color: "var(--c-b91c1c)" }}>Remove note</button>}</span>

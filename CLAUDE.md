@@ -4134,7 +4134,9 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
 - **EVERY BUDGET LINE TAKES A NOTE** (`lineNoteStore.ts`, `budget-line-notes`,
   keyed `section::label` per year + property; `POST
   /api/financials/budgets/line-notes`, anyone signed in, stamped with who and
-  when; `LineNote.tsx`). The mark is invisible until the row is hovered while a
+  when; `LineNote.tsx`). The note's hover names WHO wrote it right under the
+  text — "Drew · Nov 30, 2026, 3:12 PM", Title Case (owner: "so we know who
+  made which notes"). The mark is invisible until the row is hovered while a
   line has none, and solid brand once it has one — forty icons on a quiet grid
   is the clutter the owner keeps removing. The draft route returns `notes`.
 - **A TENANT WHOSE ESTIMATES JUMP CARRIES AN AMBER ▲** (`estimateJump.ts`):
