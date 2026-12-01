@@ -30,7 +30,7 @@ export function CapexInfo({ label, year }: { label: string; year?: number }) {
             <div className="muted" style={{ fontSize: "var(--fs-13)" }}>
               {c.recoveredSince ? `Billed since ${c.recoveredSince}` : ""}
               {c.recoveredSince && c.missedYears?.length ? " · " : ""}
-              {c.missedYears?.length ? `Not billed ${c.missedYears.join(", ")}` : ""}
+              {c.missedYears?.length ? `Not billed ${c.missedYears.join(", ")} — added to the end of the term instead` : ""}
             </div>
           )}
         </div>

@@ -96,7 +96,9 @@ export const CAPEX_AMORTIZATIONS: CapexAmortization[] = [
     // (owner's 2024 CAM Billings workbook). 2025 was missed (owner). From 2026
     // it is its own line, and the recon backs the booked entry out of 6360.
     billedBefore: [{ year: 2024, amount: 46353.44 }],
-    // Billed since 2021 inside Parking Lot Maintenance; 2025 was skipped (owner).
+    // Billed since 2021 inside Parking Lot Maintenance. 2025 was skipped and is
+    // NOT billed late: the term was pushed to 2031 (from 2030) to add it on
+    // at the end instead (owner, 12/2026).
     recoveredSince: 2021,
     missedYears: [2025],
     jeReminder: {
