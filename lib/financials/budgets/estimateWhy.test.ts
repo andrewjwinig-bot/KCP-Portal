@@ -43,3 +43,12 @@ describe("why an estimate moved, for the tenant", () => {
     expect(plainWhy({ ...row, overridden: true, overrideNote: "Phased in" } as EstimateRow, 2025)).toEqual(["Set by hand: Phased in"]);
   });
 });
+
+describe("estimate error notes", () => {
+  it("leads Wawa at Brookwood's why with the 2026 correction, only against the 2025 recon", async () => {
+    const { plainWhy } = await import("./estimateWhy");
+    const e = { unitRef: "2300-1883", tenant: "Wawa", overridden: true, overrideNote: "x" } as never;
+    expect(plainWhy(e, 2025)[0]).toMatch(/2026 RET and INS estimates were set too low in error/);
+    expect(plainWhy(e, 2026)[0]).not.toMatch(/set too low/);
+  });
+});
