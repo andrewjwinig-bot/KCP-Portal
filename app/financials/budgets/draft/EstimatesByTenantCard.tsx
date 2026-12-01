@@ -17,7 +17,7 @@ import { StatPill } from "@/app/components/Pill";
 import { HoverCard } from "@/app/components/HoverCard";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { breakdownRows, type BRow } from "@/lib/financials/budgets/estimateBreakdown";
-import { budgetNoteIndex, plainWhy } from "@/lib/financials/budgets/estimateWhy";
+import { budgetNoteIndex, plainWhy, speculative } from "@/lib/financials/budgets/estimateWhy";
 import { InfoPopover } from "@/app/components/InfoPopover";
 import type { EstimatePart } from "@/lib/financials/budgets/estimateOverrides";
 import { estimateRows, estimateTotals, skylineEstimateRows, type EstimateRow } from "@/lib/financials/budgets/estimatesByTenant";
@@ -53,11 +53,17 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
   onSaved: () => void;
 }) {
   const [open, setOpen] = useState<EstimateRow | null>(null);
-  const all = useMemo(() => estimateRows(rows, est), [rows, est]);
+  const [showSpec, setShowSpec] = useState(false);
+  const every = useMemo(() => estimateRows(rows, est), [rows, est]);
+  // Vacant suites and assumed lease-ups are speculative — hidden unless asked
+  // for, and never in the Skyline import (owner).
+  const specCount = useMemo(() => every.filter(speculative).length, [every]);
+  const all = useMemo(() => every.filter((e) => !speculative(e)), [every]);
+  const listed = showSpec ? every : all;
   const tot = useMemo(() => estimateTotals(all), [all]);
   const ry = est?.reconYear ?? null;
   const check = useMemo(() => recoveryCheck(est), [est]);
-  const diagnoses = useMemo(() => Object.fromEntries(check.filter((c) => c.over).map((c) => [c.group, diagnoseRecovery(all, est, c.group)])) as Partial<Record<GroupCheck["group"], RecoveryDiagnosis | null>>, [check, all, est]);
+  const diagnoses = useMemo(() => Object.fromEntries(check.filter((c) => c.over).map((c) => [c.group, diagnoseRecovery(every, est, c.group)])) as Partial<Record<GroupCheck["group"], RecoveryDiagnosis | null>>, [check, every, est]);
   const noteIndex = useMemo(() => budgetNoteIndex(sections, notes), [sections, notes]);
   if (!all.length) return null;
 
@@ -110,6 +116,15 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
         </StatusBanner>
       )}
 
+      {specCount > 0 && (
+        <div style={{ padding: "0 16px 8px" }}>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "var(--fs-13)", cursor: "pointer" }} className="muted">
+            <input type="checkbox" checked={showSpec} onChange={(ev) => setShowSpec(ev.target.checked)} />
+            Show {specCount} assumed lease-up{specCount === 1 ? "" : "s"} (speculative, not in the totals or the import)
+          </label>
+        </div>
+      )}
+
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
@@ -122,7 +137,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
             </tr>
           </thead>
           <tbody>
-            {all.map((e) => (
+            {listed.map((e) => (
               <Row key={e.unitRef + e.tenant} e={e} why={why(e)} year={year} onOpen={() => setOpen(e)} />
             ))}
             <tr style={{ fontWeight: 800 }}>

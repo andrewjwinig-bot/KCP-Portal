@@ -16,6 +16,7 @@ function withoutPayroll(d: Draft): Draft {
 }
 import { getLineNotes } from "@/lib/financials/budgets/lineNoteStore";
 import { buildBookDrafts } from "@/lib/financials/budgets/bookDrafts";
+import { keepEstimates } from "@/lib/financials/budgets/keptEstimates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -65,6 +66,8 @@ export async function GET(req: Request) {
   // it again; this only decides whether the cells open for typing.
   // The notes left on its lines ride with it, keyed `section::label`.
   const notes = await getLineNotes(draft.budgetYear, draft.propertyCode).catch(() => ({}));
+  // Kept for the CAM / RET Estimates page and its master Skyline import.
+  await keepEstimates(draft, notes).catch(() => null);
   const user = await budgetUser();
   const shown = canSeePayroll(user) ? draft : withoutPayroll(draft);
   // A building in a fund that banks through ONE account (JV III, NI LLC) has

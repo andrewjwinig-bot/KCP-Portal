@@ -4146,6 +4146,27 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   It lives ONLY on CAM Estimates by Tenant ("▲ Big jumps" filter) — Revenue by
   Tenant carried a second copy and the owner removed it: estimates are that
   card's subject.
+- **CAM / RET ESTIMATES (`/cam-recon/estimates`) IS EVERY PROPERTY, AND ONE
+  MASTER SKYLINE IMPORT** (owner, 12/2026: "you only have 2025 and only have
+  the office buildings? … all properties can be on one master tenant charge
+  import file"). Shopping Centers, JV III and NI LLC, banded by property, each
+  tenant's estimate billed TODAY (the year before the budget — what the
+  statements / rent roll bill) beside the budget year's, the change and the
+  plain-English why. The figures are each budget draft's own, KEPT per property
+  (`keptEstimates.ts`, `budget-estimates/<year>`) whenever its draft is built
+  (the draft route, or the page's Build / Refresh — `POST
+  /api/cam-recon/estimates`, one property a call). Export → the master import
+  (`masterChargeImport.ts`): the team's workbook Upload layout — Tenant Name |
+  Unit -CU | Seq 2/3/4 | Code | "<year> CAM Estimate" | M | 1/1 | blank |
+  amount — NO header, each property's CAM then INS then RET, $0 lines off; a
+  MACHINE IMPORT, never themed. A clock banner says to end the prior year's
+  charges first. **Vacant suites and assumed lease-ups are SPECULATIVE**
+  (`speculative` in `estimateWhy.ts`; owner: "there are none on vacant suites
+  … we really care about the current tenants charges"): never on this page or
+  in any import, and hidden on the budget's CAM Estimates card behind a "Show
+  n assumed lease-ups" tick (out of its totals either way). It replaced the
+  office-only page that read one reconciliation. Pinned by
+  `masterChargeImport.test.ts`.
 - **THE CAM ESTIMATES CARD IS SIMPLE — FIVE COLUMNS** (owner, 12/2026: "its
   messy and overengineered and hard to read … make it as simple and easy to
   understand and relay to a tenant"): Tenant (suite under it) · Today / mo ·
