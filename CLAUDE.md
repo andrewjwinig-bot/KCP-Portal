@@ -4293,6 +4293,15 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     were left out of the pool ($220,842 vs 2024's $281,567). Lafayette Hill's Parking Lot Cap Ex is NOT new — the same
     $35,571 was in the 2025 recon and the 2026 estimates — so it moves nothing. Office tenants keep
     the catch-up test (60–160% of the snow share).
+  - **THE SHARES (PRS) ARE ON THE CARD** (owner, 12/2026: "i need to know
+    what the tenants PRS is for these estimates … i should be able to check
+    the PRS calculations"): "Show each tenant's share (PRS)" adds CAM / INS /
+    RET PRS columns — each hovers SF ÷ the pool's GLA, the lease-stipulated
+    share where it differs (amber, *), admin fee and RET discount — and a
+    total row adding the shares (red past 100%: billed more than once).
+    **The recovery check's CAM pool carries the amortized capex**
+    (`capexPool` in `draft.ts`): it is not a budget line, so Brookwood's
+    $46,353 of tenant capex recoveries had read as CAM over-recovery.
   - **"RECOVERIES TO REVIEW" NAMES THE TENANTS** (owner: "call out specific
     tenants paying above their share … or is it from the annual recon";
     `diagnoseRecovery` / `mainCause` in `recoveryDiagnosis.ts`, pinned by its

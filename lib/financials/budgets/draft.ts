@@ -64,6 +64,7 @@ import { assembledGlConsolidated } from "@/lib/financials/operating-statements/s
 import { bankCashFor } from "@/lib/financials/bank-balances/lineCashStore";
 import { fundLineOf } from "@/lib/financials/bank-balances/lineCash";
 import { budgetedDistributions, cashOnGl, distributionsOnGl, plannedDistributions, projectBalance, rollForward, rollFromDate, DISTRIBUTIONS_SECTION, DISTRIBUTIONS_LABEL, OPENING_LABEL, type DraftCash } from "./cashForecast";
+import { capexFor, capexAmountIn } from "@/lib/cam/retail/capex";
 
 /** The revenue line the lease projection replaces — base/rental income. */
 const RENTAL_LINE_RE = /rental|rent income|base rent|minimum rent/i;
@@ -1427,13 +1428,18 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   // THE RECOVERY CHECK reads the budget's pools against the recoveries — a
   // review flag only; nothing is scaled back (owner: admin fees take a fully
   // leased NNN centre past 100%).
+  // An amortized capital project (capex.ts) is recovered as its own CAM line
+  // but is NOT a budget line (its December entry nets against a contra), so
+  // the pool the check reads must carry it — without it, Brookwood's $46,353
+  // of tenant capex recoveries read as CAM over-recovery (owner, 12/2026).
+  const capexPool = (y: number) => capexFor(meta.propertyCode).reduce((a, c) => a + capexAmountIn(c, y), 0);
   if (reimbursementEstimate) attachPools(reimbursementEstimate, {
-    cam: pool.cam[0] + officePool.cam[0], ins: pool.ins[0] + officePool.ins[0], ret: pool.ret[0] + officePool.ret[0],
+    cam: pool.cam[0] + officePool.cam[0] + capexPool(budgetYear), ins: pool.ins[0] + officePool.ins[0], ret: pool.ret[0] + officePool.ret[0],
   }, {
     // The same pools on THIS year's reprojection (actual to date + budget for
     // the rest) — the NNN Quote's current-year figure (owner: "for 2026 can
     // you pull reprojections").
-    cam: pool.cam[1] + officePool.cam[1], ins: pool.ins[1] + officePool.ins[1], ret: pool.ret[1] + officePool.ret[1],
+    cam: pool.cam[1] + officePool.cam[1] + capexPool(basisYear), ins: pool.ins[1] + officePool.ins[1], ret: pool.ret[1] + officePool.ret[1],
   });
   if (reimbursementEstimate && mixed) reimbursementEstimate.poolParts = {
     retail: { pools: { cam: pool.cam[0], ins: pool.ins[0], ret: pool.ret[0] }, basis: { cam: pool.cam[1], ins: pool.ins[1], ret: pool.ret[1] } },
