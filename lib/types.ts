@@ -15,6 +15,9 @@ export type AllocationEmployee = {
 
   recoverable: boolean;
 
+  /** "budget" = this row came from the LIK payroll budget, not the workbook. */
+  source?: "workbook" | "budget";
+
   /**
    * Preferred allocation map: propertyKey -> fraction (0..1) or percent (0..100)
    */

@@ -139,6 +139,9 @@ export default function Page() {
   const [payroll, setPayroll] = useState<any>(null);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [tieOut, setTieOut] = useState<PayrollTieOut | null>(null);
+  // Where this payroll's allocation came from — the workbook, the workbook
+  // with rows filled from the payroll budget, or (2027 on) the budget itself.
+  const [allocSource, setAllocSource] = useState<{ kind: "workbook" | "workbook+budget" | "budget"; budgetYear?: number; fromBudget: string[] } | null>(null);
   const [employees, setEmployees] = useState<EmployeeSummary[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -385,6 +388,7 @@ export default function Page() {
       setPayroll(j.payroll);
       setInvoices(j.invoices ?? []);
       setTieOut(j.tieOut ?? null);
+      setAllocSource(j.allocationSource ?? null);
       setFileName(file.name);
       setImportedAt(new Date().toISOString());
       setImportedBy(user.label);
@@ -722,6 +726,15 @@ export default function Page() {
       </header>
 
       {/* ── Payroll tie-out — does the allocation add back up to the register? ── */}
+      {allocSource && allocSource.kind !== "workbook" && invoices.length > 0 && (
+        <StatusBanner compact tone="info" title={allocSource.kind === "budget"
+          ? `Allocated by the ${allocSource.budgetYear} Payroll Budget`
+          : `${allocSource.fromBudget.join(", ")} allocated by the ${allocSource.budgetYear} Payroll Budget`}>
+          {allocSource.kind === "budget"
+            ? "Every employee is split the way the payroll budget allocates them — the workbook is no longer used."
+            : `Not in the allocation workbook, so their split comes from the ${allocSource.budgetYear} Payroll Budget. Everyone else is the workbook.`}
+        </StatusBanner>
+      )}
       {tieOut && invoices.length > 0 && (
         <StatusBanner tone={tieOut.ties ? "success" : "danger"} title={tieOut.ties ? "Allocation ties to the register" : "Allocation does not tie to the register"}>
           Register <b>{money(tieOut.sourceTotal)}</b> · Allocated <b>{money(tieOut.allocatedTotal)}</b>

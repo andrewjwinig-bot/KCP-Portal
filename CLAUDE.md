@@ -4000,8 +4000,23 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     `landing`), amounts live off the doc. Anything reaching no budget —
     Eastwick (no code), 0800 (no budget book) — is an amber
     pill and the header says how much: "$x REACHES NO BUDGET".
-  - NEXT (not built): give Harry's Payroll Invoicer its 2027 allocation from
-    it (employee × building %, recoverable = maintenance) effective 1/1/27.
+  - **THE PAYROLL INVOICER IS ALLOCATED BY IT** (owner, 12/2026: Randy Lee
+    was in the 2027 payroll budget but not the allocation workbook — "follow
+    the allocation from the 2027 payroll budget for this payroll now … in
+    january use the 2027 budgeted payroll allocation"; `invoicerAllocation`
+    in `lib/allocation/`, the ONE loader for parse-payroll, generate-all and
+    the Avid send). A pay date in 2027 or later (`BUDGET_ALLOCATION_FROM`)
+    takes EVERY employee's split from that year's payroll budget (rent-roll
+    SF, as the page shows it); an earlier one reads the workbook and fills
+    anyone on the register it has no row for from next year's budget (else
+    this year's) — the page says who. Each row is entity % × the fund's
+    building share on the budget's own basis (`employeeShares`, the same
+    arithmetic as `employeesForBuilding`), recoverable = maintenance; LIK →
+    2010, Office Works → 4900, Interstate → 0800, Butler & Main → 9000,
+    Eastwick → the workbook's Eastwick column, Middletown left off (Harry's
+    accepted ~95%). Only percentages leave the budget, never pay. Register
+    names are matched by first name + surname (`samePerson`). Pinned by
+    `fromPayrollBudget.test.ts`.
 - **A LEASE IN PLACE CAN BE BACKED OUT** (`kind: "stop"` + `startMonth`,
   applied LAST in `projectLeaseRevenue` over every suite with a tenant). A
   tenant who will not pay — Rite Aid at 7010, in bankruptcy — earns no rent
