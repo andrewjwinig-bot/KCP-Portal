@@ -99,8 +99,10 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
       return `**${name}** (${mo(d.monthly)}) — new capital amortization${term}${tail}.`;
     }
     if (d.notInToday) return `**${name}** (${mo(d.monthly)}) — left out of ${ry != null ? `${yy(ry + 1)} ` : "this year's "}estimate${tail}.`;
-    const what = d.poolPct != null && Math.abs(d.poolPct) >= 1 ? `**${name}** ${d.poolPct > 0 ? "up" : "down"} ${Math.abs(d.poolPct).toFixed(0)}%`
-      : `**${name}**`;
+    // Dollars only, every line alike (owner: "either show all 'up XX%' or
+    // none") — the dollars are what the tenant pays; a line's own % move is
+    // in the breakdown.
+    const what = `**${name}**`;
     return `${what} (${mo(d.monthly)})${tail}.`;
   });
   // No "this year's estimate was below what <recon year> cost" line: the
