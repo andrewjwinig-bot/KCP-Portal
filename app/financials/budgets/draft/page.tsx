@@ -545,7 +545,8 @@ export default function BudgetDraftPage() {
           <EstimatesByTenantCard rows={draft.tenantRevenue} est={draft.reimbursementEstimate} year={draft.budgetYear}
             propertyName={draft.propertyName} propertyCode={draft.propertyCode}
             canOverride={draft.lineEditScope === "all" && !draft.consolidated}
-            queued={queued} onSaved={() => setRefreshTick((n) => n + 1)} />
+            queued={queued} onSaved={() => setRefreshTick((n) => n + 1)}
+            sections={draft.sections} notes={draft.notes} />
         </div>
       ) : null}
 

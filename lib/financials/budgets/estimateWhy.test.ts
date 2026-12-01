@@ -1,0 +1,37 @@
+import { describe, it, expect } from "vitest";
+import { budgetNoteIndex, plainWhy } from "./estimateWhy";
+import type { EstimateRow } from "./estimatesByTenant";
+
+const line = (label: string, glAccount: string, actual: number, budget: number) =>
+  ({ label, glAccount, actual, projected: null, budget, from: "account", billed: true, adminExcluded: false });
+const method = {
+  kind: "retail",
+  basis: { cam: { expense: 116_000, gla: 10_000, sf: 1_000, prs: 10, share: 11_600, admin: 0, adminPct: 0, discountPct: 0, year: 11_600,
+    lines: [line("Parking Lot Maintenance", "6420-8502", 20_000, 56_000), line("Landscaping", "6380-8502", 60_000, 60_000)] } },
+} as unknown as EstimateRow["method"];
+const row = {
+  unitRef: "1100-34", tenant: "Shear Sensation", sqft: 1_000, method, reason: "engine reason",
+  now: { cam: 667, ins: 0, ret: 0, total: 667 }, recon: { cam: 667, ins: 0, ret: 0, total: 667 }, next: { cam: 967, ins: 0, ret: 0, total: 967 },
+  change: 300, changePct: 45,
+  why: [{ part: "cam", now: 667, recon: 667, next: 967, catchUp: 0, budgetChange: 300, poolPct: null, overridden: false, year: 11_600, months: 12 }],
+} as unknown as EstimateRow;
+
+describe("why an estimate moved, for the tenant", () => {
+  const sections = [{ name: "Reimbursable Expenses", lines: [
+    { label: "Parking Lot Maintenance", mask: "6420-8502", glAccounts: ["6420-8502"] },
+    { label: "Landscaping", mask: "6380-8502" },
+  ] }];
+
+  it("quotes the budget line's note on the expense driving it", () => {
+    const notes = budgetNoteIndex(sections, { "Reimbursable Expenses::Parking Lot Maintenance": { text: "New parking lot expansion." } });
+    expect(plainWhy(row, 2025, notes)).toEqual(["Parking Lot Maintenance is up 180% — New parking lot expansion."]);
+  });
+
+  it("reads plainly without a note", () => {
+    expect(plainWhy(row, 2025, budgetNoteIndex(sections, {}))).toEqual(["Parking Lot Maintenance is up 180%."]);
+  });
+
+  it("a hand-set estimate gives its reason", () => {
+    expect(plainWhy({ ...row, overridden: true, overrideNote: "Phased in" } as EstimateRow, 2025)).toEqual(["Set by hand: Phased in"]);
+  });
+});
