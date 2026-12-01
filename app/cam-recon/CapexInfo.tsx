@@ -58,7 +58,7 @@ export function CapexInfo({ label, year }: { label: string; year?: number }) {
               {rows.map((r) => (
                 <tr key={r.year} style={r.year === year ? { fontWeight: 800, color: "var(--c-0b4a7d)" } : undefined}>
                   <td style={{ ...cell, textAlign: "left" }}>{r.year}</td>
-                  <td style={cell}>{money(r.amount)}</td>
+                  <td style={cell}>{r.missed ? <span style={{ color: "var(--c-b54708)" }}>Not billed</span> : money(r.amount)}</td>
                   <td style={cell}>{r.remaining > 0 ? money(r.remaining) : "—"}</td>
                 </tr>
               ))}

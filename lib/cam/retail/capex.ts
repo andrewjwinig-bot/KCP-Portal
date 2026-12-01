@@ -166,7 +166,23 @@ export function sharesCapex(c: CapexAmortization, unitRef: string, leaseFrom?: s
 }
 
 /** Year-by-year schedule for the ⓘ: each year's amount and what is left. */
-export function capexSchedule(c: CapexAmortization): { year: number; amount: number; remaining: number }[] {
+export type CapexScheduleRow = { year: number; amount: number; remaining: number; missed?: boolean };
+
+export function capexSchedule(c: CapexAmortization): CapexScheduleRow[] {
+  // Billed since a year before the portal's own term (2300: since 2021, inside
+  // Parking Lot Maintenance), so the schedule reads from that year — a missed
+  // year at $0, its amount added on at the end (owner, 12/2026: "you have the
+  // cap ex amort schedule for 2300 starting at 2026").
+  if (!c.schedule?.length && c.recoveredSince != null && c.lastYear != null && (c.firstYear == null || c.recoveredSince < c.firstYear)) {
+    const years = Array.from({ length: c.lastYear - c.recoveredSince + 1 }, (_, i) => c.recoveredSince! + i);
+    const missed = new Set(c.missedYears ?? []);
+    let left = round2(c.annual * years.filter((y) => !missed.has(y)).length);
+    return years.map((year) => {
+      if (missed.has(year)) return { year, amount: 0, remaining: Math.max(0, left), missed: true };
+      left = round2(left - c.annual);
+      return { year, amount: c.annual, remaining: Math.max(0, left) };
+    });
+  }
   if (c.schedule?.length) {
     let left = round2(c.openingBalance ?? c.schedule.reduce((a, r) => a + r.amount, 0));
     return c.schedule.map((r) => {
@@ -184,6 +200,8 @@ export function capexSchedule(c: CapexAmortization): { year: number; amount: num
 }
 
 export function capexTotal(c: CapexAmortization): number | null {
+  if (!c.schedule?.length && c.recoveredSince != null && c.lastYear != null && (c.firstYear == null || c.recoveredSince < c.firstYear))
+    return round2(capexSchedule(c).reduce((a, r) => a + r.amount, 0));
   if (c.schedule?.length) return round2(c.openingBalance ?? c.schedule.reduce((a, r) => a + r.amount, 0));
   if (c.firstYear == null || c.lastYear == null) return null;
   return round2(c.annual * (c.lastYear - c.firstYear + 1));
