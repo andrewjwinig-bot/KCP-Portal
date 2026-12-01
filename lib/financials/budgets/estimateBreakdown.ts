@@ -109,8 +109,13 @@ export function expenseDrivers(m: EstimateRow["method"], why: WhyPart[]): Driver
   const out: Driver[] = [];
   const cam = why.find((w) => w.part === "cam");
   const snow = rows.find((r) => r.part === "cam" && SNOW.test(r.label) && !r.struck && r.prior != null);
-  let snowOut = false;
-  if (cam && cam.catchUp != null && snow) {
+  // The 2026 SHOPPING-CENTRE estimates were set with Snow Removal (6370-8502)
+  // zeroed out — every one of the five centres' ESTIMATED CAM Billings
+  // workbooks adjusts it to $0 (owner, 12/2026: "now were adding in a new
+  // expense"). So for a retail tenant budgeted line by line the WHOLE snow
+  // share is new. Office estimates are read by the catch-up test below.
+  let snowOut = !!snow && m?.kind === "retail";
+  if (!snowOut && cam && cam.catchUp != null && snow) {
     const snowPrior = (snow.prior ?? 0) / 12;
     // Today short of the recon actual by roughly the snow share (60–160%).
     if (cam.catchUp > 5 && snowPrior >= 0.6 * cam.catchUp && snowPrior <= 1.6 * cam.catchUp) snowOut = true;

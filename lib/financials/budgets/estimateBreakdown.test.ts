@@ -27,10 +27,16 @@ describe("estimate breakdown", () => {
     expect(rows.reduce((a, r) => a + (r.prior ?? 0), 0)).toBeCloseTo(8_400);
   });
 
-  it("names the line that moved when today matches the recon", () => {
+  it("a retail tenant's snow is always NEW (the 2026 centre estimates left it out)", () => {
     const d = expenseDrivers(method, why(700));
-    expect(d[0]).toMatchObject({ label: "Landscaping", monthly: 100 });
-    expect(driverText(d, 100)).toBe("Landscaping +$100, line up 50%");
+    expect(d[0]).toMatchObject({ label: "Snow Removal", monthly: 500, notInToday: true });
+    expect(d[1]).toMatchObject({ label: "Landscaping", monthly: 100 });
+  });
+
+  it("names the line that moved when today matches the recon (office)", () => {
+    const office = { ...method, kind: "office-test" } as unknown as EstimateRow["method"];
+    const d = expenseDrivers(office, why(700));
+    expect(d.find((x) => x.notInToday)).toBeUndefined();
   });
 
   it("calls out snow left out of today's estimate", () => {
