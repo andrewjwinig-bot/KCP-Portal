@@ -22,11 +22,13 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
 
   // SKYCHECK across the very top — tells AP in AvidXchange / Skyline it is
   // paid by check or already paid (owner).
-  // A past request (Marie's, imported) says so instead.
+  // A request imported from Marie's records prints as she filed it — no band.
   const past = r.status === "past";
-  band(margin, 18, contentW, 22); white(13);
-  doc.text(past ? "PAST REQUEST" : "SKYCHECK", margin + 10, 33.5);
-  white(9); doc.text(past ? `Imported from ${r.importedFrom?.file ?? "the Check Requests folder"}` : "Paid by check or already paid", margin + contentW - 10, 33, { align: "right", maxWidth: contentW - 140 });
+  if (!past) {
+    band(margin, 18, contentW, 22); white(13);
+    doc.text("SKYCHECK", margin + 10, 33.5);
+    white(9); doc.text("Paid by check or already paid", margin + contentW - 10, 33, { align: "right", maxWidth: contentW - 140 });
+  }
 
   // Title + the paying entity.
   doc.setFont("helvetica", "bold"); doc.setFontSize(24); doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
@@ -56,10 +58,10 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   const addr = r.vendorAddress.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, 4);
   addr.forEach((line, i) => doc.text(line, margin + 8, 180 + i * 14, { maxWidth: 244 }));
 
-  // Purpose.
+  // Description (stored as `purpose`).
   let y = 250;
   band(margin, y, contentW, 18); white();
-  doc.text("PURPOSE OF PAYMENT", margin + 8, y + 13);
+  doc.text("DESCRIPTION", margin + 8, y + 13);
   doc.text(r.poNumber ? `PO # ${r.poNumber}` : "", margin + contentW - 8, y + 13, { align: "right" });
   black(false, 10.5);
   const purpose = doc.splitTextToSize(r.purpose || "—", contentW - 16) as string[];
@@ -75,7 +77,7 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   const anyDesc = !past && r.lines.some((l) => l.invoice.trim());
   const colDesc = margin + 100;
   doc.text("INVOICE #", margin + 6, y + 13);
-  if (anyDesc) doc.text("DESCRIPTION", colDesc, y + 13);
+  if (anyDesc) doc.text("NOTE", colDesc, y + 13);
   doc.text("ENTITY", colEntity, y + 13);
   doc.text("ACCOUNT", colAcct, y + 13);
   doc.text("AMOUNT", margin + contentW - 6, y + 13, { align: "right" });

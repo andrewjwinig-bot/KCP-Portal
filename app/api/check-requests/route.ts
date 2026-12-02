@@ -9,7 +9,7 @@ import { USERS } from "@/lib/users";
 import { requests, learnVendor } from "@/lib/checkRequests/store";
 import { buildCheckRequestPdf, checkRequestFileName } from "@/lib/checkRequests/pdf";
 import { sendToAvid } from "@/lib/checkRequests/send";
-import { cents, nextRequestNumber, requestTotal, statusOf, type CheckRequest, type CheckRequestLine } from "@/lib/checkRequests/types";
+import { cents, nextRequestNumber, requestTotal, statusOf, withKnownNumber, type CheckRequest, type CheckRequestLine } from "@/lib/checkRequests/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,8 +23,9 @@ export async function GET(req: Request) {
   const u = new URL(req.url);
   const id = u.searchParams.get("id");
   if (id) {
-    const r = await requests.get(id);
-    if (!r) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const stored = await requests.get(id);
+    if (!stored) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const r = withKnownNumber(stored);
     if (u.searchParams.get("pdf")) {
       const disp = u.searchParams.get("download") ? "attachment" : "inline";
       return new NextResponse(Buffer.from(buildCheckRequestPdf(r)), { headers: {
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
     }
     return NextResponse.json({ request: r });
   }
-  const all = Object.values(await requests.all()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const all = Object.values(await requests.all()).map(withKnownNumber).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return NextResponse.json({ requests: all });
 }
 

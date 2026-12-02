@@ -15,7 +15,7 @@ import { titleCase } from "@/lib/email/portalEmail";
 import { USERS } from "@/lib/users";
 import { requests } from "@/lib/checkRequests/store";
 import { parseLegacyRequest, requestFingerprint } from "@/lib/checkRequests/legacy";
-import { nextRequestNumber, type CheckRequest } from "@/lib/checkRequests/types";
+import { legacyInvoiceNumber, nextRequestNumber, type CheckRequest } from "@/lib/checkRequests/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,7 +77,7 @@ export async function POST(req: Request) {
       const fp = requestFingerprint({ entity: p.entity, vendorCode: p.vendorCode, vendorName: p.vendorName || "—", day, total: p.total, purpose: p.purpose, lines: p.lines });
       const owner = seen.get(fp);
       if (owner && owner !== id) { duplicates++; continue; }
-      const number = prior?.number ?? nextRequestNumber(p.entity, day, numbers);
+      const number = legacyInvoiceNumber(p) || (prior?.number ?? nextRequestNumber(p.entity, day, numbers));
       if (!prior) numbers.push(number);
       const r: CheckRequest = {
         id, number,

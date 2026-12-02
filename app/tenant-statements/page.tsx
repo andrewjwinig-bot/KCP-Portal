@@ -1,4 +1,5 @@
 "use client";
+import { SortTh as SharedSortTh, type Sort } from "@/app/components/SortTh";
 import { SharePullButton } from "@/app/components/SharePullButton";
 import { CREDIT_BALANCE_PULL, LASER_STATEMENT_PULL } from "@/lib/shareDrive/pullSpecs";
 import { StatusBanner } from "@/app/components/StatusBanner";
@@ -473,7 +474,7 @@ export default function ReceiptReconciliationPage() {
                 {custom.on && applying && <th style={thL} />}
                 <SortTh k="date" sort={chSort} setSort={setChSort} left>Date</SortTh>
                 <SortTh k="charge" sort={chSort} setSort={setChSort} left>Charge</SortTh>
-                <th style={{ ...thL, cursor: "pointer", whiteSpace: "nowrap" }} onClick={() => setChSort((x) => nextSort(x, "order"))}>
+                <SortTh k="order" sort={chSort} setSort={setChSort} left>
                   <HoverCard title="Master order of application" width={300} rows={[]} body={
                     <ol style={{ margin: 0, paddingLeft: 20, fontSize: "var(--fs-12-5)", lineHeight: 1.6, textTransform: "none", letterSpacing: 0, fontWeight: 500 }}>
                       {APPLICATION_ORDER.map((x) => <li key={x.key}>{x.label}{x.code ? <span className="muted"> · {x.code}</span> : null}</li>)}
@@ -481,8 +482,8 @@ export default function ReceiptReconciliationPage() {
                     </ol>
                   }>
                     <span style={{ cursor: "help", borderBottom: "1px dotted currentColor" }}>Order</span>
-                  </HoverCard>{sortMark(chSort, "order")}
-                </th>
+                  </HoverCard>
+                </SortTh>
                 <SortTh k="open" sort={chSort} setSort={setChSort}>Open</SortTh>
                 {applying && <>
                   <SortTh k="pay" sort={chSort} setSort={setChSort}>From payment</SortTh>
@@ -793,14 +794,8 @@ function ConfirmSend({ to, subject, tenant, amount, plan, respondBy, busy, onCan
 }
 
 type ChSortKey = "date" | "charge" | "order" | "open" | "pay" | "credit" | "left";
-type ChSort = { key: ChSortKey; dir: 1 | -1 };
-/** Click a column: sort by it; click again: reverse. */
-const nextSort = (s: ChSort, key: ChSortKey): ChSort => (s.key === key ? { key, dir: (s.dir === 1 ? -1 : 1) } : { key, dir: key === "open" || key === "pay" || key === "credit" || key === "left" ? -1 : 1 });
-const sortMark = (s: ChSort, key: ChSortKey) => (s.key === key ? <span style={{ marginLeft: 4, fontSize: "var(--fs-10)" }}>{s.dir === 1 ? <ChevronUp size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} /> : <ChevronDown size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} />}</span> : null);
-function SortTh({ k, sort, setSort, left, children }: { k: ChSortKey; sort: ChSort; setSort: (f: (s: ChSort) => ChSort) => void; left?: boolean; children: React.ReactNode }) {
-  return (
-    <th style={{ ...(left ? thL : th), cursor: "pointer", whiteSpace: "nowrap", userSelect: "none" }} onClick={() => setSort((s) => nextSort(s, k))}>
-      {children}{sortMark(sort, k)}
-    </th>
-  );
+type ChSort = Sort<ChSortKey>;
+const MONEY_KEYS: ChSortKey[] = ["open", "pay", "credit", "left"];
+function SortTh(props: { k: ChSortKey; sort: ChSort; setSort: (f: (s: ChSort) => ChSort) => void; left?: boolean; children: React.ReactNode }) {
+  return <SharedSortTh {...props} firstDir={MONEY_KEYS.includes(props.k) ? -1 : 1} />;
 }
