@@ -141,6 +141,7 @@ export default function Page() {
   const [tieOut, setTieOut] = useState<PayrollTieOut | null>(null);
   // Where this payroll's allocation came from — the workbook, the workbook
   // with rows filled from the payroll budget, or (2027 on) the budget itself.
+  const [funding, setFunding] = useState<any>(null);
   const [allocSource, setAllocSource] = useState<{ kind: "workbook" | "workbook+budget" | "budget"; budgetYear?: number; fromBudget: string[] } | null>(null);
   const [employees, setEmployees] = useState<EmployeeSummary[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -389,6 +390,7 @@ export default function Page() {
       setInvoices(j.invoices ?? []);
       setTieOut(j.tieOut ?? null);
       setAllocSource(j.allocationSource ?? null);
+      setFunding(j.funding ?? null);
       setFileName(file.name);
       setImportedAt(new Date().toISOString());
       setImportedBy(user.label);
@@ -400,6 +402,7 @@ export default function Page() {
       setPayroll(null);
       setInvoices([]);
       setTieOut(null);
+      setFunding(null);
       setEmployees([]);
       setFileName("");
       setError(e?.message ?? "Failed to parse payroll");
@@ -768,6 +771,20 @@ export default function Page() {
               Accepted variance: {tieOut.offAllocation.filter((o) => o.accepted).map((o) => `${o.name} (${(o.pctSum * 100).toFixed(1)}%)`).join(", ")} — known Middletown gap, not tracked.
             </div>
           )}
+        </StatusBanner>
+      )}
+
+      {/* ── Is the payroll account funded? (fundingCheck.ts) ── */}
+      {funding && invoices.length > 0 && !funding.noBalance && !funding.covered && (
+        <StatusBanner tone="danger" title={`${funding.account} may be short ~${money(funding.shortfall)}`}>
+          Balance <b>{money(funding.balance)}</b> as of {funding.asOf} · Payroll <b>{money(funding.need)}</b>
+          {funding.stale ? ` · balance is ${funding.ageDays} days old — import a fresh one` : ""}
+          {funding.alerted ? " · Drew and Harry emailed" : ""}
+        </StatusBanner>
+      )}
+      {funding?.noBalance && invoices.length > 0 && (
+        <StatusBanner compact tone="warning" icon="clock" title="Can't check the payroll account is funded">
+          No balance for {funding.account} on Bank Balances — import one to check.
         </StatusBanner>
       )}
 

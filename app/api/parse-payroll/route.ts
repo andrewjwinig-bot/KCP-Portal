@@ -7,6 +7,7 @@ import { parsePayrollRegisterExcel } from "../../../lib/payroll/parsePayrollRegi
 import { buildInvoices } from "../../../lib/invoicing/buildInvoices";
 import { reconcilePayroll } from "../../../lib/payroll/tieOut";
 import { buildAndStoreSkylineEntry } from "../../../lib/payroll/skylineEntrySend";
+import { runFundingCheck } from "../../../lib/payroll/fundingCheckSend";
 import type { AllocationEmployee } from "../../../lib/types";
 
 /** Strip "Default - #N" suffix, normalize whitespace, convert to Title Case. */
@@ -64,6 +65,13 @@ export async function POST(req: Request) {
       console.warn("[parse-payroll] Skyline entry not built:", e?.message ?? e);
       return null;
     });
+
+    // Does the payroll account's last imported balance cover this payroll?
+    // Short → Drew and Harry are emailed (once per pay date).
+    const funding = skyline ? await runFundingCheck(skyline).catch((e) => {
+      console.warn("[parse-payroll] funding check failed:", e?.message ?? e);
+      return null;
+    }) : null;
 
     // Also build a merged employee list for the UI (shows match status + amounts per employee)
     const payrollEmployees = payroll.employees;
@@ -131,6 +139,7 @@ export async function POST(req: Request) {
       tieOut,
       allocationSource,
       skylineEntry: skyline ? { periodCode: skyline.periodCode, ties: skyline.ties, total: skyline.debits, notes: skyline.notes } : null,
+      funding,
     });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message ?? String(err) }, { status: 500 });
