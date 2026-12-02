@@ -5504,7 +5504,7 @@ dropdown** (`EntitySelect`: grouped Office / Retail / Residential / LIK &
 Other, `propertyLabel` options — owner: "does not match our dropdown
 formatting … a major issue"), and every coding line's entity is LOCKED to it
 (owner: "dont do another dropdown for ENTITY at the bottom") — shown as its
-code, saved as the paying entity. **The account is ONE
+code, saved as the paying entity. **An account left BLANK is allowed** (owner: "if the account code is unknown it can be left blank and then avid will assign it … we should still try our best to populate") — the PDF prints "To be coded"; the vendor's Skyline default account still fills an uncoded line. **The account is ONE
 search box** (`AccountPicker`; owner: "type the code or the code name ex
 (building maint or 6220-8502)"): the chart is every account any imported GL
 names (`mergeAccountNames` — codes are the same at every property, `GET

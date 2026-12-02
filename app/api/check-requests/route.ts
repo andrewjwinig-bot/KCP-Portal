@@ -69,7 +69,8 @@ export async function POST(req: Request) {
   if (!str(body.vendorName)) return NextResponse.json({ error: "Enter the vendor." }, { status: 400 });
   if (!lines.length) return NextResponse.json({ error: "Add at least one line." }, { status: 400 });
   if (lines.some((l) => !(l.amount > 0))) return NextResponse.json({ error: "Every line needs an amount." }, { status: 400 });
-  if (lines.some((l) => !l.account)) return NextResponse.json({ error: "Every line needs an account." }, { status: 400 });
+  // An account the requester doesn't know may be left blank — AvidXchange codes
+  // it (owner); the form still tries to fill it (the vendor's default account).
   const dueDate = str(body.dueDate, 10);
   if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return NextResponse.json({ error: "Due date must be YYYY-MM-DD." }, { status: 400 });
 
