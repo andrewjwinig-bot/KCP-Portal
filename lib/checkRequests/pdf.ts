@@ -22,17 +22,15 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
 
   // SKYCHECK across the very top — tells AP in AvidXchange / Skyline it is
   // paid by check or already paid (owner).
-  // A request imported from Marie's records prints as she filed it — no band.
+  // Every request, imported ones too, carries the same band and title (owner).
   const past = r.status === "past";
-  if (!past) {
-    band(margin, 18, contentW, 22); white(13);
-    doc.text("SKYCHECK", margin + 10, 33.5);
-    white(9); doc.text("Paid by check or already paid", margin + contentW - 10, 33, { align: "right", maxWidth: contentW - 140 });
-  }
+  band(margin, 18, contentW, 22); white(13);
+  doc.text("SKYCHECK", margin + 10, 33.5);
+  white(9); doc.text("Paid by check or already paid", margin + contentW - 10, 33, { align: "right", maxWidth: contentW - 140 });
 
   // Title + the paying entity.
   doc.setFont("helvetica", "bold"); doc.setFontSize(24); doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
-  doc.text(past ? "CHECK REQUEST" : "SKY CHECK REQUEST", pageW - margin, 62, { align: "right" });
+  doc.text("SKY CHECK REQUEST", pageW - margin, 62, { align: "right" });
   // One line always: a long property name shrinks rather than wrapping into the address.
   const ent = `${r.entity}${r.entityName ? ` · ${r.entityName}` : ""}`;
   let fs = 15; black(true, fs);
