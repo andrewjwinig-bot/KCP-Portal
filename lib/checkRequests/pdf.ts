@@ -3,7 +3,7 @@
 // the replacement for the "REQUEST FOR CHECK" workbook. Pure.
 
 import jsPDF from "jspdf";
-import { APPROVERS, glAccount, type CheckRequest } from "./types";
+import { glAccount, type CheckRequest } from "./types";
 
 const TEAL = { r: 10, g: 70, b: 85 };
 const SUB = { r: 219, g: 237, b: 245 };
@@ -91,9 +91,8 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
     doc.setDrawColor(180, 180, 180); doc.setLineWidth(0.7); doc.line(x, y + 24, x + 150, y + 24);
   };
   sig("PREPARED BY", r.preparedBy ?? "", margin);
-  const toApprove = r.approver ? APPROVERS[r.approver] : "";
-  sig(r.approvedAt || !toApprove ? "APPROVED BY" : "TO APPROVE", r.approvedBy || toApprove, margin + 180);
-  sig("DATE APPROVED", r.approvedAt ? mdy(new Date(r.approvedAt).toLocaleDateString("en-CA", { timeZone: "America/New_York" })) : "", margin + 360);
+  sig("DATE PREPARED", mdy(new Date(r.createdAt).toLocaleDateString("en-CA", { timeZone: "America/New_York" })), margin + 180);
+  muted(8.5); doc.text("Approved in AvidXchange", margin + 360, y);
 
   // Footer — payable line + the total box.
   black(true); doc.text(`Payable to ${r.vendorName || "—"}`, margin, pageH - 88, { maxWidth: contentW - 240 });
