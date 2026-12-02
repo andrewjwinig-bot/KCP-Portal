@@ -6,7 +6,8 @@
 // client-safe: the page and the routes share it.
 
 export type CheckRequestLine = {
-  /** Invoice # or reference ("Remb PGW 11/30/25"). */
+  /** The line's DESCRIPTION ("Remb PGW 11/30/25"). Its invoice # is the
+   *  request's own number, never typed. (Field name kept for stored data.) */
   invoice: string;
   /** Entity the line is coded to — usually the request's own. */
   entity: string;
