@@ -44,3 +44,26 @@ describe("check requests", () => {
     expect(merged).toEqual([V("SH003", "Shake 4 U", "1 Main St"), { code: "NEW1", name: "New Co", address: "", source: "typed" }]);
   });
 });
+
+import { searchAccounts, splitAccount } from "./types";
+describe("account search", () => {
+  const chart = [
+    { account: "6220-8502", name: "Building Maintenance", used: true },
+    { account: "6220-8501", name: "Building Maintenance", used: false },
+    { account: "6110-8501", name: "Utilities - Gas", used: true },
+    { account: "6360-8502", name: "Parking Lot Maintenance", used: false },
+  ];
+  it("finds by number or by name, the entity's own first", () => {
+    expect(searchAccounts(chart, "6220-8502")[0].account).toBe("6220-8502");
+    expect(searchAccounts(chart, "6220").map((a) => a.account)).toEqual(["6220-8502", "6220-8501"]);
+    expect(searchAccounts(chart, "building maint").map((a) => a.account)).toEqual(["6220-8502", "6220-8501"]);
+    expect(searchAccounts(chart, "maint").map((a) => a.account)).toContain("6360-8502");
+    expect(searchAccounts(chart, "gas")[0].account).toBe("6110-8501");
+  });
+  it("splits a typed code", () => {
+    expect(splitAccount("6220-8502")).toEqual({ account: "6220", sub: "8502" });
+    expect(splitAccount("62208502")).toEqual({ account: "6220", sub: "8502" });
+    expect(splitAccount("6110")).toEqual({ account: "6110", sub: "" });
+    expect(splitAccount("bldg")).toBeNull();
+  });
+});

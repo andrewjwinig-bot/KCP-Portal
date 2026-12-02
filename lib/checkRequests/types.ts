@@ -141,3 +141,44 @@ export function vendorsFromRows(rows: unknown[][]): { vendors: Vendor[]; skipped
   }
   return { vendors: [...out.values()], skipped };
 }
+
+/** One account in the chart a check request codes to — every account any
+ *  imported GL has named (codes are the same across properties), `used` when
+ *  the entity's own GL carries it. */
+export type AccountOption = { account: string; name: string; used: boolean };
+
+/** Split "6220-8502" / "62208502" / "6220" into account + sub. */
+export function splitAccount(s: string): { account: string; sub: string } | null {
+  const t = s.trim();
+  let m = t.match(/^(\d{4})\s*[-.\s]?\s*(\d{4})$/);
+  if (m) return { account: m[1], sub: m[2] };
+  m = t.match(/^(\d{4})$/);
+  return m ? { account: m[1], sub: "" } : null;
+}
+
+/** Accounts matching what was typed — a number ("6220", "6220-85") or words
+ *  of the name ("building maint") — the entity's own accounts first. */
+export function searchAccounts(chart: AccountOption[], q: string, limit = 10): AccountOption[] {
+  const t = q.trim().toLowerCase();
+  if (!t) return [];
+  const digits = t.replace(/[^0-9]/g, "");
+  const words = t.split(/[^a-z0-9&]+/).filter((w) => w && !/^\d+$/.test(w));
+  const scored: { a: AccountOption; s: number }[] = [];
+  for (const a of chart) {
+    const code = a.account.replace(/-/g, "");
+    const name = a.name.toLowerCase();
+    let s = 0;
+    if (digits && /^[\d\s-]+$/.test(t)) {
+      if (code === digits) s = 100;
+      else if (code.startsWith(digits)) s = 80;
+    } else if (words.length && words.every((w) => name.includes(w))) {
+      s = name.startsWith(words[0]) ? 70 : name.split(/[^a-z0-9&]+/).some((x) => x.startsWith(words[0])) ? 60 : 45;
+      if (digits && !code.startsWith(digits)) s = 0;
+    }
+    if (s) scored.push({ a, s: s + (a.used ? 10 : 0) });
+  }
+  return scored
+    .sort((x, y) => y.s - x.s || x.a.account.localeCompare(y.a.account))
+    .slice(0, limit)
+    .map((x) => x.a);
+}

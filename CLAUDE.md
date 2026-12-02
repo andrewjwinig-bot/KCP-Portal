@@ -5454,7 +5454,17 @@ address / city / state / zip joined; `vendorsFromRows`) and kept as ONE
 document replaced whole by each import (`check-request-vendors/skyline`),
 plus every vendor typed on a saved request (`check-request-vendors-typed`,
 by vendor #) — a typed vendor fills a missing address but never renames a
-Skyline one (`mergeVendors`). Nothing is emailed yet. Pinned by
+Skyline one (`mergeVendors`). **The entity is the portal's property
+dropdown** (`EntitySelect`: grouped Office / Retail / Residential / LIK &
+Other, `propertyLabel` options — owner: "does not match our dropdown
+formatting … a major issue"), the paying entity the `select-brand` one, and
+each coding line's entity FOLLOWS it until changed. **The account is ONE
+search box** (`AccountPicker`; owner: "type the code or the code name ex
+(building maint or 6220-8502)"): the chart is every account any imported GL
+names (`mergeAccountNames` — codes are the same at every property, `GET
+/api/check-requests/accounts?entity=`), the paying entity's own accounts
+first (`searchAccounts`), picked or typed ("62208502" → 6220 / 8502,
+`splitAccount`), the name under the code. Nothing is emailed yet. Pinned by
 `lib/checkRequests/types.test.ts`.
 
 # Security deposits — check images

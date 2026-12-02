@@ -18,18 +18,39 @@ import { propertyLabel } from "@/app/components/HeaderSelect";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import { pickInto } from "@/app/components/pickFiles";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
-import { requestTotal, glAccount, type CheckRequest, type CheckRequestLine, type Vendor } from "@/lib/checkRequests/types";
+import { requestTotal, glAccount, searchAccounts, splitAccount, type AccountOption, type CheckRequest, type CheckRequestLine, type Vendor } from "@/lib/checkRequests/types";
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const cell = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
 
-/** Entities a check can be drawn on: every property, plus 2000 LIK Clearing. */
-const ENTITIES: { code: string; name: string }[] = [
-  { code: "2000", name: "LIK Clearing" },
-  ...PROPERTY_DEFS.map((p) => ({ code: p.id, name: p.name })),
+/** Entities a check can be drawn on: every property, plus 2000 LIK Clearing,
+ *  grouped as the portal's other property pickers are. */
+const ENTITIES: { code: string; name: string; group: string }[] = [
+  { code: "2000", name: "LIK Clearing", group: "LIK & Other" },
+  ...PROPERTY_DEFS.map((p) => ({
+    code: p.id, name: p.name,
+    group: p.type === "Office" ? "Office" : p.type === "Retail" ? "Retail" : p.type === "Residential" ? "Residential" : "LIK & Other",
+  })),
 ].sort((a, b) => a.code.localeCompare(b.code));
+const ENTITY_GROUPS = ["Office", "Retail", "Residential", "LIK & Other"];
+
+/** A property dropdown in the portal's format: grouped, "7010 · Parkwood". */
+function EntitySelect({ value, onChange, brand, ariaLabel }: { value: string; onChange: (v: string) => void; brand?: boolean; ariaLabel: string }) {
+  return (
+    <select className={brand ? "select-brand" : undefined} value={value} aria-label={ariaLabel}
+      onChange={(e) => onChange(e.target.value)} style={{ width: "100%" }}>
+      {!value && <option value="">Pick the property…</option>}
+      {value && !ENTITIES.some((e) => e.code === value) && <option value={value}>{value}</option>}
+      {ENTITY_GROUPS.map((g) => (
+        <optgroup key={g} label={g}>
+          {ENTITIES.filter((e) => e.group === g).map((e) => <option key={e.code} value={e.code}>{propertyLabel(e.code, e.name)}</option>)}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
 const entityName = (code: string) => ENTITIES.find((e) => e.code === code.trim().toUpperCase())?.name ?? "";
 
 type VendorMeta = { count: number; skyline: { count: number; importedAt: string; importedBy: string | null; fileName: string } | null };
@@ -187,6 +208,13 @@ function RequestModal({ item, onClose, onSaved, onDeleted }: {
   const [err, setErr] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const dirty = useRef(false);
+  // The chart of accounts for the account search — every account the portal's
+  // GLs name, the paying entity's own first.
+  const [chart, setChart] = useState<AccountOption[]>([]);
+  useEffect(() => {
+    fetch(`/api/check-requests/accounts?entity=${encodeURIComponent(entity)}`, { cache: "no-store" })
+      .then((r) => r.json()).then((b) => setChart(b.accounts ?? [])).catch(() => {});
+  }, [entity]);
 
   const total = requestTotal(lines.map((l) => ({ ...l, amount: Number(l.amount.replace(/[$,]/g, "")) || 0 })));
   const setLine = (i: number, patch: Partial<(typeof lines)[number]>) => {
@@ -235,7 +263,7 @@ function RequestModal({ item, onClose, onSaved, onDeleted }: {
 
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 100, backgroundColor: "rgba(15,23,42,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: "var(--card)", color: "var(--text)", borderRadius: 12, border: "1px solid var(--border)", maxWidth: 780, width: "100%", maxHeight: "92vh", overflowY: "auto", padding: 20, boxShadow: "0 12px 40px rgba(15,23,42,0.25)" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: "var(--card)", color: "var(--text)", borderRadius: 12, border: "1px solid var(--border)", maxWidth: 900, width: "100%", maxHeight: "92vh", overflowY: "auto", padding: 20, boxShadow: "0 12px 40px rgba(15,23,42,0.25)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 14 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>{item ? <>Check Request <code>{item.number}</code></> : "New Check Request"}</h2>
@@ -257,11 +285,7 @@ function RequestModal({ item, onClose, onSaved, onDeleted }: {
 
           <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}>
             <Field label="Entity paying">
-              <input list="cr-entities" value={entity} placeholder="7010" onChange={(e) => { dirty.current = true; changeEntity(e.target.value); }} />
-              <datalist id="cr-entities">
-                {ENTITIES.map((e) => <option key={e.code} value={e.code}>{propertyLabel(e.code, e.name)}</option>)}
-              </datalist>
-              {entityName(entity) && <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 4 }}>{entityName(entity)}</div>}
+              <EntitySelect brand ariaLabel="Entity paying" value={entity} onChange={(v) => { dirty.current = true; changeEntity(v); }} />
             </Field>
             <Field label="Due date">
               <Calendar value={dueDate} onChange={(v) => { dirty.current = true; setDueDate(v); }} variant="card" placeholder="Upon receipt" />
@@ -280,13 +304,12 @@ function RequestModal({ item, onClose, onSaved, onDeleted }: {
 
           <Field label="Coding">
             <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 600 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
                 <thead>
                   <tr>
                     <th style={thL}>Invoice # / Reference</th>
                     <th style={thL}>Entity</th>
-                    <th style={thL}>Acct</th>
-                    <th style={thL}>Sub</th>
+                    <th style={thL}>Account</th>
                     <th style={th}>Amount</th>
                     <th style={th} aria-label="Remove" />
                   </tr>
@@ -295,9 +318,11 @@ function RequestModal({ item, onClose, onSaved, onDeleted }: {
                   {lines.map((l, i) => (
                     <tr key={i}>
                       <td style={{ ...tdL, padding: "6px 4px" }}><input value={l.invoice} placeholder="Remb PGW 11/30/25" onChange={(e) => setLine(i, { invoice: e.target.value })} style={{ width: "100%" }} /></td>
-                      <td style={{ ...tdL, padding: "6px 4px", width: 90 }}><input value={l.entity} onChange={(e) => setLine(i, { entity: e.target.value.toUpperCase() })} style={{ width: "100%" }} /></td>
-                      <td style={{ ...tdL, padding: "6px 4px", width: 80 }}><input value={l.account} placeholder="6110" inputMode="numeric" onChange={(e) => setLine(i, { account: e.target.value })} style={{ width: "100%" }} /></td>
-                      <td style={{ ...tdL, padding: "6px 4px", width: 80 }}><input value={l.sub} placeholder="8501" inputMode="numeric" onChange={(e) => setLine(i, { sub: e.target.value })} style={{ width: "100%" }} /></td>
+                      <td style={{ ...tdL, padding: "6px 4px", width: 190, maxWidth: 190 }}><EntitySelect ariaLabel="Line entity" value={l.entity || entity.trim().toUpperCase()} onChange={(v) => setLine(i, { entity: v })} /></td>
+                      <td style={{ ...tdL, padding: "6px 4px", width: 230 }}>
+                        <AccountPicker chart={chart} account={l.account} sub={l.sub}
+                          onChange={(a) => setLine(i, a)} />
+                      </td>
                       <td style={{ ...td, padding: "6px 4px", width: 120 }}><input value={l.amount} placeholder="0.00" inputMode="decimal" onChange={(e) => setLine(i, { amount: e.target.value })} style={{ width: "100%", textAlign: "right" }} /></td>
                       <td style={{ ...td, padding: "6px 4px", width: 40 }}>
                         {lines.length > 1 && (
@@ -307,7 +332,7 @@ function RequestModal({ item, onClose, onSaved, onDeleted }: {
                     </tr>
                   ))}
                   <tr>
-                    <td style={{ ...tdL, borderTop: "2px solid var(--border)" }} colSpan={4}>
+                    <td style={{ ...tdL, borderTop: "2px solid var(--border)" }} colSpan={3}>
                       <button type="button" className="btn sm" onClick={() => { dirty.current = true; setLines((cur) => [...cur, { ...blankLine(entity.trim().toUpperCase()), amount: "" }]); }}>
                         <Plus {...ICON} aria-hidden /> Add Line
                       </button>
@@ -318,11 +343,6 @@ function RequestModal({ item, onClose, onSaved, onDeleted }: {
                 </tbody>
               </table>
             </div>
-            {lines.some((l) => l.account) && (
-              <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 6 }}>
-                {lines.filter((l) => l.account).map((l) => `${l.entity || entity} ${glAccount(l)}`).join(" · ")}
-              </div>
-            )}
           </Field>
 
           <Field label="Purpose of payment">
@@ -430,6 +450,61 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
     <div>
       <div style={{ fontSize: "var(--fs-13)", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>{label}</div>
       {children}
+    </div>
+  );
+}
+
+/** The account on a coding line: type the code ("6220-8502", "6220") or the
+ *  name ("building maint") and pick from the portal's chart, or type a code
+ *  the chart doesn't carry — it is split into account and sub on leaving. */
+function AccountPicker({ chart, account, sub, onChange }: {
+  chart: AccountOption[]; account: string; sub: string;
+  onChange: (a: { account: string; sub: string }) => void;
+}) {
+  const code = glAccount({ account, sub });
+  const [text, setText] = useState(code);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  useEffect(() => { if (!open) setText(code); }, [code, open]);
+  const hits = useMemo(() => (open ? searchAccounts(chart, text) : []), [chart, text, open]);
+  const name = chart.find((a) => a.account === code)?.name;
+  const pick = (a: AccountOption) => {
+    const s = splitAccount(a.account)!;
+    onChange(s); setText(a.account); setOpen(false);
+  };
+  const commit = () => {
+    setOpen(false);
+    const s = splitAccount(text);
+    if (s) onChange(s);
+    else if (!text.trim()) onChange({ account: "", sub: "" });
+    else setText(code);
+  };
+  return (
+    <div style={{ position: "relative" }}>
+      <input value={text} placeholder="6220-8502 or Building Maint." aria-label="Account" style={{ width: "100%" }}
+        onFocus={(e) => { setOpen(true); e.currentTarget.select(); }}
+        onChange={(e) => { setText(e.target.value); setOpen(true); setActive(0); }}
+        onBlur={() => setTimeout(commit, 120)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); setActive((x) => Math.min(hits.length - 1, x + 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setActive((x) => Math.max(0, x - 1)); }
+          else if (e.key === "Enter" && hits[active]) { e.preventDefault(); pick(hits[active]); }
+          else if (e.key === "Escape") setOpen(false);
+        }} />
+      {!open && name && <div className="muted" style={{ fontSize: "var(--fs-12)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</div>}
+      {open && hits.length > 0 && (
+        <div role="listbox" style={{ position: "absolute", zIndex: 6, left: 0, minWidth: 300, top: "calc(100% + 4px)", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, boxShadow: "0 8px 24px rgba(15,23,42,0.15)", maxHeight: 280, overflowY: "auto" }}>
+          {hits.map((a, i) => (
+            <button key={a.account} type="button" role="option" aria-selected={i === active}
+              onMouseDown={(e) => { e.preventDefault(); pick(a); }} onMouseEnter={() => setActive(i)}
+              style={{ display: "flex", gap: 10, alignItems: "baseline", width: "100%", textAlign: "left", padding: "8px 12px", border: "none", borderBottom: "1px solid var(--hairline)", backgroundColor: i === active ? "var(--canvas, #F4F6F9)" : "transparent", color: "var(--text)", cursor: "pointer" }}>
+              <code>{a.account}</code>
+              <span style={{ flex: 1 }}>{a.name}</span>
+              {!a.used && <span className="muted" style={{ fontSize: "var(--fs-12)" }}>not on this entity&apos;s GL</span>}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
