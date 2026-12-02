@@ -328,16 +328,17 @@ export default function CheckRequestsPage() {
                     <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 2 }}>{day(r.createdAt)}</div>
                     {statusOf(r) === "pending" && <div style={{ color: "var(--red-text, #B42318)", fontSize: "var(--fs-13)", display: "flex", gap: 4, alignItems: "center", marginTop: 2 }}><TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> Not sent</div>}
                   </td>
-                  <td style={tdL}>
-                    <div style={{ fontWeight: 600 }}>{r.vendorName}</div>
-                    <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{[r.vendorCode, propertyLabel(r.entity, r.entityName)].filter(Boolean).join(" · ")}</div>
+                  <td style={{ ...tdL, width: "1%", whiteSpace: "nowrap" }}>
+                    <div style={{ fontWeight: 600, maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis" }}>{r.vendorName}</div>
+                    <div className="muted" style={{ fontSize: "var(--fs-13)", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis" }}>{[r.vendorCode, propertyLabel(r.entity, r.entityName)].filter(Boolean).join(" · ")}</div>
                   </td>
-                  <td style={{ ...tdL, maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.purpose || "—"}</td>
+                  <td style={{ ...tdL, maxWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.purpose || "—"}</td>
                   <td style={td}>{cell(r.total)}</td>
                   <td style={{ ...tdL, width: "1%", whiteSpace: "nowrap" }}>{r.preparedBy ?? "—"}</td>
                   <td style={{ ...td, width: "1%", whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
-                    <a className="btn sm" href={`/api/check-requests?id=${encodeURIComponent(r.id)}&pdf=1`} target="_blank" rel="noopener noreferrer">
-                      <FileText {...ICON} aria-hidden /> PDF
+                    <a className="btn sm icon-tip" href={`/api/check-requests?id=${encodeURIComponent(r.id)}&pdf=1`} target="_blank" rel="noopener noreferrer"
+                      aria-label="View PDF" data-tip="View PDF">
+                      <FileText {...ICON} aria-hidden />
                     </a>
                   </td>
                 </tr>
