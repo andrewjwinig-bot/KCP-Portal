@@ -633,6 +633,19 @@ export const TASK_DEFS: TaskDef[] = [
     notes: "Due the end of the month following the quarter close — Q4 (Jan) · Q1 (Apr) · Q2 (Jul) · Q3 (Oct). Eligible expenses auto-pull from the 9510 GL.",
   },
 
+  // Skyline's vendor list, re-imported each quarter so new vendors come up in
+  // the Check Requests vendor search (owner, 12/2026). The import ticks it
+  // (`vendorTaskOccurrence`, /api/check-requests/vendors).
+  {
+    id: "q-vendors",
+    label: "Vendor List Import",
+    category: "quarterly",
+    dueDay: 15,
+    months: [1, 4, 7, 10],
+    link: "/check-requests",
+    notes: "Skyline → AP Vendor Listing Report for any ONE property (the list is company-wide), export to Excel, then Import Vendor List on Check Requests.",
+  },
+
   // ── SEASONAL / ANNUAL — specific months only ──────────────────────────────
 
   // January
@@ -974,4 +987,13 @@ export function bankTaskOccurrence(now: Date): { year: number; month0: number; i
   const mon = new Date(local.getTime() - ((local.getUTCDay() + 6) % 7) * 86_400_000);
   const year = mon.getUTCFullYear(), month0 = mon.getUTCMonth(), day = mon.getUTCDate();
   return { year, month0, id: `w-bank-${year}-${month0 + 1}-${day}` };
+}
+
+/** The quarterly "Vendor List Import" occurrence an import at `now` completes:
+ *  the quarter's first month (Jan / Apr / Jul / Oct) in Eastern time, so one
+ *  import any time in the quarter ticks it. */
+export function vendorTaskOccurrence(now: Date): { year: number; month0: number; id: string } {
+  const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit" })
+    .format(now).split("-").map(Number);
+  return { year: y, month0: Math.floor((m - 1) / 3) * 3, id: "q-vendors" };
 }
