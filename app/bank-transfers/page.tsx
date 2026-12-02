@@ -1,8 +1,8 @@
 "use client";
 import { StatusBanner } from "@/app/components/StatusBanner";
-import { ChevronRight, FileText, FolderOpen, Plus, RefreshCw, X } from "lucide-react";
+import { ChevronRight, FileText, FolderOpen, Plus, RefreshCw, Upload, X } from "lucide-react";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { upload as blobUpload } from "@vercel/blob/client";
 import { Calendar } from "@/app/components/Calendar";
 import { PageHeader } from "@/app/components/PageHeader";
@@ -12,6 +12,8 @@ import { Pill, StatPill, TONE_RED } from "@/app/components/Pill";
 import { blobSrc } from "@/lib/blobProxy";
 import { UNIQUE_BANK_ACCOUNTS, type BankGroup } from "@/lib/bank-rec/accounts";
 import type { BankTransfer } from "@/lib/bankTransfers/storage";
+import { confirmationTextReadable, parseTransferConfirmation, type ParsedTransfer } from "@/lib/bankTransfers/confirmation";
+import { pickInto } from "@/app/components/pickFiles";
 
 // Only admin / drew / harry can input or modify transfers. Alison and
 // Marie get read-only access (no New Transfer, no Edit, table rows
@@ -87,6 +89,10 @@ export default function BankTransfersPage() {
   const [search, setSearch] = useState("");
   const [showFlows, setShowFlows] = useState(false);
   const [blobConfigured, setBlobConfigured] = useState(false);
+  // A transfer confirmation dropped / picked from the header opens a NEW
+  // transfer with that PDF, read and filled in (lib/bankTransfers/confirmation.ts).
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const importInput = useRef<HTMLInputElement>(null);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -200,6 +206,13 @@ export default function BankTransfersPage() {
       <PageHeader title="Bank Transfers"
         info="Every transfer between our bank accounts, with its confirmation PDF. Search filters the tiles, the account pairs and the list."
         actions={<>
+          {canEdit && (<>
+            <button type="button" className="btn import" onClick={() => pickInto(importInput.current, "bank-transfer")}>
+              <Upload size={16} strokeWidth={1.75} aria-hidden /> Import Confirmation
+            </button>
+            <input ref={importInput} type="file" data-import="Transfer Confirmation" accept="application/pdf,.pdf" hidden
+              onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ""; if (f) { setImportFile(f); setEditing("new"); } }} />
+          </>)}
           <button type="button" onClick={reload} disabled={loading} className="btn" aria-label="Reload bank transfers">
             <RefreshCw size={16} strokeWidth={1.75} aria-hidden style={{ animation: loading ? "spin 0.8s linear infinite" : undefined }} />
             {loading ? "Refreshing…" : "Refresh"}
@@ -210,7 +223,7 @@ export default function BankTransfersPage() {
             </a>
           )}
           {canEdit && (
-            <button type="button" onClick={() => setEditing("new")} className="btn primary">
+            <button type="button" onClick={() => { setImportFile(null); setEditing("new"); }} className="btn primary">
               <Plus size={16} strokeWidth={1.75} aria-hidden />
               New Transfer
             </button>
@@ -347,8 +360,10 @@ export default function BankTransfersPage() {
       {editing !== null && (
         <EditModal
           item={editing === "new" ? null : editing}
+          initialFile={editing === "new" ? importFile : null}
+          existing={transfers ?? []}
           blobConfigured={blobConfigured}
-          onClose={() => setEditing(null)}
+          onClose={() => { setEditing(null); setImportFile(null); }}
           onSave={saveTransfer}
           onDelete={deleteTransfer}
         />
@@ -437,12 +452,16 @@ function FolderIcon() {
 
 function EditModal({
   item,
+  initialFile,
+  existing,
   blobConfigured,
   onClose,
   onSave,
   onDelete,
 }: {
   item: BankTransfer | null;
+  initialFile?: File | null;
+  existing?: BankTransfer[];
   blobConfigured: boolean;
   onClose: () => void;
   onSave: (draft: Partial<BankTransfer> & { id?: string; createdAt?: string }, isNew: boolean) => void | Promise<void>;
@@ -477,12 +496,62 @@ function EditModal({
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [uploadErr, setUploadErr] = useState<string | null>(null);
 
+  // Reading the confirmation: its own text, else OCR (a PDF printed through
+  // "Adobe PDF" has unreadable fonts). Fills a NEW transfer's fields; on an
+  // existing one the PDF is only attached.
+  const [reading, setReading] = useState<string | null>(null);
+  const [readResult, setReadResult] = useState<ParsedTransfer | null>(null);
+  const [readErr, setReadErr] = useState<string | null>(null);
+
+  async function readConfirmation(f: File) {
+    setReadErr(null); setReadResult(null);
+    try {
+      setReading("Reading the confirmation…");
+      const { pdfTextLayer, ocrPdfs } = await import("@/lib/ocr/pdfOcr");
+      let text = await pdfTextLayer(f).catch(() => "");
+      if (!confirmationTextReadable(text)) {
+        setReading("Reading the confirmation as an image…");
+        text = (await ocrPdfs([f]))[0] ?? "";
+      }
+      const p = parseTransferConfirmation(text);
+      if (p.date) setDate(p.date);
+      if (p.bankName) setBankName(p.bankName);
+      if (p.fromLabel) setFromLabel(p.fromLabel);
+      if (p.toLabel) setToLabel(p.toLabel);
+      if (p.amount != null) setAmount(String(p.amount));
+      if (p.description) setDescription(p.description);
+      setReadResult(p);
+    } catch (e) {
+      setReadErr(e instanceof Error ? e.message : "Couldn't read the confirmation");
+    } finally {
+      setReading(null);
+    }
+  }
+
   function pickFile(f: File | null) {
     setUploadErr(null);
     if (!f) { setPendingFile(null); return; }
-    if (f.type !== "application/pdf") { setUploadErr("Please choose a PDF."); return; }
+    if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) { setUploadErr("Please choose a PDF."); return; }
     setPendingFile(f);
+    if (!item) void readConfirmation(f);
   }
+
+  // Opened from Import Confirmation: attach the file and read it once.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !initialFile || item) return;
+    started.current = true;
+    pickFile(initialFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFile, item]);
+
+  // The same transfer already logged (same day, amount and accounts)?
+  const duplicate = useMemo(() => {
+    if (item || !readResult) return null;
+    const amt = Number(amount) || 0;
+    return (existing ?? []).find((t) => t.date === date && Math.abs((t.amount || 0) - amt) < 0.005
+      && t.fromLabel === fromLabel && t.toLabel === toLabel) ?? null;
+  }, [item, readResult, existing, date, amount, fromLabel, toLabel]);
 
   async function handleSave() {
     if (!fromLabel.trim() || !toLabel.trim()) {
@@ -561,6 +630,26 @@ function EditModal({
         </div>
 
         <div style={{ display: "grid", gap: 14 }}>
+          {reading && (
+            <StatusBanner compact tone="info" title={reading}>Filling the date, accounts, amount and note from the PDF.</StatusBanner>
+          )}
+          {readErr && (
+            <StatusBanner compact tone="danger" title="Couldn&apos;t read the confirmation">{readErr} — fill the fields in by hand; the PDF still attaches.</StatusBanner>
+          )}
+          {readResult && !reading && (readResult.problems.length ? (
+            <StatusBanner compact tone="warning" title="Read the confirmation — check these">
+              {readResult.problems.join(" · ")}
+            </StatusBanner>
+          ) : (
+            <StatusBanner compact tone="success" title="Filled in from the confirmation">
+              Check it and save{readResult.reference ? ` · Transaction #${readResult.reference}` : ""}
+            </StatusBanner>
+          ))}
+          {duplicate && (
+            <StatusBanner compact tone="warning" title="This transfer may already be logged">
+              {duplicate.date} · {fmtMoney(duplicate.amount)} · {duplicate.fromLabel} to {duplicate.toLabel}
+            </StatusBanner>
+          )}
           <Field label="Date">
             <Calendar value={date} onChange={setDate} variant="card" />
           </Field>
@@ -628,7 +717,7 @@ function EditModal({
               ) : (
                 <label className="btn" style={{ fontSize: "var(--fs-13)", padding: "8px 14px", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8, width: "fit-content" }}>
                   <span>Choose PDF…</span>
-                  <input type="file" accept="application/pdf" style={{ display: "none" }}
+                  <input type="file" accept="application/pdf,.pdf" style={{ display: "none" }}
                     onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
                 </label>
               )}
@@ -638,7 +727,7 @@ function EditModal({
                 </div>
               )}
               {uploadErr && <div className="small" style={{ color: "var(--c-b91c1c)" }}>{uploadErr}</div>}
-              <div className="muted small">Attached to the confirmation email and viewable from the log. Files are stored privately.</div>
+              <div className="muted small">{item ? "Attached to the confirmation email and viewable from the log." : "Choose the bank's confirmation and the fields fill themselves in."} Files are stored privately.</div>
             </div>
           </Field>
 
