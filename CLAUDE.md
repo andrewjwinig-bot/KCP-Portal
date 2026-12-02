@@ -829,6 +829,14 @@ shows only while you are in its parent (`showFor`) and is listed straight after
 it. Past Tenants is off the sidebar (the page does not work). **Reports** sits at
 the bottom: the Report Center.
 
+**Operating Expense History and Expense Trends are ONE report page** (owner,
+12/2026: "expense trends and history can be combined into one report page";
+"theyre just reports"): `/rentroll/base-years` with a History · Trends switch
+for the office buildings (`ExpenseTrends.tsx` — the charts), off the sidebar,
+in the Report Center as one row; `/rentroll/base-years/trends` redirects to
+`?view=trends`. Drew's sidebar also carries no NNN Quote or Website Leads
+(Harry / Nancy's).
+
 **The Report Center (`/reports`) lists every report once, from
 `lib/reports/catalog.ts`** — name, one-line description, formats, and the page
 that produces it — banded by category (Financial, Tenants & leasing, CAM &

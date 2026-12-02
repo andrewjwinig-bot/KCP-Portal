@@ -99,11 +99,8 @@ export const REPORTS: ReportEntry[] = [
     description: "Every office building and centre: each tenant's estimate today vs next year, and one master Skyline import.",
     formats: ["Excel", "CSV"], href: "/cam-recon/estimates" },
   { id: "expense-history", category: "CAM & recoveries", name: "Operating Expense History",
-    description: "Each property's expenses year by year, with office base years.",
+    description: "Each property's expenses year by year, with office base years, and the trends charted.",
     formats: ["On screen"], href: "/rentroll/base-years" },
-  { id: "expense-trends", category: "CAM & recoveries", name: "Expense Trends",
-    description: "How each expense line has moved across the years.",
-    formats: ["On screen"], href: "/rentroll/base-years/trends" },
 
   // ── Banking & debt ─────────────────────────────────────────────────────
   { id: "debt", category: "Banking & debt", name: "Debt Schedule",

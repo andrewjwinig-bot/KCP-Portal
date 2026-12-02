@@ -123,7 +123,7 @@ const PAGES: PageEntry[] = [
   { label: "Expense History", href: "/rentroll/base-years", navKey: "base-years",
     description: "Operating expense history + CAM recovery analysis by base year",
     keywords: ["opex", "operating expenses", "cam", "ret", "recovery", "base year", "office", "reconciliation"] },
-  { label: "Expense Trends", href: "/rentroll/base-years/trends", navKey: "base-years",
+  { label: "Expense Trends", href: "/rentroll/base-years?view=trends", navKey: "base-years",
     description: "Year-over-year operating expense trends per building",
     keywords: ["opex", "trends", "history", "cam"] },
   { label: "Commissions", href: "/commissions", navKey: "commissions",
