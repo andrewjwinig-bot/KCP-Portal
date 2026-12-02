@@ -216,6 +216,42 @@ export default function CheckRequestsPage() {
         </button>
         <input ref={importInput} type="file" data-import="Vendor List" accept=".xls,.xlsx,.csv" hidden
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importVendors(f); }} />
+        <DisplayMenu badge={activeFilters}>
+          <MenuSection label="Property">
+            <EntitySelect ariaLabel="Property" value={fEntity} onChange={setFEntity} allLabel="All properties" />
+          </MenuSection>
+          <MenuSection label="Submitted by">
+            <select value={fBy} aria-label="Submitted by" onChange={(e) => setFBy(e.target.value)} style={{ width: "100%" }}>
+              <option value="">Anyone</option>
+              {submitters.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </MenuSection>
+          <MenuSection label="Status">
+            <select value={fStatus} aria-label="Status" onChange={(e) => setFStatus(e.target.value as typeof fStatus)} style={{ width: "100%" }}>
+              <option value="">Any status</option>
+              <option value="pending">Not sent</option>
+              <option value="sent">Sent to AvidXchange</option>
+              <option value="past">Past (before the portal)</option>
+            </select>
+          </MenuSection>
+          <MenuSection label="Date">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <Calendar value={fFrom} onChange={setFFrom} variant="card" placeholder="From" />
+              <Calendar value={fTo} onChange={setFTo} variant="card" placeholder="To" />
+            </div>
+          </MenuSection>
+          <MenuSection label="Amount">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <input value={fMin} onChange={(e) => setFMin(e.target.value)} placeholder="Min $" inputMode="decimal" aria-label="Minimum amount" />
+              <input value={fMax} onChange={(e) => setFMax(e.target.value)} placeholder="Max $" inputMode="decimal" aria-label="Maximum amount" />
+            </div>
+          </MenuSection>
+          {activeFilters > 0 && (
+            <button type="button" className="btn sm" onClick={() => { setFStatus(""); setFEntity(""); setFBy(""); setFFrom(""); setFTo(""); setFMin(""); setFMax(""); }}>
+              <X {...ICON} aria-hidden /> Clear filters
+            </button>
+          )}
+        </DisplayMenu>
         <button type="button" className="btn primary" onClick={() => setEditing("new")}>
           <Plus {...ICON} aria-hidden /> New Check Request
         </button>
@@ -246,42 +282,6 @@ export default function CheckRequestsPage() {
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <input type="search" placeholder="Search vendor, request #, invoice, account, purpose…" value={search}
             onChange={(e) => setSearch(e.target.value)} aria-label="Search check requests" style={{ width: 300, maxWidth: "100%" }} />
-          <DisplayMenu badge={activeFilters}>
-            <MenuSection label="Property">
-              <EntitySelect ariaLabel="Property" value={fEntity} onChange={setFEntity} allLabel="All properties" />
-            </MenuSection>
-            <MenuSection label="Submitted by">
-              <select value={fBy} aria-label="Submitted by" onChange={(e) => setFBy(e.target.value)} style={{ width: "100%" }}>
-                <option value="">Anyone</option>
-                {submitters.map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-            </MenuSection>
-            <MenuSection label="Status">
-              <select value={fStatus} aria-label="Status" onChange={(e) => setFStatus(e.target.value as typeof fStatus)} style={{ width: "100%" }}>
-                <option value="">Any status</option>
-                <option value="pending">Not sent</option>
-                <option value="sent">Sent to AvidXchange</option>
-                <option value="past">Past (before the portal)</option>
-              </select>
-            </MenuSection>
-            <MenuSection label="Date">
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                <Calendar value={fFrom} onChange={setFFrom} variant="card" placeholder="From" />
-                <Calendar value={fTo} onChange={setFTo} variant="card" placeholder="To" />
-              </div>
-            </MenuSection>
-            <MenuSection label="Amount">
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                <input value={fMin} onChange={(e) => setFMin(e.target.value)} placeholder="Min $" inputMode="decimal" aria-label="Minimum amount" />
-                <input value={fMax} onChange={(e) => setFMax(e.target.value)} placeholder="Max $" inputMode="decimal" aria-label="Maximum amount" />
-              </div>
-            </MenuSection>
-            {activeFilters > 0 && (
-              <button type="button" className="btn sm" onClick={() => { setFStatus(""); setFEntity(""); setFBy(""); setFFrom(""); setFTo(""); setFMin(""); setFMax(""); }}>
-                <X {...ICON} aria-hidden /> Clear filters
-              </button>
-            )}
-          </DisplayMenu>
           {search.trim() && (
             <button type="button" className="btn sm" onClick={() => setSearch("")}>
               <X {...ICON} aria-hidden /> Clear search
