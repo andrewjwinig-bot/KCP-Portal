@@ -27,9 +27,13 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   white(9); doc.text("Paid by check or already paid", margin + contentW - 10, 33, { align: "right" });
 
   // Title + the paying entity.
-  doc.setFont("helvetica", "bold"); doc.setFontSize(26); doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
-  doc.text("CHECK REQUEST", pageW - margin, 62, { align: "right" });
-  black(true, 15); doc.text(`${r.entity}${r.entityName ? ` · ${r.entityName}` : ""}`, margin, 60, { maxWidth: contentW - 260 });
+  doc.setFont("helvetica", "bold"); doc.setFontSize(24); doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
+  doc.text("SKY CHECK REQUEST", pageW - margin, 62, { align: "right" });
+  // One line always: a long property name shrinks rather than wrapping into the address.
+  const ent = `${r.entity}${r.entityName ? ` · ${r.entityName}` : ""}`;
+  let fs = 15; black(true, fs);
+  while (fs > 9 && doc.getTextWidth(ent) > contentW - 290) { fs -= 0.5; doc.setFontSize(fs); }
+  doc.text(ent, margin, 60);
   black(false, 10);
   doc.text("c/o LIK Management Inc", margin, 78);
   doc.text("8 Neshaminy Interplex; Suite 400", margin, 92);
