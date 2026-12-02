@@ -147,7 +147,9 @@ Anything sent to AP for processing (`kormancommercial@avidbill.com`) as the bill
   the register. Built on `/api/parse-payroll`, kept (`payroll-skyline-entry`),
   and emailed (`PAYROLL_SKYLINE_TO`, default Marie + Randy, Bcc Drew) once
   every invoice for the pay date has reached AvidXchange, once — checked
-  against those invoices (`invoiceTie`: pay less commissions + 401k match +
+  against those invoices TO THE CENT — as are the register's printed totals,
+  debits vs credits and the invoicer's tie-out (owner: "shouldnt be off the
+  summary report even by $0.01") (`invoiceTie`: pay less commissions + 401k match +
   employer taxes × the property share); an entry that doesn't tie goes to Drew
   instead. A MACHINE IMPORT — never theme it, and NO $0 ROW (Skyline refuses the file;
   `importLines` drops a line that came to nothing). Checked against the 8/28/2026
