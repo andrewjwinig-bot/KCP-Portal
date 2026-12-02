@@ -194,7 +194,7 @@ export default function CheckRequestsPage() {
     const val = (r: CheckRequest): string | number => {
       switch (sort.key) {
         case "date": return r.createdAt;
-        case "vendor": return r.vendorName.toLowerCase();
+        case "vendor": return `${r.entity} ${r.vendorName}`.toLowerCase();
         case "description": return r.purpose.toLowerCase();
         case "total": return r.total;
         case "by": return (r.preparedBy ?? "").toLowerCase();
@@ -313,7 +313,7 @@ export default function CheckRequestsPage() {
             <thead>
               <tr>
                 <SortTh k="date" sort={sort} setSort={setSort} left firstDir={-1}>Request #</SortTh>
-                <SortTh k="vendor" sort={sort} setSort={setSort} left>Vendor</SortTh>
+                <SortTh k="vendor" sort={sort} setSort={setSort} left>Property / Vendor</SortTh>
                 <SortTh k="description" sort={sort} setSort={setSort} left>Description</SortTh>
                 <SortTh k="total" sort={sort} setSort={setSort} firstDir={-1}>Total</SortTh>
                 <SortTh k="by" sort={sort} setSort={setSort} left>By</SortTh>
@@ -329,8 +329,8 @@ export default function CheckRequestsPage() {
                     {statusOf(r) === "pending" && <div style={{ color: "var(--red-text, #B42318)", fontSize: "var(--fs-13)", display: "flex", gap: 4, alignItems: "center", marginTop: 2 }}><TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> Not sent</div>}
                   </td>
                   <td style={{ ...tdL, width: "1%", whiteSpace: "nowrap" }}>
-                    <div style={{ fontWeight: 600, maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis" }}>{r.vendorName}</div>
-                    <div className="muted" style={{ fontSize: "var(--fs-13)", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis" }}>{[r.vendorCode, propertyLabel(r.entity, r.entityName)].filter(Boolean).join(" · ")}</div>
+                    <div style={{ fontWeight: 600, maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis" }}>{propertyLabel(r.entity, r.entityName)}</div>
+                    <div className="muted" style={{ fontSize: "var(--fs-13)", maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis" }}>{r.vendorCode ? `${r.vendorCode} · ${r.vendorName}` : r.vendorName}</div>
                   </td>
                   <td style={{ ...tdL, maxWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.purpose || "—"}</td>
                   <td style={td}>{cell(r.total)}</td>

@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { budgetUser } from "@/lib/financials/budgets/currentUser";
 import { titleCase } from "@/lib/email/portalEmail";
 import { USERS } from "@/lib/users";
+import { withPortalEntityName } from "@/lib/checkRequests/entityName";
 import { requests, learnVendor } from "@/lib/checkRequests/store";
 import { buildCheckRequestPdf, checkRequestFileName } from "@/lib/checkRequests/pdf";
 import { sendToAvid } from "@/lib/checkRequests/send";
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
   if (id) {
     const stored = await requests.get(id);
     if (!stored) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    const r = withKnownNumber(stored);
+    const r = withPortalEntityName(withKnownNumber(stored));
     if (u.searchParams.get("pdf")) {
       const disp = u.searchParams.get("download") ? "attachment" : "inline";
       return new NextResponse(Buffer.from(buildCheckRequestPdf(r)), { headers: {
@@ -35,7 +36,7 @@ export async function GET(req: Request) {
     }
     return NextResponse.json({ request: r });
   }
-  const all = Object.values(await requests.all()).map(withKnownNumber).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const all = Object.values(await requests.all()).map((r) => withPortalEntityName(withKnownNumber(r))).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return NextResponse.json({ requests: all });
 }
 
