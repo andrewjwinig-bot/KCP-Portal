@@ -191,7 +191,6 @@ export default function CheckRequestsPage() {
   }, [list, search, fStatus, fEntity, fBy, fFrom, fTo, fMin, fMax]);
   const activeFilters = [fStatus, fEntity, fBy, fFrom || fTo, fMin.trim() || fMax.trim()].filter(Boolean).length;
   const submitters = useMemo(() => [...new Set((list ?? []).map((r) => r.preparedBy ?? "").filter(Boolean))].sort(), [list]);
-  const shownTotal = shown.reduce((s, r) => s + r.total, 0);
   const header = (
     <PageHeader title="Check Requests"
       info="Request a check: the entity paying, the vendor, how it is coded and why, Sending it puts the PDF (marked SKYCHECK) straight into AvidXchange, where it is approved. Every request is kept, searchable below. Import Past Requests reads Marie's Request for Check Excel workbooks (Data › Accounting › Check Requests) — pick the files (select all in a year folder), drop them on the page, or use the folder icon for the whole folder at once; they come in as read-only past records, never sent to AvidXchange. Vendors come from Skyline's AP Vendor Listing Report — the list is company-wide, so run it for any one property, export to Excel and Import Vendor List; re-import when vendors are added. A vendor typed by hand is remembered too."
@@ -259,8 +258,8 @@ export default function CheckRequestsPage() {
       meta={<MetaLine>
         {list && <span>{list.length} request{list.length === 1 ? "" : "s"}</span>}
         {meta && (meta.skyline
-          ? <span>· Vendor list: {meta.skyline.count.toLocaleString("en-US")} from Skyline, imported {day(meta.skyline.importedAt)}{meta.skyline.importedBy ? ` by ${meta.skyline.importedBy}` : ""}</span>
-          : <span>· No Skyline vendor list yet{meta.count ? ` — ${meta.count} vendors remembered from requests` : " — vendors you type are remembered"}</span>)}
+          ? <span>· Vendor list imported {day(meta.skyline.importedAt)}{meta.skyline.importedBy ? ` by ${meta.skyline.importedBy}` : ""}</span>
+          : <span>· No vendor list imported yet</span>)}
       </MetaLine>} />
   );
 
@@ -288,7 +287,7 @@ export default function CheckRequestsPage() {
             </button>
           )}
           <span className="muted" style={{ marginLeft: "auto", fontSize: "var(--fs-13)" }}>
-            {shown.length} of {list.length} · {usd(shownTotal)}
+            {shown.length} of {list.length}
           </span>
         </div>
         {shown.length === 0 ? (
