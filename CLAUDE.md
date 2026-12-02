@@ -5392,6 +5392,23 @@ The API refuses any other action — there is no send or test path any more. **A
 Pinned by `draftEml.test.ts`. Tenant Emails sits in the sidebar's Service
 group.
 
+# Bank Transfers — a confirmation PDF fills the transfer in
+
+**Import Confirmation** on `/bank-transfers` (owner, 12/2026: "could i just
+import the transfer confirmation and you can populate the info
+automatically?"; `lib/bankTransfers/confirmation.ts`, pure, pinned by its
+test). The bank's confirmation PDF (dropped on the page, picked from the
+header, or chosen in a new transfer's Confirmation PDF field) opens a NEW
+transfer with it attached and its fields filled: date, the From / To accounts
+— found by LAST FOUR in the bank-rec registry (`accountByLast4`), so the label
+is the dropdown's own — the amount and the "Note to self" as the description.
+Read in the browser: the PDF's text, else OCR (an "Adobe PDF" print has
+unreadable fonts — `lib/ocr/pdfOcr.ts`). Only the confirmation block is read,
+never the "Transfer Activity" table under it; the headline's amount must agree
+with the Amount row; an account not on the registry, a missing field or a
+same-day / same-amount / same-accounts transfer already logged is said in a
+banner. Nothing saves until Save.
+
 # Security deposits — check images
 
 - **PARTIAL REFUNDS ARE A DATED TIMELINE AND COME OFF WHAT WE HOLD** (Nancy,
