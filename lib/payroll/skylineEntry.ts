@@ -364,7 +364,8 @@ export function buildSkylineEntry(args: {
   const creditsRaw = -raw.filter((_, i) => isCredit(i)).reduce((a, b) => a + b, 0);
   // Cents: the debits are shares of pay, so they are rounded and the last cent
   // goes on the largest debit — the entry must net to exactly $0.00.
-  const tiesRaw = Math.abs(debitsRaw - creditsRaw) < 0.05;
+  // To the cent (owner: "shouldnt be off the summary report even by $0.01").
+  const tiesRaw = Math.round(debitsRaw * 100) === Math.round(creditsRaw * 100);
   const diff = r2(-lines.reduce((a, l) => a + l.amount, 0));
   if (tiesRaw && diff !== 0) {
     let big = -1;
@@ -385,7 +386,8 @@ export function buildSkylineEntry(args: {
       ["Employer taxes", t.erTax, sum((p) => p.erTax)],
     ];
     for (const [what, report, read] of checks) {
-      if (Math.abs(report - read) > 0.02) { ties = false; notes.push(`${what} read ${money(read)} but the register's totals print ${money(report)}.`); }
+      // EXACT, to the cent — a penny off is a misread line, never rounding.
+      if (Math.round(report * 100) !== Math.round(read * 100)) { ties = false; notes.push(`${what} read ${money(read)} but the register's totals print ${money(report)}.`); }
     }
   }
 
@@ -409,11 +411,11 @@ export function money(n: number): string {
 }
 
 /** Does the entry agree with the invoices that went to AvidXchange? Same
- *  register, same allocation, same pay period — they must, within a dollar. */
+ *  register, same allocation, same pay period — they must, to the cent. */
 export function invoiceTie(e: SkylineEntry, invoiceTotal: number | null | undefined): { ties: boolean; text: string } | null {
   if (invoiceTotal == null || !Number.isFinite(invoiceTotal)) return null;
   const gap = r2(invoiceTotal - e.invoiced);
-  return Math.abs(gap) <= 1
+  return Math.round(gap * 100) === 0
     ? { ties: true, text: `Ties to the ${money(invoiceTotal)} of payroll invoices sent to AvidXchange.` }
     : { ties: false, text: `The invoices sent to AvidXchange total ${money(invoiceTotal)}, but this entry's property share is ${money(e.invoiced)} (invoices ${gap > 0 ? "higher" : "lower"} by ${money(Math.abs(gap))}). Check before importing.` };
 }
