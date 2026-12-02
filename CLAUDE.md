@@ -152,6 +152,17 @@ Anything sent to AP for processing (`kormancommercial@avidbill.com`) as the bill
   Allocated Expenses"), not unexplained. Pinned by `skylineEntry.test.ts`
   (the entry's `invoiced` equals `buildInvoices` on the same payroll).
 
+- **A PAYROLL THE PAYROLL ACCOUNT CAN'T COVER IS FLAGGED ON IMPORT** (owner,
+  12/2026: "say what the bank balance you have is and what the payroll is and
+  what the approx shortfall is"; `fundingCheck.ts` pure, `fundingCheckSend.ts`).
+  When Harry imports the register, the cash it takes — the Skyline entry's
+  0110 credits: net pay, every tax, 401(k), loans, HSA — is compared with the
+  last Bank Balances import of Chase x1622 (2000 LIK Clearing). Short → Drew
+  and Harry are emailed the balance (as of), the payroll and the approximate
+  shortfall (`PAYROLL_FUNDING_TO` overrides), once per pay date unless the
+  payroll changes, and the Payroll Invoicer shows a red banner; a balance over
+  7 days old says so; no balance on file → a banner asking for one.
+
 - **No separate "2000 G&A GL" import reminder** (owner): 2000 is one of the GLs the General Ledger row already counts (`outstandingGlUploads`), and importing it there sends the Allocated Expenses on its own.
 
 # Whose job is it — Drew's vs Harry's tasks and imports
