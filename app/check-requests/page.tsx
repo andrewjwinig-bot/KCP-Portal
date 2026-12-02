@@ -9,7 +9,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Download, FileText, Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { CircleCheck, Clock, Download, FileText, Plus, Search, Send, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { useUser } from "@/app/components/UserProvider";
 import { PageHeader } from "@/app/components/PageHeader";
 import { MetaLine } from "@/app/components/LastImported";
 import { StatusBanner } from "@/app/components/StatusBanner";
@@ -19,7 +20,7 @@ import { propertyLabel } from "@/app/components/HeaderSelect";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import { pickInto } from "@/app/components/pickFiles";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
-import { requestTotal, glAccount, searchAccounts, splitAccount, type AccountOption, type CheckRequest, type CheckRequestLine, type Vendor } from "@/lib/checkRequests/types";
+import { APPROVERS, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type Approver, type CheckRequest, type CheckRequestLine, type Vendor } from "@/lib/checkRequests/types";
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -38,11 +39,11 @@ const ENTITIES: { code: string; name: string; group: string }[] = [
 const ENTITY_GROUPS = ["Office", "Retail", "Residential", "LIK & Other"];
 
 /** A property dropdown in the portal's format: grouped, "7010 · Parkwood". */
-function EntitySelect({ value, onChange, brand, ariaLabel }: { value: string; onChange: (v: string) => void; brand?: boolean; ariaLabel: string }) {
+function EntitySelect({ value, onChange, brand, ariaLabel, allLabel }: { value: string; onChange: (v: string) => void; brand?: boolean; ariaLabel: string; allLabel?: string }) {
   return (
     <select className={brand ? "select-brand" : undefined} value={value} aria-label={ariaLabel}
       onChange={(e) => onChange(e.target.value)} style={{ width: "100%" }}>
-      {!value && <option value="">Pick the property…</option>}
+      {allLabel ? <option value="">{allLabel}</option> : !value && <option value="">Pick the property…</option>}
       {value && !ENTITIES.some((e) => e.code === value) && <option value={value}>{value}</option>}
       {ENTITY_GROUPS.map((g) => (
         <optgroup key={g} label={g}>
@@ -62,6 +63,22 @@ export default function CheckRequestsPage() {
   const [meta, setMeta] = useState<VendorMeta | null>(null);
   const [editing, setEditing] = useState<CheckRequest | "new" | null>(null);
   const [search, setSearch] = useState("");
+  const { user } = useUser();
+  const [fStatus, setFStatus] = useState<"" | "pending" | "approved" | "sent">("");
+  const [fApprover, setFApprover] = useState<"" | Approver>("");
+  const [fEntity, setFEntity] = useState("");
+  const [fFrom, setFFrom] = useState("");
+  const [fTo, setFTo] = useState("");
+  const [fMin, setFMin] = useState("");
+  const [fMax, setFMax] = useState("");
+  const opened = useRef(false);
+  // A link from the approver's email / dashboard (?id=) opens that request;
+  // ?status=pending lands on the ones waiting.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const st = q.get("status");
+    if (st === "pending" || st === "approved" || st === "sent") setFStatus(st);
+  }, []);
   const [importMsg, setImportMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const [importing, setImporting] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
@@ -75,6 +92,13 @@ export default function CheckRequestsPage() {
     fetch("/api/check-requests/vendors", { cache: "no-store" }).then((r) => r.json()).then(setMeta).catch(() => {});
   }, []);
   useEffect(reload, [reload]);
+  useEffect(() => {
+    if (opened.current || !list) return;
+    opened.current = true;
+    const id = new URLSearchParams(window.location.search).get("id");
+    const r = id ? list.find((x) => x.id === id) : null;
+    if (r) setEditing(r);
+  }, [list]);
 
   async function importVendors(f: File) {
     setImporting(true); setImportMsg(null);
@@ -93,14 +117,29 @@ export default function CheckRequestsPage() {
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!list) return [];
-    if (!q) return list;
-    return list.filter((r) => [r.number, r.entity, r.entityName, r.vendorCode, r.vendorName, r.purpose, ...r.lines.map((l) => l.invoice)]
-      .some((s) => s.toLowerCase().includes(q)));
-  }, [list, search]);
+    const etDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+    const min = Number(fMin.replace(/[$,]/g, "")), max = Number(fMax.replace(/[$,]/g, ""));
+    return list.filter((r) => {
+      if (fStatus && statusOf(r) !== fStatus) return false;
+      if (fApprover && r.approver !== fApprover) return false;
+      if (fEntity && r.entity !== fEntity) return false;
+      const d = etDay(r.createdAt);
+      if (fFrom && d < fFrom) return false;
+      if (fTo && d > fTo) return false;
+      if (fMin.trim() && min > 0 && r.total < min) return false;
+      if (fMax.trim() && max > 0 && r.total > max) return false;
+      if (!q) return true;
+      return [r.number, r.entity, r.entityName, r.vendorCode, r.vendorName, r.purpose, r.poNumber, r.preparedBy ?? "", ...r.lines.map((l) => `${l.invoice} ${glAccount(l)}`)]
+        .some((s) => s.toLowerCase().includes(q));
+    });
+  }, [list, search, fStatus, fApprover, fEntity, fFrom, fTo, fMin, fMax]);
+  const filtered = !!(search.trim() || fStatus || fApprover || fEntity || fFrom || fTo || fMin.trim() || fMax.trim());
+  const shownTotal = shown.reduce((s, r) => s + r.total, 0);
+  const waitingOnMe = (list ?? []).filter((r) => statusOf(r) !== "sent" && r.approver && (r.approver === user.id || user.id === "admin")).length;
 
   const header = (
     <PageHeader title="Check Requests"
-      info="Request a check: the entity paying, the vendor, how it is coded and why. Saved, each one is a PDF in the same look as our invoices. Vendors come from Skyline's AP Vendor Listing Report — the list is company-wide, so run it for any one property, export to Excel and Import Vendor List; re-import when vendors are added. A vendor typed by hand is remembered too."
+      info="Request a check: the entity paying, the vendor, how it is coded and why, and who approves it — Drew or Greg. Saving emails the approver; approving sends the PDF (marked SKYCHECK) straight to AvidXchange. Every request is kept, searchable below. Vendors come from Skyline's AP Vendor Listing Report — the list is company-wide, so run it for any one property, export to Excel and Import Vendor List; re-import when vendors are added. A vendor typed by hand is remembered too."
       actions={<>
         <button type="button" className="btn import" disabled={importing} onClick={() => pickInto(importInput.current, "vendor-list")}>
           <Upload {...ICON} aria-hidden /> {importing ? "Importing…" : "Import Vendor List"}
@@ -133,15 +172,45 @@ export default function CheckRequestsPage() {
         </StatusBanner>
       )}
 
+      {waitingOnMe > 0 && fStatus !== "pending" && (
+        <StatusBanner tone="warning" title={`${waitingOnMe} check request${waitingOnMe === 1 ? "" : "s"} to approve`}
+          actions={<button type="button" className="btn sm" onClick={() => setFStatus("pending")}>Show them</button>}>
+          Approving sends the request straight to AvidXchange.
+        </StatusBanner>
+      )}
+
       <div className="card" style={{ padding: 0, overflowX: "auto" }}>
-        <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)" }}>
-          <input type="search" placeholder="Search request #, vendor, entity, purpose…" value={search}
-            onChange={(e) => setSearch(e.target.value)} aria-label="Search check requests" style={{ width: 340, maxWidth: "100%" }} />
+        <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          <input type="search" placeholder="Search vendor, request #, invoice, account, purpose…" value={search}
+            onChange={(e) => setSearch(e.target.value)} aria-label="Search check requests" style={{ width: 300, maxWidth: "100%" }} />
+          <div style={{ width: 230 }}><EntitySelect ariaLabel="Property" value={fEntity} onChange={setFEntity} allLabel="All properties" /></div>
+          <select value={fStatus} aria-label="Status" onChange={(e) => setFStatus(e.target.value as typeof fStatus)}>
+            <option value="">Any status</option>
+            <option value="pending">To approve</option>
+            <option value="approved">Approved, not sent</option>
+            <option value="sent">Sent to AvidXchange</option>
+          </select>
+          <select value={fApprover} aria-label="Approver" onChange={(e) => setFApprover(e.target.value as typeof fApprover)}>
+            <option value="">Any approver</option>
+            {(Object.keys(APPROVERS) as Approver[]).map((a) => <option key={a} value={a}>{APPROVERS[a]}</option>)}
+          </select>
+          <div style={{ width: 150 }}><Calendar value={fFrom} onChange={setFFrom} variant="card" placeholder="From date" /></div>
+          <div style={{ width: 150 }}><Calendar value={fTo} onChange={setFTo} variant="card" placeholder="To date" /></div>
+          <input value={fMin} onChange={(e) => setFMin(e.target.value)} placeholder="Min $" inputMode="decimal" aria-label="Minimum amount" style={{ width: 100 }} />
+          <input value={fMax} onChange={(e) => setFMax(e.target.value)} placeholder="Max $" inputMode="decimal" aria-label="Maximum amount" style={{ width: 100 }} />
+          {filtered && (
+            <button type="button" className="btn sm" onClick={() => { setSearch(""); setFStatus(""); setFApprover(""); setFEntity(""); setFFrom(""); setFTo(""); setFMin(""); setFMax(""); }}>
+              <X {...ICON} aria-hidden /> Clear filters
+            </button>
+          )}
+          <span className="muted" style={{ marginLeft: "auto", fontSize: "var(--fs-13)" }}>
+            {shown.length} of {list.length} · {usd(shownTotal)}
+          </span>
         </div>
         {shown.length === 0 ? (
           <div style={{ padding: 16, color: "var(--muted)" }}>{list.length ? "No requests match." : "No check requests yet."}</div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 820 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 920 }}>
             <thead>
               <tr>
                 <th style={thL}>Request #</th>
@@ -149,7 +218,8 @@ export default function CheckRequestsPage() {
                 <th style={thL}>Vendor</th>
                 <th style={thL}>Purpose</th>
                 <th style={th}>Total</th>
-                <th style={thL}>By</th>
+                <th style={thL}>Prepared By</th>
+                <th style={thL}>Status</th>
                 <th style={th} aria-label="PDF" />
               </tr>
             </thead>
@@ -165,6 +235,7 @@ export default function CheckRequestsPage() {
                   <td style={{ ...tdL, maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.purpose || "—"}</td>
                   <td style={td}>{cell(r.total)}</td>
                   <td style={tdL}>{r.preparedBy ?? "—"}</td>
+                  <td style={{ ...tdL, whiteSpace: "nowrap" }}><StatusWords r={r} /></td>
                   <td style={td} onClick={(e) => e.stopPropagation()}>
                     <a className="btn sm" href={`/api/check-requests?id=${encodeURIComponent(r.id)}&pdf=1`} target="_blank" rel="noopener noreferrer">
                       <FileText {...ICON} aria-hidden /> PDF
@@ -178,7 +249,7 @@ export default function CheckRequestsPage() {
       </div>
 
       {editing && (
-        <RequestModal hasVendors={(meta?.count ?? 0) > 0} item={editing === "new" ? null : editing} onClose={() => setEditing(null)}
+        <RequestModal viewer={user.id} hasVendors={(meta?.count ?? 0) > 0} item={editing === "new" ? null : editing} onClose={() => setEditing(null)}
           onSaved={(r) => { setList((cur) => [r, ...(cur ?? []).filter((x) => x.id !== r.id)]); setEditing(r); reload(); }}
           onDeleted={(id) => { setList((cur) => (cur ?? []).filter((x) => x.id !== id)); setEditing(null); }} />
       )}
@@ -186,10 +257,20 @@ export default function CheckRequestsPage() {
   );
 }
 
+/** A request's status in words, with its icon (no tinted pills). */
+function StatusWords({ r }: { r: CheckRequest }) {
+  const st = statusOf(r);
+  if (st === "sent") return <span style={{ color: "var(--green-text, #067647)", display: "inline-flex", gap: 6, alignItems: "center" }}><CircleCheck {...ICON} aria-hidden /> Sent {r.sentAt ? day(r.sentAt) : ""}</span>;
+  if (st === "approved") return <span style={{ color: "var(--red-text, #B42318)", display: "inline-flex", gap: 6, alignItems: "center" }}><TriangleAlert {...ICON} aria-hidden /> Approved, not sent</span>;
+  return <span style={{ color: "var(--amber-text, #B54708)", display: "inline-flex", gap: 6, alignItems: "center" }}><Clock {...ICON} aria-hidden /> {r.approver ? `To approve · ${APPROVERS[r.approver]}` : "No approver"}</span>;
+}
+
 const blankLine = (entity: string): CheckRequestLine => ({ invoice: "", entity, account: "", sub: "", amount: 0 });
 
-function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
+function RequestModal({ item, viewer, hasVendors, onClose, onSaved, onDeleted }: {
   item: CheckRequest | null;
+  /** The signed-in profile — the approver (or admin) gets Approve. */
+  viewer: string;
   /** Any vendor to search (Skyline's list or one typed before) — the search
    *  box is hidden until there is (owner: "until then its just a dead box"). */
   hasVendors: boolean;
@@ -204,7 +285,13 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
   const [dueDate, setDueDate] = useState(item?.dueDate ?? "");
   const [poNumber, setPoNumber] = useState(item?.poNumber ?? "");
   const [purpose, setPurpose] = useState(item?.purpose ?? "");
-  const [approvedBy, setApprovedBy] = useState(item?.approvedBy ?? "");
+  const [approver, setApprover] = useState<"" | Approver>(item?.approver ?? "");
+  const status = item ? statusOf(item) : "pending";
+  const locked = status !== "pending";
+  const canApprove = !!item && !!item.approver && status !== "sent" && (viewer === item.approver || viewer === "admin");
+  const [approving, setApproving] = useState(false);
+  const [confirmApprove, setConfirmApprove] = useState(false);
+  const [notice, setNotice] = useState<{ tone: "success" | "warning" | "danger"; title: string; text: string } | null>(null);
   const [lines, setLines] = useState<(Omit<CheckRequestLine, "amount"> & { amount: string })[]>(
     (item?.lines ?? [blankLine("")]).map((l) => ({ ...l, amount: l.amount ? String(l.amount) : "" })),
   );
@@ -251,17 +338,42 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: item?.id, entity, entityName: entityName(entity) || item?.entityName || "",
-          vendorCode, vendorName, vendorAddress, dueDate, poNumber, purpose, approvedBy,
+          vendorCode, vendorName, vendorAddress, dueDate, poNumber, purpose, approver,
           lines: lines.map((l) => ({ ...l, entity: entity.trim().toUpperCase(), amount: Number(l.amount.replace(/[$,]/g, "")) || 0 })),
         }),
       });
       const b = await r.json();
       if (!r.ok) throw new Error(b.error ?? "Couldn't save");
       dirty.current = false;
+      if (b.notified) {
+        setNotice(b.notified.ok
+          ? { tone: "success", title: `Sent to ${APPROVERS[b.request.approver as Approver]} to approve`, text: `Emailed ${b.notified.to} with the PDF.` }
+          : { tone: "warning", title: "Saved — the approval email didn't go", text: b.notified.error ?? "Let them know it is waiting." });
+      }
       onSaved(b.request);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally { setSaving(false); }
+  }
+
+  async function approve() {
+    if (!item) return;
+    setApproving(true); setErr("");
+    try {
+      const r = await fetch("/api/check-requests", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id, action: "approve" }),
+      });
+      const b = await r.json();
+      if (!r.ok) throw new Error(b.error ?? "Couldn't approve");
+      setConfirmApprove(false);
+      setNotice(statusOf(b.request) === "sent"
+        ? { tone: "success", title: "Approved and sent to AvidXchange", text: `${b.request.number} · ${usd(b.request.total)} to ${b.request.vendorName}.` }
+        : { tone: "danger", title: "Approved — not sent to AvidXchange yet", text: b.avid?.inProgress ? "Another send is running; try again in a minute." : b.avid?.mailConfigured === false ? "Mail is not configured." : "The email to AvidXchange failed. Try Send again." });
+      onSaved(b.request);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally { setApproving(false); }
   }
 
   async function remove() {
@@ -274,7 +386,7 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
 
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 100, backgroundColor: "rgba(15,23,42,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: "var(--card)", color: "var(--text)", borderRadius: 12, border: "1px solid var(--border)", maxWidth: 900, width: "100%", maxHeight: "92vh", overflowY: "auto", padding: 20, boxShadow: "0 12px 40px rgba(15,23,42,0.25)" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: "var(--card)", color: "var(--text)", borderRadius: 12, border: "1px solid var(--border)", maxWidth: 1120, width: "100%", maxHeight: "96vh", overflowY: "auto", padding: 20, boxShadow: "0 12px 40px rgba(15,23,42,0.25)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 14 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>{item ? <>Check Request <code>{item.number}</code></> : "New Check Request"}</h2>
@@ -284,16 +396,27 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
         </div>
 
         <div style={{ display: "grid", gap: 14 }}>
+          {notice && <StatusBanner compact tone={notice.tone} title={notice.title}>{notice.text}</StatusBanner>}
           {pdf && !dirty.current && (
-            <StatusBanner compact tone="success" title={`Saved · ${usd(item!.total)}`}
+            <StatusBanner compact tone={status === "sent" ? "success" : status === "approved" ? "danger" : "warning"}
+              icon={status === "pending" ? "clock" : undefined}
+              title={status === "sent" ? `Sent to AvidXchange · ${usd(item!.total)}`
+                : status === "approved" ? `Approved, not sent · ${usd(item!.total)}`
+                : item!.approver ? `Waiting on ${APPROVERS[item!.approver]} · ${usd(item!.total)}` : `Saved · ${usd(item!.total)} · pick who approves it`}
               actions={<>
                 <a className="btn sm" href={pdf} target="_blank" rel="noopener noreferrer"><FileText {...ICON} aria-hidden /> View PDF</a>
                 <a className="btn sm" href={`${pdf}&download=1`}><Download {...ICON} aria-hidden /> Download</a>
               </>}>
               {item!.vendorName} · {propertyLabel(item!.entity, item!.entityName)}
+              {item!.approvedAt ? ` · approved by ${item!.approvedBy} ${day(item!.approvedAt)}` : ""}
+              {item!.sentAt ? ` · sent ${day(item!.sentAt)}` : ""}
             </StatusBanner>
           )}
+          {locked && (
+            <div className="muted" style={{ fontSize: "var(--fs-13)" }}>Approved requests are kept as the record and can no longer be changed.</div>
+          )}
 
+          <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "grid", gap: 14 }}>
           <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}>
             <Field label="Entity paying">
               <EntitySelect brand ariaLabel="Entity paying" value={entity} onChange={(v) => { dirty.current = true; changeEntity(v); }} />
@@ -318,7 +441,7 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
 
           <Field label="Coding">
             <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 640 }}>
                 <thead>
                   <tr>
                     <th style={thL}>Invoice # / Reference</th>
@@ -333,11 +456,11 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
                     <tr key={i}>
                       <td style={{ ...tdL, padding: "6px 4px" }}><input value={l.invoice} placeholder="Remb PGW 11/30/25" onChange={(e) => setLine(i, { invoice: e.target.value })} style={{ width: "100%" }} /></td>
                       <td style={{ ...tdL, padding: "6px 8px", width: 70, whiteSpace: "nowrap" }}>{entity ? <code>{entity.trim().toUpperCase()}</code> : <span className="muted">—</span>}</td>
-                      <td style={{ ...tdL, padding: "6px 4px", width: 230 }}>
+                      <td style={{ ...tdL, padding: "6px 4px", width: 300 }}>
                         <AccountPicker chart={chart} account={l.account} sub={l.sub}
                           onChange={(a) => setLine(i, a)} />
                       </td>
-                      <td style={{ ...td, padding: "6px 4px", width: 120 }}><input value={l.amount} placeholder="0.00" inputMode="decimal" onChange={(e) => setLine(i, { amount: e.target.value })} style={{ width: "100%", textAlign: "right" }} /></td>
+                      <td style={{ ...td, padding: "6px 4px", width: 130 }}><input value={l.amount} placeholder="0.00" inputMode="decimal" onChange={(e) => setLine(i, { amount: e.target.value })} style={{ width: "100%", textAlign: "right" }} /></td>
                       <td style={{ ...td, padding: "6px 4px", width: 40 }}>
                         {lines.length > 1 && (
                           <button type="button" className="btn sm" aria-label="Remove line" onClick={() => { dirty.current = true; setLines((cur) => cur.filter((_, j) => j !== i)); }}><X {...ICON} /></button>
@@ -359,25 +482,30 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
             </div>
           </Field>
 
+          <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr) 160px 160px" }}>
           <Field label="Purpose of payment">
-            <textarea value={purpose} rows={3} style={{ width: "100%" }} placeholder="Reimburse gas bill paid by Shake 4 U ($32.98) — 11/14 – 11/30, half of the bill"
+            <textarea value={purpose} rows={1} style={{ width: "100%", minHeight: 42, resize: "vertical" }} placeholder="Reimburse gas bill paid by Shake 4 U ($32.98) — 11/14 – 11/30, half of the bill"
               onChange={(e) => { dirty.current = true; setPurpose(e.target.value); }} />
           </Field>
 
-          <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}>
             <Field label="PO #">
-              <input value={poNumber} onChange={(e) => { dirty.current = true; setPoNumber(e.target.value); }} />
+              <input value={poNumber} onChange={(e) => { dirty.current = true; setPoNumber(e.target.value); }} style={{ width: "100%" }} />
             </Field>
-            <Field label="Approved by">
-              <input value={approvedBy} placeholder="Leave blank to sign on paper" onChange={(e) => { dirty.current = true; setApprovedBy(e.target.value); }} />
+            <Field label="To approve">
+              <select className={approver ? undefined : "select-brand"} value={approver} aria-label="To approve" style={{ width: "100%" }}
+                onChange={(e) => { dirty.current = true; setApprover(e.target.value as Approver); }}>
+                {!approver && <option value="">Pick…</option>}
+                {(Object.keys(APPROVERS) as Approver[]).map((a) => <option key={a} value={a}>{APPROVERS[a]}</option>)}
+              </select>
             </Field>
           </div>
+          </fieldset>
 
           {err && <StatusBanner compact tone="danger" title="Couldn&apos;t save">{err}</StatusBanner>}
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <div>
-              {item && (confirmDelete ? (
+              {item && status !== "sent" && (confirmDelete ? (
                 <span style={{ display: "inline-flex", gap: 6 }}>
                   <button type="button" className="btn sm" style={{ color: "var(--red-text, #B42318)" }} onClick={remove}>Delete {item.number}</button>
                   <button type="button" className="btn sm" onClick={() => setConfirmDelete(false)}>Keep</button>
@@ -388,9 +516,23 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" className="btn" onClick={onClose}>Close</button>
-              <button type="button" className="btn primary" disabled={saving} onClick={save}>
-                {saving ? "Saving…" : item ? `Save ${usd(total)}` : `Create ${usd(total)} Request`}
-              </button>
+              {!locked && (
+                <button type="button" className={canApprove && !dirty.current ? "btn" : "btn primary"} disabled={saving || !approver} onClick={save}>
+                  {saving ? "Saving…" : item ? `Save ${usd(total)}` : `Send ${usd(total)} to ${approver ? APPROVERS[approver] : "…"} to Approve`}
+                </button>
+              )}
+              {canApprove && !dirty.current && (confirmApprove ? (
+                <>
+                  <button type="button" className="btn primary" disabled={approving} onClick={approve}>
+                    <Send {...ICON} aria-hidden /> {approving ? "Sending…" : `Yes — send ${usd(item!.total)} to AvidXchange`}
+                  </button>
+                  <button type="button" className="btn" onClick={() => setConfirmApprove(false)}>Not yet</button>
+                </>
+              ) : (
+                <button type="button" className="btn primary" onClick={() => setConfirmApprove(true)}>
+                  <CircleCheck {...ICON} aria-hidden /> {status === "approved" ? "Send to AvidXchange" : `Approve & Send ${usd(item!.total)}`}
+                </button>
+              ))}
             </div>
           </div>
         </div>

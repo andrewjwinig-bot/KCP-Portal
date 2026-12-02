@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useCanOpen } from "@/app/components/useCanOpen";
 
-type AvidSource = "allocated" | "credit-card" | "payroll" | "commissions";
+type AvidSource = "allocated" | "credit-card" | "payroll" | "commissions" | "check-request";
 type Send = {
   source: AvidSource; label: string; period: string;
   sentAt: string; sentBy: string | null;
@@ -25,6 +25,7 @@ const HREF: Partial<Record<AvidSource, string>> = {
   allocated: "/allocated-invoicer",
   "credit-card": "/expenses",
   payroll: "/",
+  "check-request": "/check-requests",
 };
 
 function money0(n: number): string {

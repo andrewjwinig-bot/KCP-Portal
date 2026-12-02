@@ -150,6 +150,23 @@ async function load(who: Who): Promise<ActionItem[]> {
     } as ActionItem))));
 
   // An advance between our accounts a week out and not repaid — Drew.
+  // Check requests waiting on THIS person's approval (Drew or Greg; admin sees
+  // every one) — the dashboard item and the red badge on Check Requests.
+  if (has("check-requests")) jobs.push(getJson("/api/check-requests").then((j) => {
+    const mine = (j?.requests ?? []).filter((r: { status?: string; approver?: string }) =>
+      (r.status ?? "pending") !== "sent" && r.approver && (admin || r.approver === who.id));
+    if (!mine.length) return [];
+    const total = mine.reduce((s: number, r: { total: number }) => s + (Number(r.total) || 0), 0);
+    const one = mine.length === 1 ? mine[0] as { id: string; vendorName: string } : null;
+    return [{
+      id: "check-requests-approve",
+      title: one ? `Approve check request — ${one.vendorName}` : `Approve ${plural(mine.length, "check request")}`,
+      sub: `${total.toLocaleString("en-US", { style: "currency", currency: "USD" })} · approving sends it to AvidXchange`,
+      href: one ? `/check-requests?id=${encodeURIComponent(one.id)}` : "/check-requests?status=pending",
+      nav: "/check-requests", count: mine.length, tone: "warning",
+    } as ActionItem];
+  }));
+
   if (is("drew")) jobs.push(getJson("/api/bank-transfers").then((j) =>
     (j?.advances ?? []).filter((a: { overdue: boolean }) => a.overdue).map((a: { id: string; outstanding: number; fromLabel: string; toLabel: string; daysOut: number }) => ({
       id: `advance-${a.id}`, title: `Repay ${a.outstanding.toLocaleString("en-US", { style: "currency", currency: "USD" })} Advance`,

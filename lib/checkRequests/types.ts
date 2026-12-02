@@ -17,7 +17,9 @@ export type CheckRequestLine = {
 
 export type CheckRequest = {
   id: string;
-  /** CR + entity + MMYY + sequence — CR7010-1226-01. */
+  /** CR + entity + MMYY + sequence, like the other invoice numbers (PR / AE /
+   *  CC + property + MMYY) — CR7010122601. Older requests keep the hyphenated
+   *  form they were issued under (CR7010-1226-01). */
   number: string;
   entity: string;        // "7010"
   entityName: string;    // "Parkwood"
@@ -30,7 +32,16 @@ export type CheckRequest = {
   lines: CheckRequestLine[];
   total: number;
   preparedBy: string | null;
+  /** Who must approve it — Drew or Greg (owner: "would either be DREW or
+   *  GREG … that would determine who receives these submissions"). Older
+   *  requests saved before the approval step carry none. */
+  approver?: Approver;
+  /** pending → approved (stamped) → sent (reached AvidXchange). Absent = pending. */
+  status?: CheckRequestStatus;
+  /** The approver's name, stamped when they approve. */
   approvedBy: string;
+  approvedAt?: string | null;
+  sentAt?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -55,6 +66,12 @@ export type Vendor = {
   oneTime?: boolean;
 };
 
+export type Approver = "drew" | "greg";
+export type CheckRequestStatus = "pending" | "approved" | "sent";
+export const APPROVERS: Record<Approver, string> = { drew: "Drew", greg: "Greg" };
+export const isApprover = (v: unknown): v is Approver => v === "drew" || v === "greg";
+export const statusOf = (r: Pick<CheckRequest, "status">): CheckRequestStatus => r.status ?? "pending";
+
 export const cents = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 export const requestTotal = (lines: CheckRequestLine[]) => cents(lines.reduce((s, l) => s + (Number(l.amount) || 0), 0));
 export const glAccount = (l: Pick<CheckRequestLine, "account" | "sub">) =>
@@ -63,8 +80,8 @@ export const glAccount = (l: Pick<CheckRequestLine, "account" | "sub">) =>
 /** The next number for an entity and month: CR7010-1226-01, -02 … */
 export function nextRequestNumber(entity: string, dateISO: string, existing: string[]): string {
   const mmyy = `${dateISO.slice(5, 7)}${dateISO.slice(2, 4)}`;
-  const base = `CR${entity.trim().toUpperCase()}-${mmyy}-`;
-  const used = existing.filter((n) => n.startsWith(base)).map((n) => Number(n.slice(base.length)) || 0);
+  const base = `CR${entity.trim().toUpperCase()}${mmyy}`;
+  const used = existing.filter((n) => n.startsWith(base) && /^\d{2}$/.test(n.slice(base.length))).map((n) => Number(n.slice(base.length)) || 0);
   return `${base}${String(Math.max(0, ...used) + 1).padStart(2, "0")}`;
 }
 

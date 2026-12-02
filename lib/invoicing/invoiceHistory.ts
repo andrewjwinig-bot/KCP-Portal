@@ -42,6 +42,7 @@ export const SOURCE_LABEL: Record<AvidSource, string> = {
   "credit-card": "Credit Card",
   payroll: "Payroll",
   commissions: "Commissions",
+  "check-request": "Check Requests",
 };
 
 const SOURCES = new Set<string>(Object.keys(SOURCE_LABEL));
@@ -62,7 +63,20 @@ export async function listInvoiceBatches(): Promise<HistoryBatch[]> {
   }));
 }
 
+/** A check request's period is its request # — its PDF is rebuilt from the
+ *  stored request, which is locked once approved. */
+async function checkRequestByNumber(number: string) {
+  const { requests } = await import("@/lib/checkRequests/store");
+  return Object.values(await requests.all()).find((r) => r.number === number) ?? null;
+}
+
 export async function batchInvoices(source: AvidSource, period: string): Promise<BatchInvoices> {
+  if (source === "check-request") {
+    const r = await checkRequestByNumber(period);
+    if (!r) return { invoices: [], kind: "none" };
+    const { checkRequestFileName } = await import("@/lib/checkRequests/pdf");
+    return { kind: "archived", invoices: [{ fileName: checkRequestFileName(r), label: `${r.vendorName} (${r.entity})`, amount: r.total, invoiceNumber: r.number }] };
+  }
   if (source === "credit-card" || source === "payroll") {
     const a = await getSentInvoiceArchive(source, period);
     if (!a?.invoices.length) return { invoices: [], kind: "none" };
@@ -96,6 +110,12 @@ export async function batchInvoices(source: AvidSource, period: string): Promise
 
 /** One invoice's PDF bytes, or null. */
 export async function invoicePdf(source: AvidSource, period: string, fileName: string): Promise<Uint8Array | null> {
+  if (source === "check-request") {
+    const r = await checkRequestByNumber(period);
+    if (!r) return null;
+    const { buildCheckRequestPdf, checkRequestFileName } = await import("@/lib/checkRequests/pdf");
+    return checkRequestFileName(r) === fileName ? buildCheckRequestPdf(r) : null;
+  }
   if (source === "credit-card" || source === "payroll") {
     const inv = (await getSentInvoiceArchive(source, period))?.invoices.find((i) => i.fileName === fileName);
     return inv ? new Uint8Array(Buffer.from(inv.pdfBase64, "base64")) : null;

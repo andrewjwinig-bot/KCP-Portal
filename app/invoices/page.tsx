@@ -72,7 +72,7 @@ export default function InvoiceHistoryPage() {
       {header}
       <div className="pills" style={{ marginTop: 16 }}>
         <StatPill label="Total sent" value={usd(total)} total />
-        {(["allocated", "credit-card", "payroll", "commissions"] as const).filter((s) => flow === "all" || flow === s).map((s) => (
+        {(["allocated", "credit-card", "payroll", "commissions", "check-request"] as const).filter((s) => flow === "all" || flow === s).map((s) => (
           <StatPill key={s} label={FLOW_LABEL[s]} value={usd(byFlow(s))} />
         ))}
       </div>
