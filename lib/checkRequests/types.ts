@@ -265,3 +265,20 @@ export function vendorsFromApListing(rows: unknown[][]): { vendors: Vendor[]; sk
   close();
   return { vendors: [...out.values()], skipped };
 }
+
+/** The invoice number(s) Marie put on a request imported from her workbooks —
+ *  how Skyline knows it (owner: "they should follow what was on the old
+ *  invoice names"). Its lines' INVOICE # cells, distinct, in order. */
+export function legacyInvoiceNumber(r: Pick<CheckRequest, "lines">): string {
+  const seen: string[] = [];
+  for (const l of r.lines) { const v = l.invoice.trim(); if (v && v !== "-" && !seen.includes(v)) seen.push(v); }
+  return seen.join(" · ");
+}
+
+/** A request with its number as it is known: an imported one by its old
+ *  invoice number (a CR number only where the sheet carried none). */
+export function withKnownNumber<T extends CheckRequest>(r: T): T {
+  if (r.status !== "past") return r;
+  const legacy = legacyInvoiceNumber(r);
+  return legacy ? { ...r, number: legacy } : r;
+}

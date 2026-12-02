@@ -101,3 +101,17 @@ describe("Skyline AP Vendor Listing", () => {
     expect(vendorsFromApListing([["Vendor", "Name"], ["A1", "B"]])).toBeNull();
   });
 });
+
+import { legacyInvoiceNumber, withKnownNumber } from "./types";
+describe("an imported request keeps its old invoice number", () => {
+  const line = (invoice: string) => ({ invoice, entity: "7010", account: "6220", sub: "8502", amount: 10 });
+  it("reads the lines' invoice numbers, distinct, in order", () => {
+    expect(legacyInvoiceNumber({ lines: [line("INV-881"), line("INV-881"), line("-"), line("INV-902")] })).toBe("INV-881 · INV-902");
+  });
+  it("replaces the CR number only on a past request that has one", () => {
+    const base = { id: "x", number: "CR7010122601", lines: [line("INV-881")] } as never as import("./types").CheckRequest;
+    expect(withKnownNumber({ ...base, status: "past" }).number).toBe("INV-881");
+    expect(withKnownNumber({ ...base, status: "sent" }).number).toBe("CR7010122601");
+    expect(withKnownNumber({ ...base, status: "past", lines: [line("")] }).number).toBe("CR7010122601");
+  });
+});

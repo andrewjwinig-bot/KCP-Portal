@@ -9,9 +9,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CircleCheck, Download, FolderOpen, History, FileText, Plus, Search, Send, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { CircleCheck, Download, FolderOpen, FileText, Plus, Search, Send, Trash2, TriangleAlert, Upload, X } from "lucide-react";
 import { PageHeader } from "@/app/components/PageHeader";
 import { DisplayMenu, MenuSection } from "@/app/components/DisplayMenu";
+import { SortTh, type Sort } from "@/app/components/SortTh";
 import { useImport } from "@/app/components/import/ImportProvider";
 import { MetaLine } from "@/app/components/LastImported";
 import { StatusBanner } from "@/app/components/StatusBanner";
@@ -40,6 +41,8 @@ const ENTITIES: { code: string; name: string; group: string }[] = [
 const ENTITY_GROUPS = ["Office", "Retail", "Residential", "LIK & Other"];
 
 /** A property dropdown in the portal's format: grouped, "7010 · Parkwood". */
+type SortKey = "number" | "date" | "vendor" | "description" | "total" | "by" | "status";
+
 function EntitySelect({ value, onChange, brand, ariaLabel, allLabel }: { value: string; onChange: (v: string) => void; brand?: boolean; ariaLabel: string; allLabel?: string }) {
   return (
     <select className={brand ? "select-brand" : undefined} value={value} aria-label={ariaLabel}
@@ -64,7 +67,7 @@ export default function CheckRequestsPage() {
   const [meta, setMeta] = useState<VendorMeta | null>(null);
   const [editing, setEditing] = useState<CheckRequest | "new" | null>(null);
   const [search, setSearch] = useState("");
-  const [fStatus, setFStatus] = useState<"" | "pending" | "sent" | "past">("");
+  const [fStatus, setFStatus] = useState<"" | "pending" | "sent">("");
   const [fEntity, setFEntity] = useState("");
   const [fBy, setFBy] = useState("");
   const [fFrom, setFFrom] = useState("");
@@ -76,7 +79,7 @@ export default function CheckRequestsPage() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const st = q.get("status");
-    if (st === "pending" || st === "sent" || st === "past") setFStatus(st);
+    if (st === "pending" || st === "sent") setFStatus(st);
   }, []);
   const [importMsg, setImportMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const [importing, setImporting] = useState(false);
@@ -149,7 +152,6 @@ export default function CheckRequestsPage() {
           ] };
         },
       });
-      setFStatus("past");
       reload();
     } catch (e) {
       setImportMsg({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
@@ -170,12 +172,13 @@ export default function CheckRequestsPage() {
     } finally { setImporting(false); }
   }
 
+  const [sort, setSort] = useState<Sort<SortKey>>({ key: "date", dir: -1 });
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!list) return [];
     const etDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
     const min = Number(fMin.replace(/[$,]/g, "")), max = Number(fMax.replace(/[$,]/g, ""));
-    return list.filter((r) => {
+    const out = list.filter((r) => {
       if (fStatus && statusOf(r) !== fStatus) return false;
       if (fEntity && r.entity !== fEntity) return false;
       if (fBy && (r.preparedBy ?? "") !== fBy) return false;
@@ -188,7 +191,23 @@ export default function CheckRequestsPage() {
       return [r.number, r.entity, r.entityName, r.vendorCode, r.vendorName, r.purpose, r.poNumber, r.preparedBy ?? "", ...r.lines.map((l) => `${l.invoice} ${glAccount(l)}`)]
         .some((s) => s.toLowerCase().includes(q));
     });
-  }, [list, search, fStatus, fEntity, fBy, fFrom, fTo, fMin, fMax]);
+    const val = (r: CheckRequest): string | number => {
+      switch (sort.key) {
+        case "number": return r.number;
+        case "date": return r.createdAt;
+        case "vendor": return r.vendorName.toLowerCase();
+        case "description": return r.purpose.toLowerCase();
+        case "total": return r.total;
+        case "by": return (r.preparedBy ?? "").toLowerCase();
+        case "status": return statusOf(r);
+      }
+    };
+    return out.sort((a, b) => {
+      const x = val(a), y = val(b);
+      const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+      return c * sort.dir || b.createdAt.localeCompare(a.createdAt);
+    });
+  }, [list, search, fStatus, fEntity, fBy, fFrom, fTo, fMin, fMax, sort]);
   const activeFilters = [fStatus, fEntity, fBy, fFrom || fTo, fMin.trim() || fMax.trim()].filter(Boolean).length;
   const submitters = useMemo(() => [...new Set((list ?? []).map((r) => r.preparedBy ?? "").filter(Boolean))].sort(), [list]);
   const header = (
@@ -230,7 +249,6 @@ export default function CheckRequestsPage() {
               <option value="">Any status</option>
               <option value="pending">Not sent</option>
               <option value="sent">Sent to AvidXchange</option>
-              <option value="past">Past (before the portal)</option>
             </select>
           </MenuSection>
           <MenuSection label="Date">
@@ -279,7 +297,7 @@ export default function CheckRequestsPage() {
 
       <div className="card" style={{ padding: 0, overflowX: "auto" }}>
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-          <input type="search" placeholder="Search vendor, request #, invoice, account, purpose…" value={search}
+          <input type="search" placeholder="Search vendor, request #, invoice, account, description…" value={search}
             onChange={(e) => setSearch(e.target.value)} aria-label="Search check requests" style={{ width: 300, maxWidth: "100%" }} />
           {search.trim() && (
             <button type="button" className="btn sm" onClick={() => setSearch("")}>
@@ -296,13 +314,13 @@ export default function CheckRequestsPage() {
           <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 920 }}>
             <thead>
               <tr>
-                <th style={thL}>Request #</th>
-                <th style={thL}>Date</th>
-                <th style={thL}>Vendor</th>
-                <th style={thL}>Purpose</th>
-                <th style={th}>Total</th>
-                <th style={thL}>Submitted By</th>
-                <th style={thL}>Status</th>
+                <SortTh k="number" sort={sort} setSort={setSort} left>Request #</SortTh>
+                <SortTh k="date" sort={sort} setSort={setSort} left firstDir={-1}>Date</SortTh>
+                <SortTh k="vendor" sort={sort} setSort={setSort} left>Vendor</SortTh>
+                <SortTh k="description" sort={sort} setSort={setSort} left>Description</SortTh>
+                <SortTh k="total" sort={sort} setSort={setSort} firstDir={-1}>Total</SortTh>
+                <SortTh k="by" sort={sort} setSort={setSort} left>Submitted By</SortTh>
+                <SortTh k="status" sort={sort} setSort={setSort} left>Status</SortTh>
                 <th style={th} aria-label="PDF" />
               </tr>
             </thead>
@@ -343,7 +361,7 @@ export default function CheckRequestsPage() {
 /** A request's status in words, with its icon (no tinted pills). */
 function StatusWords({ r }: { r: CheckRequest }) {
   const st = statusOf(r);
-  if (st === "past") return <span className="muted" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><History {...ICON} aria-hidden /> Past record</span>;
+  if (st === "past") return <span className="muted">—</span>;
   if (st === "sent") return <span style={{ color: "var(--green-text, #067647)", display: "inline-flex", gap: 6, alignItems: "center" }}><CircleCheck {...ICON} aria-hidden /> Sent {r.sentAt ? day(r.sentAt) : ""}</span>;
   return <span style={{ color: "var(--red-text, #B42318)", display: "inline-flex", gap: 6, alignItems: "center" }}><TriangleAlert {...ICON} aria-hidden /> Not sent</span>;
 }
@@ -463,20 +481,25 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
 
         <div style={{ display: "grid", gap: 14 }}>
           {notice && <StatusBanner compact tone={notice.tone} title={notice.title}>{notice.text}</StatusBanner>}
-          {pdf && !dirty.current && (
-            <StatusBanner compact tone={status === "sent" ? "success" : status === "past" ? "info" : "danger"}
-              title={status === "sent" ? `Sent to AvidXchange · ${usd(item!.total)}` : status === "past" ? `Past request · ${usd(item!.total)}` : `Not sent to AvidXchange · ${usd(item!.total)}`}
+          {pdf && !dirty.current && status === "past" && (
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+              <a className="btn sm" href={pdf} target="_blank" rel="noopener noreferrer"><FileText {...ICON} aria-hidden /> View PDF</a>
+              <a className="btn sm" href={`${pdf}&download=1`}><Download {...ICON} aria-hidden /> Download</a>
+            </div>
+          )}
+          {pdf && !dirty.current && status !== "past" && (
+            <StatusBanner compact tone={status === "sent" ? "success" : "danger"}
+              title={status === "sent" ? `Sent to AvidXchange · ${usd(item!.total)}` : `Not sent to AvidXchange · ${usd(item!.total)}`}
               actions={<>
                 <a className="btn sm" href={pdf} target="_blank" rel="noopener noreferrer"><FileText {...ICON} aria-hidden /> View PDF</a>
                 <a className="btn sm" href={`${pdf}&download=1`}><Download {...ICON} aria-hidden /> Download</a>
               </>}>
               {item!.vendorName} · {propertyLabel(item!.entity, item!.entityName)}
               {item!.sentAt ? ` · sent ${day(item!.sentAt)}` : ""}
-              {item!.importedFrom ? ` · from ${item!.importedFrom.folder ? `${item!.importedFrom.folder}/` : ""}${item!.importedFrom.file}${item!.importedFrom.sheet ? ` (${item!.importedFrom.sheet})` : ""}` : ""}
             </StatusBanner>
           )}
-          {locked && (
-            <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{status === "past" ? "A past request, imported from Marie's records — kept as it was." : "Sent to AvidXchange — kept as the record and can no longer be changed. Approve, correct or void it in AvidXchange."}</div>
+          {locked && status !== "past" && (
+            <div className="muted" style={{ fontSize: "var(--fs-13)" }}>Sent to AvidXchange — kept as the record and can no longer be changed. Approve, correct or void it in AvidXchange.</div>
           )}
 
           <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "grid", gap: 14 }}>
@@ -545,7 +568,7 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
             </div>
           </Field>
 
-          <Field label="Purpose of payment">
+          <Field label="Description">
             <textarea value={purpose} rows={1} style={{ width: "100%", minHeight: 42, resize: "vertical" }} placeholder="Reimburse gas bill paid by Shake 4 U ($32.98) — 11/14 – 11/30, half of the bill"
               onChange={(e) => { dirty.current = true; setPurpose(e.target.value); }} />
           </Field>

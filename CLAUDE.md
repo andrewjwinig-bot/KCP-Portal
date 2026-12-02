@@ -5472,7 +5472,7 @@ reads "Not sent" and the same button sends it again. A sent request is LOCKED
 (409 on edit, no delete) — it is the record; corrections are made in Avid.
 **The PDF carries a SKYCHECK
 band across its top** ("Paid by check or already paid", owner), SUBMITTED BY
-(the signed-in user, `preparedBy`) and date, "Approved in AvidXchange"; titled SKY CHECK REQUEST (owner), and the Avid email reads "Sky Check Request — <vendor>". **The list keeps every request** (owner: "store all
+(the signed-in user, `preparedBy`) and date, "Approved in AvidXchange"; titled SKY CHECK REQUEST (owner); the request's text is labelled **Description** (stored as `purpose`; owner: "PURPOSE is random"), and the list's columns SORT by clicking the header (the shared `SortTh`, `app/components/SortTh.tsx` — Receivables uses it too), and the Avid email reads "Sky Check Request — <vendor>". **The list keeps every request** (owner: "store all
 the historical requests and let users search and filter"): text search
 (vendor, #, invoice, account, purpose, PO, submitter) plus property, submitted
 by (owner), status,
@@ -5524,10 +5524,10 @@ is a "REQUEST FOR CHECK" (a workbook can hold several) is read by its LABELS —
 ENTITY #, VENDOR # / NAME / ADDRESS, DUE DATE, the INVOICE# table to PO # /
 TOTAL, PURPOSE, PREPARED / APPROVED BY, DATE — into a request with status
 `past`: locked, never sent to AvidXchange, its PDF headed "PAST REQUEST" with
-Marie's own invoice text and approver, a CR number from its date, and
+Marie's own invoice text and approver, its OWN invoice number (`legacyInvoiceNumber` — the INVOICE # on its lines, as Skyline knows it; `withKnownNumber` applies it to records stored with a CR number, so no re-import is needed; a CR number only where the sheet has none), and
 `importedFrom` (folder / file / sheet). Keyed by path + sheet, so a re-import
 refreshes, never duplicates. W-9s, vendor masters and blank templates are
-skipped and counted. A "Past (before the portal)" status filter. **NO DUPLICATES** (owner: "make
+skipped and counted. No "past" label anywhere (owner: "what does PAST RECORD have to do with anything?") — the list's Status reads "—", the window shows only View PDF / Download, and the PDF drops the SKYCHECK band; it is still locked and never sent. **NO DUPLICATES** (owner: "make
 sure no duplicate check requests get logged since that would throw us off"):
 a request is identified by what it SAYS — `requestFingerprint` (entity,
 vendor, day, total to the cent, purpose, every coding line) — never its path,
