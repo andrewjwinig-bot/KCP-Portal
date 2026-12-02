@@ -5518,8 +5518,8 @@ never cut it off. Nothing is emailed yet. Pinned by
 **MARIE'S PAST REQUESTS IMPORT AS READ-ONLY RECORDS** (owner, 12/2026:
 "prepopulate the check requests page with these should she want to reference
 from the past"; `lib/checkRequests/legacy.ts`, `POST /api/check-requests/import`).
-**Import Past Requests** picks the whole `Data\Accounting\Check Requests`
-folder (a folder picker); its workbooks go up 25 at a time and EVERY SHEET that
+**Import Past Requests** takes Marie's Excel files (a multi-file picker, `.xls` / `.xlsx`, or dropped on the page — `data-import`), and the folder icon beside it takes the whole `Data\Accounting\Check Requests`
+folder (a folder picker greys files out, which read as "Excel not accepted"); its workbooks go up 25 at a time and EVERY SHEET that
 is a "REQUEST FOR CHECK" (a workbook can hold several) is read by its LABELS —
 ENTITY #, VENDOR # / NAME / ADDRESS, DUE DATE, the INVOICE# table to PO # /
 TOTAL, PURPOSE, PREPARED / APPROVED BY, DATE — into a request with status

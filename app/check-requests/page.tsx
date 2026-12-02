@@ -80,6 +80,7 @@ export default function CheckRequestsPage() {
   const [importing, setImporting] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
   const pastInput = useRef<HTMLInputElement>(null);
+  const pastFiles = useRef<HTMLInputElement>(null);
   const [pastProgress, setPastProgress] = useState<{ done: number; total: number } | null>(null);
 
   const reload = useCallback(() => {
@@ -168,10 +169,19 @@ export default function CheckRequestsPage() {
   const shownTotal = shown.reduce((s, r) => s + r.total, 0);
   const header = (
     <PageHeader title="Check Requests"
-      info="Request a check: the entity paying, the vendor, how it is coded and why, Sending it puts the PDF (marked SKYCHECK) straight into AvidXchange, where it is approved. Every request is kept, searchable below. Import Past Requests reads Marie's Request for Check workbooks — pick the Check Requests folder (Data › Accounting › Check Requests); they come in as read-only past records, never sent to AvidXchange. Vendors come from Skyline's AP Vendor Listing Report — the list is company-wide, so run it for any one property, export to Excel and Import Vendor List; re-import when vendors are added. A vendor typed by hand is remembered too."
+      info="Request a check: the entity paying, the vendor, how it is coded and why, Sending it puts the PDF (marked SKYCHECK) straight into AvidXchange, where it is approved. Every request is kept, searchable below. Import Past Requests reads Marie's Request for Check Excel workbooks (Data › Accounting › Check Requests) — pick the files (select all in a year folder), drop them on the page, or use the folder icon for the whole folder at once; they come in as read-only past records, never sent to AvidXchange. Vendors come from Skyline's AP Vendor Listing Report — the list is company-wide, so run it for any one property, export to Excel and Import Vendor List; re-import when vendors are added. A vendor typed by hand is remembered too."
       actions={<>
-        <button type="button" className="btn import" disabled={!!pastProgress} onClick={() => pastInput.current?.click()}>
-          <FolderOpen {...ICON} aria-hidden /> {pastProgress ? `Importing ${pastProgress.done} of ${pastProgress.total}…` : "Import Past Requests"}
+        {/* Marie's workbooks: pick the Excel files themselves (select all in a
+            year folder), or a whole folder with the icon beside it — a folder
+            picker greys the files out, which read as "Excel not accepted". */}
+        <button type="button" className="btn import" disabled={!!pastProgress} onClick={() => pickInto(pastFiles.current, "past-check-requests")}>
+          <Upload {...ICON} aria-hidden /> {pastProgress ? `Importing ${pastProgress.done} of ${pastProgress.total}…` : "Import Past Requests"}
+        </button>
+        <input ref={pastFiles} type="file" hidden multiple accept=".xls,.xlsx" data-import="Past Check Requests"
+          onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) importPast(fs); }} />
+        <button type="button" className="btn icon-tip" disabled={!!pastProgress} onClick={() => pastInput.current?.click()}
+          aria-label="Import a whole folder of past requests" data-tip="Import a whole folder (every year)">
+          <FolderOpen {...ICON} aria-hidden />
         </button>
         <input ref={pastInput} type="file" hidden multiple
           {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
