@@ -76,6 +76,13 @@ export function makeAllocInvoiceId(propId: string, statementMonth?: string | nul
   return `${trueUp ? "TU" : "AE"}${clean}${mmyy}`;
 }
 
+/** The AvidXchange vendor Allocated Expense invoices are coded to — LIKM4, the
+ *  LIK clearing vendor (owner, 10/2026 and again 12/2026: "the vendor needs to
+ *  be LIKM4, not LIKM1"). Bold in the VENDOR box up top, in the footer, and in
+ *  each Avid email, so nobody codes it from the "LIK Management Inc" letterhead
+ *  (LIKM1 is the credit-card vendor). */
+export const ALLOC_VENDOR_CODE = "LIKM4";
+
 // ─── PDF builder ─────────────────────────────────────────────────────────────
 
 export function buildAllocInvoicePdf(args: BuildAllocInvoicePdfArgs): Blob {
@@ -123,21 +130,24 @@ export function buildAllocInvoicePdf(args: BuildAllocInvoicePdfArgs): Blob {
   doc.text(args.invoiceId,                          metaX + 10,  metaY + 36);
   doc.text(formatDateDisplay(args.invoiceDate),     metaX + 140, metaY + 36);
 
-  // Row 2 header: PROPERTY | STATEMENT PERIOD
+  // Row 2 header: VENDOR | PROPERTY — the vendor large, what Avid codes from
+  // (the month is on the PERIOD bar below).
   doc.setFillColor(TEAL.r, TEAL.g, TEAL.b);
   doc.rect(metaX, metaY + 48, 220, 20, "F");
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.text("PROPERTY",         metaX + 10,  metaY + 62);
-  doc.text("GL EXPENSES",      metaX + 140, metaY + 62);
+  doc.text("VENDOR",           metaX + 10,  metaY + 62);
+  doc.text("PROPERTY",         metaX + 140, metaY + 62);
 
   // Row 2 values
   doc.setTextColor(0, 0, 0);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.text(args.propertyId,                         metaX + 10,  metaY + 84);
-  doc.text(formatStatementMonth(args.statementMonth), metaX + 140, metaY + 84);
+  doc.setFontSize(14);
+  doc.text(ALLOC_VENDOR_CODE,                       metaX + 10,  metaY + 85);
+  doc.setFontSize(10);
+  doc.text(args.propertyId,                         metaX + 140, metaY + 84);
 
   // Bill To block (left)
   doc.setFillColor(TEAL.r, TEAL.g, TEAL.b);
@@ -341,7 +351,7 @@ export function buildAllocInvoicePdf(args: BuildAllocInvoicePdfArgs): Blob {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  doc.text("Payable to LIKM4",             margin, pageH - 88);
+  doc.text(`Payable to ${ALLOC_VENDOR_CODE}`,  margin, pageH - 88);
   doc.text("Korman Commercial Properties", margin, pageH - 72);
 
   doc.setFillColor(TEAL.r, TEAL.g, TEAL.b);
@@ -379,7 +389,7 @@ function drawPageFooter(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
   doc.setTextColor(0, 0, 0);
-  doc.text("Payable to LIKM4",             margin, pageH - 88);
+  doc.text(`Payable to ${ALLOC_VENDOR_CODE}`,  margin, pageH - 88);
   doc.text("Korman Commercial Properties", margin, pageH - 72);
 
   doc.setFillColor(TEAL.r, TEAL.g, TEAL.b);

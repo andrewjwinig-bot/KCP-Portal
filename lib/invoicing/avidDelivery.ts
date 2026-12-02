@@ -113,6 +113,8 @@ type DeliverOpts = {
   archiveZip?: Buffer | null;
   /** Payroll: reassure the figures are property-level only. */
   privacyNote?: boolean;
+  /** AvidXchange vendor code to state in each invoice email (Allocated: LIKM4). */
+  vendorCode?: string;
   by?: string | null;
 };
 
@@ -134,7 +136,7 @@ async function deliverLocked(opts: DeliverOpts): Promise<DeliverResult> {
       to: AVID_TO,
       from: REPORT_FROM,
       subject: `${opts.label} — ${inv.propertyLabel} — ${shown}`,
-      textBody: `Attached is the ${shown} ${opts.label.toLowerCase()} invoice for ${inv.propertyLabel}.\n\n— KCP Portal`,
+      textBody: `Attached is the ${shown} ${opts.label.toLowerCase()} invoice for ${inv.propertyLabel}.${opts.vendorCode ? `\n\nVendor: ${opts.vendorCode}` : ""}\n\n— KCP Portal`,
       attachments: [{ name: inv.fileName, content: inv.pdf, contentType: PDF }],
     });
     if (ok) {
