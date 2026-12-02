@@ -8,6 +8,7 @@
 // the invoice look (lib/checkRequests/pdf.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Download, FileText, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import { PageHeader } from "@/app/components/PageHeader";
 import { MetaLine } from "@/app/components/LastImported";
@@ -225,7 +226,9 @@ function RequestModal({ item, onClose, onSaved, onDeleted }: {
   const changeEntity = (v: string) => {
     const prev = entity;
     setEntity(v);
-    setLines((cur) => cur.map((l) => (!l.entity || l.entity === prev ? { ...l, entity: v.trim().toUpperCase() } : l)));
+    void prev;
+    // Every line is coded to the paying entity — locked to it (owner).
+    setLines((cur) => cur.map((l) => ({ ...l, entity: v.trim().toUpperCase() })));
   };
 
   function pickVendor(v: Vendor) {
@@ -241,7 +244,7 @@ function RequestModal({ item, onClose, onSaved, onDeleted }: {
         body: JSON.stringify({
           id: item?.id, entity, entityName: entityName(entity) || item?.entityName || "",
           vendorCode, vendorName, vendorAddress, dueDate, poNumber, purpose, approvedBy,
-          lines: lines.map((l) => ({ ...l, amount: Number(l.amount.replace(/[$,]/g, "")) || 0 })),
+          lines: lines.map((l) => ({ ...l, entity: entity.trim().toUpperCase(), amount: Number(l.amount.replace(/[$,]/g, "")) || 0 })),
         }),
       });
       const b = await r.json();
@@ -318,7 +321,7 @@ function RequestModal({ item, onClose, onSaved, onDeleted }: {
                   {lines.map((l, i) => (
                     <tr key={i}>
                       <td style={{ ...tdL, padding: "6px 4px" }}><input value={l.invoice} placeholder="Remb PGW 11/30/25" onChange={(e) => setLine(i, { invoice: e.target.value })} style={{ width: "100%" }} /></td>
-                      <td style={{ ...tdL, padding: "6px 4px", width: 190, maxWidth: 190 }}><EntitySelect ariaLabel="Line entity" value={l.entity || entity.trim().toUpperCase()} onChange={(v) => setLine(i, { entity: v })} /></td>
+                      <td style={{ ...tdL, padding: "6px 8px", width: 70, whiteSpace: "nowrap" }}>{entity ? <code>{entity.trim().toUpperCase()}</code> : <span className="muted">—</span>}</td>
                       <td style={{ ...tdL, padding: "6px 4px", width: 230 }}>
                         <AccountPicker chart={chart} account={l.account} sub={l.sub}
                           onChange={(a) => setLine(i, a)} />
@@ -468,6 +471,23 @@ function AccountPicker({ chart, account, sub, onChange }: {
   useEffect(() => { if (!open) setText(code); }, [code, open]);
   const hits = useMemo(() => (open ? searchAccounts(chart, text) : []), [chart, text, open]);
   const name = chart.find((a) => a.account === code)?.name;
+  // The list is drawn in a portal at the input's position, so the coding
+  // table's own scroller and the modal never cut it off.
+  const box = useRef<HTMLInputElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; up: boolean } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = box.current?.getBoundingClientRect();
+      if (!r) return;
+      const up = window.innerHeight - r.bottom < 300 && r.top > 300;
+      setPos({ left: r.left, top: up ? r.top - 4 : r.bottom + 4, width: Math.max(r.width, 380), up });
+    };
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
+  }, [open, text]);
   const pick = (a: AccountOption) => {
     const s = splitAccount(a.account)!;
     onChange(s); setText(a.account); setOpen(false);
@@ -481,7 +501,7 @@ function AccountPicker({ chart, account, sub, onChange }: {
   };
   return (
     <div style={{ position: "relative" }}>
-      <input value={text} placeholder="6220-8502 or Building Maint." aria-label="Account" style={{ width: "100%" }}
+      <input ref={box} value={text} placeholder="6220-8502 or Building Maint." aria-label="Account" style={{ width: "100%" }}
         onFocus={(e) => { setOpen(true); e.currentTarget.select(); }}
         onChange={(e) => { setText(e.target.value); setOpen(true); setActive(0); }}
         onBlur={() => setTimeout(commit, 120)}
@@ -492,8 +512,8 @@ function AccountPicker({ chart, account, sub, onChange }: {
           else if (e.key === "Escape") setOpen(false);
         }} />
       {!open && name && <div className="muted" style={{ fontSize: "var(--fs-12)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</div>}
-      {open && hits.length > 0 && (
-        <div role="listbox" style={{ position: "absolute", zIndex: 6, left: 0, minWidth: 300, top: "calc(100% + 4px)", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, boxShadow: "0 8px 24px rgba(15,23,42,0.15)", maxHeight: 280, overflowY: "auto" }}>
+      {open && hits.length > 0 && pos && typeof document !== "undefined" && createPortal(
+        <div role="listbox" style={{ position: "fixed", zIndex: 1000, left: Math.min(pos.left, window.innerWidth - pos.width - 8), width: pos.width, top: pos.up ? undefined : pos.top, bottom: pos.up ? window.innerHeight - pos.top : undefined, backgroundColor: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, boxShadow: "0 8px 24px rgba(15,23,42,0.15)", maxHeight: 280, overflowY: "auto" }}>
           {hits.map((a, i) => (
             <button key={a.account} type="button" role="option" aria-selected={i === active}
               onMouseDown={(e) => { e.preventDefault(); pick(a); }} onMouseEnter={() => setActive(i)}
@@ -503,7 +523,8 @@ function AccountPicker({ chart, account, sub, onChange }: {
               {!a.used && <span className="muted" style={{ fontSize: "var(--fs-12)" }}>not on this entity&apos;s GL</span>}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
