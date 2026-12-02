@@ -5,8 +5,8 @@ const V = (code: string, name: string, address = ""): Vendor => ({ code, name, a
 
 describe("check requests", () => {
   it("numbers by entity and month", () => {
-    expect(nextRequestNumber("7010", "2026-12-02", [])).toBe("CR7010-1226-01");
-    expect(nextRequestNumber("7010", "2026-12-02", ["CR7010-1226-01", "CR7010-1226-02", "CR4500-1226-07"])).toBe("CR7010-1226-03");
+    expect(nextRequestNumber("7010", "2026-12-02", [])).toBe("CR7010122601");
+    expect(nextRequestNumber("7010", "2026-12-02", ["CR7010122601", "CR7010122602", "CR4500122607", "CR7010-1226-09"])).toBe("CR7010122603");
   });
 
   it("totals to the cent", () => {

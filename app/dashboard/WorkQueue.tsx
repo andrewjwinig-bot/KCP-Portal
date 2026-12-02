@@ -234,6 +234,8 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
   /** Quarterly CAM statements owed and not sent (Wawa @ 9510); null = not read. */
   const [quarterly, setQuarterly] = useState<QuarterDue[] | null>(null);
   /** Advances between our accounts still to come back (lib/bankTransfers/advances.ts). */
+  /** Check requests waiting on Drew's approval (lib/checkRequests). */
+  const [checkReqs, setCheckReqs] = useState<{ id: string; number: string; vendorName: string; total: number; createdAt: string; preparedBy: string | null; approver?: string; status?: string }[]>([]);
   const [advances, setAdvances] = useState<{ id: string; date: string; fromLabel: string; toLabel: string; outstanding: number; description: string; by?: string | null; due: string; daysOut: number; overdue: boolean }[]>([]);
   useEffect(() => {
     fetch("/api/tracker/import-events", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
@@ -255,6 +257,7 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
       .then((j) => setQuarterly(Array.isArray(j?.due) ? j.due : null)).catch(() => {});
     fetch("/api/avid-sends?limit=1", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => setUnsent(j?.unsent ?? [])).catch(() => {});
     fetch("/api/bank-transfers", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => setAdvances(Array.isArray(j?.advances) ? j.advances : [])).catch(() => {});
+    fetch("/api/check-requests", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => setCheckReqs(Array.isArray(j?.requests) ? j.requests : [])).catch(() => {});
   }, []);
 
   // ── The items ──
@@ -335,6 +338,17 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
         href: "/bank-transfers", action: "Open", who: "me",
       });
     }
+    for (const c of checkReqs) {
+      if ((c.status ?? "pending") === "sent" || c.approver !== owner) continue;
+      out.push({
+        id: `cr-${c.id}`, kind: "Approve", icon: FileCheck, tone: "amber",
+        title: `Approve check request — ${c.vendorName} ${c.total.toLocaleString("en-US", { style: "currency", currency: "USD" })}`,
+        meta: `${c.number}${c.preparedBy ? ` · from ${c.preparedBy}` : ""} · approving sends it to AvidXchange`,
+        source: "Auto · Check Requests", bucket: "today",
+        dueText: `Sent ${shortDate(new Date(c.createdAt))}`,
+        href: `/check-requests?id=${encodeURIComponent(c.id)}`, action: "Review", who: "me",
+      });
+    }
     for (const u of unsent) {
       out.push({
         id: `unsent-${u.source}-${u.period}`, kind: "Not sent", icon: Send, tone: "red",
@@ -380,7 +394,7 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
       });
     }
     return out;
-  }, [occ, checked, todos, events, coverage, unsent, flags, close, now, owner, monday, quarterly, advances]);
+  }, [occ, checked, todos, events, coverage, unsent, flags, close, now, owner, monday, quarterly, advances, checkReqs]);
 
   const isMine = (q: Q) => q.who === "me";
   const isWaiting = (q: Q) => !isMine(q) && !q.id.startsWith("occ-");

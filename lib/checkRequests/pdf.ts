@@ -3,7 +3,7 @@
 // the replacement for the "REQUEST FOR CHECK" workbook. Pure.
 
 import jsPDF from "jspdf";
-import { glAccount, type CheckRequest } from "./types";
+import { APPROVERS, glAccount, type CheckRequest } from "./types";
 
 const TEAL = { r: 10, g: 70, b: 85 };
 const SUB = { r: 219, g: 237, b: 245 };
@@ -19,6 +19,12 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   const white = (size = 10) => { doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(size); };
   const black = (bold = false, size = 10) => { doc.setTextColor(0, 0, 0); doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setFontSize(size); };
   const muted = (size = 9) => { doc.setTextColor(110, 110, 110); doc.setFont("helvetica", "normal"); doc.setFontSize(size); };
+
+  // SKYCHECK across the very top — tells AP in AvidXchange / Skyline it is
+  // paid by check or already paid (owner).
+  band(margin, 18, contentW, 22); white(13);
+  doc.text("SKYCHECK", margin + 10, 33.5);
+  white(9); doc.text("Paid by check or already paid", margin + contentW - 10, 33, { align: "right" });
 
   // Title + the paying entity.
   doc.setFont("helvetica", "bold"); doc.setFontSize(26); doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
@@ -85,8 +91,9 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
     doc.setDrawColor(180, 180, 180); doc.setLineWidth(0.7); doc.line(x, y + 24, x + 150, y + 24);
   };
   sig("PREPARED BY", r.preparedBy ?? "", margin);
-  sig("APPROVED BY", r.approvedBy, margin + 180);
-  sig("DATE", "", margin + 360);
+  const toApprove = r.approver ? APPROVERS[r.approver] : "";
+  sig(r.approvedAt || !toApprove ? "APPROVED BY" : "TO APPROVE", r.approvedBy || toApprove, margin + 180);
+  sig("DATE APPROVED", r.approvedAt ? mdy(new Date(r.approvedAt).toLocaleDateString("en-CA", { timeZone: "America/New_York" })) : "", margin + 360);
 
   // Footer — payable line + the total box.
   black(true); doc.text(`Payable to ${r.vendorName || "—"}`, margin, pageH - 88, { maxWidth: contentW - 240 });

@@ -5,6 +5,7 @@ export const FLOW_LABEL: Record<string, string> = {
   "credit-card": "Credit Card",
   payroll: "Payroll",
   commissions: "Commissions",
+  "check-request": "Check Requests",
 };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

@@ -5447,7 +5447,31 @@ Invoicing → Check Requests; Drew, Marie, Harry, Greg, admin (`CHECK_REQUESTS_P
 its API gated to it). A request: the entity paying, the vendor (# / name /
 address), due date, coding lines (invoice # or reference, entity, account,
 sub, amount), purpose, PO #, prepared by (the session) / approved by. Numbered
-`CR<entity>-<MMYY>-<nn>` (`nextRequestNumber`). Saved, it is a PDF in the
+like the other invoices — `CR` + entity + MMYY + a two-digit sequence,
+`CR7010122601` (`nextRequestNumber`; owner: "follows the other invoice number
+formulas"); older ones keep the hyphenated `CR7010-1226-01` they were issued
+under. **APPROVAL → AVIDXCHANGE** (owner: "would either be DREW or GREG … then
+once DREW/GREG approves it would go right to Avid"; `lib/checkRequests/
+approval.ts`): every request names **To Approve — Drew or Greg** (`approver`,
+required). Saving a new one (or handing it to the other approver) emails them
+"New check request to approve" in `portalEmail`'s look, the PDF attached, a
+button to `/check-requests?id=` (`CHECK_REQUEST_DREW_TO` / `_GREG_TO`
+override). It waits on their dashboard (`useActionItems` — the Action Items
+strip and the red badge on Check Requests; Drew's Work Queue lists each) until
+they **Approve & Send** in the request (a confirm, server-checked: only that
+approver or admin): the name and date are stamped and the PDF goes to
+AvidXchange through `deliverInvoicesToAvid` (source `check-request`, period =
+the request #, one PDF, one email, `Vendor:` the Skyline vendor #) — it shows
+in the AP Outbox and Invoice History. `status`: pending → approved → sent; an
+approved request that did not reach Avid reads "Approved, not sent" and the
+approver's button retries. Once approved a request is LOCKED (409 on edit) and
+a sent one cannot be deleted — it is the record. **The PDF carries a SKYCHECK
+band across its top** ("Paid by check or already paid", owner) and the
+approver / date approved. **The list keeps every request** (owner: "store all
+the historical requests and let users search and filter"): text search
+(vendor, #, invoice, account, purpose, PO, preparer) plus property, status,
+approver, date range and amount range, with the count and total of what
+shows. Saved, it is a PDF in the
 invoice look (`lib/checkRequests/pdf.ts` — the condo invoice's teal bands,
 PAY TO with the vendor #, purpose, coding table, sign-off lines, TOTAL box),
 `GET /api/check-requests?id=&pdf=1`. **Vendors are typed or FOUND**: the
