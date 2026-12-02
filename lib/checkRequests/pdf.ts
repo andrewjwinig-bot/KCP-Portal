@@ -94,8 +94,8 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
     black(true, 11); doc.text(value, x, y + 18);
     doc.setDrawColor(180, 180, 180); doc.setLineWidth(0.7); doc.line(x, y + 24, x + 150, y + 24);
   };
-  sig("PREPARED BY", r.preparedBy ?? "", margin);
-  sig("DATE PREPARED", mdy(new Date(r.createdAt).toLocaleDateString("en-CA", { timeZone: "America/New_York" })), margin + 180);
+  sig("SUBMITTED BY", r.preparedBy ?? "", margin);
+  sig("DATE SUBMITTED", mdy(new Date(r.createdAt).toLocaleDateString("en-CA", { timeZone: "America/New_York" })), margin + 180);
   muted(8.5); doc.text("Approved in AvidXchange", margin + 360, y);
 
   // Footer — payable line + the total box.

@@ -64,6 +64,7 @@ export default function CheckRequestsPage() {
   const [search, setSearch] = useState("");
   const [fStatus, setFStatus] = useState<"" | "pending" | "sent">("");
   const [fEntity, setFEntity] = useState("");
+  const [fBy, setFBy] = useState("");
   const [fFrom, setFFrom] = useState("");
   const [fTo, setFTo] = useState("");
   const [fMin, setFMin] = useState("");
@@ -118,6 +119,7 @@ export default function CheckRequestsPage() {
     return list.filter((r) => {
       if (fStatus && statusOf(r) !== fStatus) return false;
       if (fEntity && r.entity !== fEntity) return false;
+      if (fBy && (r.preparedBy ?? "") !== fBy) return false;
       const d = etDay(r.createdAt);
       if (fFrom && d < fFrom) return false;
       if (fTo && d > fTo) return false;
@@ -127,8 +129,9 @@ export default function CheckRequestsPage() {
       return [r.number, r.entity, r.entityName, r.vendorCode, r.vendorName, r.purpose, r.poNumber, r.preparedBy ?? "", ...r.lines.map((l) => `${l.invoice} ${glAccount(l)}`)]
         .some((s) => s.toLowerCase().includes(q));
     });
-  }, [list, search, fStatus, fEntity, fFrom, fTo, fMin, fMax]);
-  const filtered = !!(search.trim() || fStatus || fEntity || fFrom || fTo || fMin.trim() || fMax.trim());
+  }, [list, search, fStatus, fEntity, fBy, fFrom, fTo, fMin, fMax]);
+  const filtered = !!(search.trim() || fStatus || fEntity || fBy || fFrom || fTo || fMin.trim() || fMax.trim());
+  const submitters = useMemo(() => [...new Set((list ?? []).map((r) => r.preparedBy ?? "").filter(Boolean))].sort(), [list]);
   const shownTotal = shown.reduce((s, r) => s + r.total, 0);
   const header = (
     <PageHeader title="Check Requests"
@@ -170,6 +173,10 @@ export default function CheckRequestsPage() {
           <input type="search" placeholder="Search vendor, request #, invoice, account, purpose…" value={search}
             onChange={(e) => setSearch(e.target.value)} aria-label="Search check requests" style={{ width: 300, maxWidth: "100%" }} />
           <div style={{ width: 230 }}><EntitySelect ariaLabel="Property" value={fEntity} onChange={setFEntity} allLabel="All properties" /></div>
+          <select value={fBy} aria-label="Submitted by" onChange={(e) => setFBy(e.target.value)}>
+            <option value="">Anyone</option>
+            {submitters.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
           <select value={fStatus} aria-label="Status" onChange={(e) => setFStatus(e.target.value as typeof fStatus)}>
             <option value="">Any status</option>
             <option value="pending">Not sent</option>
@@ -180,7 +187,7 @@ export default function CheckRequestsPage() {
           <input value={fMin} onChange={(e) => setFMin(e.target.value)} placeholder="Min $" inputMode="decimal" aria-label="Minimum amount" style={{ width: 100 }} />
           <input value={fMax} onChange={(e) => setFMax(e.target.value)} placeholder="Max $" inputMode="decimal" aria-label="Maximum amount" style={{ width: 100 }} />
           {filtered && (
-            <button type="button" className="btn sm" onClick={() => { setSearch(""); setFStatus(""); setFEntity(""); setFFrom(""); setFTo(""); setFMin(""); setFMax(""); }}>
+            <button type="button" className="btn sm" onClick={() => { setSearch(""); setFStatus(""); setFEntity(""); setFBy(""); setFFrom(""); setFTo(""); setFMin(""); setFMax(""); }}>
               <X {...ICON} aria-hidden /> Clear filters
             </button>
           )}
@@ -199,7 +206,7 @@ export default function CheckRequestsPage() {
                 <th style={thL}>Vendor</th>
                 <th style={thL}>Purpose</th>
                 <th style={th}>Total</th>
-                <th style={thL}>Prepared By</th>
+                <th style={thL}>Submitted By</th>
                 <th style={thL}>Status</th>
                 <th style={th} aria-label="PDF" />
               </tr>
@@ -344,7 +351,7 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 14 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>{item ? <>Check Request <code>{item.number}</code></> : "New Check Request"}</h2>
-            {item && <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 2 }}>Prepared {day(item.createdAt)}{item.preparedBy ? ` by ${item.preparedBy}` : ""}</div>}
+            {item && <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 2 }}>Submitted {day(item.createdAt)}{item.preparedBy ? ` by ${item.preparedBy}` : ""}</div>}
           </div>
           <button type="button" className="btn sm" onClick={onClose} aria-label="Close"><X {...ICON} /></button>
         </div>
