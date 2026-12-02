@@ -211,7 +211,7 @@ export default function CheckRequestsPage() {
   const submitters = useMemo(() => [...new Set((list ?? []).map((r) => r.preparedBy ?? "").filter(Boolean))].sort(), [list]);
   const header = (
     <PageHeader title="Check Requests"
-      info="Request a check: the entity paying, the vendor, how it is coded and why, Sending it puts the PDF (marked SKYCHECK) straight into AvidXchange, where it is approved. Every request is kept, searchable below. Import Past Requests reads Marie's Request for Check Excel workbooks (Data › Accounting › Check Requests) — pick the files (select all in a year folder), drop them on the page, or use the folder icon for the whole folder at once; they come in as read-only past records, never sent to AvidXchange. Vendors come from Skyline's AP Vendor Listing Report — the list is company-wide, so run it for any one property, export to Excel and Import Vendor List; re-import when vendors are added. A vendor typed by hand is remembered too."
+      info="Request a check to be printed in the office."
       actions={<>
         {/* Marie's workbooks: pick the Excel files themselves (select all in a
             year folder), or a whole folder with the icon beside it — a folder
