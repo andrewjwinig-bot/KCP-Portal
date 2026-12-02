@@ -41,7 +41,7 @@ const ENTITIES: { code: string; name: string; group: string }[] = [
 const ENTITY_GROUPS = ["Office", "Retail", "Residential", "LIK & Other"];
 
 /** A property dropdown in the portal's format: grouped, "7010 · Parkwood". */
-type SortKey = "number" | "date" | "vendor" | "description" | "total" | "by" | "status";
+type SortKey = "number" | "date" | "vendor" | "description" | "total" | "by";
 
 function EntitySelect({ value, onChange, brand, ariaLabel, allLabel }: { value: string; onChange: (v: string) => void; brand?: boolean; ariaLabel: string; allLabel?: string }) {
   return (
@@ -199,7 +199,6 @@ export default function CheckRequestsPage() {
         case "description": return r.purpose.toLowerCase();
         case "total": return r.total;
         case "by": return (r.preparedBy ?? "").toLowerCase();
-        case "status": return statusOf(r);
       }
     };
     return out.sort((a, b) => {
@@ -320,14 +319,16 @@ export default function CheckRequestsPage() {
                 <SortTh k="description" sort={sort} setSort={setSort} left>Description</SortTh>
                 <SortTh k="total" sort={sort} setSort={setSort} firstDir={-1}>Total</SortTh>
                 <SortTh k="by" sort={sort} setSort={setSort} left>Submitted By</SortTh>
-                <SortTh k="status" sort={sort} setSort={setSort} left>Status</SortTh>
                 <th style={th} aria-label="PDF" />
               </tr>
             </thead>
             <tbody>
               {shown.map((r) => (
                 <tr key={r.id} className="task-row" style={{ cursor: "pointer" }} onClick={() => setEditing(r)}>
-                  <td style={tdL}><code>{r.number}</code></td>
+                  <td style={{ ...tdL, width: "1%", whiteSpace: "nowrap" }}>
+                    <RequestNo n={r.number} />
+                    {statusOf(r) === "pending" && <div style={{ color: "var(--red-text, #B42318)", fontSize: "var(--fs-13)", display: "flex", gap: 4, alignItems: "center", marginTop: 2 }}><TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> Not sent</div>}
+                  </td>
                   <td style={{ ...tdL, whiteSpace: "nowrap" }}>{day(r.createdAt)}</td>
                   <td style={tdL}>
                     <div style={{ fontWeight: 600 }}>{r.vendorName}</div>
@@ -336,7 +337,6 @@ export default function CheckRequestsPage() {
                   <td style={{ ...tdL, maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.purpose || "—"}</td>
                   <td style={td}>{cell(r.total)}</td>
                   <td style={tdL}>{r.preparedBy ?? "—"}</td>
-                  <td style={{ ...tdL, whiteSpace: "nowrap" }}><StatusWords r={r} /></td>
                   <td style={td} onClick={(e) => e.stopPropagation()}>
                     <a className="btn sm" href={`/api/check-requests?id=${encodeURIComponent(r.id)}&pdf=1`} target="_blank" rel="noopener noreferrer">
                       <FileText {...ICON} aria-hidden /> PDF
@@ -359,11 +359,12 @@ export default function CheckRequestsPage() {
 }
 
 /** A request's status in words, with its icon (no tinted pills). */
-function StatusWords({ r }: { r: CheckRequest }) {
-  const st = statusOf(r);
-  if (st === "past") return <span className="muted">—</span>;
-  if (st === "sent") return <span style={{ color: "var(--green-text, #067647)", display: "inline-flex", gap: 6, alignItems: "center" }}><CircleCheck {...ICON} aria-hidden /> Sent {r.sentAt ? day(r.sentAt) : ""}</span>;
-  return <span style={{ color: "var(--red-text, #B42318)", display: "inline-flex", gap: 6, alignItems: "center" }}><TriangleAlert {...ICON} aria-hidden /> Not sent</span>;
+/** A request number in the list: an imported request with several invoice
+ *  numbers shows the first and "+n" (the rest are on the request). */
+function RequestNo({ n }: { n: string }) {
+  const parts = n.split(" · ");
+  const first = parts[0].length > 18 ? `${parts[0].slice(0, 17)}…` : parts[0];
+  return <><code>{first}</code>{parts.length > 1 && <span className="muted" style={{ marginLeft: 4, fontSize: "var(--fs-13)" }}>+{parts.length - 1}</span>}</>;
 }
 
 const blankLine = (entity: string): CheckRequestLine => ({ invoice: "", entity, account: "", sub: "", amount: 0 });
