@@ -87,7 +87,8 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
     doc.text(past ? (l.invoice || "—") : r.number, margin + 6, y + 14, { maxWidth: colEntity - margin - 16 });
     if (anyDesc) doc.text(l.invoice || "—", colDesc, y + 14, { maxWidth: colEntity - colDesc - 10 });
     doc.text(l.entity || r.entity, colEntity, y + 14);
-    doc.text(glAccount(l) || "—", colAcct, y + 14);
+    if (glAccount(l)) doc.text(glAccount(l), colAcct, y + 14);
+    else { muted(9); doc.text("To be coded", colAcct, y + 14); black(false, 10); }
     doc.text(money(l.amount), margin + contentW - 6, y + 14, { align: "right" });
     y += 20;
   });

@@ -645,7 +645,7 @@ function AccountPicker({ chart, account, sub, onChange }: {
   };
   return (
     <div style={{ position: "relative" }}>
-      <input ref={box} value={text} placeholder="6220-8502 or Building Maint." aria-label="Account" style={{ width: "100%" }}
+      <input ref={box} value={text} placeholder="6220-8502 or Building Maint. — blank if unknown" aria-label="Account" style={{ width: "100%" }}
         onFocus={(e) => { setOpen(true); e.currentTarget.select(); }}
         onChange={(e) => { setText(e.target.value); setOpen(true); setActive(0); }}
         onBlur={() => setTimeout(commit, 120)}
