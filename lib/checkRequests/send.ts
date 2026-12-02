@@ -14,7 +14,7 @@ export async function sendToAvid(r: CheckRequest, by: string | null) {
   const pdf = Buffer.from(buildCheckRequestPdf(r));
   const res = await deliverInvoicesToAvid({
     source: "check-request",
-    label: "Check Request",
+    label: "Sky Check Request",
     period: r.number,
     periodLabel: r.number,
     invoices: [{ propertyLabel: `${r.vendorName} (${r.entity})`, fileName: checkRequestFileName(r), pdf }],

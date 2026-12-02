@@ -5462,7 +5462,7 @@ reads "Not sent" and the same button sends it again. A sent request is LOCKED
 (409 on edit, no delete) — it is the record; corrections are made in Avid.
 **The PDF carries a SKYCHECK
 band across its top** ("Paid by check or already paid", owner), prepared by
-and date, "Approved in AvidXchange". **The list keeps every request** (owner: "store all
+and date, "Approved in AvidXchange"; titled SKY CHECK REQUEST (owner), and the Avid email reads "Sky Check Request — <vendor>". **The list keeps every request** (owner: "store all
 the historical requests and let users search and filter"): text search
 (vendor, #, invoice, account, purpose, PO, preparer) plus property, status,
 date range and amount range, with the count and total of what
