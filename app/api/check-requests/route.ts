@@ -8,8 +8,8 @@ import { titleCase } from "@/lib/email/portalEmail";
 import { USERS } from "@/lib/users";
 import { requests, learnVendor } from "@/lib/checkRequests/store";
 import { buildCheckRequestPdf, checkRequestFileName } from "@/lib/checkRequests/pdf";
-import { notifyApprover, sendToAvid } from "@/lib/checkRequests/approval";
-import { cents, isApprover, nextRequestNumber, requestTotal, statusOf, APPROVERS, type CheckRequest, type CheckRequestLine } from "@/lib/checkRequests/types";
+import { sendToAvid } from "@/lib/checkRequests/send";
+import { cents, nextRequestNumber, requestTotal, statusOf, type CheckRequest, type CheckRequestLine } from "@/lib/checkRequests/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,29 +44,17 @@ export async function POST(req: Request) {
   const me = myId ? titleCase(USERS[myId]?.label ?? myId) : null;
   const prior = typeof body.id === "string" && body.id ? await requests.get(body.id) : null;
 
-  // APPROVE → stamp it and send it to AvidXchange. Only its approver (or
-  // admin). A request already approved but not yet at Avid is retried.
-  if (body.action === "approve") {
+  // A request goes to AvidXchange when it is saved; approval happens in Avid.
+  // `action: "send"` retries one that did not get there.
+  if (prior && statusOf(prior) === "sent") {
+    return NextResponse.json({ error: "This request went to AvidXchange — it can no longer be changed." }, { status: 409 });
+  }
+  if (body.action === "send") {
     if (!prior) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    if (statusOf(prior) === "sent") return NextResponse.json({ request: prior, alreadySent: true });
-    if (!prior.approver) return NextResponse.json({ error: "Pick who approves it first." }, { status: 400 });
-    if (myId !== prior.approver && myId !== "admin") {
-      return NextResponse.json({ error: `Only ${APPROVERS[prior.approver]} can approve this request.` }, { status: 403 });
-    }
-    const approved: CheckRequest = statusOf(prior) === "approved" ? prior : {
-      ...prior, status: "approved", approvedBy: me ?? APPROVERS[prior.approver], approvedAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-    };
-    await requests.set(approved.id, approved);
-    const { request, res } = await sendToAvid(approved, me);
-    return NextResponse.json({
-      request,
-      avid: { sent: statusOf(request) === "sent", mailConfigured: res.mailConfigured, inProgress: !!res.inProgress },
-    });
+    const { request, res } = await sendToAvid(prior, me);
+    return NextResponse.json({ request, avid: { sent: statusOf(request) === "sent", mailConfigured: res.mailConfigured, inProgress: !!res.inProgress } });
   }
 
-  if (prior && statusOf(prior) !== "pending") {
-    return NextResponse.json({ error: "This request is approved — it can no longer be changed." }, { status: 409 });
-  }
   const entity = str(body.entity, 12).toUpperCase();
   const lines: CheckRequestLine[] = (Array.isArray(body.lines) ? body.lines : [])
     .map((l: Record<string, unknown>) => ({
@@ -78,7 +66,6 @@ export async function POST(req: Request) {
     }))
     .filter((l: CheckRequestLine) => l.invoice || l.account || l.amount);
   if (!entity) return NextResponse.json({ error: "Pick the entity paying." }, { status: 400 });
-  if (!isApprover(body.approver)) return NextResponse.json({ error: "Pick who approves it — Drew or Greg." }, { status: 400 });
   if (!str(body.vendorName)) return NextResponse.json({ error: "Enter the vendor." }, { status: 400 });
   if (!lines.length) return NextResponse.json({ error: "Add at least one line." }, { status: 400 });
   if (lines.some((l) => !(l.amount > 0))) return NextResponse.json({ error: "Every line needs an amount." }, { status: 400 });
@@ -106,20 +93,16 @@ export async function POST(req: Request) {
     lines,
     total: requestTotal(lines),
     preparedBy: prior?.preparedBy ?? me,
-    approver: body.approver,
     status: "pending",
-    approvedBy: "",
-    approvedAt: null,
     sentAt: null,
     createdAt: prior?.createdAt ?? now,
     updatedAt: now,
   };
   await requests.set(r.id, r);
   await learnVendor(r).catch(() => {});
-  // A new request, or one handed to the other approver, emails its approver.
-  let notified: { ok: boolean; to: string; error?: string } | null = null;
-  if (!prior || prior.approver !== r.approver) notified = await notifyApprover(r).catch((e) => ({ ok: false, to: "", error: String(e) }));
-  return NextResponse.json({ request: r, notified });
+  // Straight to AvidXchange (owner: "follow that workflow of approvals in avid").
+  const { request, res } = await sendToAvid(r, me);
+  return NextResponse.json({ request, avid: { sent: statusOf(request) === "sent", mailConfigured: res.mailConfigured, inProgress: !!res.inProgress } });
 }
 
 export async function DELETE(req: Request) {

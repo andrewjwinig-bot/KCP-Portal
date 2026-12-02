@@ -32,15 +32,12 @@ export type CheckRequest = {
   lines: CheckRequestLine[];
   total: number;
   preparedBy: string | null;
-  /** Who must approve it — Drew or Greg (owner: "would either be DREW or
-   *  GREG … that would determine who receives these submissions"). Older
-   *  requests saved before the approval step carry none. */
-  approver?: Approver;
-  /** pending → approved (stamped) → sent (reached AvidXchange). Absent = pending. */
+  /** pending (saved, not yet at AvidXchange) → sent. Absent = pending.
+   *  Approval happens IN AvidXchange (owner: "send them right to avid to
+   *  follow that workflow of approvals in avid"). */
   status?: CheckRequestStatus;
-  /** The approver's name, stamped when they approve. */
-  approvedBy: string;
-  approvedAt?: string | null;
+  /** Kept for requests saved before the approval step was dropped. */
+  approvedBy?: string;
   sentAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -66,11 +63,8 @@ export type Vendor = {
   oneTime?: boolean;
 };
 
-export type Approver = "drew" | "greg";
-export type CheckRequestStatus = "pending" | "approved" | "sent";
-export const APPROVERS: Record<Approver, string> = { drew: "Drew", greg: "Greg" };
-export const isApprover = (v: unknown): v is Approver => v === "drew" || v === "greg";
-export const statusOf = (r: Pick<CheckRequest, "status">): CheckRequestStatus => r.status ?? "pending";
+export type CheckRequestStatus = "pending" | "sent";
+export const statusOf = (r: Pick<CheckRequest, "status">): CheckRequestStatus => (r.status === "sent" ? "sent" : "pending");
 
 export const cents = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 export const requestTotal = (lines: CheckRequestLine[]) => cents(lines.reduce((s, l) => s + (Number(l.amount) || 0), 0));
