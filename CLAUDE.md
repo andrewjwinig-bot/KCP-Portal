@@ -5428,6 +5428,30 @@ set once on the server from the session, kept on every edit, shown in the
 transfer's modal, on each open advance (banner, Work Queue) and in the
 reminder email's By column. Transfers logged before 12/2/26 carry none.
 
+# Check Requests — /check-requests (the "Request for Check" form)
+
+Owner, 12/2026: "can we add check requests as a feature? … improve it to fit
+the style of our other deliverables"; "our vendor info and # comes from skyline
+and we have like thousands … for now maybe just let user hard code the info …
+ideally … type a vendor name and the list can populate to autofill". Sidebar
+Invoicing → Check Requests; Drew, Marie, Harry, admin (`CHECK_REQUESTS_PAGE`,
+its API gated to it). A request: the entity paying, the vendor (# / name /
+address), due date, coding lines (invoice # or reference, entity, account,
+sub, amount), purpose, PO #, prepared by (the session) / approved by. Numbered
+`CR<entity>-<MMYY>-<nn>` (`nextRequestNumber`). Saved, it is a PDF in the
+invoice look (`lib/checkRequests/pdf.ts` — the condo invoice's teal bands,
+PAY TO with the vendor #, purpose, coding table, sign-off lines, TOTAL box),
+`GET /api/check-requests?id=&pdf=1`. **Vendors are typed or FOUND**: the
+form's vendor search (`searchVendors` — vendor #, then name, then a word of
+the name) reads Skyline's vendor list, imported on the page (**Import Vendor
+List** — Excel / CSV, read by its HEADINGS, a vendor # and a name column,
+address / city / state / zip joined; `vendorsFromRows`) and kept as ONE
+document replaced whole by each import (`check-request-vendors/skyline`),
+plus every vendor typed on a saved request (`check-request-vendors-typed`,
+by vendor #) — a typed vendor fills a missing address but never renames a
+Skyline one (`mergeVendors`). Nothing is emailed yet. Pinned by
+`lib/checkRequests/types.test.ts`.
+
 # Security deposits — check images
 
 - **PARTIAL REFUNDS ARE A DATED TIMELINE AND COME OFF WHAT WE HOLD** (Nancy,

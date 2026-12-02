@@ -68,6 +68,9 @@ export const WEBSITE_LEADS_PAGE = "/website-leads";
 /** Backups of the portal's data (lib/backup) — Drew and admin only: a snapshot
  *  holds every document in the store, K-1s and payroll included. */
 export const BACKUPS_PAGE = "/backups";
+/** Check requests (owner, 12/2026) — the "Request for Check" form as a PDF in
+ *  the invoice look, with a vendor search over Skyline's vendor list. */
+export const CHECK_REQUESTS_PAGE = "/check-requests";
 
 /** The monthly tenant notices — Greg approves and sends them (owner, 11/2026:
  *  "greg should approve … give him access to that page"). Granted on its own,
@@ -140,6 +143,7 @@ export const USERS: Record<UserId, UserDef> = {
       "uo-tax",
       "invoice-history",
       "backups",
+      "check-requests",
     ]),
     allowedPathPrefixes: [
       "/dashboard",
@@ -147,6 +151,7 @@ export const USERS: Record<UserId, UserDef> = {
       BACKUPS_PAGE,
       UO_PAGE,
       INVOICE_HISTORY_PAGE,
+      CHECK_REQUESTS_PAGE,
       "/tracker",
       "/properties",
       "/investors",
@@ -186,6 +191,7 @@ export const USERS: Record<UserId, UserDef> = {
       "bank-rec-tracker",
       "bank-transfers",
       "tenant-statements",
+      "check-requests",
     ]),
     allowedPathPrefixes: [
       "/dashboard",
@@ -195,6 +201,7 @@ export const USERS: Record<UserId, UserDef> = {
       "/tracker",
       "/bank-rec",
       "/bank-transfers",
+      CHECK_REQUESTS_PAGE,
       "/tenant-statements",
       "/reports",
     ],
@@ -230,10 +237,10 @@ export const USERS: Record<UserId, UserDef> = {
     // "financials-budgets": Harry owns the shopping centres' leasing
     // assumptions, which live on the master budget page — without the grant
     // he could not open the page, or save a decision, on work assigned to him.
-    navKeys: new Set([...universalNav, "expenses", "expenses-history", "payroll-invoicer", "investors", "investor-k1", "commissions-retail", "deposits", "bank-transfers", "task-tracker", "base-years", "financials-budgets", "bank-balances", "open-credits", "nnn-quote", "uo-tax", "website-leads"]),
+    navKeys: new Set([...universalNav, "expenses", "expenses-history", "payroll-invoicer", "investors", "investor-k1", "commissions-retail", "deposits", "bank-transfers", "task-tracker", "base-years", "financials-budgets", "bank-balances", "open-credits", "nnn-quote", "uo-tax", "website-leads", "check-requests"]),
     // "/financials/cash-analysis" is Bank Balances — VIEW ONLY for Harry
     // (owner): `canEditCashSheet` keeps the import and reserves to Drew/admin.
-    allowedPathPrefixes: ["/dashboard", "/properties", "/rentroll", "/units", "/expenses", "/investors", "/investor-k1", "/commissions/retail", "/deposits", "/bank-transfers", "/cam-recon", "/tracker", "/financials/budgets", "/financials/cash-analysis", OPEN_CREDITS_PAGE, UO_PAGE, WEBSITE_LEADS_PAGE, "/"],
+    allowedPathPrefixes: ["/dashboard", "/properties", "/rentroll", "/units", "/expenses", "/investors", "/investor-k1", "/commissions/retail", "/deposits", "/bank-transfers", "/cam-recon", "/tracker", "/financials/budgets", "/financials/cash-analysis", OPEN_CREDITS_PAGE, UO_PAGE, WEBSITE_LEADS_PAGE, CHECK_REQUESTS_PAGE, "/"],
     defaultRentRollCategory: "Retail",
     defaultPropertyType: "Retail",
     dashboardScope: { codes: SC_INDIVIDUAL },
@@ -567,6 +574,7 @@ export const SENSITIVE_API_PREFIXES: [apiPrefix: string, pagePrefix: string | st
   ["/api/deposits", "/deposits"],
   ["/api/bank-rec", "/bank-rec"],
   ["/api/bank-transfers", "/bank-transfers"],
+  ["/api/check-requests", CHECK_REQUESTS_PAGE],
   ["/api/debt", "/debt"],
   ["/api/insurance", "/insurance"],
   ["/api/close", "/close"],

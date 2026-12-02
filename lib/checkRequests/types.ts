@@ -1,0 +1,143 @@
+// CHECK REQUESTS (owner, 12/2026: "can we add check requests as a feature? …
+// improve it to fit the style of our other deliverables"). The team's "Request
+// for Check" workbook rebuilt: an entity, a vendor (Skyline's vendor # + name +
+// address), lines coded entity / account / sub-account, a purpose, prepared /
+// approved — drawn as a PDF in the portal's invoice look (`pdf.ts`). Pure and
+// client-safe: the page and the routes share it.
+
+export type CheckRequestLine = {
+  /** Invoice # or reference ("Remb PGW 11/30/25"). */
+  invoice: string;
+  /** Entity the line is coded to — usually the request's own. */
+  entity: string;
+  account: string;   // "6110"
+  sub: string;       // "8501"
+  amount: number;
+};
+
+export type CheckRequest = {
+  id: string;
+  /** CR + entity + MMYY + sequence — CR7010-1226-01. */
+  number: string;
+  entity: string;        // "7010"
+  entityName: string;    // "Parkwood"
+  vendorCode: string;    // Skyline's vendor # ("SH003")
+  vendorName: string;
+  vendorAddress: string; // multi-line
+  dueDate: string;       // YYYY-MM-DD
+  poNumber: string;
+  purpose: string;
+  lines: CheckRequestLine[];
+  total: number;
+  preparedBy: string | null;
+  approvedBy: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Vendor = {
+  code: string;
+  name: string;
+  address: string;
+  /** "skyline" = from the imported Skyline vendor list; "typed" = learned
+   *  from a check request someone saved. */
+  source: "skyline" | "typed";
+};
+
+export const cents = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+export const requestTotal = (lines: CheckRequestLine[]) => cents(lines.reduce((s, l) => s + (Number(l.amount) || 0), 0));
+export const glAccount = (l: Pick<CheckRequestLine, "account" | "sub">) =>
+  [l.account.trim(), l.sub.trim()].filter(Boolean).join("-");
+
+/** The next number for an entity and month: CR7010-1226-01, -02 … */
+export function nextRequestNumber(entity: string, dateISO: string, existing: string[]): string {
+  const mmyy = `${dateISO.slice(5, 7)}${dateISO.slice(2, 4)}`;
+  const base = `CR${entity.trim().toUpperCase()}-${mmyy}-`;
+  const used = existing.filter((n) => n.startsWith(base)).map((n) => Number(n.slice(base.length)) || 0);
+  return `${base}${String(Math.max(0, ...used) + 1).padStart(2, "0")}`;
+}
+
+const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Vendors matching what was typed, best first: an exact vendor #, then the
+ *  # or name starting with it, then a word of the name starting with it, then
+ *  anywhere in the name or address. */
+export function searchVendors(vendors: Vendor[], q: string, limit = 12): Vendor[] {
+  const want = fold(q);
+  if (!want) return [];
+  const code = q.trim().toLowerCase();
+  const scored: { v: Vendor; s: number }[] = [];
+  for (const v of vendors) {
+    const c = v.code.toLowerCase(), n = fold(v.name);
+    let s = 0;
+    if (c === code) s = 100;
+    else if (c.startsWith(code)) s = 80;
+    else if (n.startsWith(want)) s = 70;
+    else if (n.split(" ").some((w) => w.startsWith(want))) s = 55;
+    else if (n.includes(want)) s = 40;
+    else if (fold(v.address).includes(want)) s = 10;
+    if (s) scored.push({ v, s });
+  }
+  return scored
+    .sort((a, b) => b.s - a.s || a.v.name.localeCompare(b.v.name))
+    .slice(0, limit)
+    .map((x) => x.v);
+}
+
+/** Skyline's list and the typed vendors together, one per vendor #. A vendor
+ *  someone typed fills in what the list lacks (an address) but never renames a
+ *  Skyline vendor. */
+export function mergeVendors(skyline: Vendor[], typed: Vendor[]): Vendor[] {
+  const by = new Map<string, Vendor>();
+  for (const v of skyline) by.set(v.code.toUpperCase(), v);
+  for (const v of typed) {
+    const k = v.code.toUpperCase();
+    const s = by.get(k);
+    if (!s) by.set(k, v);
+    else if (!s.address && v.address) by.set(k, { ...s, address: v.address });
+  }
+  return [...by.values()];
+}
+
+/** Rows of Skyline's vendor list (any sheet as a grid of cells) → vendors.
+ *  Read by the HEADINGS — a vendor # column ("Vendor", "Vendor #", "Code",
+ *  "Key") and a name column; address / city / state / zip columns are joined
+ *  where present. With no heading row, a first column that looks like a vendor
+ *  # (letters + digits, no spaces) beside a name is taken. */
+export function vendorsFromRows(rows: unknown[][]): { vendors: Vendor[]; skipped: number } {
+  const txt = (c: unknown) => (c == null ? "" : String(c)).replace(/\s+/g, " ").trim();
+  const grid = rows.map((r) => (r ?? []).map(txt));
+  const isCodeHead = (s: string) => /^(vendor|payee)?\s*(#|no\.?|num(ber)?|code|id|key)$/i.test(s) || /^vendor$/i.test(s);
+  const isNameHead = (s: string) => /name/i.test(s);
+  let head = -1, codeCol = -1, nameCol = -1;
+  for (let r = 0; r < Math.min(grid.length, 25) && head < 0; r++) {
+    const c = grid[r].findIndex(isCodeHead);
+    const n = grid[r].findIndex((s, i) => i !== c && isNameHead(s));
+    if (c >= 0 && n >= 0) { head = r; codeCol = c; nameCol = n; }
+  }
+  const out = new Map<string, Vendor>();
+  let skipped = 0;
+  const codeLike = (s: string) => /^[A-Za-z0-9][A-Za-z0-9&.\-_]{1,14}$/.test(s) && /\d|^[A-Z]{3,}$/.test(s);
+  if (head >= 0) {
+    const h = grid[head];
+    const col = (re: RegExp) => h.findIndex((s) => re.test(s));
+    const addrCols = h.map((s, i) => (/address|addr|street/i.test(s) ? i : -1)).filter((i) => i >= 0);
+    const city = col(/^city/i), state = col(/^st(ate)?$/i), zip = col(/zip|postal/i);
+    for (const row of grid.slice(head + 1)) {
+      const code = row[codeCol] ?? "", name = row[nameCol] ?? "";
+      if (!code && !name) continue;
+      if (!code || !name || isCodeHead(code)) { skipped++; continue; }
+      const street = addrCols.map((i) => row[i]).filter(Boolean).join("\n");
+      const csz = [row[city], [row[state], row[zip]].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+      out.set(code.toUpperCase(), { code, name, address: [street, csz].filter(Boolean).join("\n"), source: "skyline" });
+    }
+  } else {
+    for (const row of grid) {
+      const [code = "", name = ""] = row;
+      if (!code && !name) continue;
+      if (!codeLike(code) || !name || codeLike(name)) { skipped++; continue; }
+      out.set(code.toUpperCase(), { code, name, address: row.slice(2).filter(Boolean).join("\n"), source: "skyline" });
+    }
+  }
+  return { vendors: [...out.values()], skipped };
+}
