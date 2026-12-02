@@ -149,7 +149,8 @@ Anything sent to AP for processing (`kormancommercial@avidbill.com`) as the bill
   every invoice for the pay date has reached AvidXchange, once — checked
   against those invoices (`invoiceTie`: pay less commissions + 401k match +
   employer taxes × the property share); an entry that doesn't tie goes to Drew
-  instead. A MACHINE IMPORT — never theme it. Checked against the 8/28/2026
+  instead. A MACHINE IMPORT — never theme it, and NO $0 ROW (Skyline refuses the file;
+  `importLines` drops a line that came to nothing). Checked against the 8/28/2026
   workbook to the cent; pinned by `skylineEntry.test.ts` (synthetic register).
   **MARKETING IS BILLED ONCE — ON THE ALLOCATED EXPENSES, NEVER ON PAYROLL
   INVOICES** (owner: "i dont want to create a mismatch down the road"): the

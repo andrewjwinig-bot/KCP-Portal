@@ -103,7 +103,10 @@ describe("Skyline payroll entry", () => {
     const e = buildSkylineEntry({ register: reg, match });
     const wb = XLSX.read(skylineEntryXlsx(e), { type: "buffer", cellDates: true });
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true }) as unknown[][];
-    expect(rows).toHaveLength(39);
+    // Every non-zero line, and never a $0 row — Skyline refuses the file with one.
+    expect(rows).toHaveLength(e.lines.filter((l) => Math.abs(l.amount) >= 0.005).length);
+    expect(rows.length).toBeLessThan(39);
+    expect(rows.every((r) => Number(r[7]) !== 0)).toBe(true);
     expect(rows[0].slice(0, 4)).toEqual(["JRNL", 2000, "0110-0000", "MJ"]);
     expect((rows[0][4] as Date).toISOString().slice(0, 10)).toBe("2026-08-28");
     expect(rows[0][6]).toBe("PR082");
