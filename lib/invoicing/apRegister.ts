@@ -38,7 +38,7 @@ const money = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDi
 const plain = (n: number) => money(n).slice(1);
 
 /** The email (pure — exported for the preview / test). */
-export function registerEmail(o: { label?: string; periodLabel: string; rows: RegisterRow[]; held?: HeldRow[]; by?: string | null }) {
+export function registerEmail(o: { label?: string; periodLabel: string; rows: RegisterRow[]; held?: HeldRow[]; by?: string | null; vendorCode?: string }) {
   const held = (o.held ?? []).filter((h) => h.amount > 0);
   const label = o.label ?? "Allocated Expenses";
   const total = o.rows.reduce((t, r) => t + r.amount, 0);
@@ -47,7 +47,7 @@ export function registerEmail(o: { label?: string; periodLabel: string; rows: Re
     subject: `${label} register: ${o.periodLabel} · ${n} invoice${n === 1 ? "" : "s"} · ${money(total)}`,
     eyebrow: "AvidXchange register",
     title: label,
-    lead: `${o.periodLabel} · ${n} invoice${n === 1 ? "" : "s"}, each sent as its own email to AvidXchange. Match each one below.`,
+    lead: `${o.periodLabel} · ${n} invoice${n === 1 ? "" : "s"}, each sent as its own email to AvidXchange${o.vendorCode ? `, vendor ${o.vendorCode}` : ""}. Match each one below.`,
     figure: { value: money(total), label: "Total billed" },
     rows: [],
     table: {
@@ -194,7 +194,7 @@ export function registerPdf(label: string, periodLabel: string, rows: RegisterRo
 
 /** Send the register for a send, once. Never throws — the send has already
  *  happened; a failed register is logged and retried on the next run. */
-export async function sendApRegister(o: RegisterFlow & { period: string; periodLabel: string; rows: RegisterRow[]; held?: HeldRow[]; by?: string | null }): Promise<boolean> {
+export async function sendApRegister(o: RegisterFlow & { period: string; periodLabel: string; rows: RegisterRow[]; held?: HeldRow[]; by?: string | null; vendorCode?: string }): Promise<boolean> {
   const dedup = `${o.source}-register`;
   try {
     if (!o.rows.length || !isMailConfigured()) return false;

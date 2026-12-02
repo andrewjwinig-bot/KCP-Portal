@@ -48,7 +48,7 @@ import { getAllocLedger, saveAllocLedger } from "./carryoverStore";
 import { reconcileAllocation } from "./tieOut";
 import { recordAllocationRun } from "./runStore";
 import { buildAllocExportXlsx, type AllocExportRow } from "./export";
-import { buildAllocInvoicePdf, makeAllocInvoiceId, type AllocLineItem } from "./invoice";
+import { ALLOC_VENDOR_CODE, buildAllocInvoicePdf, makeAllocInvoiceId, type AllocLineItem } from "./invoice";
 import JSZip from "jszip";
 import { reportAlreadySent, markReportSent } from "@/lib/invoicing/reportSent";
 import { markTaskComplete } from "@/lib/tracker/completionStore";
@@ -731,7 +731,7 @@ export async function sendAllocation(period: string, by?: string | null): Promis
       if (await reportAlreadySent("allocated", period)) {
         delivered = true; // already fully sent on a prior run
         // The register keeps its own record — sent now only if it never went.
-        await sendApRegister({ source: "allocated", label: "Allocated Expenses", period, periodLabel: billedOf(res).billedLabel || period, rows: batches.flatMap(registerRows), held: heldRowsFor(batches), by }).catch(() => {});
+        await sendApRegister({ source: "allocated", label: "Allocated Expenses", vendorCode: ALLOC_VENDOR_CODE, period, periodLabel: billedOf(res).billedLabel || period, rows: batches.flatMap(registerRows), held: heldRowsFor(batches), by }).catch(() => {});
       } else {
         // Zip of all invoice PDFs — for the team's records only (never to Avid).
         let archiveZip: Buffer | null = null;
@@ -751,6 +751,7 @@ export async function sendAllocation(period: string, by?: string | null): Promis
         const result = await deliverInvoicesToAvid({
           source: "allocated",
           label: "Allocated Expenses",
+          vendorCode: ALLOC_VENDOR_CODE,
           period,
           periodLabel: billedOf(res).billedLabel || undefined,
           invoices,
@@ -767,7 +768,7 @@ export async function sendAllocation(period: string, by?: string | null): Promis
         if (result.allDelivered) {
           await markReportSent("allocated", period, AVID_TO);
           // AP's register — every invoice # and amount, to match against Avid.
-          await sendApRegister({ source: "allocated", label: "Allocated Expenses", period, periodLabel: billedOf(res).billedLabel || period, rows: batches.flatMap(registerRows), held: heldRowsFor(batches), by });
+          await sendApRegister({ source: "allocated", label: "Allocated Expenses", vendorCode: ALLOC_VENDOR_CODE, period, periodLabel: billedOf(res).billedLabel || period, rows: batches.flatMap(registerRows), held: heldRowsFor(batches), by });
         }
       }
     } catch { /* best-effort */ }
