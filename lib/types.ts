@@ -32,6 +32,10 @@ export type AllocationEmployee = {
    * Optional grouping map: group name -> fraction (how marketing alloc splits across groups)
    */
   marketingToGroups?: Record<string, number>;
+  /** The payroll budget's ENTITY split (fractions of 1), for the Skyline
+   *  payroll entry's cost pools — a building-level row cannot say what was
+   *  Marketing. Absent on workbook rows (their columns map directly). */
+  pools?: Partial<Record<"lik" | "niLlc" | "jv3" | "sc" | "ow" | "marketing" | "other", number>>;
 
   // These fields are attached after merging with payroll parse results
   payrollName?: string | null;

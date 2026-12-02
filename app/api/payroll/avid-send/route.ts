@@ -15,6 +15,7 @@ import { deliverInvoicesToAvid } from "@/lib/invoicing/avidDelivery";
 import { budgetUser } from "@/lib/financials/budgets/currentUser";
 import { USERS } from "@/lib/users";
 import { readFile } from "fs/promises";
+import { sendSkylineEntry } from "../../../../lib/payroll/skylineEntrySend";
 import path from "path";
 
 // A send is one email per invoice — it must not be cut off midway (bug audit 11/2026).
@@ -93,6 +94,8 @@ export async function POST(req: Request) {
     });
     if (!body.force && (await reportAlreadySent(DEDUP, payDate))) {
       await sendRegister(null).catch(() => {});
+      // The Skyline entry keeps its own record — a retry sends it only if it never went.
+      await sendSkylineEntry(payDate, total).catch(() => {});
       return NextResponse.json({ sent: false, reason: "already-sent", byProperty, total, invoiceCount: invoices.length, sentAt });
     }
 
@@ -159,6 +162,9 @@ export async function POST(req: Request) {
       await markReportSent(DEDUP, payDate, AVID_TO);
       // AP's register — every invoice # and amount, to match against Avid.
       await sendRegister(sender ? USERS[sender]?.label ?? sender : null);
+      // Marie and Randy's payroll entry for Skyline (owner: "as soon as the
+      // invoices go to avid"), checked against these invoices.
+      await sendSkylineEntry(payDate, total).catch((e) => console.warn(`[payroll avid-send] Skyline entry for ${payDate} not sent:`, e?.message ?? e));
     }
 
     return NextResponse.json({ sent: result.emailed, byProperty, total, invoiceCount: (result.avidSent + result.alreadySent) || invoices.length, sentAt });

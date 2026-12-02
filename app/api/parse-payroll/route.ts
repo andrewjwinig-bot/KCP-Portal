@@ -6,6 +6,7 @@ import { invoicerAllocation } from "../../../lib/allocation/invoicerAllocation";
 import { parsePayrollRegisterExcel } from "../../../lib/payroll/parsePayrollRegisterExcel";
 import { buildInvoices } from "../../../lib/invoicing/buildInvoices";
 import { reconcilePayroll } from "../../../lib/payroll/tieOut";
+import { buildAndStoreSkylineEntry } from "../../../lib/payroll/skylineEntrySend";
 import type { AllocationEmployee } from "../../../lib/types";
 
 /** Strip "Default - #N" suffix, normalize whitespace, convert to Title Case. */
@@ -56,6 +57,13 @@ export async function POST(req: Request) {
 
     // Tie-out: does the allocation add back up to the register?
     const tieOut = reconcilePayroll(payroll, allocation, invoices);
+
+    // The payroll entry for Skyline, from the same register — kept, and
+    // emailed to Marie and Randy once the invoices reach AvidXchange.
+    const skyline = await buildAndStoreSkylineEntry(payrollBuf).catch((e) => {
+      console.warn("[parse-payroll] Skyline entry not built:", e?.message ?? e);
+      return null;
+    });
 
     // Also build a merged employee list for the UI (shows match status + amounts per employee)
     const payrollEmployees = payroll.employees;
@@ -122,6 +130,7 @@ export async function POST(req: Request) {
       properties,
       tieOut,
       allocationSource,
+      skylineEntry: skyline ? { periodCode: skyline.periodCode, ties: skyline.ties, total: skyline.debits, notes: skyline.notes } : null,
     });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message ?? String(err) }, { status: 500 });
