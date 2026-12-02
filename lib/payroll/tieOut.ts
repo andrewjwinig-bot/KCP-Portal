@@ -112,6 +112,8 @@ export function reconcilePayroll(
     offAllocation,
     delta: r2(delta),
     unexplained: r2(unexplained),
-    ties: Math.abs(unexplained) < 1,
+    // To the cent against the register (owner: "shouldnt be off the summary
+    // report even by $0.01 … they should be exact matches").
+    ties: Math.round(unexplained * 100) === 0,
   };
 }
