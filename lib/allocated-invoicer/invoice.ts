@@ -104,7 +104,7 @@ export function buildAllocInvoicePdf(args: BuildAllocInvoicePdfArgs): Blob {
   doc.setTextColor(0, 0, 0);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
-  doc.text("LIK Management Inc", margin, 60);
+  doc.text("LIK Management Inc - Clearing", margin, 60);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.text("8 Neshaminy Interplex; Suite 400", margin, 78);

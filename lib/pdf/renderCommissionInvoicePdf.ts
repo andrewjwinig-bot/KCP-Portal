@@ -133,7 +133,7 @@ export async function renderCommissionInvoicePdf(input: CommissionInvoiceInput):
   }
 
   // ── 1. Company header ──────────────────────────────────────────────────
-  drawText(page, "LIK Management Inc",               margin, 44, bold,    18, black);
+  drawText(page, "LIK Management Inc - Clearing",    margin, 44, bold,    18, black);
   drawText(page, "8 Neshaminy Interplex; Suite 400", margin, 66, regular, 10, dark);
   drawText(page, "Trevose, PA  19053",               margin, 80, regular, 10, dark);
 

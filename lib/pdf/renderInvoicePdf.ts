@@ -109,7 +109,7 @@ export async function renderInvoicePdf(input: InvoicePdfInput): Promise<Uint8Arr
   const payDate   = payroll.payDate ?? "";
 
   // ── 1. Company header (top-left) ────────────────────────────────────────────
-  drawText(page, "LIK Management Inc",             margin, 38,  bold,    18, black);
+  drawText(page, "LIK Management Inc - Clearing",  margin, 38,  bold,    18, black);
   drawText(page, "8 Neshaminy Interplex; Suite 400", margin, 60,  regular, 10, dark);
   drawText(page, "Trevose, PA  19053",              margin, 74,  regular, 10, dark);
 
