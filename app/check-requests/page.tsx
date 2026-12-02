@@ -311,7 +311,8 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
   const [vendorName, setVendorName] = useState(item?.vendorName ?? "");
   const [vendorAddress, setVendorAddress] = useState(item?.vendorAddress ?? "");
   const [dueDate, setDueDate] = useState(item?.dueDate ?? "");
-  const [poNumber, setPoNumber] = useState(item?.poNumber ?? "");
+  // No PO # on the form (owner); one on a past request is kept and still prints.
+  const poNumber = item?.poNumber ?? "";
   const [purpose, setPurpose] = useState(item?.purpose ?? "");
   const status = item ? statusOf(item) : "pending";
   // The invoice # is the request's own number — the one AvidXchange books it
@@ -489,16 +490,10 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
             </div>
           </Field>
 
-          <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr) 200px" }}>
           <Field label="Purpose of payment">
             <textarea value={purpose} rows={1} style={{ width: "100%", minHeight: 42, resize: "vertical" }} placeholder="Reimburse gas bill paid by Shake 4 U ($32.98) — 11/14 – 11/30, half of the bill"
               onChange={(e) => { dirty.current = true; setPurpose(e.target.value); }} />
           </Field>
-
-            <Field label="PO #">
-              <input value={poNumber} onChange={(e) => { dirty.current = true; setPoNumber(e.target.value); }} style={{ width: "100%" }} />
-            </Field>
-          </div>
           </fieldset>
 
           {err && <StatusBanner compact tone="danger" title="Couldn&apos;t save">{err}</StatusBanner>}
