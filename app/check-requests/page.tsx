@@ -41,7 +41,7 @@ const ENTITIES: { code: string; name: string; group: string }[] = [
 const ENTITY_GROUPS = ["Office", "Retail", "Residential", "LIK & Other"];
 
 /** A property dropdown in the portal's format: grouped, "7010 · Parkwood". */
-type SortKey = "number" | "date" | "vendor" | "description" | "total" | "by";
+type SortKey = "date" | "vendor" | "description" | "total" | "by";
 
 function EntitySelect({ value, onChange, brand, ariaLabel, allLabel }: { value: string; onChange: (v: string) => void; brand?: boolean; ariaLabel: string; allLabel?: string }) {
   return (
@@ -193,7 +193,6 @@ export default function CheckRequestsPage() {
     });
     const val = (r: CheckRequest): string | number => {
       switch (sort.key) {
-        case "number": return r.number;
         case "date": return r.createdAt;
         case "vendor": return r.vendorName.toLowerCase();
         case "description": return r.purpose.toLowerCase();
@@ -313,8 +312,7 @@ export default function CheckRequestsPage() {
           <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 920 }}>
             <thead>
               <tr>
-                <SortTh k="number" sort={sort} setSort={setSort} left>Request #</SortTh>
-                <SortTh k="date" sort={sort} setSort={setSort} left firstDir={-1}>Date</SortTh>
+                <SortTh k="date" sort={sort} setSort={setSort} left firstDir={-1}>Request #</SortTh>
                 <SortTh k="vendor" sort={sort} setSort={setSort} left>Vendor</SortTh>
                 <SortTh k="description" sort={sort} setSort={setSort} left>Description</SortTh>
                 <SortTh k="total" sort={sort} setSort={setSort} firstDir={-1}>Total</SortTh>
@@ -327,9 +325,9 @@ export default function CheckRequestsPage() {
                 <tr key={r.id} className="task-row" style={{ cursor: "pointer" }} onClick={() => setEditing(r)}>
                   <td style={{ ...tdL, width: "1%", whiteSpace: "nowrap" }}>
                     <RequestNo n={r.number} />
+                    <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 2 }}>{day(r.createdAt)}</div>
                     {statusOf(r) === "pending" && <div style={{ color: "var(--red-text, #B42318)", fontSize: "var(--fs-13)", display: "flex", gap: 4, alignItems: "center", marginTop: 2 }}><TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> Not sent</div>}
                   </td>
-                  <td style={{ ...tdL, whiteSpace: "nowrap" }}>{day(r.createdAt)}</td>
                   <td style={tdL}>
                     <div style={{ fontWeight: 600 }}>{r.vendorName}</div>
                     <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{[r.vendorCode, propertyLabel(r.entity, r.entityName)].filter(Boolean).join(" · ")}</div>
