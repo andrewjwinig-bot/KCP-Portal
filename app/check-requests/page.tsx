@@ -19,7 +19,7 @@ import { propertyLabel } from "@/app/components/HeaderSelect";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import { pickInto } from "@/app/components/pickFiles";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
-import { requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestLine, type Vendor } from "@/lib/checkRequests/types";
+import { nextRequestNumber, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestLine, type Vendor } from "@/lib/checkRequests/types";
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -237,7 +237,7 @@ export default function CheckRequestsPage() {
       </div>
 
       {editing && (
-        <RequestModal hasVendors={(meta?.count ?? 0) > 0} item={editing === "new" ? null : editing} onClose={() => setEditing(null)}
+        <RequestModal existingNumbers={list.map((r) => r.number)} hasVendors={(meta?.count ?? 0) > 0} item={editing === "new" ? null : editing} onClose={() => setEditing(null)}
           onSaved={(r) => { setList((cur) => [r, ...(cur ?? []).filter((x) => x.id !== r.id)]); setEditing(r); reload(); }}
           onDeleted={(id) => { setList((cur) => (cur ?? []).filter((x) => x.id !== id)); setEditing(null); }} />
       )}
@@ -254,8 +254,10 @@ function StatusWords({ r }: { r: CheckRequest }) {
 
 const blankLine = (entity: string): CheckRequestLine => ({ invoice: "", entity, account: "", sub: "", amount: 0 });
 
-function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
+function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onDeleted }: {
   item: CheckRequest | null;
+  /** Every request # on file — a new request previews the number it will get. */
+  existingNumbers: string[];
   /** Any vendor to search (Skyline's list or one typed before) — the search
    *  box is hidden until there is (owner: "until then its just a dead box"). */
   hasVendors: boolean;
@@ -271,6 +273,12 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
   const [poNumber, setPoNumber] = useState(item?.poNumber ?? "");
   const [purpose, setPurpose] = useState(item?.purpose ?? "");
   const status = item ? statusOf(item) : "pending";
+  // The invoice # is the request's own number — the one AvidXchange books it
+  // under (owner: "why is Invoice # still an entry and not hardcoded?"). A new
+  // request previews the number it will get; a change of entity re-numbers it.
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const invoiceNo = item && item.entity === entity.trim().toUpperCase() ? item.number
+    : entity ? nextRequestNumber(entity, today, existingNumbers) : "";
   const locked = status !== "pending";
   const [confirmSend, setConfirmSend] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "warning" | "danger"; title: string; text: string } | null>(null);
@@ -401,7 +409,8 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
               <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 640 }}>
                 <thead>
                   <tr>
-                    <th style={thL}>Invoice # / Reference</th>
+                    <th style={thL}>Invoice #</th>
+                    <th style={thL}>Description</th>
                     <th style={thL}>Entity</th>
                     <th style={thL}>Account</th>
                     <th style={th}>Amount</th>
@@ -411,7 +420,8 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
                 <tbody>
                   {lines.map((l, i) => (
                     <tr key={i}>
-                      <td style={{ ...tdL, padding: "6px 4px" }}><input value={l.invoice} placeholder="Remb PGW 11/30/25" onChange={(e) => setLine(i, { invoice: e.target.value })} style={{ width: "100%" }} /></td>
+                      <td style={{ ...tdL, padding: "6px 8px", width: 130, whiteSpace: "nowrap" }}>{invoiceNo ? <code>{invoiceNo}</code> : <span className="muted">—</span>}</td>
+                      <td style={{ ...tdL, padding: "6px 4px" }}><input value={l.invoice} placeholder="Remb PGW 11/30/25" aria-label="Description" onChange={(e) => setLine(i, { invoice: e.target.value })} style={{ width: "100%" }} /></td>
                       <td style={{ ...tdL, padding: "6px 8px", width: 70, whiteSpace: "nowrap" }}>{entity ? <code>{entity.trim().toUpperCase()}</code> : <span className="muted">—</span>}</td>
                       <td style={{ ...tdL, padding: "6px 4px", width: 300 }}>
                         <AccountPicker chart={chart} account={l.account} sub={l.sub}
@@ -426,7 +436,7 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
                     </tr>
                   ))}
                   <tr>
-                    <td style={{ ...tdL, borderTop: "2px solid var(--border)" }} colSpan={3}>
+                    <td style={{ ...tdL, borderTop: "2px solid var(--border)" }} colSpan={4}>
                       <button type="button" className="btn sm" onClick={() => { dirty.current = true; setLines((cur) => [...cur, { ...blankLine(entity.trim().toUpperCase()), amount: "" }]); }}>
                         <Plus {...ICON} aria-hidden /> Add Line
                       </button>

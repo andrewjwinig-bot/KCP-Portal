@@ -67,7 +67,9 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   // Coding table.
   const colEntity = margin + contentW - 250, colAcct = margin + contentW - 170;
   band(margin, y, contentW, 18); white();
-  doc.text("INVOICE # / REFERENCE", margin + 6, y + 13);
+  const colDesc = margin + 100;
+  doc.text("INVOICE #", margin + 6, y + 13);
+  doc.text("DESCRIPTION", colDesc, y + 13);
   doc.text("ENTITY", colEntity, y + 13);
   doc.text("ACCOUNT", colAcct, y + 13);
   doc.text("AMOUNT", margin + contentW - 6, y + 13, { align: "right" });
@@ -76,7 +78,8 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   r.lines.forEach((l, i) => {
     if (i % 2 === 1) { doc.setFillColor(246, 248, 250); doc.rect(margin, y, contentW, 20, "F"); }
     black(false, 10);
-    doc.text(l.invoice || "—", margin + 6, y + 14, { maxWidth: colEntity - margin - 16 });
+    doc.text(r.number, margin + 6, y + 14);
+    doc.text(l.invoice || "—", colDesc, y + 14, { maxWidth: colEntity - colDesc - 10 });
     doc.text(l.entity || r.entity, colEntity, y + 14);
     doc.text(glAccount(l) || "—", colAcct, y + 14);
     doc.text(money(l.amount), margin + contentW - 6, y + 14, { align: "right" });
