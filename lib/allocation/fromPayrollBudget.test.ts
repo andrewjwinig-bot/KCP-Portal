@@ -26,6 +26,13 @@ describe("the invoicer's allocation from the payroll budget", () => {
     expect(s["9510"] ?? 0).toBe(0); // SC office basis is Alt, 9510 at 0
   });
 
+  it("Marketing stays its own column, never spread to the buildings (billed on the Allocated Expenses)", () => {
+    const e = doc.employees.find((x) => (x.alloc?.marketing || 0) > 0)!;
+    const s = employeeShares(doc, e);
+    expect(s.Marketing).toBeCloseTo((e.alloc.marketing || 0) / 100, 6);
+    expect(sum(s)).toBeCloseTo(1, 4);
+  });
+
   it("Harry leaves Middletown off (the accepted ~95%)", () => {
     const e = doc.employees.find((x) => x.id === "feldman-harry")!;
     expect(sum(employeeShares(doc, e))).toBeCloseTo(0.95, 6);

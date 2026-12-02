@@ -38,6 +38,8 @@ export type PayrollTieOut = {
   allocatedTotal: number;
   /** Commissions & other pay excluded from allocation by design. */
   excludedTotal: number;
+  /** The Marketing share — billed on the Allocated Expenses invoices, not here. */
+  marketingTotal: number;
   /** Employees with no allocation row — their comp never lands anywhere. */
   unmatched: UnmatchedEmployee[];
   unmatchedTotal: number;
@@ -67,6 +69,9 @@ export function reconcilePayroll(
   const unmatched: UnmatchedEmployee[] = [];
   const offAllocation: OffAllocationEmployee[] = [];
   let acceptedShortfall = 0;
+  // The Marketing share is billed on the Allocated Expenses invoices (2000's
+  // 7110-9301), never on payroll invoices — not a leak.
+  let marketingTotal = 0;
 
   for (const e of payroll.employees) {
     const comp = allocatableComp(e);
@@ -78,7 +83,10 @@ export function reconcilePayroll(
       if (comp) { unmatched.push({ name: e.name, employeeId: e.employeeId != null ? String(e.employeeId) : undefined, amount: r2(comp) }); unmatchedTotal += comp; }
       continue;
     }
-    const pctSum = allocationPctSum(a.top || a.allocations || {});
+    const topMap = a.top || a.allocations || {};
+    const pctSum = allocationPctSum(topMap);
+    const mk = Object.entries(topMap).filter(([k]) => /marketing/i.test(k)).reduce((t, [, v]) => t + (Number(v) || 0), 0);
+    if (mk) marketingTotal += comp * (Object.values(topMap).some((v) => Number(v) > 1.5) ? mk / 100 : mk);
     if (comp && Math.abs(pctSum - 1) > 0.01) {
       const accepted = isAcceptedFeldman(a.name, pctSum);
       const shortfall = comp * (1 - pctSum); // + = under-allocated, − = over-allocated
@@ -92,12 +100,13 @@ export function reconcilePayroll(
   // Everything that didn't land on a building EXCEPT accepted variances (the
   // documented Feldman/Middletown gap). Unmatched employees and off-100%
   // allocations are NOT accepted — they keep the tie-out red.
-  const unexplained = delta - acceptedShortfall;
+  const unexplained = delta - acceptedShortfall - marketingTotal;
 
   return {
     sourceTotal: r2(sourceTotal),
     allocatedTotal: r2(allocatedTotal),
     excludedTotal: r2(excludedTotal),
+    marketingTotal: r2(marketingTotal),
     unmatched,
     unmatchedTotal: r2(unmatchedTotal),
     offAllocation,

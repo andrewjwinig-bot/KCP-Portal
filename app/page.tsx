@@ -739,6 +739,7 @@ export default function Page() {
         <StatusBanner tone={tieOut.ties ? "success" : "danger"} title={tieOut.ties ? "Allocation ties to the register" : "Allocation does not tie to the register"}>
           Register <b>{money(tieOut.sourceTotal)}</b> · Allocated <b>{money(tieOut.allocatedTotal)}</b>
           {tieOut.excludedTotal ? <> · Excluded <b>{money(tieOut.excludedTotal)}</b></> : null}
+          {tieOut.marketingTotal ? <> · Marketing <b>{money(tieOut.marketingTotal)}</b> (billed on the Allocated Expenses)</> : null}
           {!tieOut.ties && (
             <div style={{ marginTop: 6, color: "var(--c-b91c1c)", fontWeight: 700 }}>
               {money(Math.abs(tieOut.unexplained))} of payroll isn’t allocated to any building and isn’t explained — fix the allocation before sending to Avid.

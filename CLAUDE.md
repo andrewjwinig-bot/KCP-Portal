@@ -142,6 +142,15 @@ Anything sent to AP for processing (`kormancommercial@avidbill.com`) as the bill
   employer taxes × the property share); an entry that doesn't tie goes to Drew
   instead. A MACHINE IMPORT — never theme it. Checked against the 8/28/2026
   workbook to the cent; pinned by `skylineEntry.test.ts` (synthetic register).
+  **MARKETING IS BILLED ONCE — ON THE ALLOCATED EXPENSES, NEVER ON PAYROLL
+  INVOICES** (owner: "i dont want to create a mismatch down the road"): the
+  entry posts Alison's Marketing share to 2000's 7110-9301, which the
+  Allocated Expenses invoices bill to the properties; the payroll invoices
+  skip the "Marketing" column. Budget rows (2027+) keep Marketing as that same
+  column (`employeeShares`) — spreading it to the buildings billed it twice —
+  and the invoicer's tie-out counts it as `marketingTotal` ("billed on the
+  Allocated Expenses"), not unexplained. Pinned by `skylineEntry.test.ts`
+  (the entry's `invoiced` equals `buildInvoices` on the same payroll).
 
 - **No separate "2000 G&A GL" import reminder** (owner): 2000 is one of the GLs the General Ledger row already counts (`outstandingGlUploads`), and importing it there sends the Allocated Expenses on its own.
 

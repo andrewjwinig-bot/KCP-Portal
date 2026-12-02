@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 import { buildSkylineEntry, ENTRY_LINES, invoiceTie, periodCodeOf, poolOfKey, readRegister, readRegisterGrid, skylineEntryXlsx } from "./skylineEntry";
-import type { AllocationEmployee } from "../types";
+import type { AllocationEmployee, AllocationTable, PayrollParseResult } from "../types";
+import { buildInvoices } from "../invoicing/buildInvoices";
+import { reconcilePayroll } from "./tieOut";
 
 // A synthetic Payroll Register (By Pay Statements) in the export's layout:
 // Pay Type | Hrs | Rate | Amt · Deductions | EE Amt | ER Amt · Taxes | Amt ·
@@ -113,5 +115,40 @@ describe("Skyline payroll entry", () => {
     XLSX.utils.book_append_sheet(wb, ws, "report");
     const r = readRegister(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer);
     expect(r.people).toHaveLength(2);
+  });
+
+  it("equals what the payroll invoices bill — Marketing on the Allocated Expenses, not twice", () => {
+    // Workbook-style rows: Alex 50% LIK, 25% Marketing, 25% Building 1 (3610);
+    // Bea split straight to buildings, commissions excluded from her invoices.
+    const table: AllocationTable = {
+      employees: [
+        { name: "Alex Able", employeeId: "1", recoverable: false, top: { "2010": 0.5, Marketing: 0.25, "3610": 0.25 }, allocations: { "2010": 0.5, Marketing: 0.25, "3610": 0.25 }, marketingToGroups: {} },
+        { name: "Bea Baker", employeeId: "2", recoverable: true, top: { "4050": 0.5, "1100": 0.5 }, allocations: { "4050": 0.5, "1100": 0.5 }, marketingToGroups: {} },
+      ],
+      prs: { salaryREC: {}, salaryNR: {} },
+      propertyMeta: {},
+    };
+    const payroll: PayrollParseResult = {
+      payDate: "08/28/2026",
+      totals: { salaryAmt: 2800, overtimeAmt: 0, overtimeHours: 0, holAmt: 0, holHours: 0, er401kAmt: 50, otherAmt: 0, taxesErAmt: 230 },
+      employees: [
+        { name: "Alex Able", employeeId: "1", salaryAmt: 2000, overtimeAmt: 0, overtimeHours: 0, holAmt: 0, holHours: 0, er401kAmt: 50, otherAmt: 0, taxesErAmt: 150 },
+        { name: "Bea Baker", employeeId: "2", salaryAmt: 800, overtimeAmt: 0, overtimeHours: 0, holAmt: 0, holHours: 0, er401kAmt: 0, otherAmt: 0, taxesErAmt: 80, exclusions: [{ label: "Commission", amount: 200 }] },
+      ],
+    } as PayrollParseResult;
+    const invoices = buildInvoices(payroll, table);
+    const billed = invoices.reduce((t, i) => t + (i.total || 0), 0);
+    const byId = new Map(table.employees.map((e) => [String(e.employeeId), e]));
+    const e = buildSkylineEntry({ register: reg, match: (p) => byId.get(p.employeeId ?? "") });
+    // Alex 2,200 × 75% (not Marketing) + Bea (800 + 80) = 1,650 + 880
+    expect(Math.round(billed * 100) / 100).toBe(2530);
+    expect(e.invoiced).toBe(2530);
+    expect(invoiceTie(e, billed)?.ties).toBe(true);
+    // The entry posts the Marketing share to 7110 (billed on the Allocated Expenses).
+    expect(e.lines.find((l) => l.account === "7110-9301")?.amount).toBe(500);
+    // And the invoicer's own tie-out no longer calls it unexplained.
+    const t = reconcilePayroll(payroll, table, invoices);
+    expect(t.marketingTotal).toBe(550);
+    expect(t.ties).toBe(true);
   });
 });
