@@ -40,6 +40,9 @@ export type CheckRequest = {
   /** Kept for requests saved before the approval step was dropped. */
   approvedBy?: string;
   sentAt?: string | null;
+  /** Where a past request came from — the workbook and sheet in Marie's
+   *  Check Requests folder (`legacy.ts`). Never sent to AvidXchange. */
+  importedFrom?: { file: string; sheet: string; folder?: string; at: string; by: string | null };
   createdAt: string;
   updatedAt: string;
 };
@@ -64,8 +67,9 @@ export type Vendor = {
   oneTime?: boolean;
 };
 
-export type CheckRequestStatus = "pending" | "sent";
-export const statusOf = (r: Pick<CheckRequest, "status">): CheckRequestStatus => (r.status === "sent" ? "sent" : "pending");
+/** past = one of Marie's requests from before the portal, imported for reference. */
+export type CheckRequestStatus = "pending" | "sent" | "past";
+export const statusOf = (r: Pick<CheckRequest, "status">): CheckRequestStatus => (r.status === "sent" || r.status === "past" ? r.status : "pending");
 
 export const cents = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 export const requestTotal = (lines: CheckRequestLine[]) => cents(lines.reduce((s, l) => s + (Number(l.amount) || 0), 0));

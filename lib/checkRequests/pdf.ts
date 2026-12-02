@@ -22,13 +22,15 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
 
   // SKYCHECK across the very top — tells AP in AvidXchange / Skyline it is
   // paid by check or already paid (owner).
+  // A past request (Marie's, imported) says so instead.
+  const past = r.status === "past";
   band(margin, 18, contentW, 22); white(13);
-  doc.text("SKYCHECK", margin + 10, 33.5);
-  white(9); doc.text("Paid by check or already paid", margin + contentW - 10, 33, { align: "right" });
+  doc.text(past ? "PAST REQUEST" : "SKYCHECK", margin + 10, 33.5);
+  white(9); doc.text(past ? `Imported from ${r.importedFrom?.file ?? "the Check Requests folder"}` : "Paid by check or already paid", margin + contentW - 10, 33, { align: "right", maxWidth: contentW - 140 });
 
   // Title + the paying entity.
   doc.setFont("helvetica", "bold"); doc.setFontSize(24); doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
-  doc.text("SKY CHECK REQUEST", pageW - margin, 62, { align: "right" });
+  doc.text(past ? "CHECK REQUEST" : "SKY CHECK REQUEST", pageW - margin, 62, { align: "right" });
   // One line always: a long property name shrinks rather than wrapping into the address.
   const ent = `${r.entity}${r.entityName ? ` · ${r.entityName}` : ""}`;
   let fs = 15; black(true, fs);
@@ -69,7 +71,8 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   band(margin, y, contentW, 18); white();
   // The Purpose says what it is for, so a line carries no description of its
   // own (owner: "seems like the same thing"); one saved before still prints.
-  const anyDesc = r.lines.some((l) => l.invoice.trim());
+  // A past request's INVOICE# is what Marie typed on the line.
+  const anyDesc = !past && r.lines.some((l) => l.invoice.trim());
   const colDesc = margin + 100;
   doc.text("INVOICE #", margin + 6, y + 13);
   if (anyDesc) doc.text("DESCRIPTION", colDesc, y + 13);
@@ -81,7 +84,7 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   r.lines.forEach((l, i) => {
     if (i % 2 === 1) { doc.setFillColor(246, 248, 250); doc.rect(margin, y, contentW, 20, "F"); }
     black(false, 10);
-    doc.text(r.number, margin + 6, y + 14);
+    doc.text(past ? (l.invoice || "—") : r.number, margin + 6, y + 14, { maxWidth: colEntity - margin - 16 });
     if (anyDesc) doc.text(l.invoice || "—", colDesc, y + 14, { maxWidth: colEntity - colDesc - 10 });
     doc.text(l.entity || r.entity, colEntity, y + 14);
     doc.text(glAccount(l) || "—", colAcct, y + 14);
@@ -102,7 +105,8 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   };
   sig("SUBMITTED BY", r.preparedBy ?? "", margin);
   sig("DATE SUBMITTED", mdy(new Date(r.createdAt).toLocaleDateString("en-CA", { timeZone: "America/New_York" })), margin + 180);
-  muted(8.5); doc.text("Approved in AvidXchange", margin + 360, y);
+  if (past) sig("APPROVED BY", r.approvedBy ?? "", margin + 360);
+  else { muted(8.5); doc.text("Approved in AvidXchange", margin + 360, y); }
 
   // Footer — payable line + the total box.
   black(true); doc.text(`Payable to ${r.vendorName || "—"}`, margin, pageH - 88, { maxWidth: contentW - 240 });
