@@ -5455,8 +5455,9 @@ address), due date, coding lines (invoice # or reference, entity, account,
 sub, amount), purpose, PO #, prepared by (the session) / approved by. Numbered
 like the other invoices — `CR` + entity + MMYY + a two-digit sequence,
 `CR7010122601` (`nextRequestNumber`; it IS each coding line's INVOICE # —
-locked, previewed on a new request, never typed; the line's typed text is its
-Description (`invoice` field, kept for stored data); owner: "follows the other invoice number
+locked, previewed on a new request, never typed; a line has NO description
+of its own — the Purpose says what it is for (owner: "seems like the same
+thing"); text saved on a line before (`invoice`) still prints; owner: "follows the other invoice number
 formulas"); older ones keep the hyphenated `CR7010-1226-01` they were issued
 under. **SAVING SENDS IT STRAIGHT TO AVIDXCHANGE — approval happens IN Avid**
 (owner, 12/2026, after an in-portal Drew / Greg approval step was built and
