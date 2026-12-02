@@ -225,7 +225,7 @@ export async function renderInvoicePdf(input: InvoicePdfInput): Promise<Uint8Arr
   // ── 7. Footer ────────────────────────────────────────────────────────────────
   const footY = 740;
   drawText(page, "Payable to LIKM4",      margin, footY,      bold,    10, black);
-  drawText(page, "LIK Management Inc",    margin, footY + 14, regular, 10, dark);
+  drawText(page, "LIK Management Clearing", margin, footY + 14, regular, 10, dark);
 
   // TOTAL bar (right-aligned, spans ~260px)
   const totalBarW = 260;
