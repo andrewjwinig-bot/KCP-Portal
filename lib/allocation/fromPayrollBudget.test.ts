@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { seedPayrollBudget } from "../financials/budgets/payrollBudget";
-import { budgetAllocationTable, employeeShares, fillFromBudget, samePerson } from "./fromPayrollBudget";
+import { allocatedTotal, budgetAllocationTable, employeeShares, fillFromBudget, samePerson } from "./fromPayrollBudget";
 import { buildInvoices } from "../invoicing/buildInvoices";
 import type { AllocationTable } from "../types";
 
@@ -55,5 +55,19 @@ describe("the invoicer's allocation from the payroll budget", () => {
     const inv = buildInvoices(payroll, table);
     expect(inv.reduce((t, i) => t + i.total, 0)).toBeCloseTo(4615.38, 1);
     expect(inv.find((i) => i.propertyKey === "2010")!.total).toBeCloseTo(4615.38 * 0.25, 1);
+  });
+
+  it("replaces a workbook row short of 100% with a budget row that reaches it — never one that doesn't", () => {
+    const wb: AllocationTable = { employees: [{ name: "Harry Feldman", recoverable: false, top: { "1100": 0.8486, "0800": 0.05, "Eastwick": 0.05 }, allocations: { "1100": 0.8486, "0800": 0.05, "Eastwick": 0.05 } }], prs: { salaryREC: {}, salaryNR: {} }, propertyMeta: {} };
+    const harry = [{ name: "FELDMAN, HARRY" }];
+    const with90 = { ...doc, employees: doc.employees.map((e) => /Feldman/.test(e.name) ? { ...e, alloc: { sc: 90, interstate: 5, eastwick: 5 } } : e) };
+    const a = fillFromBudget(wb, with90 as any, harry, {}, { onlyComplete: true });
+    expect(a.filled).toEqual(["FELDMAN, HARRY"]);
+    expect(a.table.employees).toHaveLength(1);
+    expect(allocatedTotal(a.table.employees[0])).toBeCloseTo(1, 3);
+    // A budget still carrying Middletown is short too — the workbook row stays.
+    const b = fillFromBudget(wb, doc, harry, {}, { onlyComplete: true });
+    expect(b.filled).toEqual([]);
+    expect(b.table).toBe(wb);
   });
 });

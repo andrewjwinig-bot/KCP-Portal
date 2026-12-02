@@ -112,17 +112,28 @@ export function budgetAllocationTable(
 
 /** The workbook, plus a budget row for anyone on the register it has no row
  *  for (and the budget does). Returns the names filled. */
+/** What share of a row's pay the invoicer bills (1 = all of it). */
+export function allocatedTotal(e: AllocationEmployee): number {
+  return Object.values(e.allocations ?? {}).reduce((a, v) => a + (Number(v) || 0), 0);
+}
+
 export function fillFromBudget(
   table: AllocationTable, doc: PayrollBudgetDoc, missing: RegisterEmp[], names: Record<string, string> = {},
+  opts: { onlyComplete?: boolean } = {},
 ): { table: AllocationTable; filled: string[] } {
   const ek = eastwickKeyOf(table.propertyMeta);
   const add: AllocationEmployee[] = [];
   for (const p of missing) {
     const e = p.name ? doc.employees.find((x) => samePerson(x.name, p.name!)) : undefined;
-    if (e) add.push(budgetRow(doc, e, p.name, ek));
+    if (!e) continue;
+    const row = budgetRow(doc, e, p.name, ek);
+    // A row replacing a short workbook row must itself reach 100%.
+    if (opts.onlyComplete && Math.abs(allocatedTotal(row) - 1) > 0.005) continue;
+    add.push(row);
   }
   if (!add.length) return { table, filled: [] };
-  const employees = [...table.employees, ...add];
+  const replaced = (w: AllocationEmployee) => add.some((a) => samePerson(a.name, w.name) || (a.employeeId != null && String(a.employeeId) === String(w.employeeId)));
+  const employees = [...table.employees.filter((w) => !replaced(w)), ...add];
   return { table: { ...table, employees, propertyMeta: metaFor(employees, table.propertyMeta, names) }, filled: add.map((a) => a.name) };
 }
 
