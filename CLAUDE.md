@@ -5505,6 +5505,11 @@ the input (`position: fixed`), so the coding table's scroller and the modal
 never cut it off. Nothing is emailed yet. Pinned by
 `lib/checkRequests/types.test.ts`.
 
+**The vendor list is re-imported EVERY QUARTER** (owner) — "Vendor List
+Import", a quarterly task on Drew's tracker (`q-vendors`, Jan / Apr / Jul /
+Oct, due the 15th; `drew-q-vendors`), ticked by the import itself
+(`vendorTaskOccurrence` — any import in the quarter completes it).
+
 # Security deposits — check images
 
 - **PARTIAL REFUNDS ARE A DATED TIMELINE AND COME OFF WHAT WE HOLD** (Nancy,

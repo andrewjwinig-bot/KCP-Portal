@@ -9,6 +9,8 @@ import { budgetUser } from "@/lib/financials/budgets/currentUser";
 import { titleCase } from "@/lib/email/portalEmail";
 import { USERS } from "@/lib/users";
 import { allVendors, saveSkylineVendors, skylineVendors } from "@/lib/checkRequests/store";
+import { markTaskComplete } from "@/lib/tracker/completionStore";
+import { vendorTaskOccurrence } from "@/lib/tracker/taskDefs";
 import { searchVendors, vendorsFromRows, type Vendor } from "@/lib/checkRequests/types";
 
 export const runtime = "nodejs";
@@ -46,5 +48,10 @@ export async function POST(req: Request) {
   }
   const me = await budgetUser().then((u) => (u ? titleCase(USERS[u]?.label ?? u) : null)).catch(() => null);
   await saveSkylineVendors({ vendors: best.vendors, importedAt: new Date().toISOString(), importedBy: me, fileName: file.name });
+  // Ticks this quarter's "Vendor List Import" on the task tracker.
+  try {
+    const now = new Date(), occ = vendorTaskOccurrence(now);
+    await markTaskComplete(occ.year, occ.month0, occ.id, { at: now.toISOString(), by: me ?? undefined, source: "vendor-import" });
+  } catch { /* the import still landed */ }
   return NextResponse.json({ imported: best.vendors.length, skipped: best.skipped });
 }

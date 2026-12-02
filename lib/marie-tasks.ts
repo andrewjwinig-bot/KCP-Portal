@@ -245,6 +245,8 @@ export const DREW_TASKS: MarieTask[] = [
   // ── Quarterly ────────────────────────────────────────────────────
   { id: "drew-q-bp",        title: "BP Commissions",            frequency: "quarterly", owner: "drew", instructions: "Q4 (Jan) · Q1 (Apr) · Q2 (Jul) · Q3 (Oct)" },
   { id: "drew-q-lhscwawa",  title: "LHSC Wawa Quarterly CAM",   frequency: "quarterly", owner: "drew", instructions: "Q4 (Jan) · Q1 (Apr) · Q2 (Jul) · Q3 (Oct)" },
+  { id: "drew-q-vendors",   title: "Vendor List Import",        frequency: "quarterly", owner: "drew", link: "/check-requests",
+    instructions: "Skyline → AP Vendor Listing Report for any ONE property (company-wide list), export to Excel, Import Vendor List on Check Requests — so new vendors come up in the check request search." },
 
   // ── Annual / Seasonal ────────────────────────────────────────────
   { id: "drew-jan-1099due",   title: "1099 Due (Jan)",                       frequency: "annual", owner: "drew" },
