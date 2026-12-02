@@ -129,7 +129,6 @@ export const USERS: Record<UserId, UserDef> = {
       "bank-transfers",
       "bank-rec-tracker",
       "financials-budgets",
-      "nnn-quote",
       // No "budget-inputs" in Drew's sidebar: he keys taxes and insurance on
       // the master budget page (Step 3). The page stays reachable; it is
       // Greg's view.
@@ -140,7 +139,6 @@ export const USERS: Record<UserId, UserDef> = {
       "investor-k1",
       "uo-tax",
       "invoice-history",
-      "website-leads",
       "backups",
     ]),
     allowedPathPrefixes: [
@@ -149,7 +147,6 @@ export const USERS: Record<UserId, UserDef> = {
       BACKUPS_PAGE,
       UO_PAGE,
       INVOICE_HISTORY_PAGE,
-      WEBSITE_LEADS_PAGE,
       "/tracker",
       "/properties",
       "/investors",

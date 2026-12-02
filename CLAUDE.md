@@ -120,6 +120,29 @@ Anything sent to AP for processing (`kormancommercial@avidbill.com`) as the bill
 - Supporting **xlsx workbooks** (allocation summary, GL Journal Entry, TOP SHEET) are internal references for the cc'd controller/Drew only — they are NOT the Avid invoice. They ride only on the team summary email, never as the thing Avid processes.
 - Current invoice PDF builders: `lib/allocated-invoicer/invoice.ts` (`buildAllocInvoicePdf`), `lib/expenses/invoice.ts` (`buildInvoicePdf`), `lib/pdf/renderInvoicePdf.ts` (payroll), `lib/pdf/renderCommissionInvoicePdf.ts`. These should share one consistent look; if they drift, reconcile them rather than adding a fourth style.
 
+- **THE PAYROLL ENTRY FOR SKYLINE GOES TO MARIE AND RANDY WITH EVERY PAYROLL**
+  (owner, 12/2026: "this is what we should import into skyline for each pay
+  period alongside the invoices … use the allocations we have in the portal";
+  `lib/payroll/skylineEntry.ts`, `skylineEntrySend.ts`). The "PR082 – Korman
+  Payroll Entry" workbook rebuilt: the SAME Payroll Register Harry imports,
+  read by its column HEADINGS (`readRegisterGrid`), becomes the 39-line entry
+  on 2000 in the workbook's order — cash (0110) credited for net pay, all
+  taxes withheld, 401k, loans, HSA; EE medical to 8000-3100; each pool debited
+  salaries / fringe / employer taxes (LIK 8000, NI LLC 8010, JV III 8015, SC
+  8020 — those three split Reimb / Non-Reimb and carry commissions on -8500 —
+  OW 8050, Marketing 7110, Other 8080). Split by the PORTAL'S allocation
+  (`invoicerAllocation`; a budget row carries its entity split as `pools`),
+  never the workbook's; Butler & Main gets none; a share with no pool or an
+  employee not in the allocation posts to Other and the email says so. Column D
+  is "MJ", the date and period (PR + month + payroll of the month) come from
+  the register. Built on `/api/parse-payroll`, kept (`payroll-skyline-entry`),
+  and emailed (`PAYROLL_SKYLINE_TO`, default Marie + Randy, Bcc Drew) once
+  every invoice for the pay date has reached AvidXchange, once — checked
+  against those invoices (`invoiceTie`: pay less commissions + 401k match +
+  employer taxes × the property share); an entry that doesn't tie goes to Drew
+  instead. A MACHINE IMPORT — never theme it. Checked against the 8/28/2026
+  workbook to the cent; pinned by `skylineEntry.test.ts` (synthetic register).
+
 - **No separate "2000 G&A GL" import reminder** (owner): 2000 is one of the GLs the General Ledger row already counts (`outstandingGlUploads`), and importing it there sends the Allocated Expenses on its own.
 
 # Whose job is it — Drew's vs Harry's tasks and imports

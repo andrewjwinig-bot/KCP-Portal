@@ -65,11 +65,25 @@ export function employeeShares(doc: PayrollBudgetDoc, e: PayrollEmployee, eastwi
   return out;
 }
 
+/** The budget's entity split as the Skyline payroll entry's cost pools.
+ *  Butler & Main has none (owner: it receives no portion) — a share keyed
+ *  there is left out and the entry posts it to Other, saying so. */
+export function entityPools(e: PayrollEmployee): NonNullable<AllocationEmployee["pools"]> {
+  const a = e.alloc ?? {};
+  const f = (...k: (keyof typeof a)[]) => k.reduce((s, x) => s + (a[x] || 0), 0) / 100;
+  const out: NonNullable<AllocationEmployee["pools"]> = {
+    lik: f("likOperating", "likOther"), jv3: f("jv3"), niLlc: f("niLlc"), sc: f("sc"),
+    ow: f("owDirect", "owIndirect"), marketing: f("marketing"), other: f("interstate", "middletown", "eastwick"),
+  };
+  for (const k of Object.keys(out) as (keyof typeof out)[]) if (!out[k]) delete out[k];
+  return out;
+}
+
 /** A budget employee as an allocation row, named as the register names them
  *  where they are on it, so the invoicer's own matcher finds them. */
 export function budgetRow(doc: PayrollBudgetDoc, e: PayrollEmployee, registerName?: string, eastwickKey?: string): AllocationEmployee {
   const top = employeeShares(doc, e, eastwickKey);
-  return { name: registerName ?? e.name, recoverable: e.group === "maintenance", top, allocations: top, marketingToGroups: {}, source: "budget" };
+  return { name: registerName ?? e.name, recoverable: e.group === "maintenance", top, allocations: top, marketingToGroups: {}, source: "budget", pools: entityPools(e) };
 }
 
 /** The key the workbook uses for Eastwick (a name column, not a code). */
