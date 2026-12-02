@@ -233,6 +233,8 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
   const [flags, setFlags] = useState<{ n: number; props: { code: string; name: string; n: number }[] } | null>(null);
   /** Quarterly CAM statements owed and not sent (Wawa @ 9510); null = not read. */
   const [quarterly, setQuarterly] = useState<QuarterDue[] | null>(null);
+  /** Advances between our accounts still to come back (lib/bankTransfers/advances.ts). */
+  const [advances, setAdvances] = useState<{ id: string; date: string; fromLabel: string; toLabel: string; outstanding: number; description: string; due: string; daysOut: number; overdue: boolean }[]>([]);
   useEffect(() => {
     fetch("/api/tracker/import-events", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
       .then((j) => { setEvents(j?.events ?? {}); setCoverage(j?.coverage ?? {}); }).catch(() => {});
@@ -252,6 +254,7 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
     fetch("/api/cam-recon/quarterly/due", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
       .then((j) => setQuarterly(Array.isArray(j?.due) ? j.due : null)).catch(() => {});
     fetch("/api/avid-sends?limit=1", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => setUnsent(j?.unsent ?? [])).catch(() => {});
+    fetch("/api/bank-transfers", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => setAdvances(Array.isArray(j?.advances) ? j.advances : [])).catch(() => {});
   }, []);
 
   // ── The items ──
@@ -321,6 +324,17 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
         href: d.href, action: d.state === "waiting-gl" ? "Open" : "Send", who: d.state === "waiting-gl" ? "GL" : "me",
       });
     }
+    if (owner === "drew") for (const a of advances) {
+      const due = new Date(`${a.due}T00:00:00`);
+      out.push({
+        id: `adv-${a.id}`, kind: "Advance", icon: Landmark, tone: a.overdue ? "red" : "neutral",
+        title: `Repay the ${a.outstanding.toLocaleString("en-US", { style: "currency", currency: "USD" })} advance — ${a.toLabel} to ${a.fromLabel}`,
+        meta: `${a.description || "Advance"} · sent ${shortDate(new Date(`${a.date}T00:00:00`))} · ${a.daysOut} days out`,
+        source: "Auto · Bank Transfers", bucket: a.overdue ? "overdue" : bucketOf(due, now),
+        dueText: a.overdue ? `Overdue · ${MON[due.getMonth()]} ${due.getDate()}` : `Due ${shortDate(due)}`,
+        href: "/bank-transfers", action: "Open", who: "me",
+      });
+    }
     for (const u of unsent) {
       out.push({
         id: `unsent-${u.source}-${u.period}`, kind: "Not sent", icon: Send, tone: "red",
@@ -366,7 +380,7 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
       });
     }
     return out;
-  }, [occ, checked, todos, events, coverage, unsent, flags, close, now, owner, monday, quarterly]);
+  }, [occ, checked, todos, events, coverage, unsent, flags, close, now, owner, monday, quarterly, advances]);
 
   const isMine = (q: Q) => q.who === "me";
   const isWaiting = (q: Q) => !isMine(q) && !q.id.startsWith("occ-");

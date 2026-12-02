@@ -12,6 +12,7 @@ import { Pill, StatPill, TONE_RED } from "@/app/components/Pill";
 import { blobSrc } from "@/lib/blobProxy";
 import { UNIQUE_BANK_ACCOUNTS, type BankGroup } from "@/lib/bank-rec/accounts";
 import type { BankTransfer } from "@/lib/bankTransfers/storage";
+import type { OpenAdvance } from "@/lib/bankTransfers/advances";
 import { confirmationTextReadable, parseTransferConfirmation, type ParsedTransfer } from "@/lib/bankTransfers/confirmation";
 import { pickInto } from "@/app/components/pickFiles";
 
@@ -89,6 +90,9 @@ export default function BankTransfersPage() {
   const [search, setSearch] = useState("");
   const [showFlows, setShowFlows] = useState(false);
   const [blobConfigured, setBlobConfigured] = useState(false);
+  // Advances still owed (lib/bankTransfers/advances.ts).
+  const [advances, setAdvances] = useState<OpenAdvance[]>([]);
+  const [confirmRepaid, setConfirmRepaid] = useState<string | null>(null);
   // A transfer confirmation dropped / picked from the header opens a NEW
   // transfer with that PDF, read and filled in (lib/bankTransfers/confirmation.ts).
   const [importFile, setImportFile] = useState<File | null>(null);
@@ -103,6 +107,7 @@ export default function BankTransfersPage() {
       setTransfers(body.transfers ?? []);
       setShareFolderUrl(body.shareFolderUrl ?? "");
       setBlobConfigured(!!body.blobConfigured);
+      setAdvances(Array.isArray(body.advances) ? body.advances : []);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load");
@@ -187,6 +192,24 @@ export default function BankTransfersPage() {
     }
   }
 
+  // The money came back another way — close the advance by hand.
+  async function markRepaid(id: string) {
+    const t = (transfers ?? []).find((x) => x.id === id);
+    if (!t) return;
+    try {
+      const res = await fetch("/api/bank-transfers", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...t, advanceSettled: { note: "Marked repaid" } }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error ?? "Failed to save");
+      setConfirmRepaid(null);
+      reload();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Failed to save");
+    }
+  }
+
   async function deleteTransfer(id: string) {
     if (!confirm("Delete this transfer?")) return;
     try {
@@ -237,6 +260,38 @@ export default function BankTransfersPage() {
       {error && (
         <StatusBanner tone="danger" title="Couldn&apos;t load bank transfers">{error}</StatusBanner>
       )}
+
+      {advances.length > 0 && (() => {
+        const owed = advances.reduce((s, a) => s + a.outstanding, 0);
+        const late = advances.filter((a) => a.overdue).length;
+        return (
+          <StatusBanner tone={late ? "danger" : "warning"} icon={late ? undefined : "clock"}
+            title={`${advances.length === 1 ? "1 advance" : `${advances.length} advances`} to repay · ${fmtMoney(owed)}`}>
+            <div style={{ display: "grid", marginTop: 4 }}>
+              {advances.map((a) => (
+                <div key={a.id} className="task-row" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "8px 2px", borderBottom: "1px solid var(--hairline)" }}>
+                  <span style={{ flex: "1 1 260px" }}>
+                    <b>{fmtMoney(a.outstanding)}</b>{a.repaid > 0 ? ` of ${fmtMoney(a.amount)}` : ""} · {a.fromLabel} to {a.toLabel}
+                    <span className="muted"> · {a.description || "Advance"} · sent {a.date}</span>
+                  </span>
+                  <span style={{ fontWeight: 600, color: a.overdue ? "var(--c-b42318, #B42318)" : "var(--muted)" }}>
+                    {a.overdue ? `${a.daysOut} days out` : `Due back ${a.due}`}
+                  </span>
+                  {canEdit && (confirmRepaid === a.id ? (
+                    <span style={{ display: "inline-flex", gap: 6 }}>
+                      <button type="button" className="btn sm primary" onClick={() => markRepaid(a.id)}>Confirm repaid</button>
+                      <button type="button" className="btn sm" onClick={() => setConfirmRepaid(null)}>Cancel</button>
+                    </span>
+                  ) : (
+                    <button type="button" className="btn sm" onClick={() => setConfirmRepaid(a.id)}>Mark repaid</button>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className="muted small" style={{ marginTop: 6 }}>A transfer back the other way clears it on its own. Emailed a week after it went out if it hasn&apos;t.</div>
+          </StatusBanner>
+        );
+      })()}
 
       <div className="pills">
         <StatPill label="Transfers" value={filtered.length} />
@@ -595,6 +650,7 @@ function EditModal({
       pdfUrl: finalUrl,
       pdfName: finalName,
       description,
+      advanceSettled: item?.advanceSettled,
       createdAt: item?.createdAt,
     }, !item);
     setSaving(false);

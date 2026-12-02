@@ -12,6 +12,8 @@ import { get } from "@vercel/blob";
 import { portalEmail, titleCase } from "@/lib/email/portalEmail";
 import { budgetUser } from "@/lib/financials/budgets/currentUser";
 import { USERS } from "@/lib/users";
+import { openAdvances } from "@/lib/bankTransfers/advances";
+import { todayET } from "@/lib/financials/bank-balances/store";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -63,7 +65,10 @@ async function fetchBlobBytes(url: string): Promise<Uint8Array | null> {
 export async function GET() {
   try {
     const data = await listBankTransfers();
-    return NextResponse.json({ ...data, blobConfigured: !!process.env.BLOB_READ_WRITE_TOKEN });
+    // Advances still owed (lib/bankTransfers/advances.ts) — the page, the Work
+    // Queue and Drew's action items all read them from here.
+    const advances = openAdvances(data.transfers, todayET());
+    return NextResponse.json({ ...data, advances, blobConfigured: !!process.env.BLOB_READ_WRITE_TOKEN });
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Failed to load" },
@@ -90,6 +95,15 @@ export async function POST(req: Request) {
       pdfUrl,
       pdfName,
       description: String(body.description ?? ""),
+      // An advance marked repaid by hand — kept on every save, stamped with
+      // who marked it the first time.
+      advanceSettled: body.advanceSettled && typeof body.advanceSettled === "object"
+        ? {
+            at: typeof body.advanceSettled.at === "string" ? body.advanceSettled.at : new Date().toISOString(),
+            by: typeof body.advanceSettled.by === "string" ? body.advanceSettled.by : await budgetUser().then((u) => (u ? titleCase(USERS[u]?.label ?? u) : null)).catch(() => null),
+            note: typeof body.advanceSettled.note === "string" ? body.advanceSettled.note.slice(0, 200) : undefined,
+          }
+        : undefined,
       createdAt: typeof body.createdAt === "string" ? body.createdAt : new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
