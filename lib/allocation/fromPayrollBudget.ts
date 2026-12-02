@@ -5,7 +5,8 @@
 // allocation … since thats the budgeted allocation we should follow it").
 //
 // Each budget employee becomes one allocation row: entity % × the fund's
-// building share on the budget's own basis (office / maintenance / marketing),
+// building share on the budget's own basis (office / maintenance; Marketing
+// stays its own column, billed through the Allocated Expenses),
 // exactly as `employeesForBuilding` lands the dollars — so the invoices split
 // pay the way the budget does. Recoverable = the maintenance group (6030-8502).
 // Middletown has no property code and is left off, as in the workbook (Harry's
@@ -47,14 +48,17 @@ export function employeeShares(doc: PayrollBudgetDoc, e: PayrollEmployee, eastwi
   const out: Record<string, number> = {};
   const add = (k: string, v: number) => { if (v > 0) out[k] = (out[k] || 0) + v; };
   const pct = (k: keyof PayrollEmployee["alloc"]) => (e.alloc?.[k] || 0) / 100;
-  const splitTot = Object.values(doc.marketingSplit).reduce((s, v) => s + (v || 0), 0);
   for (const f of FUNDS) {
     const t = doc.funds[f];
     const own = fundShares(t, e.group === "maintenance" ? t.basis.maintenance : t.basis.office);
     for (const [code, sh] of Object.entries(own)) add(code, pct(f) * sh);
-    const m = pct("marketing") * (splitTot ? (doc.marketingSplit[f] || 0) / splitTot : 0);
-    if (m) for (const [code, sh] of Object.entries(fundShares(t, t.basis.marketing))) add(code, m * sh);
   }
+  // Marketing is NOT spread to the buildings here: it posts to 2000's
+  // 7110-9301 (the Skyline payroll entry) and reaches the properties on the
+  // ALLOCATED EXPENSES invoices. Kept as the workbook's own "Marketing"
+  // column, which the payroll invoices skip — spreading it billed it twice
+  // (owner, 12/2026, "i dont want to create a mismatch down the road").
+  add("Marketing", pct("marketing"));
   add("2010", pct("likOperating") + pct("likOther"));
   add("4900", pct("owDirect") + pct("owIndirect"));
   add("0800", pct("interstate"));

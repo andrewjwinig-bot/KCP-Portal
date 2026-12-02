@@ -258,7 +258,8 @@ export type SkylineEntry = {
   ties: boolean;
   /** What the property invoices for this pay period should add to: each
    *  employee's pay (less commissions), 401k match and employer taxes × the
-   *  share their allocation places on a property — the invoices' own rule.
+   *  share their allocation places on a property, Marketing aside (billed on
+   *  the Allocated Expenses invoices) — the invoices' own rule.
    *  The send checks it against what went to AvidXchange. */
   invoiced: number;
   /** Plain-English notes — no names, no pay (the email goes to accounting). */
@@ -319,7 +320,9 @@ export function buildSkylineEntry(args: {
     if (!a) unmatched++;
     const total = Object.values(shares).reduce((s, v) => s + (v || 0), 0);
     if (a && Math.abs(total - 1) > 0.0005) partial.push(Math.round((1 - total) * 1000) / 10);
-    invoiced += (p.pay - p.commission + er401k + p.erTax) * Math.min(1, total);
+    // The payroll invoices bill every share but Marketing (that reaches the
+    // properties on the Allocated Expenses invoices, via 7110-9301).
+    invoiced += (p.pay - p.commission + er401k + p.erTax) * Math.max(0, Math.min(1, total) - (shares.marketing || 0));
     const rest = Math.max(0, 1 - total);
     if (rest > 0.0005) shares.other = (shares.other || 0) + rest;
     const scale = total > 1 ? 1 / total : 1; // never post more than the pay
