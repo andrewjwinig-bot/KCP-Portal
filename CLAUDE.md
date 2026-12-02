@@ -5458,7 +5458,8 @@ address / city / state / zip joined; `vendorsFromRows`) and kept as ONE
 document replaced whole by each import (`check-request-vendors/skyline`),
 plus every vendor typed on a saved request (`check-request-vendors-typed`,
 by vendor #) — a typed vendor fills a missing address but never renames a
-Skyline one (`mergeVendors`). **The entity is the portal's property
+Skyline one (`mergeVendors`). The search box shows only once there is a vendor to
+find (`hasVendors` — the list imported or one typed before). **The entity is the portal's property
 dropdown** (`EntitySelect`: grouped Office / Retail / Residential / LIK &
 Other, `propertyLabel` options — owner: "does not match our dropdown
 formatting … a major issue"), and every coding line's entity is LOCKED to it

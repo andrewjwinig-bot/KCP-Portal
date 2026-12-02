@@ -178,7 +178,7 @@ export default function CheckRequestsPage() {
       </div>
 
       {editing && (
-        <RequestModal item={editing === "new" ? null : editing} onClose={() => setEditing(null)}
+        <RequestModal hasVendors={(meta?.count ?? 0) > 0} item={editing === "new" ? null : editing} onClose={() => setEditing(null)}
           onSaved={(r) => { setList((cur) => [r, ...(cur ?? []).filter((x) => x.id !== r.id)]); setEditing(r); reload(); }}
           onDeleted={(id) => { setList((cur) => (cur ?? []).filter((x) => x.id !== id)); setEditing(null); }} />
       )}
@@ -188,8 +188,11 @@ export default function CheckRequestsPage() {
 
 const blankLine = (entity: string): CheckRequestLine => ({ invoice: "", entity, account: "", sub: "", amount: 0 });
 
-function RequestModal({ item, onClose, onSaved, onDeleted }: {
+function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
   item: CheckRequest | null;
+  /** Any vendor to search (Skyline's list or one typed before) — the search
+   *  box is hidden until there is (owner: "until then its just a dead box"). */
+  hasVendors: boolean;
   onClose: () => void;
   onSaved: (r: CheckRequest) => void;
   onDeleted: (id: string) => void;
@@ -296,8 +299,8 @@ function RequestModal({ item, onClose, onSaved, onDeleted }: {
           </div>
 
           <Field label="Vendor">
-            <VendorSearch onPick={(v) => { dirty.current = true; pickVendor(v); }} />
-            <div style={{ display: "grid", gap: 10, gridTemplateColumns: "140px minmax(0, 1fr)", marginTop: 10 }}>
+            {hasVendors && <VendorSearch onPick={(v) => { dirty.current = true; pickVendor(v); }} />}
+            <div style={{ display: "grid", gap: 10, gridTemplateColumns: "140px minmax(0, 1fr)", marginTop: hasVendors ? 10 : 0 }}>
               <input value={vendorCode} placeholder="Vendor #" aria-label="Vendor #" onChange={(e) => { dirty.current = true; setVendorCode(e.target.value); }} />
               <input value={vendorName} placeholder="Vendor name" aria-label="Vendor name" onChange={(e) => { dirty.current = true; setVendorName(e.target.value); }} />
             </div>
