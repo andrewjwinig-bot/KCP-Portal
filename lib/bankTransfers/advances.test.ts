@@ -36,7 +36,7 @@ describe("advances", () => {
   });
 
   it("only from ADVANCE_FROM on, and a hand-marked repayment closes it", () => {
-    expect(openAdvances([t("2026-11-20", OP, CLR, 1000, "advance")], "2026-12-20")).toEqual([]);
+    expect(openAdvances([t("2026-11-18", OP, CLR, 1000, "advance")], "2026-12-20")).toEqual([]);
     expect(openAdvances([t("2026-12-02", OP, CLR, 1000, "advance", { advanceSettled: { at: "x", by: "Drew" } })], "2026-12-20")).toEqual([]);
   });
 });
