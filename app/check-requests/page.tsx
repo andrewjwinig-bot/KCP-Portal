@@ -410,7 +410,6 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
                 <thead>
                   <tr>
                     <th style={thL}>Invoice #</th>
-                    <th style={thL}>Description</th>
                     <th style={thL}>Entity</th>
                     <th style={thL}>Account</th>
                     <th style={th}>Amount</th>
@@ -421,7 +420,6 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
                   {lines.map((l, i) => (
                     <tr key={i}>
                       <td style={{ ...tdL, padding: "6px 8px", width: 130, whiteSpace: "nowrap" }}>{invoiceNo ? <code>{invoiceNo}</code> : <span className="muted">—</span>}</td>
-                      <td style={{ ...tdL, padding: "6px 4px" }}><input value={l.invoice} placeholder="Remb PGW 11/30/25" aria-label="Description" onChange={(e) => setLine(i, { invoice: e.target.value })} style={{ width: "100%" }} /></td>
                       <td style={{ ...tdL, padding: "6px 8px", width: 70, whiteSpace: "nowrap" }}>{entity ? <code>{entity.trim().toUpperCase()}</code> : <span className="muted">—</span>}</td>
                       <td style={{ ...tdL, padding: "6px 4px", width: 300 }}>
                         <AccountPicker chart={chart} account={l.account} sub={l.sub}
@@ -436,7 +434,7 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
                     </tr>
                   ))}
                   <tr>
-                    <td style={{ ...tdL, borderTop: "2px solid var(--border)" }} colSpan={4}>
+                    <td style={{ ...tdL, borderTop: "2px solid var(--border)" }} colSpan={3}>
                       <button type="button" className="btn sm" onClick={() => { dirty.current = true; setLines((cur) => [...cur, { ...blankLine(entity.trim().toUpperCase()), amount: "" }]); }}>
                         <Plus {...ICON} aria-hidden /> Add Line
                       </button>

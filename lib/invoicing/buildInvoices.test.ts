@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildInvoices } from "./buildInvoices";
-import type { AllocationTable, PayrollParseResult } from "../payroll/types";
+import type { AllocationTable, PayrollParseResult } from "../types";
 
 // Synthetic payroll: one person split three ways, so each property's share
 // is a third of a cent-odd figure and rounding leaves pennies over.
