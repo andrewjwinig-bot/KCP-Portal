@@ -20,6 +20,9 @@ export type BankTransfer = {
   /** An advance marked repaid by hand — the money came back some other way
    *  (lib/bankTransfers/advances.ts). */
   advanceSettled?: { at: string; by: string | null; note?: string };
+  /** Who logged it (the signed-in login, Title Case — "Drew", "Harry"); set
+   *  once on the server when the transfer is first saved. */
+  createdBy?: string | null;
   createdAt: string;
   updatedAt: string;
 };

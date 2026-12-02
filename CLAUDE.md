@@ -5422,7 +5422,11 @@ Drew's Work Queue carries it (red once overdue) and his sidebar badge counts
 an overdue one (`useActionItems`), and `/api/cron/advances` (13:20 UTC,
 weekdays) emails Drew (`ADVANCE_REMIND_TO`) every week it stays out
 (`advanceReminder.ts`, `bank-transfer-advance-reminders`). `GET
-/api/bank-transfers` returns `advances`.
+/api/bank-transfers` returns `advances`. **Every transfer records WHO LOGGED IT**
+(`createdBy`, owner: "log the user who makes the advance … DREW vs HARRY"):
+set once on the server from the session, kept on every edit, shown in the
+transfer's modal, on each open advance (banner, Work Queue) and in the
+reminder email's By column. Transfers logged before 12/2/26 carry none.
 
 # Security deposits — check images
 

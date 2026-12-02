@@ -29,9 +29,9 @@ export function advanceEmail(owed: OpenAdvance[]) {
     figure: { value: money(total), label: "Still owed" },
     rows: [],
     table: {
-      columns: ["Sent", "From", "To", "Note", "Owed", "Days out"],
-      align: ["left", "left", "left", "left", "right", "right"],
-      rows: owed.map((a) => [fmtDay(a.date), a.fromLabel, a.toLabel, a.description || "—", money(a.outstanding), String(a.daysOut)]),
+      columns: ["Sent", "By", "From", "To", "Note", "Owed", "Days out"],
+      align: ["left", "left", "left", "left", "left", "right", "right"],
+      rows: owed.map((a) => [fmtDay(a.date), a.by ?? "—", a.fromLabel, a.toLabel, a.description || "—", money(a.outstanding), String(a.daysOut)]),
     },
     link: { label: "Open Bank Transfers", path: "/bank-transfers" },
   });

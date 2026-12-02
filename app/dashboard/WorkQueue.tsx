@@ -234,7 +234,7 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
   /** Quarterly CAM statements owed and not sent (Wawa @ 9510); null = not read. */
   const [quarterly, setQuarterly] = useState<QuarterDue[] | null>(null);
   /** Advances between our accounts still to come back (lib/bankTransfers/advances.ts). */
-  const [advances, setAdvances] = useState<{ id: string; date: string; fromLabel: string; toLabel: string; outstanding: number; description: string; due: string; daysOut: number; overdue: boolean }[]>([]);
+  const [advances, setAdvances] = useState<{ id: string; date: string; fromLabel: string; toLabel: string; outstanding: number; description: string; by?: string | null; due: string; daysOut: number; overdue: boolean }[]>([]);
   useEffect(() => {
     fetch("/api/tracker/import-events", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
       .then((j) => { setEvents(j?.events ?? {}); setCoverage(j?.coverage ?? {}); }).catch(() => {});
@@ -329,7 +329,7 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
       out.push({
         id: `adv-${a.id}`, kind: "Advance", icon: Landmark, tone: a.overdue ? "red" : "neutral",
         title: `Repay the ${a.outstanding.toLocaleString("en-US", { style: "currency", currency: "USD" })} advance — ${a.toLabel} to ${a.fromLabel}`,
-        meta: `${a.description || "Advance"} · sent ${shortDate(new Date(`${a.date}T00:00:00`))} · ${a.daysOut} days out`,
+        meta: `${a.description || "Advance"} · sent ${shortDate(new Date(`${a.date}T00:00:00`))}${a.by ? ` by ${a.by}` : ""} · ${a.daysOut} days out`,
         source: "Auto · Bank Transfers", bucket: a.overdue ? "overdue" : bucketOf(due, now),
         dueText: a.overdue ? `Overdue · ${MON[due.getMonth()]} ${due.getDate()}` : `Due ${shortDate(due)}`,
         href: "/bank-transfers", action: "Open", who: "me",

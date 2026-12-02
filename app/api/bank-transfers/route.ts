@@ -81,6 +81,10 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const isNew = !(typeof body.id === "string" && body.id);
+    // Who logged it — read from the session, never the client; an edit keeps
+    // the original logger (owner: "log the user who makes the advance").
+    const me = await budgetUser().then((u) => (u ? titleCase(USERS[u]?.label ?? u) : null)).catch(() => null);
+    const prior = isNew ? null : (await listBankTransfers()).transfers.find((x) => x.id === body.id) ?? null;
     const pdfUrl = typeof body.pdfUrl === "string" && body.pdfUrl.trim() ? body.pdfUrl.trim() : undefined;
     const pdfName = typeof body.pdfName === "string" && body.pdfName.trim() ? body.pdfName.trim() : undefined;
     const t: BankTransfer = {
@@ -100,10 +104,11 @@ export async function POST(req: Request) {
       advanceSettled: body.advanceSettled && typeof body.advanceSettled === "object"
         ? {
             at: typeof body.advanceSettled.at === "string" ? body.advanceSettled.at : new Date().toISOString(),
-            by: typeof body.advanceSettled.by === "string" ? body.advanceSettled.by : await budgetUser().then((u) => (u ? titleCase(USERS[u]?.label ?? u) : null)).catch(() => null),
+            by: typeof body.advanceSettled.by === "string" ? body.advanceSettled.by : me,
             note: typeof body.advanceSettled.note === "string" ? body.advanceSettled.note.slice(0, 200) : undefined,
           }
         : undefined,
+      createdBy: isNew ? me : prior?.createdBy ?? null,
       createdAt: typeof body.createdAt === "string" ? body.createdAt : new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };

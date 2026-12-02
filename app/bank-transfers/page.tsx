@@ -272,7 +272,7 @@ export default function BankTransfersPage() {
                 <div key={a.id} className="task-row" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "8px 2px", borderBottom: "1px solid var(--hairline)" }}>
                   <span style={{ flex: "1 1 260px" }}>
                     <b>{fmtMoney(a.outstanding)}</b>{a.repaid > 0 ? ` of ${fmtMoney(a.amount)}` : ""} · {a.fromLabel} to {a.toLabel}
-                    <span className="muted"> · {a.description || "Advance"} · sent {a.date}</span>
+                    <span className="muted"> · {a.description || "Advance"} · sent {a.date}{a.by ? ` by ${a.by}` : ""}</span>
                   </span>
                   <span style={{ fontWeight: 600, color: a.overdue ? "var(--c-b42318, #B42318)" : "var(--muted)" }}>
                     {a.overdue ? `${a.daysOut} days out` : `Due back ${a.due}`}
@@ -679,9 +679,17 @@ function EditModal({
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
-            {item ? "Edit transfer" : "New transfer"}
-          </h2>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>
+              {item ? "Edit transfer" : "New transfer"}
+            </h2>
+            {item && (item.createdBy || item.advanceSettled) && (
+              <div className="muted small" style={{ marginTop: 2 }}>
+                {item.createdBy ? `Logged by ${item.createdBy}` : ""}
+                {item.advanceSettled ? `${item.createdBy ? " · " : ""}Advance marked repaid${item.advanceSettled.by ? ` by ${item.advanceSettled.by}` : ""}` : ""}
+              </div>
+            )}
+          </div>
           <button onClick={onClose} className="btn" style={{ fontSize: "var(--fs-13)", padding: "4px 10px" }}><X size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} /></button>
         </div>
 
