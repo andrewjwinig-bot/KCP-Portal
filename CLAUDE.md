@@ -5443,7 +5443,7 @@ Owner, 12/2026: "can we add check requests as a feature? … improve it to fit
 the style of our other deliverables"; "our vendor info and # comes from skyline
 and we have like thousands … for now maybe just let user hard code the info …
 ideally … type a vendor name and the list can populate to autofill". Sidebar
-Invoicing → Check Requests; Drew, Marie, Harry, admin (`CHECK_REQUESTS_PAGE`,
+Invoicing → Check Requests; Drew, Marie, Harry, Greg, admin (`CHECK_REQUESTS_PAGE`,
 its API gated to it). A request: the entity paying, the vendor (# / name /
 address), due date, coding lines (invoice # or reference, entity, account,
 sub, amount), purpose, PO #, prepared by (the session) / approved by. Numbered

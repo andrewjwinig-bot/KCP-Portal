@@ -270,8 +270,9 @@ export const USERS: Record<UserId, UserDef> = {
     // open credits page").
     // "my-card": his own credit-card charges at /expenses/mine, under Invoicing
     // — ONLY his; the full statement stays behind /expenses.
-    navKeys: new Set([...SERVICE_NAV, "financials-budgets", "communications", "tenant-notices", "open-credits", "my-card", "uo-tax"]),
-    allowedPathPrefixes: [...SERVICE_PATHS, "/financials/budgets", "/communications", TENANT_NOTICES_PAGE, OPEN_CREDITS_PAGE, MY_CARD_PAGE, UO_PAGE],
+    // "check-requests": he requests checks too (owner, 12/2026).
+    navKeys: new Set([...SERVICE_NAV, "financials-budgets", "communications", "tenant-notices", "open-credits", "my-card", "uo-tax", "check-requests"]),
+    allowedPathPrefixes: [...SERVICE_PATHS, "/financials/budgets", "/communications", TENANT_NOTICES_PAGE, OPEN_CREDITS_PAGE, MY_CARD_PAGE, UO_PAGE, CHECK_REQUESTS_PAGE],
   },
   charles: serviceUser("charles", "CHARLES"),
   jay: serviceUser("jay", "JAY"),
