@@ -34,8 +34,6 @@ const NAV_ROLE_KEY: Record<string, string> = {
   "Phila U&O":        "uo-tax",
   "Invoice History":  "invoice-history",
   "Backups":          "backups",
-  "Expense History":    "base-years",
-  "Expense Trends":     "base-years",
   "CAM Reconciliation": "base-years",
   "Estimates":          "base-years",
   "Commissions":        "commissions",

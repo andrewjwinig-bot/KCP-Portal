@@ -3,6 +3,8 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { HeaderSelect, propertyLabel, tenantLabel } from "@/app/components/HeaderSelect";
 import LoadingState from "@/app/components/LoadingState";
 import { PageHeader } from "@/app/components/PageHeader";
+import { TabButton } from "@/app/components/TabButton";
+import { ExpenseTrends } from "./ExpenseTrends";
 import { MetaLine } from "@/app/components/LastImported";
 
 import { useEffect, useMemo, useState } from "react";
@@ -78,6 +80,9 @@ type TenantMeta = { baseYear?: number | string | null };
 
 export default function BaseYearExpensesPage() {
   const [propCode, setPropCode] = useState("3610");
+  // History (the tables) or Trends (the charts) — one report page (owner,
+  // 12/2026); the old /rentroll/base-years/trends lands here on Trends.
+  const [view, setView] = useState<"history" | "trends">("history");
   const [rrProps, setRrProps] = useState<RRProperty[] | null>(null);
   const [snapshots, setSnapshots] = useState<RRSnapshot[]>([]);
   const [tenantMeta, setTenantMeta] = useState<Record<string, TenantMeta>>({});
@@ -92,7 +97,9 @@ export default function BaseYearExpensesPage() {
   // (office) or ?property=2300 (retail).
   useEffect(() => {
     try {
-      const want = new URLSearchParams(window.location.search).get("property");
+      const q = new URLSearchParams(window.location.search);
+      if (q.get("view") === "trends") setView("trends");
+      const want = q.get("property");
       if (want && (SEED_EXPENSES[want] || RETAIL_EXPENSE_HISTORY[want])) setPropCode(want);
     } catch { /* ignore */ }
   }, []);
@@ -219,7 +226,7 @@ export default function BaseYearExpensesPage() {
     <main>
       <PageHeader
         title="Operating Expense History"
-        info={<>Operating-expense history by year — office buildings (JV III &amp; NI LLC, with base-year tools) and retail shopping centers.</>}
+        info={<>Operating-expense history by year — office buildings (JV III &amp; NI LLC, with base-year tools and a Trends view charting expenses and occupancy) and retail shopping centers.</>}
         pickers={<HeaderSelect
           value={propCode}
           onChange={setPropCode}
@@ -261,6 +268,11 @@ export default function BaseYearExpensesPage() {
         </div>
       ) : (
         <>
+          <div style={{ display: "flex", gap: 6, marginTop: 16 }}>
+            <TabButton active={view === "history"} onClick={() => setView("history")}>History</TabButton>
+            <TabButton active={view === "trends"} onClick={() => setView("trends")}>Trends</TabButton>
+          </div>
+          {view === "trends" ? <ExpenseTrends expenses={expenses} /> : <>
           <SummaryTable expenses={expenses} budget2026={budget2026} />
 
           <RecoveriesCard statementKey={propCode} scopePicker />
@@ -270,6 +282,7 @@ export default function BaseYearExpensesPage() {
           <OccupancyHistory expenses={expenses} rrMonthly={rrMonthly} />
 
           <BaseYearBreakdown rrProp={rrProp} tenantMeta={tenantMeta} expenses={expenses} />
+          </>}
         </>
       )}
 
