@@ -33,6 +33,7 @@ const NAV_ROLE_KEY: Record<string, string> = {
   "Tenant Notices": "tenant-statements",
   "Phila U&O":        "uo-tax",
   "Invoice History":  "invoice-history",
+  "Check Requests":   "check-requests",
   "Backups":          "backups",
   "CAM Reconciliation": "base-years",
   "Estimates":          "base-years",
@@ -425,6 +426,22 @@ const NAV = [
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="5" width="18" height="14" rx="2" />
         <polyline points="3 7 12 13 21 7" />
+      </svg>
+    ),
+  },
+  {
+    // The "Request for Check" form (lib/checkRequests), as a PDF.
+    label: "Check Requests",
+    href: "/check-requests",
+    external: false,
+    indent: false,
+    showFor: null as string | null,
+    groupId: "invoicing",
+    icon: (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="6" width="20" height="12" rx="2" />
+        <line x1="6" y1="14" x2="12" y2="14" />
+        <line x1="15" y1="10" x2="18" y2="10" />
       </svg>
     ),
   },
