@@ -5413,8 +5413,8 @@ banner. Nothing saves until Save.
 ADV … prompt a reminder to me in like a week … no advances get forgotten";
 "start going forward today and not look in the past"; `lib/bankTransfers/
 advances.ts`, pure, pinned by its test). A transfer whose description says
-advance / adv, dated from `ADVANCE_FROM` (12/2/26 — earlier ones are never
-chased), is OPEN until any later transfer goes back the other way between the
+advance / adv, dated from `ADVANCE_FROM` (11/19/26, so the 11/19 $40K payroll advance is
+caught — earlier ones are never chased), is OPEN until any later transfer goes back the other way between the
 same two accounts (oldest first, in part if need be — the repayment needs no
 label), or it is **Mark repaid** on the page (`advanceSettled`, kept on every
 save). Due a week after it went out: the page's banner lists every open one,

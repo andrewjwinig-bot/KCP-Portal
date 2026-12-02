@@ -12,8 +12,10 @@
 
 import type { BankTransfer } from "./storage";
 
-/** Advances are tracked from 12/2/26 on (owner: "start going forward today and not look in the past") — earlier ones are never chased. */
-export const ADVANCE_FROM = "2026-12-02";
+/** Advances are tracked from 11/19/26 on (owner: "start going forward today
+ *  and not look in the past", then "start tracking from 11/19 so the 40k shows
+ *  up") — earlier ones are never chased. */
+export const ADVANCE_FROM = "2026-11-19";
 /** Days an advance may stay out before the reminder. */
 export const ADVANCE_DUE_DAYS = 7;
 
