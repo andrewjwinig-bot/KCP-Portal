@@ -316,7 +316,7 @@ export default function CheckRequestsPage() {
                 <SortTh k="vendor" sort={sort} setSort={setSort} left>Vendor</SortTh>
                 <SortTh k="description" sort={sort} setSort={setSort} left>Description</SortTh>
                 <SortTh k="total" sort={sort} setSort={setSort} firstDir={-1}>Total</SortTh>
-                <SortTh k="by" sort={sort} setSort={setSort} left>Submitted By</SortTh>
+                <SortTh k="by" sort={sort} setSort={setSort} left>By</SortTh>
                 <th style={th} aria-label="PDF" />
               </tr>
             </thead>
@@ -334,8 +334,8 @@ export default function CheckRequestsPage() {
                   </td>
                   <td style={{ ...tdL, maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.purpose || "—"}</td>
                   <td style={td}>{cell(r.total)}</td>
-                  <td style={tdL}>{r.preparedBy ?? "—"}</td>
-                  <td style={td} onClick={(e) => e.stopPropagation()}>
+                  <td style={{ ...tdL, width: "1%", whiteSpace: "nowrap" }}>{r.preparedBy ?? "—"}</td>
+                  <td style={{ ...td, width: "1%", whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
                     <a className="btn sm" href={`/api/check-requests?id=${encodeURIComponent(r.id)}&pdf=1`} target="_blank" rel="noopener noreferrer">
                       <FileText {...ICON} aria-hidden /> PDF
                     </a>
