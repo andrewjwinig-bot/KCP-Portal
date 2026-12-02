@@ -245,7 +245,7 @@ each tenant opens in Receipt Reconciliation (`?period=&unit=`). Pinned by
 
 # Known data gaps / accepted exceptions (do NOT re-flag as bugs)
 
-- **Payroll allocation — Harry Feldman sums to ~94.86%, not 100%.** This is intentional and accepted, NOT a keying error. His allocation workbook row (`data/allocation.xlsx`) is: ~85% across the shopping centers, 5% Interstate/Bellmawr (`0800`), 5% Eastwick (the `Eastwick` column → "Eastwick JV"), and **5% Middletown**. Middletown is a land parcel Korman owns but the portal does NOT track (no property code, no allocation column), so that ~5.14% has nowhere to land and his tracked total reads 94.86%. The dashboard allocation-gap warning will keep flagging him — that's expected. Leave it as-is unless the user decides to add Middletown as a tracked land property (they'd supply its GL code, and Nancy would add a `Middletown` column with the 5% to the workbook).
+- **Payroll allocation — Harry Feldman is billed 90% shopping centers / 5% 0800 / 5% Eastwick** (owner, 12/2026: "we cant actually bill middletown … i dont want to have it unrecovered"). His allocation WORKBOOK row still carries 5% Middletown (no property code), reading 94.86%, so `invoicerAllocation` gives any workbook row short of 100% the next year's payroll-budget split instead — only if that split reaches 100% (`fillFromBudget`'s `onlyComplete`; pinned by `fromPayrollBudget.test.ts`). The 2027 budget carries his 90 / 5 / 5; from January the budget allocates everyone anyway. Joe Menard no longer works here — he was only ever in the old PR082 workbook, never the portal.
 
 - **Whitpain Associates (WHIT) and Cherrywood JV (CWD) are NOT budgeted** (owner).
   They carry debt on the Statement of Values (~$47.6M / ~$17.3M) but have no
