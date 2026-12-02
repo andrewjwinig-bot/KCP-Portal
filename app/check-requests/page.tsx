@@ -9,8 +9,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CircleCheck, Download, FolderOpen, History, FileText, Plus, Search, Send, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { CircleCheck, Download, ListFilter, FolderOpen, History, FileText, Plus, Search, Send, Trash2, TriangleAlert, Upload, X } from "lucide-react";
 import { PageHeader } from "@/app/components/PageHeader";
+import { DisplayMenu, MenuSection } from "@/app/components/DisplayMenu";
+import { useImport } from "@/app/components/import/ImportProvider";
 import { MetaLine } from "@/app/components/LastImported";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import LoadingState from "@/app/components/LoadingState";
@@ -82,6 +84,7 @@ export default function CheckRequestsPage() {
   const pastInput = useRef<HTMLInputElement>(null);
   const pastFiles = useRef<HTMLInputElement>(null);
   const [pastProgress, setPastProgress] = useState<{ done: number; total: number } | null>(null);
+  const { startImport } = useImport();
 
   const reload = useCallback(() => {
     fetch("/api/check-requests", { cache: "no-store" }).then(async (r) => {
@@ -107,23 +110,45 @@ export default function CheckRequestsPage() {
     const files = picked.filter((f) => /\.xlsx?$/i.test(f.name) && !f.name.startsWith("~$"));
     if (!files.length) { setImportMsg({ tone: "danger", text: "No Excel workbooks in that folder." }); return; }
     setImportMsg(null); setPastProgress({ done: 0, total: files.length });
-    let imported = 0, updated = 0;
-    const skipped: { file: string; reason: string }[] = [];
+    const pathOf = (f: File) => (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
     try {
-      for (let i = 0; i < files.length; i += 25) {
-        const batch = files.slice(i, i + 25);
-        const fd = new FormData();
-        batch.forEach((f) => fd.append("files", f));
-        fd.append("meta", JSON.stringify(batch.map((f) => ({ path: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name, lastModified: f.lastModified }))));
-        const r = await fetch("/api/check-requests/import", { method: "POST", body: fd });
-        const b = await r.json();
-        if (!r.ok) throw new Error(b.error ?? "Import failed");
-        imported += b.imported; updated += b.updated; skipped.push(...b.skipped);
-        setPastProgress({ done: Math.min(files.length, i + batch.length), total: files.length });
-      }
-      const notRequests = skipped.filter((x) => x.reason === "no Request for Check in it").length;
-      const unreadable = skipped.length - notRequests;
-      setImportMsg({ tone: "success", text: `${imported.toLocaleString("en-US")} past request${imported === 1 ? "" : "s"} imported${updated ? ` · ${updated} already here, refreshed` : ""}${notRequests ? ` · ${notRequests} workbook${notRequests === 1 ? "" : "s"} weren't check requests (W-9s, vendor lists…)` : ""}${unreadable ? ` · ${unreadable} couldn't be read` : ""}` });
+      await startImport({
+        kind: "past-check-requests",
+        title: (n) => `Importing ${n.toLocaleString("en-US")} past check request workbook${n === 1 ? "" : "s"}`,
+        subtitle: "Every Request for Check sheet becomes a read-only past request — duplicates are skipped",
+        files,
+        uploadAll: async (all, { signal }) => {
+          let imported = 0, updated = 0, duplicates = 0, removed = 0;
+          const results: { status: "done" | "failed"; error?: string; detail?: string }[] = [];
+          for (let i = 0; i < all.length; i += 25) {
+            const batch = all.slice(i, i + 25);
+            const fd = new FormData();
+            batch.forEach((f) => fd.append("files", f));
+            fd.append("meta", JSON.stringify(batch.map((f) => ({ path: pathOf(f), lastModified: f.lastModified }))));
+            const r = await fetch("/api/check-requests/import", { method: "POST", body: fd, signal });
+            const b = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(b.error ?? "Import failed");
+            imported += b.imported; updated += b.updated; duplicates += b.duplicates ?? 0; removed += b.removed ?? 0;
+            const bad = new Map<string, string>((b.skipped ?? []).map((x: { file: string; reason: string }) => [x.file, x.reason]));
+            batch.forEach((f) => {
+              const why = bad.get(pathOf(f));
+              results.push(why && why !== "no Request for Check in it" ? { status: "failed", error: why } : { status: "done", detail: why ? "Not a check request" : undefined });
+            });
+            setPastProgress({ done: Math.min(all.length, i + batch.length), total: all.length });
+          }
+          setImportMsg({ tone: "success", text: `${imported.toLocaleString("en-US")} past request${imported === 1 ? "" : "s"} imported${updated ? ` · ${updated} already here, refreshed` : ""}${duplicates ? ` · ${duplicates} duplicate${duplicates === 1 ? "" : "s"} skipped` : ""}${removed ? ` · ${removed} duplicate${removed === 1 ? "" : "s"} already logged removed` : ""}` });
+          return { files: results, raw: { imported, updated, duplicates, removed } };
+        },
+        report: (_rows, raw) => {
+          const t = (raw ?? {}) as { imported?: number; updated?: number; duplicates?: number; removed?: number };
+          const n = (v?: number) => (v ?? 0).toLocaleString("en-US");
+          return { stats: [
+            { value: n(t.imported), label: "Imported" },
+            { value: n(t.updated), label: "Already here" },
+            { value: n((t.duplicates ?? 0) + (t.removed ?? 0)), label: "Duplicates skipped" },
+          ] };
+        },
+      });
       setFStatus("past");
       reload();
     } catch (e) {
@@ -164,7 +189,7 @@ export default function CheckRequestsPage() {
         .some((s) => s.toLowerCase().includes(q));
     });
   }, [list, search, fStatus, fEntity, fBy, fFrom, fTo, fMin, fMax]);
-  const filtered = !!(search.trim() || fStatus || fEntity || fBy || fFrom || fTo || fMin.trim() || fMax.trim());
+  const activeFilters = [fStatus, fEntity, fBy, fFrom || fTo, fMin.trim() || fMax.trim()].filter(Boolean).length;
   const submitters = useMemo(() => [...new Set((list ?? []).map((r) => r.preparedBy ?? "").filter(Boolean))].sort(), [list]);
   const shownTotal = shown.reduce((s, r) => s + r.total, 0);
   const header = (
@@ -221,24 +246,45 @@ export default function CheckRequestsPage() {
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <input type="search" placeholder="Search vendor, request #, invoice, account, purpose…" value={search}
             onChange={(e) => setSearch(e.target.value)} aria-label="Search check requests" style={{ width: 300, maxWidth: "100%" }} />
-          <div style={{ width: 230 }}><EntitySelect ariaLabel="Property" value={fEntity} onChange={setFEntity} allLabel="All properties" /></div>
-          <select value={fBy} aria-label="Submitted by" onChange={(e) => setFBy(e.target.value)}>
-            <option value="">Anyone</option>
-            {submitters.map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-          <select value={fStatus} aria-label="Status" onChange={(e) => setFStatus(e.target.value as typeof fStatus)}>
-            <option value="">Any status</option>
-            <option value="pending">Not sent</option>
-            <option value="sent">Sent to AvidXchange</option>
-            <option value="past">Past (before the portal)</option>
-          </select>
-          <div style={{ width: 150 }}><Calendar value={fFrom} onChange={setFFrom} variant="card" placeholder="From date" /></div>
-          <div style={{ width: 150 }}><Calendar value={fTo} onChange={setFTo} variant="card" placeholder="To date" /></div>
-          <input value={fMin} onChange={(e) => setFMin(e.target.value)} placeholder="Min $" inputMode="decimal" aria-label="Minimum amount" style={{ width: 100 }} />
-          <input value={fMax} onChange={(e) => setFMax(e.target.value)} placeholder="Max $" inputMode="decimal" aria-label="Maximum amount" style={{ width: 100 }} />
-          {filtered && (
-            <button type="button" className="btn sm" onClick={() => { setSearch(""); setFStatus(""); setFEntity(""); setFBy(""); setFFrom(""); setFTo(""); setFMin(""); setFMax(""); }}>
-              <X {...ICON} aria-hidden /> Clear filters
+          <DisplayMenu label="Filters" icon={ListFilter} badge={activeFilters}>
+            <MenuSection label="Property">
+              <EntitySelect ariaLabel="Property" value={fEntity} onChange={setFEntity} allLabel="All properties" />
+            </MenuSection>
+            <MenuSection label="Submitted by">
+              <select value={fBy} aria-label="Submitted by" onChange={(e) => setFBy(e.target.value)} style={{ width: "100%" }}>
+                <option value="">Anyone</option>
+                {submitters.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </MenuSection>
+            <MenuSection label="Status">
+              <select value={fStatus} aria-label="Status" onChange={(e) => setFStatus(e.target.value as typeof fStatus)} style={{ width: "100%" }}>
+                <option value="">Any status</option>
+                <option value="pending">Not sent</option>
+                <option value="sent">Sent to AvidXchange</option>
+                <option value="past">Past (before the portal)</option>
+              </select>
+            </MenuSection>
+            <MenuSection label="Date">
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <Calendar value={fFrom} onChange={setFFrom} variant="card" placeholder="From" />
+                <Calendar value={fTo} onChange={setFTo} variant="card" placeholder="To" />
+              </div>
+            </MenuSection>
+            <MenuSection label="Amount">
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                <input value={fMin} onChange={(e) => setFMin(e.target.value)} placeholder="Min $" inputMode="decimal" aria-label="Minimum amount" />
+                <input value={fMax} onChange={(e) => setFMax(e.target.value)} placeholder="Max $" inputMode="decimal" aria-label="Maximum amount" />
+              </div>
+            </MenuSection>
+            {activeFilters > 0 && (
+              <button type="button" className="btn sm" onClick={() => { setFStatus(""); setFEntity(""); setFBy(""); setFFrom(""); setFTo(""); setFMin(""); setFMax(""); }}>
+                <X {...ICON} aria-hidden /> Clear filters
+              </button>
+            )}
+          </DisplayMenu>
+          {search.trim() && (
+            <button type="button" className="btn sm" onClick={() => setSearch("")}>
+              <X {...ICON} aria-hidden /> Clear search
             </button>
           )}
           <span className="muted" style={{ marginLeft: "auto", fontSize: "var(--fs-13)" }}>

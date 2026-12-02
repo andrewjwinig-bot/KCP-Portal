@@ -5,7 +5,8 @@
 // dropdown to be more clean and simple"). Operating Statements and
 // Reprojections share it; a page adds its rows as children.
 import { useEffect, useRef, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Badge } from "./Pill";
 
 export const toggleLabel: React.CSSProperties = { fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase" };
 const toggleBtn: React.CSSProperties = {
@@ -32,7 +33,13 @@ export function ToggleRow({ label, left, right, active, onLeft, onRight, disable
 }
 
 /** The button and its popover. Closes on an outside click or Escape. */
-export function DisplayMenu({ children, label = "Display" }: { children: React.ReactNode; label?: string }) {
+export function DisplayMenu({ children, label = "Display", icon: Icon = SlidersHorizontal, badge }: {
+  children: React.ReactNode; label?: string;
+  /** The button's icon — a Filters menu passes ListFilter. */
+  icon?: LucideIcon;
+  /** How many settings are on (a Filters menu: active filters) — shown beside the icon. */
+  badge?: number;
+}) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -46,8 +53,9 @@ export function DisplayMenu({ children, label = "Display" }: { children: React.R
   return (
     <div ref={wrapRef} style={{ position: "relative", display: "inline-flex" }}>
       <button type="button" onClick={() => setOpen((v) => !v)} className="btn icon-tip" style={{ padding: "8px 12px" }} aria-haspopup="menu" aria-expanded={open} aria-label={label} data-tip={label}>
-        <SlidersHorizontal size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} />
+        <Icon size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} />
         <span className="menu-btn-label" style={{ marginLeft: 6 }}>{label}</span>
+        {!!badge && <Badge>{badge}</Badge>}
       </button>
       {open && (
         <div role="menu" style={{

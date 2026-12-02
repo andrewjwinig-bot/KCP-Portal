@@ -5527,8 +5527,19 @@ TOTAL, PURPOSE, PREPARED / APPROVED BY, DATE — into a request with status
 Marie's own invoice text and approver, a CR number from its date, and
 `importedFrom` (folder / file / sheet). Keyed by path + sheet, so a re-import
 refreshes, never duplicates. W-9s, vendor masters and blank templates are
-skipped and counted. A "Past (before the portal)" status filter. Pinned by
-`legacy.test.ts` (synthetic sheets in both layouts).
+skipped and counted. A "Past (before the portal)" status filter. **NO DUPLICATES** (owner: "make
+sure no duplicate check requests get logged since that would throw us off"):
+a request is identified by what it SAYS — `requestFingerprint` (entity,
+vendor, day, total to the cent, purpose, every coding line) — never its path,
+so a copy under another name or folder is skipped, and each import first
+collapses duplicate past records already stored to the first imported (a
+portal request is never removed). The import runs through the SHARED import
+modal (`useImport().startImport`, batches of 25 in one `uploadAll`; tiles
+Imported / Already here / Duplicates skipped). **The list's filters live under
+ONE Filters icon** (`DisplayMenu` with `icon={ListFilter}` and a `badge` of
+active filters; owner: "its now just looking a little crowded") — only the
+search box stays on the row. Pinned by `legacy.test.ts` (synthetic sheets in
+both layouts).
 
 **The vendor list is re-imported EVERY QUARTER** (owner) — "Vendor List
 Import", a quarterly task on Drew's tracker (`q-vendors`, Jan / Apr / Jul /

@@ -135,3 +135,21 @@ export function parseLegacyRequest(grid: Cell[][]): LegacyRequest | null {
   if (!req.vendorName && !req.lines.some((l) => l.amount)) return null;
   return req;
 }
+
+/** What makes two check requests THE SAME request, whatever file or path it
+ *  came from (owner: "make sure no duplicate check requests get logged"): the
+ *  entity, the vendor, the day, the total to the cent, the purpose and every
+ *  coding line. Marie's folder keeps copies (a file saved twice, a sheet
+ *  copied into the next workbook), so a path can't tell them apart. */
+export function requestFingerprint(r: {
+  entity: string; vendorCode: string; vendorName: string; day: string;
+  total: number; purpose: string; lines: Pick<CheckRequestLine, "account" | "sub" | "amount">[];
+}): string {
+  const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const vendor = r.vendorCode.trim() ? r.vendorCode.trim().toUpperCase() : squash(r.vendorName);
+  const lines = r.lines
+    .filter((l) => Math.round(l.amount * 100))
+    .map((l) => `${l.account.trim()}-${l.sub.trim()}:${Math.round(l.amount * 100)}`)
+    .sort().join(",");
+  return [r.entity.trim().toUpperCase(), vendor, r.day, Math.round(r.total * 100), squash(r.purpose), lines].join("|");
+}
