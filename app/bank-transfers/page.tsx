@@ -8,7 +8,7 @@ import { Calendar } from "@/app/components/Calendar";
 import { PageHeader } from "@/app/components/PageHeader";
 import { MetaLine } from "@/app/components/LastImported";
 import { useUser } from "@/app/components/UserProvider";
-import { Pill, StatPill, TONE_RED } from "@/app/components/Pill";
+import { Pill, TONE_RED } from "@/app/components/Pill";
 import { blobSrc } from "@/lib/blobProxy";
 import { UNIQUE_BANK_ACCOUNTS, type BankGroup } from "@/lib/bank-rec/accounts";
 import type { BankTransfer } from "@/lib/bankTransfers/storage";
@@ -45,13 +45,6 @@ function fmtMoney(n: number): string {
  *  a transfer is an exact amount. */
 function fmtCell(n: number): string {
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-/** A tile figure: abbreviated ($686K, $1.2M). */
-function fmtTile(n: number): string {
-  const a = Math.abs(n);
-  if (a >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
-  if (a >= 1e3) return `$${Math.round(n / 1e3).toLocaleString("en-US")}K`;
-  return `$${Math.round(n).toLocaleString("en-US")}`;
 }
 
 /** Split a stored From/To label into a property line + last4 line. Looks
@@ -145,14 +138,6 @@ export default function BankTransfersPage() {
     );
   }, [transfers, search]);
 
-  const totalAmount = useMemo(
-    () => filtered.reduce((sum, t) => sum + (t.amount || 0), 0),
-    [filtered]
-  );
-  const missingPdf = useMemo(
-    () => filtered.filter((t) => !t.pdfUrl && !t.pdfSaved).length,
-    [filtered]
-  );
 
   // Total cash moved between each account pair (directed From → To) over the
   // filtered set, so you can see how much has flowed from one entity to another.
@@ -227,7 +212,7 @@ export default function BankTransfersPage() {
   return (
     <main style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <PageHeader title="Bank Transfers"
-        info="Every transfer between our bank accounts, with its confirmation PDF. Search filters the tiles, the account pairs and the list."
+        info="Every transfer between our bank accounts, with its confirmation PDF. Search filters the account pairs and the list."
         actions={<>
           {canEdit && (<>
             <button type="button" className="btn import" onClick={() => pickInto(importInput.current, "bank-transfer")}>
@@ -292,13 +277,6 @@ export default function BankTransfersPage() {
           </StatusBanner>
         );
       })()}
-
-      <div className="pills">
-        <StatPill label="Transfers" value={filtered.length} />
-        <StatPill label="Total Volume" value={fmtTile(totalAmount)} sub={fmtMoney(totalAmount)} />
-        <StatPill label="Account Pairs" value={flows.length} />
-        <StatPill label="Missing PDF" value={missingPdf} accent={missingPdf > 0 ? "var(--c-b91c1c, #b91c1c)" : undefined} />
-      </div>
 
       <div className="card" style={{ padding: 0 }}>
         <button
