@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateOf, isCheckRequestSheet, moneyOf, parseLegacyRequest } from "./legacy";
+import { dateOf, isCheckRequestSheet, moneyOf, parseLegacyRequest, requestFingerprint } from "./legacy";
 
 // Synthetic sheets in the "REQUEST FOR CHECK" template's two layouts (made-up
 // vendors — never a real file).
@@ -75,5 +75,17 @@ describe("Marie's past check requests", () => {
     expect(moneyOf("$ 7,484.00")).toBe(7484);
     expect(moneyOf("(12.00)")).toBe(-12);
     expect(moneyOf("-")).toBeNull();
+  });
+});
+
+describe("requestFingerprint", () => {
+  const base = { entity: "7010", vendorCode: "", vendorName: "Acme Paving, LLC", day: "2025-03-04", total: 1200, purpose: "Lot patching — March", lines: [{ account: "6360", sub: "8502", amount: 800 }, { account: "6220", sub: "8502", amount: 400 }] };
+  it("is the same for the same request from another file, however it is spaced or ordered", () => {
+    expect(requestFingerprint({ ...base, vendorName: "ACME PAVING LLC", purpose: "lot patching - march", lines: [...base.lines].reverse() })).toBe(requestFingerprint(base));
+  });
+  it("differs when the amount, day or vendor differs", () => {
+    expect(requestFingerprint({ ...base, total: 1200.01 })).not.toBe(requestFingerprint(base));
+    expect(requestFingerprint({ ...base, day: "2025-04-04" })).not.toBe(requestFingerprint(base));
+    expect(requestFingerprint({ ...base, vendorCode: "ACME01" })).not.toBe(requestFingerprint(base));
   });
 });
