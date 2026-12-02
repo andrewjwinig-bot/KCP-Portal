@@ -67,3 +67,37 @@ describe("account search", () => {
     expect(splitAccount("bldg")).toBeNull();
   });
 });
+
+import { vendorsFromApListing } from "./types";
+describe("Skyline AP Vendor Listing", () => {
+  const blank = Array(33).fill("");
+  const row = (cells: Record<number, string>) => blank.map((_, i) => cells[i] ?? "");
+  const rows = [
+    row({ 0: "12/2/2026", 6: "Korman Commercial Properties, Inc" }),
+    row({ 0: "User:", 2: "DREW" }),
+    row({ 9: "AP Vendor Listing Report" }),
+    row({ 0: "Vendor\nKey", 3: "Vendor\nName", 8: "Phone\nNumber", 11: "YTD\nPayments", 14: "Default\nAccount", 23: "Got\nW-9" }),
+    row({ 12: "Type", 19: "Tax ID", 32: "Class" }),
+    row({}),
+    row({ 11: "0.00", 23: "No", 32: "Perm." }),
+    row({}),
+    row({ 0: ",F001", 3: "Sample CPA", 11: "0.00", 23: "No", 32: "1Time" }),
+    row({ 3: "1 Main Street" }),
+    row({ 3: "Trevose, PA 19053" }),
+    row({}),
+    row({ 0: "ACME1", 3: "Acme Construction Inc", 8: "(215) 555-0100", 14: "6990-8502", 18: "99-9999999", 23: "Yes", 32: "Perm." }),
+    row({ 3: "PO Box 1" }),
+    row({ 3: "Media, PA 19063" }),
+  ];
+  it("reads each vendor block, never the Tax ID itself", () => {
+    const { vendors } = vendorsFromApListing(rows)!;
+    expect(vendors).toEqual([
+      { code: "F001", name: "Sample CPA", address: "1 Main Street\nTrevose, PA 19053", source: "skyline", phone: undefined, defaultAccount: undefined, w9: false, tinOnFile: false, oneTime: true },
+      { code: "ACME1", name: "Acme Construction Inc", address: "PO Box 1\nMedia, PA 19063", source: "skyline", phone: "(215) 555-0100", defaultAccount: "6990-8502", w9: true, tinOnFile: true, oneTime: false },
+    ]);
+    expect(JSON.stringify(vendors)).not.toContain("99-9999999");
+  });
+  it("is not fooled by other files", () => {
+    expect(vendorsFromApListing([["Vendor", "Name"], ["A1", "B"]])).toBeNull();
+  });
+});
