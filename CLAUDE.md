@@ -5452,7 +5452,8 @@ ideally … type a vendor name and the list can populate to autofill". Sidebar
 Invoicing → Check Requests; Drew, Marie, Harry, Greg, admin (`CHECK_REQUESTS_PAGE`,
 its API gated to it). A request: the entity paying, the vendor (# / name /
 address), due date, coding lines (invoice # or reference, entity, account,
-sub, amount), purpose, PO #, prepared by (the session) / approved by. Numbered
+sub, amount), purpose, prepared by (the session). No PO # field (owner) — a
+past request's PO # is kept and still prints. Numbered
 like the other invoices — `CR` + entity + MMYY + a two-digit sequence,
 `CR7010122601` (`nextRequestNumber`; it IS each coding line's INVOICE # —
 locked, previewed on a new request, never typed; a line has NO description
