@@ -309,7 +309,7 @@ export default function CheckRequestsPage() {
         {shown.length === 0 ? (
           <div style={{ padding: 16, color: "var(--muted)" }}>{list.length ? "No requests match." : "No check requests yet."}</div>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 920 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr>
                 <SortTh k="date" sort={sort} setSort={setSort} left firstDir={-1}>Request #</SortTh>
@@ -328,11 +328,11 @@ export default function CheckRequestsPage() {
                     <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 2 }}>{day(r.createdAt)}</div>
                     {statusOf(r) === "pending" && <div style={{ color: "var(--red-text, #B42318)", fontSize: "var(--fs-13)", display: "flex", gap: 4, alignItems: "center", marginTop: 2 }}><TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> Not sent</div>}
                   </td>
-                  <td style={{ ...tdL, width: "1%", whiteSpace: "nowrap" }}>
-                    <div style={{ fontWeight: 600, maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis" }}>{propertyLabel(r.entity, r.entityName)}</div>
-                    <div className="muted" style={{ fontSize: "var(--fs-13)", maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis" }}>{r.vendorCode ? `${r.vendorCode} · ${r.vendorName}` : r.vendorName}</div>
+                  <td style={{ ...tdL, whiteSpace: "normal" }}>
+                    <div style={{ fontWeight: 600 }}>{propertyLabel(r.entity, r.entityName)}</div>
+                    <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{r.vendorCode ? `${r.vendorCode} · ${r.vendorName}` : r.vendorName}</div>
                   </td>
-                  <td style={{ ...tdL, maxWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.purpose || "—"}</td>
+                  <td style={{ ...tdL, whiteSpace: "normal" }}>{r.purpose || "—"}</td>
                   <td style={td}>{cell(r.total)}</td>
                   <td style={{ ...tdL, width: "1%", whiteSpace: "nowrap" }}>{r.preparedBy ?? "—"}</td>
                   <td style={{ ...td, width: "1%", whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
