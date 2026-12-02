@@ -5535,9 +5535,10 @@ so a copy under another name or folder is skipped, and each import first
 collapses duplicate past records already stored to the first imported (a
 portal request is never removed). The import runs through the SHARED import
 modal (`useImport().startImport`, batches of 25 in one `uploadAll`; tiles
-Imported / Already here / Duplicates skipped). **The list's filters live under
-ONE Filters icon** (`DisplayMenu` with `icon={ListFilter}` and a `badge` of
-active filters; owner: "its now just looking a little crowded") — only the
+Imported / Already here / Duplicates skipped). **The list's filters live in the
+page's ONE Display menu** (`DisplayMenu`, the sliders icon every page uses,
+with a `badge` of active filters; owner: "its now just looking a little
+crowded") — only the
 search box stays on the row. Pinned by `legacy.test.ts` (synthetic sheets in
 both layouts).
 

@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CircleCheck, Download, ListFilter, FolderOpen, History, FileText, Plus, Search, Send, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { CircleCheck, Download, FolderOpen, History, FileText, Plus, Search, Send, Trash2, TriangleAlert, Upload, X } from "lucide-react";
 import { PageHeader } from "@/app/components/PageHeader";
 import { DisplayMenu, MenuSection } from "@/app/components/DisplayMenu";
 import { useImport } from "@/app/components/import/ImportProvider";
@@ -246,7 +246,7 @@ export default function CheckRequestsPage() {
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <input type="search" placeholder="Search vendor, request #, invoice, account, purpose…" value={search}
             onChange={(e) => setSearch(e.target.value)} aria-label="Search check requests" style={{ width: 300, maxWidth: "100%" }} />
-          <DisplayMenu label="Filters" icon={ListFilter} badge={activeFilters}>
+          <DisplayMenu badge={activeFilters}>
             <MenuSection label="Property">
               <EntitySelect ariaLabel="Property" value={fEntity} onChange={setFEntity} allLabel="All properties" />
             </MenuSection>
