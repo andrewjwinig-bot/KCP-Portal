@@ -46,8 +46,8 @@ export async function POST(req: Request) {
 
   // A request goes to AvidXchange when it is saved; approval happens in Avid.
   // `action: "send"` retries one that did not get there.
-  if (prior && statusOf(prior) === "sent") {
-    return NextResponse.json({ error: "This request went to AvidXchange — it can no longer be changed." }, { status: 409 });
+  if (prior && statusOf(prior) !== "pending") {
+    return NextResponse.json({ error: statusOf(prior) === "past" ? "A past request is kept as it was — it can't be changed." : "This request went to AvidXchange — it can no longer be changed." }, { status: 409 });
   }
   if (body.action === "send") {
     if (!prior) return NextResponse.json({ error: "Not found" }, { status: 404 });

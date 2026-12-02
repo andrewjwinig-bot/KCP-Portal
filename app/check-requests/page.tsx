@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CircleCheck, Download, FileText, Plus, Search, Send, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { CircleCheck, Download, FolderOpen, History, FileText, Plus, Search, Send, Trash2, TriangleAlert, Upload, X } from "lucide-react";
 import { PageHeader } from "@/app/components/PageHeader";
 import { MetaLine } from "@/app/components/LastImported";
 import { StatusBanner } from "@/app/components/StatusBanner";
@@ -62,7 +62,7 @@ export default function CheckRequestsPage() {
   const [meta, setMeta] = useState<VendorMeta | null>(null);
   const [editing, setEditing] = useState<CheckRequest | "new" | null>(null);
   const [search, setSearch] = useState("");
-  const [fStatus, setFStatus] = useState<"" | "pending" | "sent">("");
+  const [fStatus, setFStatus] = useState<"" | "pending" | "sent" | "past">("");
   const [fEntity, setFEntity] = useState("");
   const [fBy, setFBy] = useState("");
   const [fFrom, setFFrom] = useState("");
@@ -74,11 +74,13 @@ export default function CheckRequestsPage() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const st = q.get("status");
-    if (st === "pending" || st === "sent") setFStatus(st);
+    if (st === "pending" || st === "sent" || st === "past") setFStatus(st);
   }, []);
   const [importMsg, setImportMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const [importing, setImporting] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
+  const pastInput = useRef<HTMLInputElement>(null);
+  const [pastProgress, setPastProgress] = useState<{ done: number; total: number } | null>(null);
 
   const reload = useCallback(() => {
     fetch("/api/check-requests", { cache: "no-store" }).then(async (r) => {
@@ -96,6 +98,37 @@ export default function CheckRequestsPage() {
     const r = id ? list.find((x) => x.id === id) : null;
     if (r) setEditing(r);
   }, [list]);
+
+  // Marie's past requests: pick the whole Check Requests folder; its
+  // workbooks go up 25 at a time and every Request for Check sheet becomes a
+  // read-only past request (/api/check-requests/import).
+  async function importPast(picked: File[]) {
+    const files = picked.filter((f) => /\.xlsx?$/i.test(f.name) && !f.name.startsWith("~$"));
+    if (!files.length) { setImportMsg({ tone: "danger", text: "No Excel workbooks in that folder." }); return; }
+    setImportMsg(null); setPastProgress({ done: 0, total: files.length });
+    let imported = 0, updated = 0;
+    const skipped: { file: string; reason: string }[] = [];
+    try {
+      for (let i = 0; i < files.length; i += 25) {
+        const batch = files.slice(i, i + 25);
+        const fd = new FormData();
+        batch.forEach((f) => fd.append("files", f));
+        fd.append("meta", JSON.stringify(batch.map((f) => ({ path: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name, lastModified: f.lastModified }))));
+        const r = await fetch("/api/check-requests/import", { method: "POST", body: fd });
+        const b = await r.json();
+        if (!r.ok) throw new Error(b.error ?? "Import failed");
+        imported += b.imported; updated += b.updated; skipped.push(...b.skipped);
+        setPastProgress({ done: Math.min(files.length, i + batch.length), total: files.length });
+      }
+      const notRequests = skipped.filter((x) => x.reason === "no Request for Check in it").length;
+      const unreadable = skipped.length - notRequests;
+      setImportMsg({ tone: "success", text: `${imported.toLocaleString("en-US")} past request${imported === 1 ? "" : "s"} imported${updated ? ` · ${updated} already here, refreshed` : ""}${notRequests ? ` · ${notRequests} workbook${notRequests === 1 ? "" : "s"} weren't check requests (W-9s, vendor lists…)` : ""}${unreadable ? ` · ${unreadable} couldn't be read` : ""}` });
+      setFStatus("past");
+      reload();
+    } catch (e) {
+      setImportMsg({ tone: "danger", text: e instanceof Error ? e.message : String(e) });
+    } finally { setPastProgress(null); }
+  }
 
   async function importVendors(f: File) {
     setImporting(true); setImportMsg(null);
@@ -135,8 +168,14 @@ export default function CheckRequestsPage() {
   const shownTotal = shown.reduce((s, r) => s + r.total, 0);
   const header = (
     <PageHeader title="Check Requests"
-      info="Request a check: the entity paying, the vendor, how it is coded and why, Sending it puts the PDF (marked SKYCHECK) straight into AvidXchange, where it is approved. Every request is kept, searchable below. Vendors come from Skyline's AP Vendor Listing Report — the list is company-wide, so run it for any one property, export to Excel and Import Vendor List; re-import when vendors are added. A vendor typed by hand is remembered too."
+      info="Request a check: the entity paying, the vendor, how it is coded and why, Sending it puts the PDF (marked SKYCHECK) straight into AvidXchange, where it is approved. Every request is kept, searchable below. Import Past Requests reads Marie's Request for Check workbooks — pick the Check Requests folder (Data › Accounting › Check Requests); they come in as read-only past records, never sent to AvidXchange. Vendors come from Skyline's AP Vendor Listing Report — the list is company-wide, so run it for any one property, export to Excel and Import Vendor List; re-import when vendors are added. A vendor typed by hand is remembered too."
       actions={<>
+        <button type="button" className="btn import" disabled={!!pastProgress} onClick={() => pastInput.current?.click()}>
+          <FolderOpen {...ICON} aria-hidden /> {pastProgress ? `Importing ${pastProgress.done} of ${pastProgress.total}…` : "Import Past Requests"}
+        </button>
+        <input ref={pastInput} type="file" hidden multiple
+          {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+          onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) importPast(fs); }} />
         <button type="button" className="btn import" disabled={importing} onClick={() => pickInto(importInput.current, "vendor-list")}>
           <Upload {...ICON} aria-hidden /> {importing ? "Importing…" : "Import Vendor List"}
         </button>
@@ -181,6 +220,7 @@ export default function CheckRequestsPage() {
             <option value="">Any status</option>
             <option value="pending">Not sent</option>
             <option value="sent">Sent to AvidXchange</option>
+            <option value="past">Past (before the portal)</option>
           </select>
           <div style={{ width: 150 }}><Calendar value={fFrom} onChange={setFFrom} variant="card" placeholder="From date" /></div>
           <div style={{ width: 150 }}><Calendar value={fTo} onChange={setFTo} variant="card" placeholder="To date" /></div>
@@ -248,6 +288,7 @@ export default function CheckRequestsPage() {
 /** A request's status in words, with its icon (no tinted pills). */
 function StatusWords({ r }: { r: CheckRequest }) {
   const st = statusOf(r);
+  if (st === "past") return <span className="muted" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><History {...ICON} aria-hidden /> Past record</span>;
   if (st === "sent") return <span style={{ color: "var(--green-text, #067647)", display: "inline-flex", gap: 6, alignItems: "center" }}><CircleCheck {...ICON} aria-hidden /> Sent {r.sentAt ? day(r.sentAt) : ""}</span>;
   return <span style={{ color: "var(--red-text, #B42318)", display: "inline-flex", gap: 6, alignItems: "center" }}><TriangleAlert {...ICON} aria-hidden /> Not sent</span>;
 }
@@ -367,18 +408,19 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
         <div style={{ display: "grid", gap: 14 }}>
           {notice && <StatusBanner compact tone={notice.tone} title={notice.title}>{notice.text}</StatusBanner>}
           {pdf && !dirty.current && (
-            <StatusBanner compact tone={status === "sent" ? "success" : "danger"}
-              title={status === "sent" ? `Sent to AvidXchange · ${usd(item!.total)}` : `Not sent to AvidXchange · ${usd(item!.total)}`}
+            <StatusBanner compact tone={status === "sent" ? "success" : status === "past" ? "info" : "danger"}
+              title={status === "sent" ? `Sent to AvidXchange · ${usd(item!.total)}` : status === "past" ? `Past request · ${usd(item!.total)}` : `Not sent to AvidXchange · ${usd(item!.total)}`}
               actions={<>
                 <a className="btn sm" href={pdf} target="_blank" rel="noopener noreferrer"><FileText {...ICON} aria-hidden /> View PDF</a>
                 <a className="btn sm" href={`${pdf}&download=1`}><Download {...ICON} aria-hidden /> Download</a>
               </>}>
               {item!.vendorName} · {propertyLabel(item!.entity, item!.entityName)}
               {item!.sentAt ? ` · sent ${day(item!.sentAt)}` : ""}
+              {item!.importedFrom ? ` · from ${item!.importedFrom.folder ? `${item!.importedFrom.folder}/` : ""}${item!.importedFrom.file}${item!.importedFrom.sheet ? ` (${item!.importedFrom.sheet})` : ""}` : ""}
             </StatusBanner>
           )}
           {locked && (
-            <div className="muted" style={{ fontSize: "var(--fs-13)" }}>Sent to AvidXchange — kept as the record and can no longer be changed. Approve, correct or void it in AvidXchange.</div>
+            <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{status === "past" ? "A past request, imported from Marie's records — kept as it was." : "Sent to AvidXchange — kept as the record and can no longer be changed. Approve, correct or void it in AvidXchange."}</div>
           )}
 
           <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "grid", gap: 14 }}>
@@ -419,7 +461,7 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
                 <tbody>
                   {lines.map((l, i) => (
                     <tr key={i}>
-                      <td style={{ ...tdL, padding: "6px 8px", width: 130, whiteSpace: "nowrap" }}>{invoiceNo ? <code>{invoiceNo}</code> : <span className="muted">—</span>}</td>
+                      <td style={{ ...tdL, padding: "6px 8px", width: 130, whiteSpace: "nowrap" }}>{status === "past" ? (l.invoice || <span className="muted">—</span>) : invoiceNo ? <code>{invoiceNo}</code> : <span className="muted">—</span>}</td>
                       <td style={{ ...tdL, padding: "6px 8px", width: 70, whiteSpace: "nowrap" }}>{entity ? <code>{entity.trim().toUpperCase()}</code> : <span className="muted">—</span>}</td>
                       <td style={{ ...tdL, padding: "6px 4px", width: 300 }}>
                         <AccountPicker chart={chart} account={l.account} sub={l.sub}

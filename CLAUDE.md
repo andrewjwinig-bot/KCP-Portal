@@ -5514,6 +5514,21 @@ the input (`position: fixed`), so the coding table's scroller and the modal
 never cut it off. Nothing is emailed yet. Pinned by
 `lib/checkRequests/types.test.ts`.
 
+**MARIE'S PAST REQUESTS IMPORT AS READ-ONLY RECORDS** (owner, 12/2026:
+"prepopulate the check requests page with these should she want to reference
+from the past"; `lib/checkRequests/legacy.ts`, `POST /api/check-requests/import`).
+**Import Past Requests** picks the whole `Data\Accounting\Check Requests`
+folder (a folder picker); its workbooks go up 25 at a time and EVERY SHEET that
+is a "REQUEST FOR CHECK" (a workbook can hold several) is read by its LABELS —
+ENTITY #, VENDOR # / NAME / ADDRESS, DUE DATE, the INVOICE# table to PO # /
+TOTAL, PURPOSE, PREPARED / APPROVED BY, DATE — into a request with status
+`past`: locked, never sent to AvidXchange, its PDF headed "PAST REQUEST" with
+Marie's own invoice text and approver, a CR number from its date, and
+`importedFrom` (folder / file / sheet). Keyed by path + sheet, so a re-import
+refreshes, never duplicates. W-9s, vendor masters and blank templates are
+skipped and counted. A "Past (before the portal)" status filter. Pinned by
+`legacy.test.ts` (synthetic sheets in both layouts).
+
 **The vendor list is re-imported EVERY QUARTER** (owner) — "Vendor List
 Import", a quarterly task on Drew's tracker (`q-vendors`, Jan / Apr / Jul /
 Oct, due the 15th; `drew-q-vendors`), ticked by the import itself
