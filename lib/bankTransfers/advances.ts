@@ -28,6 +28,8 @@ export type OpenAdvance = {
   repaid: number;
   outstanding: number;
   description: string;
+  /** Who logged the advance ("Drew", "Harry"), when recorded. */
+  by: string | null;
   /** YYYY-MM-DD — a week after it went out. */
   due: string;
   daysOut: number;
@@ -69,7 +71,7 @@ export function openAdvances(transfers: BankTransfer[], today: string): OpenAdva
     out.push({
       id: t.id, date: t.date, fromLabel: t.fromLabel, toLabel: t.toLabel,
       amount: t.amount, repaid: cents(t.amount - left), outstanding: left,
-      description: t.description, due,
+      description: t.description, by: t.createdBy ?? null, due,
       daysOut: Math.max(0, dayNum(today) - dayNum(t.date)),
       overdue: today >= due,
     });
