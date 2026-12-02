@@ -5459,7 +5459,17 @@ document replaced whole by each import (`check-request-vendors/skyline`),
 plus every vendor typed on a saved request (`check-request-vendors-typed`,
 by vendor #) — a typed vendor fills a missing address but never renames a
 Skyline one (`mergeVendors`). The search box shows only once there is a vendor to
-find (`hasVendors` — the list imported or one typed before). **The entity is the portal's property
+find (`hasVendors` — the list imported or one typed before). **The import reads Skyline's "AP
+Vendor Listing Report" as it exports** (`vendorsFromApListing`: a block per
+vendor — key + name, the address down the name column — columns by their
+headings). **The list is COMPANY-WIDE**: FNIPLX's and PFUNDS' runs carried the
+same 874 vendors, identical — run it for any ONE property, never PALL (PFUNDS'
+was three copies, deduped by key). Each vendor keeps its phone, Skyline's
+DEFAULT ACCOUNT (fills any uncoded line when picked), Got W-9, one-time class
+and whether a Tax ID is on file — **the Tax ID itself is never read or
+stored** (only its shape is tested, `TIN_SHAPE`; taxpayer IDs stay out of the
+portal, as the 1099 Register says). Shown in words: "W-9 on file · Default
+6990-8502". **The entity is the portal's property
 dropdown** (`EntitySelect`: grouped Office / Retail / Residential / LIK &
 Other, `propertyLabel` options — owner: "does not match our dropdown
 formatting … a major issue"), and every coding line's entity is LOCKED to it

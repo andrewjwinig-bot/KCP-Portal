@@ -42,6 +42,17 @@ export type Vendor = {
   /** "skyline" = from the imported Skyline vendor list; "typed" = learned
    *  from a check request someone saved. */
   source: "skyline" | "typed";
+  phone?: string;
+  /** The GL account Skyline codes this vendor to by default ("6990-8502") —
+   *  it fills an empty coding line when the vendor is picked. */
+  defaultAccount?: string;
+  /** Skyline's "Got W-9" — and whether a Tax ID is on file there. The Tax ID
+   *  ITSELF is never read or stored (taxpayer IDs are kept out of the portal;
+   *  see the 1099 Register). */
+  w9?: boolean;
+  tinOnFile?: boolean;
+  /** Skyline class "1Time" — a one-time vendor. */
+  oneTime?: boolean;
 };
 
 export const cents = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
@@ -105,6 +116,8 @@ export function mergeVendors(skyline: Vendor[], typed: Vendor[]): Vendor[] {
  *  where present. With no heading row, a first column that looks like a vendor
  *  # (letters + digits, no spaces) beside a name is taken. */
 export function vendorsFromRows(rows: unknown[][]): { vendors: Vendor[]; skipped: number } {
+  const listing = vendorsFromApListing(rows);
+  if (listing) return listing;
   const txt = (c: unknown) => (c == null ? "" : String(c)).replace(/\s+/g, " ").trim();
   const grid = rows.map((r) => (r ?? []).map(txt));
   const isCodeHead = (s: string) => /^(vendor|payee)?\s*(#|no\.?|num(ber)?|code|id|key)$/i.test(s) || /^vendor$/i.test(s);
@@ -181,4 +194,58 @@ export function searchAccounts(chart: AccountOption[], q: string, limit = 10): A
     .sort((x, y) => y.s - x.s || x.a.account.localeCompare(y.a.account))
     .slice(0, limit)
     .map((x) => x.a);
+}
+
+/** Skyline's "AP Vendor Listing Report" exported to Excel: a heading row
+ *  ("Vendor Key", "Vendor Name", "Phone Number", "Default Account", "Got W-9",
+ *  "Class" — "Tax ID" on the row under it), then each vendor as a block — the
+ *  key and name on its first row, the address down the name column, a blank
+ *  row after. Columns are found by their headings, never by position. Null
+ *  when the rows are not that report. The Tax ID column is only tested for
+ *  being filled; its value is never copied. */
+const TIN_SHAPE = /^\d{2}-?\d{7}$|^\d{3}-?\d{2}-?\d{4}$/;
+
+export function vendorsFromApListing(rows: unknown[][]): { vendors: Vendor[]; skipped: number } | null {
+  const txt = (c: unknown) => (c == null ? "" : String(c)).replace(/\s+/g, " ").trim();
+  const grid = rows.map((r) => (r ?? []).map(txt));
+  const head = grid.findIndex((r) => r.some((c) => /^vendor key$/i.test(c)) && r.some((c) => /^vendor name$/i.test(c)));
+  if (head < 0) return null;
+  const h = grid[head], h2 = grid[head + 1] ?? [];
+  const col = (row: string[], re: RegExp) => row.findIndex((c) => re.test(c));
+  const kC = col(h, /^vendor key$/i), nC = col(h, /^vendor name$/i);
+  const phC = col(h, /^phone/i), acC = col(h, /^default account$/i), w9C = col(h, /w-?9/i);
+  const clC = col(h, /^class$/i) >= 0 ? col(h, /^class$/i) : col(h2, /^class$/i);
+  const tinC = col(h2, /^tax id$/i) >= 0 ? col(h2, /^tax id$/i) : col(h, /^tax id$/i);
+  const out = new Map<string, Vendor>();
+  let skipped = 0;
+  let cur: { v: Vendor; lines: string[] } | null = null;
+  const close = () => { if (cur) { cur.v.address = cur.lines.join("\n"); out.set(cur.v.code.toUpperCase(), cur.v); cur = null; } };
+  for (let i = head + 2; i < grid.length; i++) {
+    const r = grid[i];
+    const key = (r[kC] ?? "").replace(/^[,\s]+/, ""), name = r[nC] ?? "";
+    if (!r.some(Boolean)) { close(); continue; }
+    if (key && name && !/^vendor/i.test(key) && !/^user:?$/i.test(key) && !/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(key)) {
+      close();
+      const acct = acC >= 0 ? (r[acC] ?? "") : "";
+      cur = {
+        v: {
+          code: key, name, address: "", source: "skyline",
+          phone: phC >= 0 && r[phC] ? r[phC] : undefined,
+          defaultAccount: /^\d{4}-\d{4}$/.test(acct) ? acct : undefined,
+          w9: w9C >= 0 ? /^yes$/i.test(r[w9C] ?? "") : undefined,
+          // Crystal prints the Tax ID a column off its heading, so look either
+          // side of it, and only for the SHAPE of a TIN — the value is never kept.
+          tinOnFile: tinC >= 0 ? [tinC - 1, tinC, tinC + 1].some((c) => TIN_SHAPE.test(r[c] ?? "")) : undefined,
+          oneTime: clC >= 0 ? /^1\s*time$/i.test(r[clC] ?? "") : undefined,
+        },
+        lines: [],
+      };
+    } else if (cur && !key && name && r.filter(Boolean).length === 1) {
+      cur.lines.push(name);
+    } else if (key || name) {
+      skipped++;
+    }
+  }
+  close();
+  return { vendors: [...out.values()], skipped };
 }

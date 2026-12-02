@@ -100,7 +100,7 @@ export default function CheckRequestsPage() {
 
   const header = (
     <PageHeader title="Check Requests"
-      info="Request a check: the entity paying, the vendor, how it is coded and why. Saved, each one is a PDF in the same look as our invoices. Find a vendor by name from Skyline's vendor list, or type one in — it is remembered for next time."
+      info="Request a check: the entity paying, the vendor, how it is coded and why. Saved, each one is a PDF in the same look as our invoices. Vendors come from Skyline's AP Vendor Listing Report — the list is company-wide, so run it for any one property, export to Excel and Import Vendor List; re-import when vendors are added. A vendor typed by hand is remembered too."
       actions={<>
         <button type="button" className="btn import" disabled={importing} onClick={() => pickInto(importInput.current, "vendor-list")}>
           <Upload {...ICON} aria-hidden /> {importing ? "Importing…" : "Import Vendor List"}
@@ -237,7 +237,12 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
   function pickVendor(v: Vendor) {
     setVendorCode(v.code); setVendorName(v.name);
     if (v.address) setVendorAddress(v.address);
+    setPicked(v);
+    // Skyline's default account for the vendor fills any line not yet coded.
+    const def = v.defaultAccount?.match(/^(\d{4})-(\d{4})$/);
+    if (def) setLines((cur) => cur.map((l) => (l.account ? l : { ...l, account: def[1], sub: def[2] })));
   }
+  const [picked, setPicked] = useState<Vendor | null>(null);
 
   async function save() {
     setSaving(true); setErr("");
@@ -304,6 +309,9 @@ function RequestModal({ item, hasVendors, onClose, onSaved, onDeleted }: {
               <input value={vendorCode} placeholder="Vendor #" aria-label="Vendor #" onChange={(e) => { dirty.current = true; setVendorCode(e.target.value); }} />
               <input value={vendorName} placeholder="Vendor name" aria-label="Vendor name" onChange={(e) => { dirty.current = true; setVendorName(e.target.value); }} />
             </div>
+            {picked && picked.code === vendorCode && vendorMeta(picked) && (
+              <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 6 }}>{vendorMeta(picked)}</div>
+            )}
             <textarea value={vendorAddress} rows={2} placeholder="Address" aria-label="Vendor address" style={{ marginTop: 10, width: "100%" }}
               onChange={(e) => { dirty.current = true; setVendorAddress(e.target.value); }} />
           </Field>
@@ -442,6 +450,7 @@ function VendorSearch({ onPick }: { onPick: (v: Vendor) => void }) {
               onMouseEnter={() => setActive(i)}
               style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 12px", border: "none", borderBottom: "1px solid var(--hairline)", background: i === active ? "var(--canvas, #F4F6F9)" : "transparent", color: "var(--text)", cursor: "pointer" }}>
               <span style={{ fontWeight: 600 }}>{v.name}</span> <code style={{ marginLeft: 6 }}>{v.code}</code>
+              <span className="muted" style={{ fontSize: "var(--fs-12)", marginLeft: 8 }}>{vendorMeta(v)}</span>
               {v.address && <div className="muted" style={{ fontSize: "var(--fs-13)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v.address.replace(/\n/g, ", ")}</div>}
             </button>
           ))}
@@ -531,4 +540,14 @@ function AccountPicker({ chart, account, sub, onChange }: {
       )}
     </div>
   );
+}
+
+/** What Skyline says about a vendor, in words: "W-9 on file · Default 6990-8502". */
+function vendorMeta(v: Vendor): string {
+  return [
+    v.w9 === true ? "W-9 on file" : v.w9 === false ? "No W-9" : "",
+    v.oneTime ? "One-time vendor" : "",
+    v.defaultAccount ? `Default ${v.defaultAccount}` : "",
+    v.phone ?? "",
+  ].filter(Boolean).join(" · ");
 }
