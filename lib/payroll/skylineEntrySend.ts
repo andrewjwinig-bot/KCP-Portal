@@ -14,7 +14,7 @@ import { sendMailDetailed, VERIFIED_FROM, isMailConfigured } from "@/lib/mail";
 import { portalEmail } from "@/lib/email/portalEmail";
 import { invoicerAllocation } from "@/lib/allocation/invoicerAllocation";
 import { makeAllocationMatcher } from "@/lib/invoicing/buildInvoices";
-import { buildSkylineEntry, invoiceTie, money, readRegister, skylineEntryXlsx, type SkylineEntry } from "./skylineEntry";
+import { buildSkylineEntry, importLines, invoiceTie, money, readRegister, skylineEntryXlsx, type SkylineEntry } from "./skylineEntry";
 
 type Stored = SkylineEntry & { builtAt: string; sentAt?: string; sentTo?: string[]; heldAt?: string };
 
@@ -54,7 +54,7 @@ export function entryEmail(e: SkylineEntry, held = false, tie: { ties: boolean; 
     rows: [
       { label: "Pay date", value: e.payDate },
       { label: "Period", value: e.periodCode, code: true },
-      { label: "Lines", value: String(e.lines.length) },
+      { label: "Lines", value: String(importLines(e).length) },
       { label: "Nets to", value: money(e.lines.reduce((a, l) => a + l.amount, 0)) },
       ...(tie ? [{ label: "Invoices", value: tie.ties ? `Ties · ${money(e.invoiced)}` : "Doesn't tie", tone: tie.ties ? ("good" as const) : ("bad" as const) }] : []),
     ],

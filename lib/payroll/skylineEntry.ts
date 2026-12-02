@@ -418,6 +418,9 @@ export function invoiceTie(e: SkylineEntry, invoiceTotal: number | null | undefi
     : { ties: false, text: `The invoices sent to AvidXchange total ${money(invoiceTotal)}, but this entry's property share is ${money(e.invoiced)} (invoices ${gap > 0 ? "higher" : "lower"} by ${money(Math.abs(gap))}). Check before importing.` };
 }
 
+/** The entry's lines as they go in the import file — every $0 line dropped. */
+export const importLines = (e: Pick<SkylineEntry, "lines">): EntryLine[] => e.lines.filter((l) => Math.abs(l.amount) >= 0.005);
+
 /**
  * The import file — a MACHINE IMPORT, deliberately unthemed (as the workbook's
  * Import Report): no header, data from row 1, positional columns
@@ -426,7 +429,9 @@ export function invoiceTie(e: SkylineEntry, invoiceTotal: number | null | undefi
 export function skylineEntryXlsx(e: SkylineEntry): Buffer {
   const m = e.payDate.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   const date = m ? new Date(Date.UTC(Number(m[3]), Number(m[1]) - 1, Number(m[2]))) : e.payDate;
-  const rows = e.lines.map((l) => ["JRNL", 2000, l.account, e.initials, date, l.description, e.periodCode, l.amount]);
+  // Skyline refuses a file with a $0 row (owner), so a line that came to
+  // nothing this payroll (no loans, no HSA …) is left out of the file.
+  const rows = importLines(e).map((l) => ["JRNL", 2000, l.account, e.initials, date, l.description, e.periodCode, l.amount]);
   const ws = XLSX.utils.aoa_to_sheet(rows, { cellDates: true, dateNF: "m/d/yyyy" });
   for (let r = 0; r < rows.length; r++) {
     const d = ws[XLSX.utils.encode_cell({ r, c: 4 })];
