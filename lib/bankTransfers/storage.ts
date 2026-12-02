@@ -17,6 +17,9 @@ export type BankTransfer = {
   pdfUrl?: string;       // private Blob URL of the uploaded confirmation PDF
   pdfName?: string;      // original filename for display / download
   description: string;
+  /** An advance marked repaid by hand — the money came back some other way
+   *  (lib/bankTransfers/advances.ts). */
+  advanceSettled?: { at: string; by: string | null; note?: string };
   createdAt: string;
   updatedAt: string;
 };

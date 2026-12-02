@@ -5409,6 +5409,21 @@ with the Amount row; an account not on the registry, a missing field or a
 same-day / same-amount / same-accounts transfer already logged is said in a
 banner. Nothing saves until Save.
 
+**ADVANCES MUST COME BACK** (owner, 12/2026: "if you see the word Advance or
+ADV … prompt a reminder to me in like a week … no advances get forgotten";
+"start going forward today and not look in the past"; `lib/bankTransfers/
+advances.ts`, pure, pinned by its test). A transfer whose description says
+advance / adv, dated from `ADVANCE_FROM` (12/2/26 — earlier ones are never
+chased), is OPEN until any later transfer goes back the other way between the
+same two accounts (oldest first, in part if need be — the repayment needs no
+label), or it is **Mark repaid** on the page (`advanceSettled`, kept on every
+save). Due a week after it went out: the page's banner lists every open one,
+Drew's Work Queue carries it (red once overdue) and his sidebar badge counts
+an overdue one (`useActionItems`), and `/api/cron/advances` (13:20 UTC,
+weekdays) emails Drew (`ADVANCE_REMIND_TO`) every week it stays out
+(`advanceReminder.ts`, `bank-transfer-advance-reminders`). `GET
+/api/bank-transfers` returns `advances`.
+
 # Security deposits — check images
 
 - **PARTIAL REFUNDS ARE A DATED TIMELINE AND COME OFF WHAT WE HOLD** (Nancy,

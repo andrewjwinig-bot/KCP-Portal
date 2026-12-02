@@ -149,6 +149,14 @@ async function load(who: Who): Promise<ActionItem[]> {
       href: q.href || "/cam-recon", nav: "/cam-recon", count: 1, tone: q.overdue ? "danger" : "warning",
     } as ActionItem))));
 
+  // An advance between our accounts a week out and not repaid — Drew.
+  if (is("drew")) jobs.push(getJson("/api/bank-transfers").then((j) =>
+    (j?.advances ?? []).filter((a: { overdue: boolean }) => a.overdue).map((a: { id: string; outstanding: number; fromLabel: string; toLabel: string; daysOut: number }) => ({
+      id: `advance-${a.id}`, title: `Repay ${a.outstanding.toLocaleString("en-US", { style: "currency", currency: "USD" })} Advance`,
+      sub: `${a.toLabel} to ${a.fromLabel} · ${plural(a.daysOut, "day")} out`,
+      href: "/bank-transfers", nav: "/bank-transfers", count: 1, tone: "danger",
+    } as ActionItem))));
+
   // Receipts the tenant has had their two days on — ready to key in Skyline (Tami).
   if (is("tami")) jobs.push(getJson("/api/tenant-statements/receipts").then((j) => {
     const n = (j?.receipts ?? []).filter((r: { status: string }) => r.status === "apply").length;
