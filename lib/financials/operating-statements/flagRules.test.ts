@@ -282,3 +282,14 @@ describe("a capital / tenant-improvement line", () => {
     }
   });
 });
+
+import { negativeFeeReason } from "./flagRules";
+describe("negativeFeeReason — a management fee month below zero is a look, with what to check", () => {
+  it("flags a negative fee month, never another line or a small credit", () => {
+    expect(negativeFeeReason("non-reimbursable-expense", { label: "Management Fee" }, -6550)).toContain("-$6,550");
+    expect(negativeFeeReason("non-reimbursable-expense", { label: "Management Fee" }, -40)).toBeNull();
+    expect(negativeFeeReason("non-reimbursable-expense", { label: "Management Fee" }, 378)).toBeNull();
+    expect(negativeFeeReason("non-reimbursable-expense", { label: "Legal & Accounting" }, -7878)).toBeNull();
+    expect(negativeFeeReason("revenue", { label: "Management Fees" }, -6550)).toBeNull();
+  });
+});

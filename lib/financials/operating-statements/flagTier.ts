@@ -15,6 +15,7 @@
 // TO LOOK AT — looks off, may well be fine:
 //   trend         moved against its own recent months / the same month last year
 //   shortfall     a lease-billed revenue line short of budget
+//   negative      a management fee month below zero (may be a correction)
 // Off budget with nothing else odd is NOT flagged at all — budgets miss.
 //
 // Every item says WHY it is flagged and WHAT TO DO in words, so the list can
@@ -25,7 +26,7 @@ import { isPrepaidMonthlyLine } from "./flagRules";
 import type { ReviewResult } from "./review";
 
 export type FlagTier = "fix" | "look";
-export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "shortfall";
+export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "shortfall" | "negative";
 
 export type FlagItem = {
   /** Stable across re-runs — what a "marked fixed" tick is keyed by. */
@@ -62,6 +63,7 @@ export const KIND_LABEL: Record<FlagKind, string> = {
   verdict: "Coding error",
   trend: "Looks off",
   shortfall: "Revenue short",
+  negative: "Negative fee",
 };
 
 const money = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
@@ -111,7 +113,7 @@ export function flagItems(r: ReviewResult): FlagItem[] {
 
     for (const l of p.lines) {
       for (const mo of l.months) {
-        const trend = mo.flags.filter((f) => f !== mo.billing && f !== mo.shortfall);
+        const trend = mo.flags.filter((f) => f !== mo.billing && f !== mo.shortfall && f !== mo.negative);
         const common = {
           ...base, section: l.section, line: l.line, lineKey: l.lineKey, period: mo.period, monthLabel: mo.monthLabel,
           actual: mo.actual, budget: mo.budget, variance: mo.variance,
@@ -129,6 +131,12 @@ export function flagItems(r: ReviewResult): FlagItem[] {
             ...common, id: `${p.key}|verdict|${l.lineKey}|${mo.period}`, tier: "fix", kind: "verdict", amount,
             why: mo.note ?? "Auto-explain found a charge that needs correcting.",
             todo: "Make the correction the note describes in Skyline, then re-import the month's GL so the statement picks it up.",
+          });
+        } else if (mo.negative) {
+          out.push({
+            ...common, id: `${p.key}|negative|${l.lineKey}|${mo.period}`, tier: "look", kind: "negative", amount: Math.abs(mo.actual ?? 0),
+            why: mo.negative,
+            todo: "Open the fee's GL detail: find the credit, confirm it corrects an earlier month (and 2010's 4510 was reversed with it), and that nothing was reversed twice. If it is right, dismiss it.",
           });
         } else if (mo.shortfall && !trend.length) {
           out.push({
