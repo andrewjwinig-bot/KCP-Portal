@@ -9,7 +9,6 @@ import { assembledGlConsolidated, getNotesBundle, getDismissedFlags } from "./st
 import { FUND_BUILDINGS } from "@/lib/financials/cash-analysis/funds";
 import { resolvePropertyBudget, makeBudgetLookup } from "./budgetCrosswalk";
 import { markMissingDebt } from "./debtFlag";
-import { markPaidMonths } from "./paidMonth";
 import type { PropertyStatement } from "./types";
 import type { StatementMeta } from "./statementExport";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
@@ -37,7 +36,6 @@ export async function loadStatement(key: string, year: number, requestedPeriod?:
   const dismissed = new Set(await getDismissedFlags(key, year, period).catch(() => [] as string[]));
   await markMissingDebt(statement, key, mapping.propertyCode, year, period, undefined, (sec, label) => dismissed.has(`${sec}::${label}`));
   // Record the month a paid-up-front line posted (for the export's "paid in Mar").
-  markPaidMonths(statement, stored.monthly, period);
   // Name the accounts no line picks up — the export lists the P&L ones.
   statement.unmappedAccounts = statement.unmappedAccounts.map((u) => ({ ...u, name: stored.names?.[u.account] ?? null }));
   const { notes } = await getNotesBundle(key, year, period);
