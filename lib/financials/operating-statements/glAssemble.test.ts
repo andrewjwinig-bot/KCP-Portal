@@ -166,3 +166,13 @@ describe("reconcileGlFiles — the GL TIES pill", () => {
   });
 });
 
+
+import { lastPlMonth } from "./glAssemble";
+describe("lastPlMonth — the last month a statement has anything to show", () => {
+  it("ignores a balance-sheet entry dated ahead (an accrual on 12/31)", () => {
+    const m = (vals: Record<number, number>) => Array.from({ length: 12 }, (_, i) => vals[i + 1] ?? 0);
+    const monthly = { "4230-0000": m({ 1: -1000, 11: -1000 }), "6220-8502": m({ 11: 300 }), "2120-0000": m({ 12: -500 }) };
+    expect(lastPlMonth(monthly, 12)).toBe(11);
+    expect(lastPlMonth({ "2120-0000": m({ 12: -500 }) }, 12)).toBe(0);
+  });
+});
