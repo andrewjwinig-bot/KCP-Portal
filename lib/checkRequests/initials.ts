@@ -18,7 +18,8 @@ export function submitterInitials(raw: string | null | undefined): string {
     const w = words[0];
     const known = STAFF[w.toLowerCase()];
     if (known) return known;
-    if (w.length <= 3 && w === w.toUpperCase()) return w; // already initials ("MJ")
+    // Already initials: "MJ" stays; three ("JAM", a middle initial) → first + last.
+    if (w.length <= 3 && w === w.toUpperCase()) return w.length === 3 ? w[0] + w[2] : w;
     return w.slice(0, 2).toUpperCase();
   }
   return (words[0][0] + words[words.length - 1][0]).toUpperCase();

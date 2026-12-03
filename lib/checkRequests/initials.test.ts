@@ -8,6 +8,8 @@ describe("submitterInitials", () => {
     expect(submitterInitials("Joe Menard")).toBe("JM");
     expect(submitterInitials("MARIE JASTER")).toBe("MJ");
     expect(submitterInitials("MJ")).toBe("MJ");
+    expect(submitterInitials("JAM")).toBe("JM");
+    expect(submitterInitials("J.A.M.")).toBe("JM");
     expect(submitterInitials("Drew")).toBe("DW");
     expect(submitterInitials("DREW")).toBe("DW");
     expect(submitterInitials(null)).toBe("");
