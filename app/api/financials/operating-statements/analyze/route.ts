@@ -9,6 +9,9 @@ import { buildTenantLookup } from "@/lib/financials/operating-statements/tenants
 import { trendFlags } from "@/lib/financials/operating-statements/trends";
 import { seasonalTrendFlags, isCapitalLine, FLAG_MIN_DOLLARS, negativeFeeReason } from "@/lib/financials/operating-statements/flagRules";
 import { lineMonthly, lineOwnedAccounts, lineTxnCounts } from "@/lib/financials/operating-statements/lineSeries";
+import { lastPlMonth } from "@/lib/financials/operating-statements/glAssemble";
+import { loadCodingFindings } from "@/lib/financials/operating-statements/codingChecksLoad";
+import { findingsForPeriod } from "@/lib/financials/operating-statements/codingChecks";
 
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -77,13 +80,28 @@ export async function POST(req: Request) {
   const stored = await assembledGl(key, year);
   if (!mapping || !stored) return NextResponse.json({ error: "No statement to analyze." }, { status: 404 });
 
-  const period = Math.min(Math.max(1, body.period || stored.maxPeriodInFile), stored.maxPeriodInFile);
+  // The last month with income or expense posted — the import asks for the
+  // file's last month, and a YTD file carrying a 12/31 accrual reaches
+  // December with every statement line $0. Explaining that month explained
+  // nothing, while October's flagged lines sat without a note.
+  const lastMonth = lastPlMonth(stored.monthly, stored.maxPeriodInFile) || stored.maxPeriodInFile;
+  const period = Math.min(Math.max(1, body.period || lastMonth), lastMonth);
   const gl = summaryForPeriod(stored.monthly, period);
   const budget = await resolvePropertyBudget(mapping.propertyCode, year);
   const budgetLookup = budget ? makeBudgetLookup(budget, period) : undefined;
   const statement = computeStatement({ mapping, propertyName: mapping.entityName, year, period, gl, budgetLookup });
   const txByAccount = await assembledTransactions(key, year);
   const storedPY = await assembledGl(key, year - 1); // prior year, for same-month-last-year context
+
+  // THE GL-DETAIL FINDINGS (codingChecks.ts) — a vendor's usual charge on
+  // another line, a double-pay, a missing bill, a price change, a possible
+  // capital item. They are evidence already worked out from the vendors and
+  // amounts, so the note STARTS from them rather than re-discovering them.
+  const sameYearBudget = budget && !budget.fallback ? budget : null;
+  const glFindings: Record<string, string[]> = {};
+  for (const f of findingsForPeriod(await loadCodingFindings({ key, year, period, mapping, stored, storedPY, budget: sameYearBudget }), period)) {
+    (glFindings[f.lineKey] ??= []).includes(f.reason) || glFindings[f.lineKey].push(f.reason);
+  }
 
   // Tenant-name lookup so notes can name tenants instead of GL/unit codes.
   const tenantFor = await buildTenantLookup();
@@ -132,9 +150,11 @@ export async function POST(req: Request) {
       );
       // Surface a line if it's off budget OR shows a month-over-month / YoY signal.
       const negative = negativeFeeReason(sec.role, l, l.periodActual);
-      if (!cls && trend.length === 0 && !negative) continue;
+      const evidence = glFindings[lineKey] ?? [];
+      if (!cls && trend.length === 0 && !negative && !evidence.length) continue;
 
       const flagReasons = [
+        ...evidence,
         ...(negative ? [negative] : []),
         ...(cls ? [`${cls === "unf" ? "unfavorable" : "favorable"} vs budget${ytdOnly ? " (year-to-date only — this month is on budget)" : ""}`] : []),
         ...trend,
@@ -153,7 +173,7 @@ export async function POST(req: Request) {
       const priorIsMaterial = priors.some((t) => Math.abs(t.amount) >= PRIOR_MONTH_MIN_DOLLARS);
       // A single transaction is self-evidently the cause — no note adds value,
       // unless the line was surfaced for a trend reason (e.g. a missing 2nd bill).
-      if (trend.length === 0 && txs.length === 1) continue;
+      if (trend.length === 0 && !evidence.length && txs.length === 1) continue;
       // Per-tenant contributors to this line (only where we can name the tenant).
       const tenants = gl
         .filter((g) => accountMatchesMask(l.mask, g.account))
@@ -165,6 +185,7 @@ export async function POST(req: Request) {
         lineKey, section: sec.name, line: l.label,
         classification: cls ? (cls === "unf" ? "unfavorable" : "favorable") : "trend",
         flagReasons,
+        ...(evidence.length ? { glDetailFindings: evidence } : {}),
         ytdActual: r0(l.ytdActual), ytdBudget: l.ytdBudget == null ? null : r0(l.ytdBudget), ytdVariance: l.ytdVariance == null ? null : r0(l.ytdVariance),
         monthlyTrend: amounts,
         monthlyTxnCount: counts,
@@ -245,6 +266,7 @@ export async function POST(req: Request) {
     `• monthlyTrend / monthlyTxnCount — this year's amount and number of transactions for each month so far, in order (${trendMonths}).\n` +
     `• priorYear (when present) — the same line LAST year: this same month's amount ("sameMonth"), the prior-year YTD, and its month-by-month trend.\n` +
     `• flagReasons — why it surfaced (budget variance and/or a trend/inconsistency signal).\n` +
+    `• glDetailFindings (when present) — VERIFIED from the GL's vendors, amounts and dates: a vendor's usual charge posted to another line, an invoice paid twice, a monthly bill missing, a flat fee that changed, a charge that may be capital. Build the note on it: name the vendor, the amounts, the months and the account, and say exactly what to do (reclass from which account to which, reverse which entry, chase which bill). Do not restate it word for word; add what the charges show (the description, whether other months match). Never answer NONE for a line carrying one.\n` +
     `• thisMonthsCharges — what posted in ${through}, each with the GL ACCOUNT it actually posted to, the vendor/description, the date and the amount. YOUR FINDING COMES FROM HERE.\n` +
     `• priorMonthsForContextOnly — earlier months, provided ONLY so you can tell whether this month's amount is normal for the line. NEVER report one of these as the finding.\n` +
     `• scope — "this month" or "year-to-date". See the rule below.\n` +
@@ -371,6 +393,9 @@ export async function POST(req: Request) {
       // fine" as a note is how a review list fills up with lines that need no
       // review; dismissing the flag instead is the useful outcome. Reversible —
       // the same endpoint the ✕ on the statement uses restores it.
+      // A line carrying a GL-detail finding is never waved off by the model —
+      // that finding is evidence, and only a person dismisses it.
+      if (/^none\.?$/i.test(body) && (f.glDetailFindings as string[] | undefined)?.length) continue;
       if (/^none\.?$/i.test(body)) {
         await setFlagDismissed(key, year, period, lk, true).catch(() => {});
         cleared.push(lk);

@@ -3406,6 +3406,15 @@ time — and the team does not have time to open the GL over $80.
   **Paid twice?**, **Missing bill?**, **Price change**, each with its own
   to-do (`CHECK_TODO`). A fund shell is skipped in the Review (its buildings
   are reviewed as themselves).
+- **AUTO-EXPLAIN STARTS FROM THE GL-DETAIL FINDINGS, ON THE RIGHT MONTH**
+  (owner: "i thought we were going to auto explain flagged lines upon
+  import … now that you have it more specific"). The analyze route reads
+  `loadCodingFindings` for the month, explains every line carrying one (even a
+  single-charge line), hands the model `glDetailFindings` (verified — name the
+  vendor, amounts, months, account and the exact fix), and never lets the model
+  answer NONE on such a line (only a person dismisses it). The month is
+  `lastPlMonth` — the import asked for the file's last month, and a YTD file
+  with a 12/31 accrual reached December, so it explained an empty December.
 - **FLAGS TO INVESTIGATE OPENS ON "WORTH YOUR TIME"** (owner: "so i dont get
   overwhelmed … unless its a real area of concern"; "im going to give randy
   all these things … i dont want to waste his time"; `worthYourTime` in
