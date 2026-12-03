@@ -5,6 +5,20 @@
  * signed-in person's first name, so the staff who can open the page are
  * mapped to their surnames. DISPLAY only — the stored name is unchanged.
  */
+/** Full names of the staff who can open Check Requests — the session only
+ *  carries a first name ("Drew"), and the PDF's SUBMITTED BY should name the
+ *  person (owner: "should it say submitted by USER not just initials"). */
+export const STAFF_NAMES: Record<string, string> = {
+  drew: "Drew Winig", marie: "Marie Jaster", harry: "Harry Feldman", greg: "Greg Masciantonio",
+};
+
+/** The submitter as a full name: a lone staff first name becomes the person;
+ *  anything else (Marie's sheets, "M. Jaster") is left as keyed. */
+export function submitterFullName(raw: string | null | undefined): string {
+  const s = (raw ?? "").trim();
+  return STAFF_NAMES[s.toLowerCase()] ?? s;
+}
+
 const STAFF: Record<string, string> = {
   drew: "DW", marie: "MJ", harry: "HF", greg: "GM", alison: "AF", randy: "RL", admin: "Admin",
 };

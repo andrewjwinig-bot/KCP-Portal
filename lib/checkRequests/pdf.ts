@@ -3,6 +3,7 @@
 // the replacement for the "REQUEST FOR CHECK" workbook. Pure.
 
 import jsPDF from "jspdf";
+import { submitterFullName } from "./initials";
 import { glAccount, type CheckRequest } from "./types";
 
 const TEAL = { r: 10, g: 70, b: 85 };
@@ -104,7 +105,7 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
     black(true, 11); doc.text(value, x, y + 18);
     doc.setDrawColor(180, 180, 180); doc.setLineWidth(0.7); doc.line(x, y + 24, x + 150, y + 24);
   };
-  sig("SUBMITTED BY", r.preparedBy ?? "", margin);
+  sig("SUBMITTED BY", submitterFullName(r.preparedBy), margin);
   sig("DATE SUBMITTED", mdy(new Date(r.createdAt).toLocaleDateString("en-CA", { timeZone: "America/New_York" })), margin + 180);
   if (past) sig("APPROVED BY", r.approvedBy ?? "", margin + 360);
   else { muted(8.5); doc.text("Approved in AvidXchange", margin + 360, y); }
