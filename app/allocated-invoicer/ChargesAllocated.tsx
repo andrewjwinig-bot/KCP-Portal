@@ -17,7 +17,7 @@ type Row = {
 };
 
 const money = (n: number) => (n < 0 ? `(${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-const monthShort = (ym: string) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleString("en-US", { month: "short", year: "numeric" });
+const shortDate = (d: string) => { const m = d.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[2]}/${m[3]}/${m[1].slice(2)}`; return d; };
 
 export function ChargesAllocated({ period }: { period: string }) {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -52,7 +52,7 @@ export function ChargesAllocated({ period }: { period: string }) {
     const sorted = [...groups].sort((a, b) => a[0].localeCompare(b[0]));
     return (
       <>
-        <tr><td colSpan={5} style={{ ...tdL, fontWeight: 800, background: "var(--canvas, #F4F6F9)" }}>
+        <tr><td colSpan={4} style={{ ...tdL, fontWeight: 800, background: "var(--canvas, #F4F6F9)" }}>
           {flagged && <TriangleAlert size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", marginRight: 6, color: "var(--c-b54708)" }} />}
           {title} · {list.length} {list.length === 1 ? "entry" : "entries"} · ${money(sum(list))}
         </td></tr>
@@ -64,24 +64,24 @@ export function ChargesAllocated({ period }: { period: string }) {
           return (
             <FragmentRows key={gk}>
               <tr onClick={() => toggle(gk)} style={{ cursor: "pointer" }}>
-                <td style={{ ...tdL, fontWeight: 700 }} colSpan={2}>
+                <td style={{ ...tdL, fontWeight: 700 }} colSpan={3}>
                   <Chev size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", marginRight: 4 }} />
                   {name}
-                  <span className="muted" style={{ fontWeight: 400, marginLeft: 8 }}>{codes.map((c) => <code key={c} style={{ marginRight: 4 }}>{c}</code>)}</span>
+                  <span style={{ fontWeight: 400, marginLeft: 8 }}>{codes.map((c) => <code key={c} style={{ marginRight: 4 }}>{c}</code>)}</span>
+                  <span className="muted" style={{ fontWeight: 400, marginLeft: 6 }}>· {items.length} {items.length === 1 ? "entry" : "entries"}</span>
                 </td>
-                <td style={tdL} className="muted">{items.length} {items.length === 1 ? "entry" : "entries"}</td>
-                <td style={{ ...tdL, color: flagged ? "var(--c-b54708)" : "var(--muted)", fontWeight: flagged ? 700 : 400 }}>{flagged ? "Prior period" : "This send's month"}</td>
-                <td style={{ ...td, fontWeight: 700 }}>{money(sum(items))}</td>
+                <td style={{ ...td, fontWeight: 700, whiteSpace: "nowrap" }}>{money(sum(items))}</td>
               </tr>
               {isOpen && [...items].sort((a, b) => a.date.localeCompare(b.date)).map((r, i) => (
                 <tr key={`${gk}-${i}`}>
-                  <td style={{ ...tdL, whiteSpace: "nowrap", paddingLeft: 30 }}>{monthShort(r.month)}<div className="small muted">{r.date}</div></td>
-                  <td style={tdL}><code>{r.accountCode}</code></td>
-                  <td style={tdL}>{r.description}{r.ref ? <span className="muted"> · {r.ref}</span> : null}</td>
-                  <td style={{ ...tdL, color: flagged ? "var(--c-b54708)" : "var(--muted)" }}>
-                    {r.status === "this-month" ? "" : r.status === "prior-removed" ? "Removed — credit" : r.status === "prior-new" ? "New since billed" : ""}
+                  <td style={{ ...tdL, whiteSpace: "nowrap", paddingLeft: 30 }}>{shortDate(r.date)}</td>
+                  <td style={{ ...tdL, whiteSpace: "nowrap" }}><code>{r.accountCode}</code></td>
+                  <td style={tdL}>
+                    {r.description || r.ref || <span className="muted">No description</span>}
+                    {r.description && r.ref ? <span className="muted"> · {r.ref}</span> : null}
+                    {r.status === "prior-removed" && <span style={{ color: "var(--c-b42318)", fontWeight: 700 }}> · Removed — credit</span>}
                   </td>
-                  <td style={td}>{money(r.amount)}</td>
+                  <td style={{ ...td, whiteSpace: "nowrap" }}>{money(r.amount)}</td>
                 </tr>
               ))}
             </FragmentRows>
@@ -98,8 +98,9 @@ export function ChargesAllocated({ period }: { period: string }) {
         <a className="text-link small" href={`/api/allocation/pending-send?period=${encodeURIComponent(period)}&transactions=1`}>Excel</a>
       </div>
       <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr><th style={thL}>Month</th><th style={thL}>Account</th><th style={thL}>Description</th><th style={thL}>Status</th><th style={th}>Amount</th></tr></thead>
+        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+          <colgroup><col style={{ width: 110 }} /><col style={{ width: 120 }} /><col /><col style={{ width: 120 }} /></colgroup>
+          <thead><tr><th style={thL}>Date</th><th style={thL}>Account</th><th style={thL}>Description</th><th style={th}>Amount</th></tr></thead>
           <tbody>
             {section("Prior-period entries — months already billed", prior, true)}
             {section("This send's month", current, false)}
