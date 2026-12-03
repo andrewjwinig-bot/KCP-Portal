@@ -309,18 +309,16 @@ export default function CheckRequestsPage() {
         </StatusBanner>
       )}
 
-      {list.length > 0 && (dupGroups.length === 0
-        ? <StatusBanner tone="success" title="No duplicates">
-            All {list.length} requests checked — no two share a vendor and amount with the same invoice number or within a week of each other.
-          </StatusBanner>
-        : <StatusBanner tone="warning" title={`${dupGroups.length} possible duplicate${dupGroups.length === 1 ? "" : "s"} to review`}
+      {list.length > 0 && dupGroups.length > 0 && (
+        <StatusBanner tone="warning" title={`${dupGroups.length} possible duplicate${dupGroups.length === 1 ? "" : "s"} to review`}
             actions={<>
               <button type="button" className="btn sm" onClick={() => setOnlyDups((v) => !v)}>{onlyDups ? "Show all requests" : "Show them"}</button>
               {removeCount > 0 && <button type="button" className="btn sm primary" onClick={() => setRemoving(true)}><Trash2 {...ICON} aria-hidden /> Remove all {removeCount} duplicate{removeCount === 1 ? "" : "s"}</button>}
             </>}>
             {dupGroups.reduce((n, g) => n + g.ids.length, 0)} of {list.length} requests share a vendor and amount with another request — same invoice number or within a week.
             {removeCount === 0 && " None can be removed here — each is a request made in the portal; check them in AvidXchange."}
-          </StatusBanner>)}
+          </StatusBanner>
+      )}
 
       <div className="card" style={{ padding: 0, overflowX: "auto" }}>
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
