@@ -86,8 +86,8 @@ const row = (over: Partial<TxRow>): TxRow => ({ status: "prior-new", note: "", m
 
 describe("safeguards on charges billed after their month", () => {
   it("says when it is dated, that it was not in the GL when that month billed, and where it came from", () => {
-    expect(priorWhy(row({}))).toBe("Dated Sep 2026; not in the GL when Sep 2026 was billed · new posting (no earlier account found)");
-    expect(priorWhy(row({ cameFrom: "8000-9900" }))).toContain("reclassed from 8000-9900");
+    expect(priorWhy(row({}))).toBe("New posting — not in the GL when Sep 2026 was billed");
+    expect(priorWhy(row({ cameFrom: "8000-9900" }))).toContain("Reclassed from 8000-9900");
     expect(priorWhy(row({ status: "prior-removed", amount: -50 }))).toContain("credited back");
     expect(priorWhy(row({ status: "this-month", month: "2026-11" }))).toBeNull();
   });
