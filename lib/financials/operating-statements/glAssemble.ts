@@ -121,6 +121,18 @@ export function actualsThrough(g: { monthly: Record<string, number[]>; maxPeriod
   return last;
 }
 
+/** The last month (1–12, at most `upTo`) with any INCOME or EXPENSE account
+ *  (4000 and up) posted — the last month an operating statement has anything
+ *  to show. A balance-sheet entry dated ahead does not count. 0 when none. */
+export function lastPlMonth(monthly: Record<string, number[]>, upTo = 12): number {
+  for (let m = Math.min(12, upTo); m >= 1; m--) {
+    for (const [acct, nets] of Object.entries(monthly)) {
+      if (/^[4-9]/.test(acct) && Math.abs(nets?.[m - 1] ?? 0) > 0.005) return m;
+    }
+  }
+  return 0;
+}
+
 /** First month (1–12) with any activity in a file = where its coverage starts. */
 export function coverageStart(g: AssembleInput): number {
   const max = Math.max(1, Math.min(12, g.maxPeriodInFile || 12));

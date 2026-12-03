@@ -10,7 +10,7 @@ import { computeStatement } from "@/lib/financials/operating-statements/compute"
 import { monthlyStatements, getMapping, resolveStatementKey } from "@/lib/financials/operating-statements/mappingStore";
 import { resolvePropertyBudget, makeBudgetLookup } from "@/lib/financials/operating-statements/budgetCrosswalk";
 import { saveGl, getGl, versionsFor, listFullGls, mergeAccountNames, getNotesBundle, saveNote, saveTransactions, getDismissedFlags, type StoredGl } from "@/lib/financials/operating-statements/statementStore";
-import { assembleGls, closedThrough, postedThrough, reconcileGlFiles } from "@/lib/financials/operating-statements/glAssemble";
+import { assembleGls, closedThrough, postedThrough, reconcileGlFiles, lastPlMonth } from "@/lib/financials/operating-statements/glAssemble";
 import { detectPostingFormat, parsePostingReport } from "@/lib/financials/operating-statements/postingReport";
 import { savePostingDelta, type PostingDelta } from "@/lib/financials/operating-statements/postingDeltaStore";
 import crypto from "node:crypto";
@@ -142,8 +142,14 @@ export async function GET(req: Request) {
     return NextResponse.json({ available, versions, statement: null, message: "No GL uploaded for this property/year yet." });
   }
 
-  const requested = Number(url.searchParams.get("period")) || stored.maxPeriodInFile;
-  const period = Math.min(Math.max(1, requested), stored.maxPeriodInFile);
+  // The last month with any INCOME or EXPENSE posted (owner, 12/2026: "if the
+  // full columns for the month are $0 … dont even allow me to view that"). A
+  // balance-sheet entry dated ahead (an accrual on 12/31) makes the file read
+  // "through December" with every statement line $0 — the picker and the
+  // default month stop at the last month the statement has anything to show.
+  const lastStatementMonth = lastPlMonth(stored.monthly, stored.maxPeriodInFile) || stored.maxPeriodInFile;
+  const requested = Number(url.searchParams.get("period")) || lastStatementMonth;
+  const period = Math.min(Math.max(1, requested), lastStatementMonth);
   const gl = summaryForPeriod(stored.monthly, period);
 
   // Starting Cash — OPENING balance of the Cash-Operating account (0110-0000)
@@ -347,7 +353,7 @@ export async function GET(req: Request) {
     available,
     versions,
     selectedVersion: stored.id,
-    maxPeriodInFile: stored.maxPeriodInFile,
+    maxPeriodInFile: lastStatementMonth,
     uploadedAt: stored.uploadedAt,
     uploadedBy: stored.uploadedBy ?? null,
     budgetYear: budget?.budgetYear ?? null,
