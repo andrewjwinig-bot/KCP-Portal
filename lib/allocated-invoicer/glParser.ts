@@ -343,13 +343,12 @@ function buildAccountTotals(transactions: GLTransaction[]): Map<string, GLAccoun
 
 export function parseGLExcel(buffer: ArrayBuffer): GLParseResult {
   const wb = XLSX.read(new Uint8Array(buffer), { type: "array", cellDates: false });
-  const sheet = wb.Sheets[wb.SheetNames[0]];
-
-  const rows: unknown[][] = (XLSX.utils.sheet_to_json(sheet, {
+  // Every sheet, in order — a long .xls runs past 65,536 rows onto Sheet2.
+  const rows: unknown[][] = wb.SheetNames.flatMap((n) => (XLSX.utils.sheet_to_json(wb.Sheets[n], {
     header: 1,
     defval: "",
     raw: true,
-  }) as unknown[][]).map((r) => (r as unknown[]).map((c) => (c == null ? "" : c)));
+  }) as unknown[][]).map((r) => (r as unknown[]).map((c) => (c == null ? "" : c))));
 
   const period = extractPeriod(rows);
   const { periodText, periodEndDate, statementMonth } = period;

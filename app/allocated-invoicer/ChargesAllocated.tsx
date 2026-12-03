@@ -5,8 +5,8 @@
 // well … what the allocation data is actually on"). Prior-period entries —
 // posted to a month already billed — lead, each saying so.
 
-import { useEffect, useState } from "react";
-import { TriangleAlert } from "lucide-react";
+import { Fragment as FragmentRows, useEffect, useState } from "react";
+import { TriangleAlert, ChevronRight, ChevronDown } from "lucide-react";
 import { th, thL, td, tdL } from "@/app/components/tableStyles";
 import LoadingState from "@/app/components/LoadingState";
 
@@ -22,6 +22,8 @@ const monthShort = (ym: string) => new Date(Number(ym.slice(0, 4)), Number(ym.sl
 export function ChargesAllocated({ period }: { period: string }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  const toggle = (k: string) => setOpenGroups((g) => { const n = new Set(g); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   useEffect(() => {
     let live = true;
     setRows(null); setError(null);
@@ -38,25 +40,56 @@ export function ChargesAllocated({ period }: { period: string }) {
   const prior = rows.filter((r) => r.status !== "this-month");
   const current = rows.filter((r) => r.status === "this-month");
   const sum = (l: Row[]) => l.reduce((s, r) => s + r.amount, 0);
-  const section = (title: string, list: Row[], flagged: boolean) => list.length > 0 && (
-    <>
-      <tr><td colSpan={5} style={{ ...tdL, fontWeight: 800, background: "var(--canvas, #F4F6F9)" }}>
-        {flagged && <TriangleAlert size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", marginRight: 6, color: "var(--c-b54708)" }} />}
-        {title} · {list.length} {list.length === 1 ? "entry" : "entries"} · ${money(sum(list))}
-      </td></tr>
-      {list.map((r, i) => (
-        <tr key={`${title}-${i}`}>
-          <td style={{ ...tdL, whiteSpace: "nowrap" }}>{monthShort(r.month)}<div className="small muted">{r.date}</div></td>
-          <td style={tdL}><code>{r.accountCode}</code><div className="small muted">{r.accountName}</div></td>
-          <td style={tdL}>{r.description}{r.ref ? <span className="muted"> · {r.ref}</span> : null}</td>
-          <td style={{ ...tdL, color: flagged ? "var(--c-b54708)" : "var(--muted)", fontWeight: flagged ? 700 : 400 }}>
-            {r.status === "this-month" ? "This send's month" : r.status === "prior-removed" ? "Prior period · removed — credit" : r.status === "prior-new" ? "Prior period · new since billed" : "Prior period"}
-          </td>
-          <td style={td}>{money(r.amount)}</td>
-        </tr>
-      ))}
-    </>
-  );
+  // Grouped by ACCOUNT NAME (owner: "sort the list by Account Names and group
+  // the like charges"), a subtotal per group, the entries behind a click.
+  const section = (title: string, list: Row[], flagged: boolean) => {
+    if (!list.length) return null;
+    const groups = new Map<string, Row[]>();
+    for (const r of list) {
+      const k = r.accountName || r.accountCode;
+      groups.set(k, [...(groups.get(k) ?? []), r]);
+    }
+    const sorted = [...groups].sort((a, b) => a[0].localeCompare(b[0]));
+    return (
+      <>
+        <tr><td colSpan={5} style={{ ...tdL, fontWeight: 800, background: "var(--canvas, #F4F6F9)" }}>
+          {flagged && <TriangleAlert size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", marginRight: 6, color: "var(--c-b54708)" }} />}
+          {title} · {list.length} {list.length === 1 ? "entry" : "entries"} · ${money(sum(list))}
+        </td></tr>
+        {sorted.map(([name, items]) => {
+          const gk = `${title}|${name}`;
+          const isOpen = openGroups.has(gk);
+          const codes = [...new Set(items.map((r) => r.accountCode))].sort();
+          const Chev = isOpen ? ChevronDown : ChevronRight;
+          return (
+            <FragmentRows key={gk}>
+              <tr onClick={() => toggle(gk)} style={{ cursor: "pointer" }}>
+                <td style={{ ...tdL, fontWeight: 700 }} colSpan={2}>
+                  <Chev size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", marginRight: 4 }} />
+                  {name}
+                  <span className="muted" style={{ fontWeight: 400, marginLeft: 8 }}>{codes.map((c) => <code key={c} style={{ marginRight: 4 }}>{c}</code>)}</span>
+                </td>
+                <td style={tdL} className="muted">{items.length} {items.length === 1 ? "entry" : "entries"}</td>
+                <td style={{ ...tdL, color: flagged ? "var(--c-b54708)" : "var(--muted)", fontWeight: flagged ? 700 : 400 }}>{flagged ? "Prior period" : "This send's month"}</td>
+                <td style={{ ...td, fontWeight: 700 }}>{money(sum(items))}</td>
+              </tr>
+              {isOpen && [...items].sort((a, b) => a.date.localeCompare(b.date)).map((r, i) => (
+                <tr key={`${gk}-${i}`}>
+                  <td style={{ ...tdL, whiteSpace: "nowrap", paddingLeft: 30 }}>{monthShort(r.month)}<div className="small muted">{r.date}</div></td>
+                  <td style={tdL}><code>{r.accountCode}</code></td>
+                  <td style={tdL}>{r.description}{r.ref ? <span className="muted"> · {r.ref}</span> : null}</td>
+                  <td style={{ ...tdL, color: flagged ? "var(--c-b54708)" : "var(--muted)" }}>
+                    {r.status === "this-month" ? "" : r.status === "prior-removed" ? "Removed — credit" : r.status === "prior-new" ? "New since billed" : ""}
+                  </td>
+                  <td style={td}>{money(r.amount)}</td>
+                </tr>
+              ))}
+            </FragmentRows>
+          );
+        })}
+      </>
+    );
+  };
 
   return (
     <div style={{ padding: "6px 0 12px" }}>

@@ -71,6 +71,7 @@ import { totalsKey } from "./sharedOffice";
 import { withSharedOfficeLoaded } from "./sharedOfficeLoad";
 import { transactionRows, toSnap, priorPeriodSummary, type TxRow } from "./transactions";
 import { getBilledSnapshots, saveBilledSnapshot } from "./billedTxStore";
+import { loadNewEntries } from "./newEntriesLoad";
 
 // Invoices go to AP (Avid) for processing; the team summary ccs Drew + Harry
 // (matching CC & Payroll for one consistent recipient set across all flows).
@@ -537,17 +538,35 @@ export async function transactionsFor(period: string): Promise<{ rows: TxRow[] }
     if ("error" in res) return { error: res.error };
     rows = await sendTransactionRows(gl, res);
   } else {
+    // A send already made: its late charges are exactly the entries the
+    // newest 2000 import added to (or took out of) the months it trued up,
+    // against every earlier 2000 import (`newEntries.ts`) — never every entry
+    // dated in those months (that listed $261K of long-billed charges, 12/3/26).
     const parts = splitIntoMonths(gl);
-    const fresh = new Set(pending.billedMonths ?? []);
+    const fresh = [...(pending.billedMonths ?? [])].sort();
     const lateText = (pending.billedLabel ?? "").match(/late charges \(([^)]*)\)/i)?.[1] ?? "";
     const lateShort = new Set(lateText.split(/,\s*/).map((x) => x.trim().split(" ")[0]).filter(Boolean));
-    const late = parts.filter((p) => !fresh.has(p.statementMonth) && lateShort.has(shortMonth(p.statementMonth)));
-    rows = transactionRows({
-      fresh: parts.filter((p) => fresh.has(p.statementMonth)).map((p) => ({ month: p.statementMonth, transactions: p.transactions.map(toSnap) })),
-      late: late.map((p) => ({ month: p.statementMonth, transactions: p.transactions.map(toSnap), changedBases: [...new Set(p.transactions.map((t) => baseAccountCode(t.accountCode)))] })),
-      snapshots: {},
-      sentView: true,
-    });
+    const year = Number((fresh[fresh.length - 1] ?? "").slice(0, 4)) || Number((pending.billedLabel ?? "").match(/(20\d\d)/)?.[1]) || new Date().getFullYear();
+    const lateNums = [...Array(12)].map((_, i) => i + 1).filter((m) => lateShort.has(shortMonth(`${year}-${String(m).padStart(2, "0")}`)));
+    rows = parts.filter((p) => fresh.includes(p.statementMonth)).flatMap((p) =>
+      transactionRows({ fresh: [{ month: p.statementMonth, transactions: p.transactions.map(toSnap) }], late: [], snapshots: {} }));
+    if (lateNums.length) {
+      const diff = await loadNewEntries(year, Math.min(...lateNums), Math.max(...lateNums));
+      if (!("error" in diff)) {
+        for (const c of diff.changes) {
+          if (!lateNums.includes(c.month)) continue;
+          const ym = `${year}-${String(c.month).padStart(2, "0")}`;
+          const name = new Date(year, c.month - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
+          rows.unshift({
+            status: c.status === "new" ? "prior-new" : "prior-removed",
+            note: c.status === "new" ? `PRIOR PERIOD — ${name}: posted after ${name} was billed` : `PRIOR PERIOD — ${name}: billed in ${name}, no longer in the GL — credit`,
+            month: ym, date: c.date ?? "", accountCode: c.account, accountName: c.accountName, suffix: c.account.slice(-4),
+            jrn: "", ref: c.ref, description: [c.vendor, c.description].filter(Boolean).join(" — "), amount: c.amount,
+          });
+        }
+        rows.sort((a, b) => (a.status === "this-month" ? 1 : 0) - (b.status === "this-month" ? 1 : 0) || a.month.localeCompare(b.month) || a.accountCode.localeCompare(b.accountCode));
+      }
+    }
   }
   return { rows };
 }

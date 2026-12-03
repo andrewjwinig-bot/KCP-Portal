@@ -112,3 +112,24 @@ describe("multi-property GL (PALL)", () => {
     expect(p[1].key).toBeNull();
   });
 });
+
+describe("a year-to-date PALL after reclasses (12/3/26)", () => {
+  it("reads an opening the portal cannot know as unknown, never as a mismatch", () => {
+    // The portal's earliest file for this property began in October.
+    expect(balancesThrough({ beginning: { "0110-0000": 5 }, monthly: {}, coverageStartMonth: 10 }, 0)).toBeNull();
+    expect(balancesThrough({ beginning: { "0110-0000": 5 }, monthly: { "0110-0000": [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0] }, coverageStartMonth: 10 }, 11)).toEqual({ "0110-0000": 8 });
+  });
+
+  it("places a section by its monthly activity when its opening balances moved", () => {
+    const monthly: Record<string, number[]> = {};
+    for (let a = 1; a <= 4; a++) monthly[`6${a}00-0000`] = [100 * a, 200 * a, 300 * a, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const reclassed = { ...monthly, "6100-0000": [100, 999, 300, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+    const p = placeSections(
+      [{ index: 1, opening: { "0110-0000": 1 }, activity: new Map([["4050", 9]]), monthly: reclassed }],
+      [{ key: "4050", balances: { "0110-0000": 777 }, monthly, months: [1, 2, 3] }, { key: "4060", balances: { "0110-0000": 3 }, monthly: {}, months: [1, 2, 3] }],
+      (c) => c, null,
+    );
+    expect(p[0]).toMatchObject({ key: "4050" });
+    expect(p[0].note).toMatch(/monthly activity matches 11 of 12/);
+  });
+});
