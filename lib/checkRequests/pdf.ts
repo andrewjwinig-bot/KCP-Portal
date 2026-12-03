@@ -32,7 +32,7 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   doc.setFont("helvetica", "bold"); doc.setFontSize(24); doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
   doc.text("SKY CHECK REQUEST", pageW - margin, 62, { align: "right" });
   // One line always: a long property name shrinks rather than wrapping into the address.
-  const ent = `${r.entity}${r.entityName ? ` · ${r.entityName}` : ""}`;
+  const ent = r.entity.trim() ? `${r.entity}${r.entityName ? ` · ${r.entityName}` : ""}` : r.entityName;
   let fs = 15; black(true, fs);
   while (fs > 9 && doc.getTextWidth(ent) > contentW - 290) { fs -= 0.5; doc.setFontSize(fs); }
   doc.text(ent, margin, 60);
