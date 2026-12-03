@@ -14,7 +14,6 @@
 //                 needed (recode, capitalize, duplicate, missing bill)
 // TO LOOK AT — looks off, may well be fine:
 //   trend         moved against its own recent months / the same month last year
-//   shortfall     a lease-billed revenue line short of budget
 //   negative      a management fee month below zero (may be a correction)
 // Off budget with nothing else odd is NOT flagged at all — budgets miss.
 //
@@ -26,7 +25,7 @@ import { isPrepaidMonthlyLine } from "./flagRules";
 import type { ReviewResult } from "./review";
 
 export type FlagTier = "fix" | "look";
-export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "shortfall" | "negative";
+export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "negative";
 
 export type FlagItem = {
   /** Stable across re-runs — what a "marked fixed" tick is keyed by. */
@@ -62,7 +61,6 @@ export const KIND_LABEL: Record<FlagKind, string> = {
   "gl-tie": "GL doesn't tie",
   verdict: "Coding error",
   trend: "Looks off",
-  shortfall: "Revenue short",
   negative: "Negative fee",
 };
 
@@ -113,7 +111,7 @@ export function flagItems(r: ReviewResult): FlagItem[] {
 
     for (const l of p.lines) {
       for (const mo of l.months) {
-        const trend = mo.flags.filter((f) => f !== mo.billing && f !== mo.shortfall && f !== mo.negative);
+        const trend = mo.flags.filter((f) => f !== mo.billing && f !== mo.negative);
         const common = {
           ...base, section: l.section, line: l.line, lineKey: l.lineKey, period: mo.period, monthLabel: mo.monthLabel,
           actual: mo.actual, budget: mo.budget, variance: mo.variance,
@@ -138,16 +136,10 @@ export function flagItems(r: ReviewResult): FlagItem[] {
             why: mo.negative,
             todo: "Open the fee's GL detail: find the credit, confirm it corrects an earlier month (and 2010's 4510 was reversed with it), and that nothing was reversed twice. If it is right, dismiss it.",
           });
-        } else if (mo.shortfall && !trend.length) {
-          out.push({
-            ...common, id: `${p.key}|shortfall|${l.lineKey}|${mo.period}`, tier: "look", kind: "shortfall", amount,
-            why: mo.shortfall,
-            todo: "Check the rent roll: a lease the budget expected may not be billing yet, or a tenant has left. If it is just a budget miss, dismiss it.",
-          });
         } else {
           out.push({
             ...common, id: `${p.key}|trend|${l.lineKey}|${mo.period}`, tier: "look", kind: "trend", amount,
-            why: [...trend, ...(mo.shortfall ? [mo.shortfall] : [])].join("; ") || "Looks off this month.",
+            why: trend.join("; ") || "Looks off this month.",
             todo: "Open the line's GL detail and confirm the charges are right. If they are, dismiss it.",
           });
         }
