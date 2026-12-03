@@ -23,6 +23,7 @@ import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import { pickInto } from "@/app/components/pickFiles";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { possibleDuplicates } from "@/lib/checkRequests/duplicates";
+import { vendorDisplayName } from "@/lib/checkRequests/vendorName";
 import { nextRequestNumber, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestLine, type Vendor } from "@/lib/checkRequests/types";
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
@@ -355,7 +356,7 @@ export default function CheckRequestsPage() {
                   </td>
                   <td style={{ ...tdL, whiteSpace: "normal" }}>
                     <div style={{ fontWeight: 600 }}>{propertyLabel(r.entity, r.entityName)}</div>
-                    <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{r.vendorCode ? `${r.vendorCode} · ${r.vendorName}` : r.vendorName}</div>
+                    <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{r.vendorCode ? `${r.vendorCode.trim().toUpperCase()} · ${vendorDisplayName(r.vendorName)}` : vendorDisplayName(r.vendorName)}</div>
                   </td>
                   <td style={{ ...tdL, whiteSpace: "normal" }}>
                     {r.purpose || "—"}
@@ -516,7 +517,7 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
                 <a className="btn sm" href={pdf} target="_blank" rel="noopener noreferrer"><FileText {...ICON} aria-hidden /> View PDF</a>
                 <a className="btn sm" href={`${pdf}&download=1`}><Download {...ICON} aria-hidden /> Download</a>
               </>}>
-              {item!.vendorName} · {propertyLabel(item!.entity, item!.entityName)}
+              {vendorDisplayName(item!.vendorName)} · {propertyLabel(item!.entity, item!.entityName)}
               {item!.sentAt ? ` · sent ${day(item!.sentAt)}` : ""}
             </StatusBanner>
           )}
