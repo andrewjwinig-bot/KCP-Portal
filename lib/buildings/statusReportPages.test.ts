@@ -8,7 +8,7 @@ import { buildingPlanFor } from "./plans";
 // silently drop the page, so pin that every floor of every building draws.
 describe("status report floor-plan pages", () => {
   for (const code of ["3610", "3620", "3640", "4050", "4060", "4070", "4080"]) {
-    it(`${code}: one page per floor`, async () => {
+    it(`${code}: every floor on one page`, async () => {
       const bp = buildingPlanFor(code)!;
       const pdf = await PDFDocument.create();
       const fonts = { font: await pdf.embedFont(StandardFonts.Helvetica), bold: await pdf.embedFont(StandardFonts.HelveticaBold) };
@@ -17,6 +17,7 @@ describe("status report floor-plan pages", () => {
       })));
       const n = await drawFloorPlanPages(pdf, fonts, { propertyCode: code, units }, { name: code, reportTitle: "Test", asOf: new Date("2026-11-30") });
       expect(n).toBe(bp.floors.length);
+      expect(pdf.getPageCount()).toBe(1);
     });
   }
 });
