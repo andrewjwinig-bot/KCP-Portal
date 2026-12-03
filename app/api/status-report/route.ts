@@ -1006,7 +1006,13 @@ export async function POST(req: Request) {
               { label: "JV III",  codes: JV_III_CODES, color: rgb(0.165, 0.471, 0.839) }, // --series-1
               { label: "NI LLC",  codes: NI_LLC_CODES, color: rgb(0.922, 0.408, 0.204) }, // --series-2
             ];
-            const trend = occupancyTrend(snaps, endMonth, 6, SERIES);
+            // Each month judged as of its own last day: a lease ended and
+            // billing nothing (a pending close-out) reads vacant there too.
+            const asOfMonthEnd = (key: string) => { const [y, m] = key.split("-").map(Number); return new Date(y, m, 0); };
+            const judged = snaps.map((s) => s && Array.isArray(s.properties)
+              ? { ...s, properties: markPendingCloseOuts(s.properties, asOfMonthEnd(snapshotMonthKey(s))) }
+              : s);
+            const trend = occupancyTrend(judged, endMonth, 6, SERIES);
             const vals = trend.flatMap((t) => SERIES.map((g) => t.pct[g.label])).filter((v): v is number => v != null);
             if (vals.length) {
               const CH_H = 190;
