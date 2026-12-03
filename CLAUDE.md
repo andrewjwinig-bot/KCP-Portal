@@ -3081,6 +3081,7 @@ time — and the team does not have time to open the GL over $80.
     `expectedMissing` scope `period` — a red "!", To Fix (`monthly` on the
     review issue), asked for every month in the Review. Only where a fee is
     expected (a month budget, or the fee posted in other months).
+  - **A NEGATIVE MANAGEMENT FEE MONTH IS A "?" TO LOOK AT** (owner, 12/2026: "how do we have a negative management fee? that should trigger something to be investigated"; `negativeFeeReason` in `flagRules.ts`, kind `negative` in `flagTier.ts`): a fee month $100+ below zero means more was reversed than billed — often a correction of an earlier month, so a look, never a fix. The statement's amber "?", the Review (every month, off the GL's own nets), Flags to Investigate ("Negative fee") and auto-explain's selection all read it. Management fee only — a negative month on another line (an EisnerAmper refund) is ordinary.
   - **INSURANCE AND RET ARE PREPAID AND BOOKED MONTHLY** (owner: "even
     though it was paid in march we still should be booking the prepaids
     monthly"; `isPrepaidMonthlyLine`, `monthlyEntryMissing` in `compute.ts`):

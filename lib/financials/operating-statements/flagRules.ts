@@ -352,6 +352,23 @@ export function isMonthlyBookedLine(label: string): boolean {
   return isManagementFeeLine(label) || isPrepaidMonthlyLine(label);
 }
 
+/**
+ * A NEGATIVE MANAGEMENT FEE MONTH (owner, 12/2026: "how do we have a negative
+ * management fee? that should trigger something to be investigated"). LIK
+ * charges every building a share of each month's revenue, so a month below
+ * zero means more was reversed than billed. It can be a legitimate correction
+ * of an earlier month, so it is a "?" to LOOK AT, never a known error, and it
+ * says what to check. Its own floor ($100 below zero), not the trend filters'.
+ */
+export const NEGATIVE_FEE_MIN_DOLLARS = 100;
+export function negativeFeeReason(role: SectionRole, line: { label: string }, periodActual: number): string | null {
+  if (role !== "reimbursable-expense" && role !== "non-reimbursable-expense" && role !== "residential-expense") return null;
+  if (!isManagementFeeLine(line.label)) return null;
+  if (periodActual > -NEGATIVE_FEE_MIN_DOLLARS) return null;
+  const amt = `$${Math.round(-periodActual).toLocaleString("en-US")}`;
+  return `Management fee is negative this month (-${amt}). The fee is charged every month, so more was reversed than billed. Check what the credit was (a correction of an earlier month?) and that 2010's 4510 entry was reversed to match.`;
+}
+
 export function isKnownObligation(l: { label: string; section?: string }): boolean {
   return KNOWN_OBLIGATION.test(l.label) || (!!l.section && KNOWN_OBLIGATION.test(l.section));
 }

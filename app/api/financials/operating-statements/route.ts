@@ -17,7 +17,7 @@ import crypto from "node:crypto";
 import { cashAtStartOfMonth } from "@/lib/financials/operating-statements/cash";
 import { lineMonthly, lineOwnedAccounts } from "@/lib/financials/operating-statements/lineSeries";
 import { trendFlags } from "@/lib/financials/operating-statements/trends";
-import { seasonalTrendFlags, FLAG_MIN_DOLLARS, revenueShortfallReason } from "@/lib/financials/operating-statements/flagRules";
+import { seasonalTrendFlags, FLAG_MIN_DOLLARS, revenueShortfallReason, negativeFeeReason } from "@/lib/financials/operating-statements/flagRules";
 import { basisForLine, checkBasisForLine } from "@/lib/financials/operating-statements/rentCheck";
 import { loadRentCheckContext, runRentCheck, billingFlagReason } from "@/lib/financials/operating-statements/rentCheckRun";
 import { markPaidMonths } from "@/lib/financials/operating-statements/paidMonth";
@@ -250,7 +250,9 @@ export async function GET(req: Request) {
       // A lease-billed revenue line short of budget — the steady gap no trend
       // check can see. Its own floor; see revenueShortfallReason.
       const shortfall = revenueShortfallReason(sec.role, l, l.periodActual, l.periodBudget);
-      const all = [...(billing ? [billing] : []), ...(shortfall ? [shortfall] : []), ...flags];
+      // A management fee month below zero (negativeFeeReason).
+      const negative = negativeFeeReason(sec.role, l, l.periodActual);
+      const all = [...(billing ? [billing] : []), ...(negative ? [negative] : []), ...(shortfall ? [shortfall] : []), ...flags];
       if (all.length) l.flags = all;
       if (all.length && (billing || verdicts[`${sec.name}::${l.label}`] === "fix")) fixLines.push(`${sec.name}::${l.label}`);
     }

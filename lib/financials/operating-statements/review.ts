@@ -16,7 +16,7 @@ import { computeStatement } from "./compute";
 import { resolvePropertyBudget, makeBudgetLookup } from "./budgetCrosswalk";
 import { lineMonthly, lineOwnedAccounts } from "./lineSeries";
 import { trendFlags } from "./trends";
-import { seasonalTrendFlags, meetsFlagFloor, FLAG_MIN_DOLLARS, revenueShortfallReason } from "./flagRules";
+import { seasonalTrendFlags, meetsFlagFloor, FLAG_MIN_DOLLARS, revenueShortfallReason, negativeFeeReason, isManagementFeeLine } from "./flagRules";
 import { basisForLine, checkBasisForLine } from "./rentCheck";
 import { loadRentCheckShared, loadRentCheckContext, runRentCheck, billingFlagReason } from "./rentCheckRun";
 import { markMissingDebt, mortgagePaymentsFor } from "./debtFlag";
@@ -69,6 +69,8 @@ export type ReviewMonth = {
   verdict?: "fix";
   /** A lease-billed revenue line short of budget — said apart from the trend. */
   shortfall?: string;
+  /** A management fee month below zero. */
+  negative?: string;
 };
 
 /** A statement line and every month of the year it was flagged. */
@@ -339,6 +341,24 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
       }
     }
 
+    // NEGATIVE FEE PASS — a management fee month below zero, read off the GL's
+    // own monthly nets (no budget needed), every month.
+    const negativeByLineMonth = new Map<string, string>();
+    for (const sec of statementMax.sections) {
+      for (const l of sec.lines) {
+        if (!isManagementFeeLine(l.label)) continue;
+        const lineKey = `${sec.name}::${l.label}`;
+        const monthly = lineMonthly(stored.monthly, l.mask, 1, max, lineOwnedAccounts(mapping, stored.monthly, sec.name, l.label));
+        for (let M = firstMonth; M <= max; M++) {
+          const reason = negativeFeeReason(sec.role, l, monthly[M - 1] ?? 0);
+          if (!reason) continue;
+          negativeByLineMonth.set(`${lineKey}|${M}`, reason);
+          flaggedPeriods.add(M);
+          if (!hitsByLine.has(lineKey)) hitsByLine.set(lineKey, { section: sec.name, line: l.label, hits: [], history: monthly });
+        }
+      }
+    }
+
     // Pass 2: only for months that actually have flags, pull that month's
     // statement (for per-month actual/budget/variance) + notes + dismissals.
     type PeriodData = {
@@ -375,6 +395,7 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
         ...hits.map((h) => h.period),
         ...[...billingByLineMonth.keys()].filter((k) => k.startsWith(`${lineKey}|`)).map((k) => Number(k.split("|")[1])),
         ...[...shortfallByLineMonth.keys()].filter((k) => k.startsWith(`${lineKey}|`)).map((k) => Number(k.split("|")[1])),
+        ...[...negativeByLineMonth.keys()].filter((k) => k.startsWith(`${lineKey}|`)).map((k) => Number(k.split("|")[1])),
       ])].sort((a, b) => a - b);
       for (const period of periods) {
         const pp = perPeriod.get(period);
@@ -394,12 +415,14 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
         const keepTrend = trend.length > 0 && meetsFlagFloor(a?.variance ?? null, { label: line }, history);
         // The shortfall carries its own floor, like billing — not the trend's.
         const shortfall = shortfallByLineMonth.get(`${lineKey}|${period}`);
-        const flags = [...(billing ? [billing] : []), ...(shortfall ? [shortfall] : []), ...(keepTrend ? trend : [])];
+        const negative = negativeByLineMonth.get(`${lineKey}|${period}`);
+        const flags = [...(billing ? [billing] : []), ...(negative ? [negative] : []), ...(shortfall ? [shortfall] : []), ...(keepTrend ? trend : [])];
         if (!flags.length) continue;
         const verdict = pp.notes[lineKey] && pp.verdicts[lineKey] === "fix" ? "fix" as const : undefined;
         months.push({
           period, monthLabel: MONTHS[period - 1], flags, ...(billing ? { billing } : {}),
           ...(shortfall ? { shortfall } : {}),
+          ...(negative ? { negative } : {}),
           tier: billing || verdict ? "fix" : "look", ...(verdict ? { verdict } : {}),
           actual: a?.actual ?? 0, budget: a?.budget ?? null, variance: a?.variance ?? null,
           note: pp.notes[lineKey] ?? null,
