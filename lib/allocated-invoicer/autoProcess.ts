@@ -562,6 +562,7 @@ export async function transactionsFor(period: string): Promise<{ rows: TxRow[] }
             note: c.status === "new" ? `PRIOR PERIOD — ${name}: posted after ${name} was billed` : `PRIOR PERIOD — ${name}: billed in ${name}, no longer in the GL — credit`,
             month: ym, date: c.date ?? "", accountCode: c.account, accountName: c.accountName, suffix: c.account.slice(-4),
             jrn: "", ref: c.ref, description: [c.vendor, c.description].filter(Boolean).join(" — "), amount: c.amount,
+            cameFrom: c.origin ? `${c.origin.account}${c.origin.how === "moved" ? " (moved)" : " (reclass)"}` : c.status === "new" ? "New to 2000" : undefined,
           });
         }
         rows.sort((a, b) => (a.status === "this-month" ? 1 : 0) - (b.status === "this-month" ? 1 : 0) || a.month.localeCompare(b.month) || a.accountCode.localeCompare(b.accountCode));

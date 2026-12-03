@@ -21,6 +21,8 @@ export type EntryChange = {
   description: string;
   /** Signed effect on the bucket — a removed entry is its negative. */
   amount: number;
+  /** Where a new entry came from, when the GLs show it (`originOf`). */
+  origin?: EntryOrigin | null;
 };
 
 const ALLOCATED = /-(9301|9302|9303)$/;
@@ -66,4 +68,43 @@ function change(status: "new" | "removed", acct: string, t: GlTransaction, names
     date: t.date, ref: t.ref ?? "", vendor: t.vendor ?? "", description: t.description ?? "",
     amount: Math.round(sign * t.amount * 100) / 100,
   };
+}
+
+/** Where a NEW allocated entry came from (owner, 12/3/26: "trace it back from
+ *  the old GLs to see what account codes they were before they were
+ *  reclassed"). Two kinds of evidence, both from entries the portal holds:
+ *   • moved   — an EARLIER 2000 import carried the same entry (month, date,
+ *               amount, ref) on another account, and the new file no longer does;
+ *   • offset  — the NEW file carries the opposite amount on another account in
+ *               the same month (the other side of the reclass entry), matched on
+ *               date + ref where it can, else on the amount alone.
+ *  Null when neither is found — the entry is new to 2000 outright. */
+export type EntryOrigin = { account: string; how: "moved" | "offset"; description: string };
+
+export function originOf(
+  c: EntryChange,
+  before: Record<string, GlTransaction[]>,
+  now: Record<string, GlTransaction[]>,
+): EntryOrigin | null {
+  if (c.status !== "new") return null;
+  const cents = (n: number) => Math.round(n * 100);
+  const want = cents(c.amount);
+  const sameEntry = (t: GlTransaction) => t.month === c.month && cents(t.amount) === want && (t.date ?? "") === (c.date ?? "") && (t.ref ?? "").trim() === c.ref.trim();
+  const inNow = (acct: string, t: GlTransaction) => (now[acct] ?? []).some((x) => x.month === t.month && cents(x.amount) === cents(t.amount) && (x.date ?? "") === (t.date ?? "") && (x.ref ?? "").trim() === (t.ref ?? "").trim());
+  for (const [acct, list] of Object.entries(before)) {
+    if (acct === c.account) continue;
+    const hit = list.find((t) => sameEntry(t) && !inNow(acct, t));
+    if (hit) return { account: acct, how: "moved", description: hit.description ?? "" };
+  }
+  const offsets: { acct: string; t: GlTransaction; strong: boolean }[] = [];
+  for (const [acct, list] of Object.entries(now)) {
+    if (acct === c.account) continue;
+    for (const t of list) {
+      if (t.month !== c.month || cents(t.amount) !== -want) continue;
+      const strong = (t.date ?? "") === (c.date ?? "") && ((t.ref ?? "").trim() === c.ref.trim() || !c.ref.trim());
+      offsets.push({ acct, t, strong });
+    }
+  }
+  const pick = offsets.find((o) => o.strong) ?? (offsets.length === 1 ? offsets[0] : null);
+  return pick ? { account: pick.acct, how: "offset", description: pick.t.description ?? "" } : null;
 }

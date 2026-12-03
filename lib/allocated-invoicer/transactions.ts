@@ -42,6 +42,8 @@ export type TxRow = {
   description: string;
   /** Signed effect on what is billed (a removed entry is its negative). */
   amount: number;
+  /** For a prior-period entry: the account it came from, when the GLs show it. */
+  cameFrom?: string;
 };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
