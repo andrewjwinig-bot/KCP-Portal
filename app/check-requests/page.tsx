@@ -186,6 +186,7 @@ export default function CheckRequestsPage() {
   const [onlyDups, setOnlyDups] = useState(false);
   const [removing, setRemoving] = useState(false);
   const removable = useMemo(() => duplicatePlan(list ?? []), [list]);
+  const removeCount = removable.reduce((n, g) => n + g.remove.length, 0);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!list) return [];
@@ -315,9 +316,10 @@ export default function CheckRequestsPage() {
         : <StatusBanner tone="warning" title={`${dupGroups.length} possible duplicate${dupGroups.length === 1 ? "" : "s"} to review`}
             actions={<>
               <button type="button" className="btn sm" onClick={() => setOnlyDups((v) => !v)}>{onlyDups ? "Show all requests" : "Show them"}</button>
-              {removable.length > 0 && <button type="button" className="btn sm" onClick={() => setRemoving(true)}><Trash2 {...ICON} aria-hidden /> Remove duplicates</button>}
+              {removeCount > 0 && <button type="button" className="btn sm primary" onClick={() => setRemoving(true)}><Trash2 {...ICON} aria-hidden /> Remove all {removeCount} duplicate{removeCount === 1 ? "" : "s"}</button>}
             </>}>
             {dupGroups.reduce((n, g) => n + g.ids.length, 0)} of {list.length} requests share a vendor and amount with another request — same invoice number or within a week.
+            {removeCount === 0 && " None can be removed here — each is a request made in the portal; check them in AvidXchange."}
           </StatusBanner>)}
 
       <div className="card" style={{ padding: 0, overflowX: "auto" }}>
