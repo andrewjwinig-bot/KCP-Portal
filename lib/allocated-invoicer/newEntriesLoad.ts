@@ -3,7 +3,7 @@ import { listFullGls, getTransactions } from "@/lib/financials/operating-stateme
 import { mergeTransactions } from "@/lib/financials/operating-statements/glAssemble";
 import { ALLOC_PCT, PROPERTY_DEFS } from "@/lib/properties/data";
 import { newWorkbook, COLOR, FMT, titleBlock, headerBand, footNote } from "@/lib/excel/theme";
-import { diffEntries, originOf, type EntryChange } from "./newEntries";
+import { diffEntries, originOf, groupOrigins, originLabel, type EntryChange, type OriginBook } from "./newEntries";
 
 const MONTH = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -30,7 +30,24 @@ export async function loadNewEntries(year: number, fromMonth = 1, toMonth = 12, 
   const months = new Set<number>();
   for (let m = fromMonth; m <= toMonth; m++) months.add(m);
   const names = { ...Object.assign({}, ...prior.map((g) => g.names ?? {})), ...(newest.names ?? {}) };
-  const changes = diffEntries(before, now, months, names).map((c) => ({ ...c, origin: originOf(c, before, now) }));
+  // Other entities' books a charge can be reclassed from — 2010's (LIK
+  // Management) — read the same way: every upload up to the send, newest
+  // against the rest.
+  const others: OriginBook[] = [];
+  for (const key of ["2010"]) {
+    const list = (await listFullGls()).filter((g) => g.key === key && g.year === year && (!asOf || g.uploadedAt <= asOf)).sort((a, b) => (a.uploadedAt < b.uploadedAt ? -1 : 1));
+    if (!list.length) continue;
+    const last = list[list.length - 1];
+    const earlier = list.slice(0, -1);
+    others.push({
+      entity: key,
+      before: earlier.length ? mergeTransactions(await Promise.all(earlier.map(async (g) => ({ ...g, transactions: await getTransactions(g.id) })))) : {},
+      now: await getTransactions(last.id),
+      names: { ...Object.assign({}, ...list.map((g) => g.names ?? {})) },
+    });
+  }
+  const traced = diffEntries(before, now, months, names).map((c) => ({ ...c, origin: originOf(c, before, now, { names, others }) }));
+  const changes = groupOrigins(traced, now, { names, others });
   return { year, newestFile: newest.fileName, newestAt: newest.uploadedAt, priorUploads: prior.length, months: [...months], changes };
 }
 
@@ -52,7 +69,7 @@ export async function newEntriesWorkbook(r: NewEntriesReport): Promise<Buffer> {
     row++;
     const x = ws.getRow(row);
     x.values = [c.status === "new" ? "NEW — added since billed" : "REMOVED — credit", `${MONTH[c.month]} ${r.year}`, c.account, c.accountName, c.date ?? "", c.ref, c.vendor, c.description, c.amount,
-      c.origin ? `Reclassed from ${c.origin.account}` : c.status === "new" ? "New posting" : ""];
+      c.origin ? `${c.origin.kind === "balance" ? "Booked against" : "Reclassed from"} ${originLabel(c.origin)}` : c.status === "new" ? "New posting" : ""];
     x.getCell(9).numFmt = FMT.moneyCents;
     // Highlighted: every row here is a prior-period change.
     for (let i = 1; i <= 10; i++) x.getCell(i).fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.status === "removed" ? COLOR.zebra : COLOR.warnTint } };

@@ -73,7 +73,7 @@ import { transactionRows, toSnap, priorPeriodSummary, priorWhy, flagRepeats, typ
 import { isSharedName } from "./sharedOffice";
 import { getBilledSnapshots, saveBilledSnapshot } from "./billedTxStore";
 import { loadNewEntries } from "./newEntriesLoad";
-import type { EntryChange } from "./newEntries";
+import { originLabel, type EntryChange } from "./newEntries";
 
 // Invoices go to AP (Avid) for processing; the team summary ccs Drew + Harry
 // (matching CC & Payroll for one consistent recipient set across all flows).
@@ -565,7 +565,8 @@ function diffRow(c: EntryChange, ym: string): TxRow {
     note: c.status === "new" ? `PRIOR PERIOD — ${name}: posted after ${name} was billed` : `PRIOR PERIOD — ${name}: billed in ${name}, no longer in the GL — credit`,
     month: ym, date: c.date ?? "", accountCode: c.account, accountName: c.accountName, suffix: c.account.slice(-4),
     jrn: "", ref: c.ref, description: joinVendor(c.vendor, c.description), amount: c.amount,
-    cameFrom: c.origin ? c.origin.account : undefined,
+    cameFrom: c.origin ? originLabel(c.origin) : undefined,
+    cameFromKind: c.origin ? (c.origin.kind === "balance" && !/suspense|clearing|prepaid|accru/i.test(c.origin.accountName ?? "") ? "against" : "reclass") : undefined,
   };
 }
 

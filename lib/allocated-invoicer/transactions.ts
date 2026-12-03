@@ -44,6 +44,9 @@ export type TxRow = {
   amount: number;
   /** For a prior-period entry: the account it came from, when the GLs show it. */
   cameFrom?: string;
+  /** reclass — moved off that account; against — booked against a balance-sheet
+   *  account (an intercompany due-to, say), not a reclass. */
+  cameFromKind?: "reclass" | "against";
   /** The same bill (ref + amount + account) ALSO sits in the GL on another
    *  date — it may be billed twice. Holds the send (`flagRepeats`). */
   duplicate?: string;
@@ -176,7 +179,7 @@ export function priorWhy(r: TxRow): string | null {
     ? `Billed with ${mon}; since reclassed out or voided — credited back`
     : r.status === "prior-account"
       ? `Its account changed after ${mon} was billed`
-      : `${r.cameFrom ? `Reclassed from ${r.cameFrom}` : "New posting"} — not in the GL when ${mon} was billed`;
+      : `${!r.cameFrom ? "New posting" : r.cameFromKind === "against" ? `New posting, booked against ${r.cameFrom}` : `Reclassed from ${r.cameFrom}`} — not in the GL when ${mon} was billed`;
   return r.duplicate ? `${why} · CHECK: ${r.duplicate}` : why;
 }
 
