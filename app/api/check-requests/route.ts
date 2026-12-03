@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { budgetUser } from "@/lib/financials/budgets/currentUser";
 import { titleCase } from "@/lib/email/portalEmail";
 import { USERS } from "@/lib/users";
+import { submitterFullName } from "@/lib/checkRequests/initials";
 import { withPortalEntityName } from "@/lib/checkRequests/entityName";
 import { requests, learnVendor } from "@/lib/checkRequests/store";
 import { buildCheckRequestPdf, checkRequestFileName } from "@/lib/checkRequests/pdf";
@@ -43,7 +44,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const myId = await budgetUser().catch(() => null);
-  const me = myId ? titleCase(USERS[myId]?.label ?? myId) : null;
+  const me = myId ? submitterFullName(titleCase(USERS[myId]?.label ?? myId)) : null;
   const prior = typeof body.id === "string" && body.id ? await requests.get(body.id) : null;
 
   // A request goes to AvidXchange when it is saved; approval happens in Avid.

@@ -24,7 +24,7 @@ import { pickInto } from "@/app/components/pickFiles";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { duplicatePlan, possibleDuplicates } from "@/lib/checkRequests/duplicates";
 import { vendorDisplayName } from "@/lib/checkRequests/vendorName";
-import { submitterInitials } from "@/lib/checkRequests/initials";
+import { submitterFullName, submitterInitials } from "@/lib/checkRequests/initials";
 import { nextRequestNumber, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestLine, type Vendor } from "@/lib/checkRequests/types";
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
@@ -570,7 +570,7 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 14 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>{item ? <>Check Request <code>{item.number}</code></> : "New Check Request"}</h2>
-            {item && <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 2 }}>Submitted {day(item.createdAt)}{item.preparedBy ? ` by ${item.preparedBy}` : ""}</div>}
+            {item && <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 2 }}>Submitted {day(item.createdAt)}{item.preparedBy ? ` by ${submitterFullName(item.preparedBy)}` : ""}</div>}
           </div>
           <button type="button" className="btn sm" onClick={onClose} aria-label="Close"><X {...ICON} /></button>
         </div>

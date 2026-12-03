@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { submitterInitials } from "./initials";
+import { submitterFullName, submitterInitials } from "./initials";
 
 describe("submitterInitials", () => {
   it("reads every way a name was typed as two initials", () => {
@@ -13,5 +13,14 @@ describe("submitterInitials", () => {
     expect(submitterInitials("Drew")).toBe("DW");
     expect(submitterInitials("DREW")).toBe("DW");
     expect(submitterInitials(null)).toBe("");
+  });
+});
+
+describe("submitterFullName", () => {
+  it("names a portal user in full and leaves a sheet's name as keyed", () => {
+    expect(submitterFullName("Drew")).toBe("Drew Winig");
+    expect(submitterFullName("MARIE")).toBe("Marie Jaster");
+    expect(submitterFullName("M. Jaster")).toBe("M. Jaster");
+    expect(submitterInitials(submitterFullName("Drew"))).toBe("DW");
   });
 });
