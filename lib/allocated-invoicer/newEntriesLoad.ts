@@ -18,8 +18,10 @@ export type NewEntriesReport = {
 
 /** The newest 2000 upload against every upload before it, for the months
  *  `fromMonth`–`toMonth` (default: every month the earlier uploads covered). */
-export async function loadNewEntries(year: number, fromMonth = 1, toMonth = 12): Promise<NewEntriesReport | { error: string }> {
-  const gls = (await listFullGls()).filter((g) => g.key === "2000" && g.year === year).sort((a, b) => (a.uploadedAt < b.uploadedAt ? -1 : 1));
+export async function loadNewEntries(year: number, fromMonth = 1, toMonth = 12, asOf?: string | null): Promise<NewEntriesReport | { error: string }> {
+  // `asOf` (a send's time): only the uploads up to it, so a later re-import
+  // never changes what an earlier send is shown to have billed.
+  const gls = (await listFullGls()).filter((g) => g.key === "2000" && g.year === year && (!asOf || g.uploadedAt <= asOf)).sort((a, b) => (a.uploadedAt < b.uploadedAt ? -1 : 1));
   if (gls.length < 2) return { error: "Only one 2000 GL is on file for that year — nothing to compare it with." };
   const newest = gls[gls.length - 1];
   const prior = gls.slice(0, -1);

@@ -48,7 +48,7 @@ import { getAllocLedger, saveAllocLedger } from "./carryoverStore";
 import { reconcileAllocation } from "./tieOut";
 import { recordAllocationRun } from "./runStore";
 import { buildAllocExportXlsx, buildTransactionsXlsx, type AllocExportRow } from "./export";
-import { ALLOC_VENDOR_CODE, buildAllocInvoicePdf, makeAllocInvoiceId, type AllocLineItem, type InvoiceSection, type InvoiceBackupLine } from "./invoice";
+import { ALLOC_VENDOR_CODE, buildAllocInvoicePdf, buildAllocBackupPdf, makeAllocInvoiceId, type AllocLineItem, type InvoiceSection, type InvoiceBackupLine } from "./invoice";
 import JSZip from "jszip";
 import { reportAlreadySent, markReportSent } from "@/lib/invoicing/reportSent";
 import { markTaskComplete } from "@/lib/tracker/completionStore";
@@ -69,7 +69,8 @@ import { deliverInvoicesToAvid, type AvidInvoicePdf } from "@/lib/invoicing/avid
 import { sendApRegister, type RegisterRow, type HeldRow } from "@/lib/invoicing/apRegister";
 import { totalsKey } from "./sharedOffice";
 import { withSharedOfficeLoaded } from "./sharedOfficeLoad";
-import { transactionRows, toSnap, priorPeriodSummary, type TxRow } from "./transactions";
+import { transactionRows, toSnap, priorPeriodSummary, priorWhy, flagRepeats, type TxRow } from "./transactions";
+import { isSharedName } from "./sharedOffice";
 import { getBilledSnapshots, saveBilledSnapshot } from "./billedTxStore";
 import { loadNewEntries } from "./newEntriesLoad";
 import type { EntryChange } from "./newEntries";
@@ -496,7 +497,27 @@ async function buildMonthInvoices(c: ComputedAllocation, prefix: string, opts: {
 /** The Transactions tab for a send: its new month(s) whole, and every
  *  prior-period entry the true-up bills (named exactly where a snapshot of
  *  the billed month exists, else by the accounts that changed). */
+/** Every allocated entry the GL carries, all months — what `flagRepeats` checks against. */
+function allocatedLedger(gl: GLParseResult) {
+  return splitIntoMonths(gl).flatMap((p) => p.transactions.filter((t) => /-(9301|9302|9303)$/.test(t.accountCode)).map((t) => ({ ...toSnap(t), month: p.statementMonth })));
+}
+
+/** A send's own month(s) with almost nothing of its own in the 2000 GL (owner,
+ *  12/3/26: "nothing from this batch was really november" — 3 entries, all the
+ *  shared office): the month is probably not posted yet. Its charges would then
+ *  arrive later as true-ups. Counted without the portal's shared-office lines. */
+export const THIN_MONTH_ENTRIES = 10;
+export function thinMonths(rows: TxRow[]): { month: string; entries: number }[] {
+  const by = new Map<string, number>();
+  for (const r of rows) if (r.status === "this-month") by.set(r.month, (by.get(r.month) ?? 0) + (isSharedName(r.accountName) || isSharedName(r.description) ? 0 : 1));
+  return [...by].filter(([, n]) => n < THIN_MONTH_ENTRIES).map(([month, entries]) => ({ month, entries }));
+}
+
 export async function sendTransactionRows(gl: GLParseResult, res: MonthsResult): Promise<TxRow[]> {
+  return flagRepeats(await sendTransactionRowsRaw(gl, res), allocatedLedger(gl));
+}
+
+async function sendTransactionRowsRaw(gl: GLParseResult, res: MonthsResult): Promise<TxRow[]> {
   const parts = new Map(splitIntoMonths(gl).map((p) => [p.statementMonth, p]));
   const lateMonths = Object.keys(res.lateBases ?? {});
   const snapshots = await getBilledSnapshots(lateMonths);
@@ -570,7 +591,7 @@ export function propertyInvoicePlans(res: MonthsResult, txRows: TxRow[]): Proper
         const pct = pctOf(id, e.suffix);
         const share = round2(e.amount * pct);
         explained = round2(explained + share);
-        out.push({ date: e.date, account: e.accountCode, description: e.description || e.accountName, ref: e.ref, gross: e.amount, pct, share });
+        out.push({ date: e.date, account: e.accountCode, description: e.description || e.accountName, ref: e.ref, gross: e.amount, pct, share, note: priorWhy(e) ?? undefined, alert: !!e.duplicate });
       }
       const rest = round2(d.thisMonth - explained);
       if (Math.abs(rest) >= 0.01) {
@@ -691,7 +712,7 @@ export async function transactionsFor(period: string): Promise<{ rows: TxRow[] }
     rows = parts.filter((p) => fresh.includes(p.statementMonth)).flatMap((p) =>
       transactionRows({ fresh: [{ month: p.statementMonth, transactions: p.transactions.map(toSnap) }], late: [], snapshots: {} }));
     if (lateNums.length) {
-      const diff = await loadNewEntries(year, Math.min(...lateNums), Math.max(...lateNums));
+      const diff = await loadNewEntries(year, Math.min(...lateNums), Math.max(...lateNums), pending.sentAt);
       if (!("error" in diff)) {
         for (const c of diff.changes) {
           if (!lateNums.includes(c.month)) continue;
@@ -701,8 +722,35 @@ export async function transactionsFor(period: string): Promise<{ rows: TxRow[] }
         rows.sort((a, b) => (a.status === "this-month" ? 1 : 0) - (b.status === "this-month" ? 1 : 0) || a.month.localeCompare(b.month) || a.accountCode.localeCompare(b.accountCode));
       }
     }
+    rows = flagRepeats(rows, allocatedLedger(gl));
   }
   return { rows };
+}
+
+/** One property's backup for a send (`buildAllocBackupPdf`): every entry the
+ *  send allocated × the property's %, the send's own month(s) first, then the
+ *  new / reclassed charges, against what its invoices billed. */
+export async function propertyBackupPdf(period: string, id: string): Promise<{ buffer: Buffer; fileName: string } | { error: string }> {
+  const pending = await getPendingSend("allocated", period);
+  const r = await transactionsFor(period);
+  if ("error" in r) return r;
+  const pctOf = (suffix: string) => (ALLOC_PCT[id] as Record<string, number> | undefined)?.[suffix] ?? 0;
+  const lines = (rows: TxRow[]): InvoiceBackupLine[] => rows
+    .filter((e) => pctOf(e.suffix) > 0)
+    .sort((a, b) => a.accountCode.localeCompare(b.accountCode) || a.date.localeCompare(b.date))
+    .map((e) => ({ date: e.date, account: e.accountCode, description: e.description || e.accountName, ref: e.ref, gross: e.amount, pct: pctOf(e.suffix), share: round2(e.amount * pctOf(e.suffix)), note: priorWhy(e) ?? undefined, alert: !!e.duplicate }));
+  const fresh = [...new Set(r.rows.filter((x) => x.status === "this-month").map((x) => x.month))].sort();
+  const lateMonths = [...new Set(r.rows.filter((x) => x.status !== "this-month").map((x) => x.month))].sort();
+  const sections = [
+    ...fresh.map((m) => ({ title: `${monthLabel(m)} charges`, backup: lines(r.rows.filter((x) => x.status === "this-month" && x.month === m)) })),
+    { title: `New / reclassed charges — ${lateMonths.map(shortMonth).join(", ")}${lateMonths.length ? " " + lateMonths[lateMonths.length - 1].slice(0, 4) : ""}`, backup: lines(r.rows.filter((x) => x.status !== "this-month")) },
+  ].filter((s) => s.backup.length);
+  if (!sections.length) return { error: "No allocated entries for that property on this send." };
+  const billed = pending?.summary?.byProperty?.find((b) => b.code === id)?.amount ?? null;
+  const label = (pending?.billedLabel ?? pending?.label ?? period).replace(/late charges/i, "New / Reclassed");
+  const sentDate = pending?.sentAt ? new Date(pending.sentAt).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" }) : "not yet";
+  const pdf = buildAllocBackupPdf({ propertyId: id, propertyName: propName(id), sendLabel: label, sentDate, sections, billed });
+  return { buffer: Buffer.from(await pdf.arrayBuffer()), fileName: `${period} - ${id} - ${propName(id)} - Backup.pdf` };
 }
 
 async function saveSendSnapshots(gl: GLParseResult, res: MonthsResult, period: string): Promise<void> {
@@ -882,6 +930,12 @@ export type SendPreview = {
   /** Every prior-period entry the true-up bills, totalled by month + account
    *  (`transactions.ts`) — named on the confirm before anyone sends. */
   prior: { month: string; accountCode: string; accountName: string; amount: number; count: number }[];
+  /** Entries whose ref + amount + account also sit in the GL on another date —
+   *  possibly billed twice. Named on the confirm. */
+  duplicates: { date: string; accountCode: string; description: string; ref: string; amount: number; note: string }[];
+  /** The send's own month(s) with almost no entries of their own — probably
+   *  not posted yet. */
+  thin: { month: string; entries: number }[];
 };
 
 /** Dry run of `sendAllocation`: no mail, no ledger write, no send record. The
@@ -895,7 +949,10 @@ export async function previewAllocationSend(period: string): Promise<SendPreview
   if ("error" in res) return { error: res.error };
   const batches = [...res.months, ...(res.catchup ? [res.catchup] : [])];
   const nothingToSend = res.months.length === 0 && !res.catchup;
-  const prior = res.catchup ? priorPeriodSummary(await sendTransactionRows(gl, res)) : [];
+  const txRows = nothingToSend ? [] : await sendTransactionRows(gl, res);
+  const prior = res.catchup ? priorPeriodSummary(txRows) : [];
+  const duplicates = txRows.filter((r) => r.duplicate).map((r) => ({ date: r.date, accountCode: r.accountCode, description: r.description, ref: r.ref, amount: r.amount, note: r.duplicate! }));
+  const thin = thinMonths(txRows);
   // Nothing left to bill means the staged send is closed — record it as
   // FINALIZED (never sent) so the history stops offering a Send for it.
   if (nothingToSend && pending && !pending.finalizedAt) {
@@ -909,6 +966,8 @@ export async function previewAllocationSend(period: string): Promise<SendPreview
     months: batches.map((m) => ({ statementMonth: m.statementMonth, label: m.supplemental ? `Late charges (${[...new Set(m.sourceMonths ?? [])].sort().map(shortMonth).join(", ")})` : monthLabel(m.statementMonth), total: m.total, supplemental: !!m.supplemental })),
     nothingToSend,
     prior,
+    duplicates,
+    thin,
     label: billedOf(res).billedLabel,
   };
 }
@@ -1159,6 +1218,13 @@ export async function autoSendAllocation(period: string, by?: string | null): Pr
     // re-import after reclasses auto-billed $49K of May–Oct "late charges").
     // A send carrying any is held; the confirm and the Transactions tab name
     // every prior-period entry before a person sends it.
+    if (gl && c && !("error" in c) && (c.months.length || c.catchup)) {
+      const rows = await sendTransactionRows(gl, c);
+      const dup = rows.filter((r) => r.duplicate);
+      if (dup.length) return { period, sent: false, held: `${dup.length} ${dup.length === 1 ? "entry is" : "entries are"} also in the GL on another date (same ref and amount) — possibly billed twice; review and send` };
+      const thin = thinMonths(rows);
+      if (thin.length) return { period, sent: false, held: `${thin.map((t) => monthLabel(t.month)).join(", ")} has only ${thin.map((t) => t.entries).join(", ")} 2000 ${thin.length === 1 && thin[0].entries === 1 ? "entry" : "entries"} of its own — probably not posted yet; review and send` };
+    }
     if (c && !("error" in c) && c.catchup) {
       const months = [...new Set(c.catchup.sourceMonths ?? [])].sort().map(shortMonth).join(", ");
       return { period, sent: false, held: `includes $${Math.round(c.catchup.total).toLocaleString()} of prior-period charges (${months}) — review and send` };

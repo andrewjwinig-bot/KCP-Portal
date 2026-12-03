@@ -23,6 +23,11 @@ export type InvoiceBackupLine = {
   gross: number | null;
   pct: number | null;
   share: number;
+  /** Why an entry dated in an earlier month is billed now, and where it came
+   *  from — printed under it (`priorWhy`). */
+  note?: string;
+  /** Possibly billed already — printed in red. */
+  alert?: boolean;
 };
 
 /** A part of an invoice: the month's charges, or the new / reclassed charges
@@ -437,7 +442,8 @@ export function buildAllocInvoicePdf(args: BuildAllocInvoicePdfArgs): Blob {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function drawBackup(doc: jsPDF, args: BuildAllocInvoicePdfArgs, sections: InvoiceSection[], margin: number, pageW: number, pageH: number, contentW: number) {
+function drawBackup(doc: jsPDF, args: BuildAllocInvoicePdfArgs, sections: InvoiceSection[], margin: number, pageW: number, pageH: number, contentW: number,
+  opts: { firstPageIsBlank?: boolean; subtitle?: string; totalLabel?: string } = {}): number {
   // Date 52 | Account 62 | Description 222 | GL Amount 70 | Alloc % 50 | Share 76 = 532
   const cols = [52, 62, 222, 70, 50, 76];
   const xs: number[] = [];
@@ -447,8 +453,9 @@ function drawBackup(doc: jsPDF, args: BuildAllocInvoicePdfArgs, sections: Invoic
   const ROW = 13;
   let y = 0;
 
+  let blank = !!opts.firstPageIsBlank;
   const newPage = () => {
-    doc.addPage();
+    if (blank) blank = false; else doc.addPage();
     doc.setFont("helvetica", "bold");
     doc.setFontSize(13);
     doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
@@ -456,7 +463,7 @@ function drawBackup(doc: jsPDF, args: BuildAllocInvoicePdfArgs, sections: Invoic
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
     doc.setTextColor(90, 90, 90);
-    doc.text(`Invoice ${args.invoiceId} · ${args.propertyId} ${truncate(args.propertyName, 40)} · the GL entries behind each billed account`, margin, 62);
+    doc.text(opts.subtitle ?? `Invoice ${args.invoiceId} · ${args.propertyId} ${truncate(args.propertyName, 40)} · the GL entries behind each billed account`, margin, 62);
     doc.setFillColor(TEAL.r, TEAL.g, TEAL.b);
     doc.rect(margin, 72, contentW, 16, "F");
     doc.setFont("helvetica", "bold");
@@ -496,7 +503,8 @@ function drawBackup(doc: jsPDF, args: BuildAllocInvoicePdfArgs, sections: Invoic
     let secTotal = 0;
     for (const [base, group] of [...byBase].sort((a, b) => a[0].localeCompare(b[0]))) {
       for (const l of group) {
-        need(ROW);
+        const noteLines = l.note ? doc.splitTextToSize(l.note, cols[2] + cols[3] + cols[4] + cols[5] - 8) as string[] : [];
+        need(ROW + noteLines.length * 9);
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8);
         doc.setTextColor(l.gross == null ? 110 : 0, l.gross == null ? 110 : 0, l.gross == null ? 110 : 0);
@@ -507,9 +515,17 @@ function drawBackup(doc: jsPDF, args: BuildAllocInvoicePdfArgs, sections: Invoic
         if (l.gross != null) doc.text(toMoney(l.gross), right(3), y + 9, { align: "right" });
         if (l.pct != null) doc.text((l.pct * 100).toFixed(2) + "%", right(4), y + 9, { align: "right" });
         doc.text(toMoney(l.share), right(5), y + 9, { align: "right" });
+        if (noteLines.length) {
+          doc.setFont("helvetica", l.alert ? "bold" : "italic");
+          doc.setFontSize(7.5);
+          if (l.alert) doc.setTextColor(180, 35, 24); else doc.setTextColor(181, 71, 8);
+          noteLines.forEach((t, i) => doc.text(t, xs[2] + 4, y + ROW + 6 + i * 9));
+          doc.setTextColor(0, 0, 0);
+        }
+        const h = ROW + noteLines.length * 9;
         doc.setDrawColor(235, 235, 235);
-        doc.line(margin, y + ROW - 1, margin + contentW, y + ROW - 1);
-        y += ROW;
+        doc.line(margin, y + h - 1, margin + contentW, y + h - 1);
+        y += h;
       }
       const sub = round2(group.reduce((t, l) => t + l.share, 0));
       secTotal += sub;
@@ -536,10 +552,75 @@ function drawBackup(doc: jsPDF, args: BuildAllocInvoicePdfArgs, sections: Invoic
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
   doc.setTextColor(255, 255, 255);
-  doc.text("INVOICE TOTAL", margin + contentW - 212, y + 15);
+  doc.text(opts.totalLabel ?? "INVOICE TOTAL", margin + contentW - 212, y + 15);
   doc.text(toMoney(round2(grand)), margin + contentW - 8, y + 15, { align: "right" });
   doc.setTextColor(0, 0, 0);
   void pageW;
+  return y + 22;
+}
+
+/** The SUPPORTING DETAIL pages alone, for a send made before invoices carried
+ *  them (owner, 12/3/26: "add the backup pdf per property"): every GL entry
+ *  the send allocated, × this property's %, then what its invoices billed and
+ *  why the two can differ. A reference — never sent to AvidXchange. */
+export function buildAllocBackupPdf(args: {
+  propertyId: string;
+  propertyName: string;
+  sendLabel: string;
+  sentDate: string;
+  sections: { title: string; backup: InvoiceBackupLine[] }[];
+  billed: number | null;
+}): Blob {
+  const doc = new jsPDF({ unit: "pt", format: "letter" });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 40;
+  const contentW = pageW - margin * 2;
+  const fake = { propertyId: args.propertyId, propertyName: args.propertyName, invoiceId: "" } as BuildAllocInvoicePdfArgs;
+  const sections: InvoiceSection[] = args.sections.map((s) => ({ title: s.title, lineItems: [], backup: s.backup }));
+  const entries = round2(args.sections.reduce((t, s) => t + s.backup.reduce((u, l) => u + l.share, 0), 0));
+  let y = drawBackup(doc, fake, sections, margin, pageW, pageH, contentW, {
+    firstPageIsBlank: true,
+    subtitle: truncate(`${args.propertyId} ${args.propertyName} · ${args.sendLabel} · sent ${args.sentDate}`, 118),
+    totalLabel: "ENTRIES TOTAL",
+  });
+  if (args.billed != null) {
+    const diff = round2(args.billed - entries);
+    const lines: [string, string][] = [["Entries above (this property's share)", toMoney(entries)], ["Billed on this send's invoices", toMoney(args.billed)]];
+    if (Math.abs(diff) >= 0.01) lines.push([diff > 0 ? "Billed beyond these entries" : "Entries not billed on this send", toMoney(diff)]);
+    const note = Math.abs(diff) < 0.01 ? "The entries add to exactly what was billed."
+      : diff > 0 ? "Balances held under the hold threshold in earlier months, billed with this send (carried forward)."
+      : "Accounts under the hold threshold this time — held and carried forward to a later invoice, not billed here.";
+    if (y + 90 > pageH - 50) { doc.addPage(); y = 50; }
+    y += 18;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
+    doc.text("TIES TO THE INVOICES", margin, y);
+    doc.setTextColor(0, 0, 0);
+    y += 6;
+    for (const [label, v] of lines) {
+      y += 15;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text(label, margin, y);
+      doc.text(v, margin + 300, y, { align: "right" });
+    }
+    y += 16;
+    doc.setFontSize(8.5);
+    doc.setTextColor(90, 90, 90);
+    doc.text(doc.splitTextToSize(note, contentW), margin, y);
+    doc.setTextColor(0, 0, 0);
+  }
+  for (let pg = 1; pg <= doc.getNumberOfPages(); pg++) {
+    doc.setPage(pg);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(120, 120, 120);
+    doc.text(`Backup for reference — not an invoice · Payable to ${ALLOC_VENDOR_CODE} · page ${pg} of ${doc.getNumberOfPages()}`, pageW / 2, pageH - 24, { align: "center" });
+    doc.setTextColor(0, 0, 0);
+  }
+  return doc.output("blob") as Blob;
 }
 
 function drawPageFooter(

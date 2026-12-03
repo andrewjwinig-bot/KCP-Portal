@@ -79,3 +79,34 @@ describe("the true-up nets within each property", () => {
     expect(after.decisions.every((d) => !d.billed)).toBe(true);
   });
 });
+
+import { priorWhy, flagRepeats, type TxRow } from "./transactions";
+import { thinMonths } from "./autoProcess";
+const row = (over: Partial<TxRow>): TxRow => ({ status: "prior-new", note: "", month: "2026-09", date: "09/23/2026", accountCode: "8310-9301", accountName: "Legal & Accounting", suffix: "9301", jrn: "", ref: "614335", description: "EisnerAmper LLP", amount: 7509.81, ...over });
+
+describe("safeguards on charges billed after their month", () => {
+  it("says when it is dated, that it was not in the GL when that month billed, and where it came from", () => {
+    expect(priorWhy(row({}))).toBe("Dated Sep 2026; not in the GL when Sep 2026 was billed · new posting (no earlier account found)");
+    expect(priorWhy(row({ cameFrom: "8000-9900" }))).toContain("reclassed from 8000-9900");
+    expect(priorWhy(row({ status: "prior-removed", amount: -50 }))).toContain("credited back");
+    expect(priorWhy(row({ status: "this-month", month: "2026-11" }))).toBeNull();
+  });
+  it("flags the same bill (ref + amount + account) on another date — possibly billed twice", () => {
+    const ledger = [
+      { accountCode: "8310-9301", accountName: "", date: "06/15/2026", jrn: "", ref: "614335", description: "", net: 7509.81, month: "2026-06" },
+      { accountCode: "8310-9301", accountName: "", date: "09/23/2026", jrn: "", ref: "614335", description: "", net: 7509.81, month: "2026-09" },
+    ];
+    const [r] = flagRepeats([row({})], ledger);
+    expect(r.duplicate).toContain("06/15/2026");
+    expect(priorWhy(r)).toContain("CHECK:");
+    // The entry alone in the ledger, or the 9301 / 9302 halves of one bill, are not repeats.
+    expect(flagRepeats([row({})], [ledger[1]])[0].duplicate).toBeUndefined();
+    expect(flagRepeats([row({ ref: "" })], ledger)[0].duplicate).toBeUndefined();
+  });
+  it("calls a send month with almost no 2000 entries of its own unposted, the shared office aside", () => {
+    const shared = ["9301", "9302", "9303"].map((s) => row({ status: "this-month", month: "2026-11", accountCode: `8990-${s}`, accountName: "Shared Leasing & Maintenance Office (January – October 2026 true-up)", ref: "SHARED-OFFICE-YTD" }));
+    expect(thinMonths(shared)).toEqual([{ month: "2026-11", entries: 0 }]);
+    const full = [...shared, ...Array.from({ length: 12 }, (_, i) => row({ status: "this-month", month: "2026-11", ref: `R${i}` }))];
+    expect(thinMonths(full)).toEqual([]);
+  });
+});

@@ -44,6 +44,9 @@ export type TxRow = {
   amount: number;
   /** For a prior-period entry: the account it came from, when the GLs show it. */
   cameFrom?: string;
+  /** The same bill (ref + amount + account) ALSO sits in the GL on another
+   *  date — it may be billed twice. Holds the send (`flagRepeats`). */
+  duplicate?: string;
 };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -156,4 +159,45 @@ export function priorPeriodSummary(rows: TxRow[]): { month: string; accountCode:
     m.set(k, cur);
   }
   return [...m.values()].sort((a, b) => a.month.localeCompare(b.month) || a.accountCode.localeCompare(b.accountCode));
+}
+
+const shortMon = (ym: string) => { const [y, m] = ym.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleString("en-US", { month: "short" }) + " " + y; };
+
+/** Plain words for an entry billed after its own month (owner, 12/3/26: "very
+ *  clear if older charges are being invoiced later … that they havent been
+ *  billed already and why they havent and if they were reclassed where they
+ *  came from"). Null for an entry of the send's own month. Printed under the
+ *  entry on the invoice's backup pages and in Charges Allocated. */
+export function priorWhy(r: TxRow): string | null {
+  if (r.status === "this-month") return r.duplicate ? `CHECK: ${r.duplicate}` : null;
+  const mon = shortMon(r.month);
+  const why = r.status === "prior-removed"
+    ? `Billed with ${mon}; no longer in the GL (reclassed out or voided) — credited back`
+    : r.status === "prior-account"
+      ? `Dated ${mon}; its account changed after ${mon} was billed`
+      : `Dated ${mon}; not in the GL when ${mon} was billed · ${r.cameFrom ? `reclassed from ${r.cameFrom}` : "new posting (no earlier account found)"}`;
+  return r.duplicate ? `${why} · CHECK: ${r.duplicate}` : why;
+}
+
+/** An entry of this send whose ref, amount and account ALSO sit in the GL on
+ *  another date: the same bill entered twice, or re-dated after it was billed.
+ *  `ledger` is every allocated entry the GL now carries, all months. Only a
+ *  ref'd entry is judged — two unreferenced lines of the same amount are
+ *  ordinary recurring charges. Pure. */
+export function flagRepeats(rows: TxRow[], ledger: (SnapTx & { month: string })[]): TxRow[] {
+  const cents = (n: number) => Math.round(n * 100);
+  const byKey = new Map<string, (SnapTx & { month: string })[]>();
+  for (const t of ledger) {
+    const ref = (t.ref ?? "").trim();
+    if (!ref) continue;
+    const k = `${t.accountCode}|${ref}|${cents(t.net)}`;
+    byKey.set(k, [...(byKey.get(k) ?? []), t]);
+  }
+  return rows.map((r) => {
+    if (r.status === "prior-removed" || !r.ref.trim()) return r;
+    const others = (byKey.get(`${r.accountCode}|${r.ref.trim()}|${cents(r.amount)}`) ?? []).filter((t) => t.date !== r.date || t.month !== r.month);
+    if (!others.length) return r;
+    const o = others[0];
+    return { ...r, duplicate: `the same bill (ref ${r.ref.trim()}, ${r.amount.toFixed(2)}) is also in the GL dated ${o.date} — make sure it is not billed twice` };
+  });
 }
