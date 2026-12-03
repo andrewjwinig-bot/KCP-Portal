@@ -12,6 +12,28 @@ export type AllocLineItem = {
   allocAmount: number;    // grossAmount * allocPct (penny-rounded)
 };
 
+/** One entry behind a billed account, as the backup pages list it: the GL
+ *  entry, the property's allocation % of it, and its share. A carried-forward
+ *  balance or a tie line has no GL figure of its own (gross / pct null). */
+export type InvoiceBackupLine = {
+  date: string;
+  account: string;
+  description: string;
+  ref?: string;
+  gross: number | null;
+  pct: number | null;
+  share: number;
+};
+
+/** A part of an invoice: the month's charges, or the new / reclassed charges
+ *  to months already billed. Each has its own account table and backup. */
+export type InvoiceSection = {
+  title: string;
+  lineItems: AllocLineItem[];
+  carriedForward?: Record<string, { amount: number; accountName: string }>;
+  backup?: InvoiceBackupLine[];
+};
+
 export type BuildAllocInvoicePdfArgs = {
   propertyId: string;
   propertyName: string;
@@ -30,6 +52,11 @@ export type BuildAllocInvoicePdfArgs = {
    */
   carriedForward?: Record<string, { amount: number; accountName: string }>;
   grandTotal: number;
+  /** Two or more parts on one invoice (owner, 12/3/26: "combine them into one
+   *  invoice per property … indicate on a supplemental page the list of
+   *  individual transactions as backup"). When set, `lineItems` /
+   *  `carriedForward` are ignored and each section draws under its own title. */
+  sections?: InvoiceSection[];
   /** A copy REBUILT from the GL after the fact (`reconstructMonth`), not the
    *  invoice as it went to AvidXchange — stamped on every page so it can never
    *  be mistaken for, or re-submitted as, the original. */
@@ -230,21 +257,29 @@ export function buildAllocInvoicePdf(args: BuildAllocInvoicePdfArgs): Blob {
   // Group line items by base account code (7110, 8220, …). Within each group
   // list a row per allocation suffix (9301, 9302, …) and then an 8501 subtotal
   // — the property's payable account — so the total owed per account is easy to
-  // read. (Previously this grouped by suffix, which listed every account twice.)
+  // read. An invoice can carry SECTIONS (the month, then new / reclassed charges
+  // to months already billed), each under its own title bar.
   const suffixRank: Record<string, number> = { "9301": 0, "9302": 1, "9303": 2 };
   const baseOf = (code: string) => code.replace(/-\d{3,4}$/, "");
-  const byBase = new Map<string, AllocLineItem[]>();
-  for (const item of args.lineItems) {
-    const b = baseOf(item.accountCode);
-    const g = byBase.get(b) ?? [];
-    g.push(item);
-    byBase.set(b, g);
-  }
-  // Carried-forward-only accounts (held in prior months, now billing with no
-  // current-month activity — e.g. a year-end flush) still need a group.
-  const cf = args.carriedForward ?? {};
-  for (const b of Object.keys(cf)) if (!byBase.has(b)) byBase.set(b, []);
-  const bases = [...byBase.keys()].sort((a, b) => a.localeCompare(b));
+  const sections: InvoiceSection[] = args.sections?.length
+    ? args.sections
+    : [{ title: "", lineItems: args.lineItems, carriedForward: args.carriedForward }];
+  const grouped = sections.map((sec) => {
+    const byBase = new Map<string, AllocLineItem[]>();
+    for (const item of sec.lineItems) {
+      const b = baseOf(item.accountCode);
+      const g = byBase.get(b) ?? [];
+      g.push(item);
+      byBase.set(b, g);
+    }
+    // Carried-forward-only accounts (held in prior months, now billing with no
+    // current-month activity — e.g. a year-end flush) still need a group.
+    const cf = sec.carriedForward ?? {};
+    for (const b of Object.keys(cf)) if (!byBase.has(b)) byBase.set(b, []);
+    return { sec, byBase, cf, bases: [...byBase.keys()].sort((a, b) => a.localeCompare(b)) };
+  });
+  const titled = sections.length > 1 || !!sections[0].title;
+  const SECTION_H = 22;
 
   // Adaptive vertical rhythm: start from comfortable spacing and, if the whole
   // invoice would spill past page 1, compress the reference rows, the -8501
@@ -254,10 +289,10 @@ export function buildAllocInvoicePdf(args: BuildAllocInvoicePdfArgs): Blob {
   const SUB_MAX = 20, SUB_MIN = 15;
   const GAP_MAX = 13, GAP_MIN = 3;
   const NOTE_H  = 11; // "incl. $X carried forward" note (fixed, not scaled)
-  const numGroups = bases.length;
-  const numRows   = args.lineItems.length;
-  const numNotes  = Object.values(cf).filter((v) => (v?.amount ?? 0) > 0).length;
-  const notesH    = numNotes * NOTE_H;
+  const numGroups = grouped.reduce((n, g) => n + g.bases.length, 0);
+  const numRows   = grouped.reduce((n, g) => n + g.sec.lineItems.length, 0);
+  const numNotes  = grouped.reduce((n, g) => n + Object.values(g.cf).filter((v) => (v?.amount ?? 0) > 0).length, 0);
+  const notesH    = numNotes * NOTE_H + (titled ? sections.length * SECTION_H : 0);
   const availH    = (pageH - bottomMgn) - (tableTop + headerH);
 
   let rowH = ROW_MAX, subRowH = SUB_MAX, gap = GAP_MAX;
@@ -281,6 +316,20 @@ export function buildAllocInvoicePdf(args: BuildAllocInvoicePdfArgs): Blob {
     y += headerH;
   };
 
+  for (const { sec, byBase, cf, bases } of grouped) {
+    if (titled) {
+      if (y + SECTION_H + subRowH > pageH - bottomMgn) pageBreak();
+      const secTotal = round2(bases.reduce((t, b) => t + (byBase.get(b) ?? []).reduce((a, r) => a + r.allocAmount, 0) + (cf[b]?.amount ?? 0), 0));
+      doc.setFillColor(SUBTOTAL_BG.r, SUBTOTAL_BG.g, SUBTOTAL_BG.b);
+      doc.rect(margin, y + 4, contentW, SECTION_H - 6, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
+      doc.text(truncate(sec.title.toUpperCase(), 70), margin + 6, y + 16);
+      doc.text(toMoney(secTotal), xAmount + colAmount - 6, y + 16, { align: "right" });
+      doc.setTextColor(0, 0, 0);
+      y += SECTION_H;
+    }
   for (const base of bases) {
     const group = (byBase.get(base) ?? []).slice()
       .sort((a, b) => (suffixRank[a.accountSuffix] ?? 9) - (suffixRank[b.accountSuffix] ?? 9));
@@ -346,6 +395,7 @@ export function buildAllocInvoicePdf(args: BuildAllocInvoicePdfArgs): Blob {
     doc.line(margin, y + gap * 0.5, margin + contentW, y + gap * 0.5);
     y += gap;
   }
+  }
 
   // Footer / TOTAL box on last page
   doc.setFont("helvetica", "bold");
@@ -363,6 +413,12 @@ export function buildAllocInvoicePdf(args: BuildAllocInvoicePdfArgs): Blob {
   doc.text(toMoney(args.grandTotal).replace("$", "$ "), margin + contentW - 10,  pageH - 68, { align: "right" });
   doc.setTextColor(0, 0, 0);
 
+  // SUPPORTING DETAIL (owner, 12/3/26: "every invoice has the actual charges
+  // that its being billed"): every GL entry behind each billed account, the
+  // property's allocation % of it and its share, subtotalled by account and
+  // section, ending on the invoice's total.
+  if (sections.some((sec) => sec.backup?.length)) drawBackup(doc, args, sections, margin, pageW, pageH, contentW);
+
   if (args.reconstructed) {
     for (let pg = 1; pg <= doc.getNumberOfPages(); pg++) {
       doc.setPage(pg);
@@ -377,6 +433,113 @@ export function buildAllocInvoicePdf(args: BuildAllocInvoicePdfArgs): Blob {
   }
 
   return doc.output("blob") as Blob;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function drawBackup(doc: jsPDF, args: BuildAllocInvoicePdfArgs, sections: InvoiceSection[], margin: number, pageW: number, pageH: number, contentW: number) {
+  // Date 52 | Account 62 | Description 222 | GL Amount 70 | Alloc % 50 | Share 76 = 532
+  const cols = [52, 62, 222, 70, 50, 76];
+  const xs: number[] = [];
+  cols.reduce((x, w) => { xs.push(x); return x + w; }, margin);
+  const right = (i: number) => xs[i] + cols[i] - 4;
+  const bottom = pageH - 50;
+  const ROW = 13;
+  let y = 0;
+
+  const newPage = () => {
+    doc.addPage();
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13);
+    doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
+    doc.text("SUPPORTING DETAIL", margin, 48);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(90, 90, 90);
+    doc.text(`Invoice ${args.invoiceId} · ${args.propertyId} ${truncate(args.propertyName, 40)} · the GL entries behind each billed account`, margin, 62);
+    doc.setFillColor(TEAL.r, TEAL.g, TEAL.b);
+    doc.rect(margin, 72, contentW, 16, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.setTextColor(255, 255, 255);
+    doc.text("DATE", xs[0] + 4, 83);
+    doc.text("ACCOUNT", xs[1] + 4, 83);
+    doc.text("VENDOR / DESCRIPTION", xs[2] + 4, 83);
+    doc.text("GL AMOUNT", right(3), 83, { align: "right" });
+    doc.text("ALLOC %", right(4), 83, { align: "right" });
+    doc.text("THIS PROPERTY", right(5), 83, { align: "right" });
+    doc.setTextColor(0, 0, 0);
+    y = 92;
+  };
+  const need = (h: number) => { if (y + h > bottom) newPage(); };
+  const fmtDate = (d: string) => { const m = d.match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[2]}/${m[3]}/${m[1].slice(2)}` : d; };
+
+  newPage();
+  let grand = 0;
+  for (const sec of sections) {
+    const lines = sec.backup ?? [];
+    if (!lines.length) continue;
+    need(ROW * 3);
+    doc.setFillColor(SUBTOTAL_BG.r, SUBTOTAL_BG.g, SUBTOTAL_BG.b);
+    doc.rect(margin, y, contentW, 16, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
+    doc.text(truncate((sec.title || "Charges").toUpperCase(), 90), margin + 4, y + 11);
+    doc.setTextColor(0, 0, 0);
+    y += 20;
+    const byBase = new Map<string, InvoiceBackupLine[]>();
+    for (const l of lines) {
+      const b = l.account.replace(/-\d{3,4}$/, "");
+      byBase.set(b, [...(byBase.get(b) ?? []), l]);
+    }
+    let secTotal = 0;
+    for (const [base, group] of [...byBase].sort((a, b) => a[0].localeCompare(b[0]))) {
+      for (const l of group) {
+        need(ROW);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(l.gross == null ? 110 : 0, l.gross == null ? 110 : 0, l.gross == null ? 110 : 0);
+        doc.text(fmtDate(l.date), xs[0] + 4, y + 9);
+        doc.text(l.account, xs[1] + 4, y + 9);
+        const desc = [l.description, l.ref].filter(Boolean).join(" · ");
+        doc.text(truncate(desc, 52), xs[2] + 4, y + 9);
+        if (l.gross != null) doc.text(toMoney(l.gross), right(3), y + 9, { align: "right" });
+        if (l.pct != null) doc.text((l.pct * 100).toFixed(2) + "%", right(4), y + 9, { align: "right" });
+        doc.text(toMoney(l.share), right(5), y + 9, { align: "right" });
+        doc.setDrawColor(235, 235, 235);
+        doc.line(margin, y + ROW - 1, margin + contentW, y + ROW - 1);
+        y += ROW;
+      }
+      const sub = round2(group.reduce((t, l) => t + l.share, 0));
+      secTotal += sub;
+      need(ROW + 4);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
+      doc.text(`${base}-8501 total`, xs[1] + 4, y + 10);
+      doc.text(toMoney(sub), right(5), y + 10, { align: "right" });
+      doc.setTextColor(0, 0, 0);
+      y += ROW + 4;
+    }
+    grand += secTotal;
+    need(ROW + 6);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.text(`${sec.title || "Charges"} — total`, xs[2] + 4, y + 10);
+    doc.text(toMoney(round2(secTotal)), right(5), y + 10, { align: "right" });
+    y += ROW + 10;
+  }
+  need(24);
+  doc.setFillColor(TEAL.r, TEAL.g, TEAL.b);
+  doc.rect(margin + contentW - 220, y, 220, 22, "F");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(255, 255, 255);
+  doc.text("INVOICE TOTAL", margin + contentW - 212, y + 15);
+  doc.text(toMoney(round2(grand)), margin + contentW - 8, y + 15, { align: "right" });
+  doc.setTextColor(0, 0, 0);
+  void pageW;
 }
 
 function drawPageFooter(
