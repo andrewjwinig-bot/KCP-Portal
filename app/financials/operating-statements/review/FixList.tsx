@@ -21,18 +21,22 @@ const money = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
 
 export function FixList({ items, tier, year, marks, busy, onMark }: {
-  items: FlagItem[]; tier: FlagTier; year: number; marks: FixMarks; busy: Set<string>;
+  /** "top" = the ranked short list, given already in order, one table. */
+  items: FlagItem[]; tier: FlagTier | "top"; year: number; marks: FixMarks; busy: Set<string>;
   /** Present when the viewer may tick items fixed. */
   onMark?: (id: string, fixed: boolean) => void;
 }) {
-  const list = items.filter((i) => i.tier === tier);
-  const groups = byProperty(list);
-  const kindColor = tier === "fix" ? "var(--c-b42318, #B42318)" : "var(--c-b54708, #B54708)";
+  const ranked = tier === "top";
+  const list = ranked ? items : items.filter((i) => i.tier === tier);
+  const groups = ranked
+    ? [{ propertyKey: "top", propertyCode: "", propertyName: "", items: list, amount: 0 }]
+    : byProperty(list);
+  const kindColor = (it: FlagItem) => it.tier === "fix" ? "var(--c-b42318, #B42318)" : "var(--c-b54708, #B54708)";
   if (!list.length) {
     return (
       <div className="card" style={{ padding: 18 }}>
-        <span style={{ fontWeight: 700, color: "var(--c-067647, #067647)" }}>{tier === "fix" ? "No known errors to fix." : "Nothing to look at."}</span>
-        <span className="muted" style={{ marginLeft: 8 }}>{TIER_HELP[tier]}</span>
+        <span style={{ fontWeight: 700, color: "var(--c-067647, #067647)" }}>{tier === "fix" ? "No known errors to fix." : ranked ? "Nothing that needs your time." : "Nothing to look at."}</span>
+        {!ranked && <span className="muted" style={{ marginLeft: 8 }}>{TIER_HELP[tier]}</span>}
       </div>
     );
   }
@@ -53,14 +57,14 @@ export function FixList({ items, tier, year, marks, busy, onMark }: {
             const done = g.items.filter((i) => marks[i.id]).length;
             return (
               <Fragment key={g.propertyKey}>
-                <tr style={{ background: "var(--tint-brand-bg, rgba(11,74,125,0.07))", borderTop: gi ? "2px solid var(--border)" : "none" }}>
+                {!ranked && <tr style={{ background: "var(--tint-brand-bg, rgba(11,74,125,0.07))", borderTop: gi ? "2px solid var(--border)" : "none" }}>
                   <td colSpan={onMark ? 5 : 4} style={{ ...tdL, paddingTop: 10, paddingBottom: 10 }}>
                     <span style={{ fontWeight: 800 }}>{g.propertyCode} · {g.propertyName}</span>
                     <span className="muted" style={{ fontSize: "var(--fs-12)", marginLeft: 10 }}>
                       {g.items.length} {tier === "fix" ? "to fix" : "to look at"}{done ? ` · ${done} marked fixed` : ""}
                     </span>
                   </td>
-                </tr>
+                </tr>}
                 {g.items.map((it) => {
                   const mark = marks[it.id];
                   const href = it.period
@@ -75,9 +79,10 @@ export function FixList({ items, tier, year, marks, busy, onMark }: {
                         </td>
                       )}
                       <td style={{ ...tdL, whiteSpace: "normal", minWidth: 170 }}>
+                        {ranked && <div style={{ fontWeight: 800, fontSize: "var(--fs-12-5)" }}>{it.propertyCode} · {it.propertyName}</div>}
                         <div style={{ fontWeight: 700, textDecoration: mark ? "line-through" : "none" }}>{it.line}</div>
                         <div className="muted" style={{ fontSize: "var(--fs-12)" }}>{[it.monthLabel, it.section].filter(Boolean).join(" · ")}</div>
-                        <div style={{ fontSize: "var(--fs-11)", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: kindColor, marginTop: 3 }}>{KIND_LABEL[it.kind]}</div>
+                        <div style={{ fontSize: "var(--fs-11)", fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: kindColor(it), marginTop: 3 }}>{KIND_LABEL[it.kind]}</div>
                       </td>
                       <td style={{ ...tdL, whiteSpace: "normal", maxWidth: 620, lineHeight: 1.45, fontSize: "var(--fs-13-5)" }}>
                         <div>{it.why}</div>

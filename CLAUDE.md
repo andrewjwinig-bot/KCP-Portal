@@ -3374,9 +3374,37 @@ time — and the team does not have time to open the GL over $80.
     $5,000+ when it reads like a replacement / install (roof, paving, RTU,
     build-out…), and not a contract billing that much every month: "Should this
     be capitalized? …" (a "?"; on a recoverable line it says it inflates CAM).
-  The statement route and the Review both read it; Flags to Investigate lists
-  them as **Miscoded?** (`coding`) and **Capital?** (`capital`). A fund shell is
-  skipped in the Review (its buildings are reviewed as themselves).
+  - **duplicate** — the same vendor, amount ($250+) and account twice: the same
+    invoice # (a "!") or within three days (a "?"), with no reversal and not an
+    amount the vendor bills every month. Expense and capital accounts.
+  - **missing-bill** — a vendor that billed a line every month (3 straight, 90%
+    of its months, both years) with nothing from it anywhere one month; not
+    snow or grounds lines; skipped when the next month caught it up; and when
+    4+ regular vendors miss the same month it reads as a month not posted yet,
+    so none are flagged (`MISSING_MONTH_CAP`).
+  - **price-change** — a flat fee (one posting a month, the same amount 3+
+    months, across the year boundary) that moved 5% / $50+: "Sharp Sweeping
+    went from $850 to $1,020/mo in Jan (+20%, ~$2,040 a year)".
+  - A **move between a recoverable and a non-recoverable line** says what it
+    does to CAM ("keeps $1,200 to date out of what tenants reimburse") and is a
+    "!". No "wrong property" check — the properties share vendors (owner).
+  Every finding carries a `sig` (its pattern). **A dismissal teaches**: dismiss
+  it on its line and month and the same pattern is not flagged again
+  (`withoutDismissed` in the loader). **One pattern is one item** on the list:
+  a vendor miscoded all year folds into its months and dollars in all
+  (`flagItems`). The statement route and the Review both read it; Flags to
+  Investigate lists them as **Miscoded?**, **Nothing posted**, **Capital?**,
+  **Paid twice?**, **Missing bill?**, **Price change**, each with its own
+  to-do (`CHECK_TODO`). A fund shell is skipped in the Review (its buildings
+  are reviewed as themselves).
+- **FLAGS TO INVESTIGATE OPENS ON "WORTH YOUR TIME"** (owner: "so i dont get
+  overwhelmed … unless its a real area of concern"; "im going to give randy
+  all these things … i dont want to waste his time"; `worthYourTime` in
+  `flagTier.ts`): the ten items across every property most worth the time —
+  dollars × how sure the finding is (`CONFIDENCE`: debt / not posted / billing
+  1, a double-pay 0.9, a miscode 0.8 … a trend 0.25), known errors ×1.5, under
+  $500 never — one table, each row led by its property. To Fix and To Look At
+  hold everything else.
 - **THE LEASE TERM IS IN THE HOVER, NOT IN COLUMNS**, and the CAVEATS NAME THE
   DATE. On most rows the lease spans the whole window, so two date columns
   would be noise beside seven others; it decides the rows carrying a pill,

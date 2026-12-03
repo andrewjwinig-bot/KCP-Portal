@@ -36,7 +36,7 @@ import { useUser } from "@/app/components/UserProvider";
 import { groupByRentRoll, type RentRollGroup } from "@/lib/financials/operating-statements/propertyGroups";
 import { TabButton } from "@/app/components/TabButton";
 import { READ_ONLY_USERS, type UserId } from "@/lib/users";
-import { TIER_HELP, type FlagItem } from "@/lib/financials/operating-statements/flagTier";
+import { TIER_HELP, worthYourTime, WORTH_YOUR_TIME, type FlagItem } from "@/lib/financials/operating-statements/flagTier";
 import { FixList, type FixMarks } from "./FixList";
 
 type ReviewMonth = {
@@ -99,7 +99,7 @@ function itemsFor(p: ReviewProperty): Item[] {
       actual: m.actual, budget: m.budget, variance: m.variance,
       reasons: m.flags.filter((f) => f !== m.billing), billing: m.billing,
       note: m.note, noteSource: m.note ? (m.noteSource ?? "ai") : null,
-      tier: m.billing || m.verdict === "fix" ? "fix" : "look",
+      tier: m.tier ?? (m.billing || m.verdict === "fix" ? "fix" : "look"),
     });
   }
   return out;
@@ -140,7 +140,7 @@ export default function OperatingStatementsReviewPage() {
   const [emailing, setEmailing] = useState(false);
   const [emailMsg, setEmailMsg] = useState<string | null>(null);
   // The list leads with what must be FIXED, portfolio-wide.
-  const [view, setView] = useState<"fix" | "look" | "property">("fix");
+  const [view, setView] = useState<"top" | "fix" | "look" | "property">("top");
   const [marks, setMarks] = useState<FixMarks>({});
   const [marking, setMarking] = useState<Set<string>>(new Set());
   // Randy is read-only while onboarding: he can tick an item fixed, but not
@@ -356,6 +356,7 @@ export default function OperatingStatementsReviewPage() {
   const fixCount = allItems.filter((i) => i.tier === "fix").length;
   const lookCount = allItems.filter((i) => i.tier === "look").length;
   const fixedCount = allItems.filter((i) => i.tier === "fix" && marks[i.id]).length;
+  const topItems = worthYourTime(allItems.filter((i) => !marks[i.id]));
 
   const statementHref = (period: number) => prop
     ? `/financials/operating-statements?key=${encodeURIComponent(prop.key)}&year=${year}&period=${period}`
@@ -423,11 +424,18 @@ export default function OperatingStatementsReviewPage() {
             <StatPill label="Properties with errors" value={new Set(allItems.filter((i) => i.tier === "fix").map((i) => i.propertyKey)).size} sub={`of ${flat.length}`} />
           </div>
           <div style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--border)" }}>
+            <TabButton active={view === "top"} onClick={() => setView("top")}>Worth Your Time · {topItems.length}</TabButton>
             <TabButton active={view === "fix"} onClick={() => setView("fix")}>To Fix · {fixCount}</TabButton>
             <TabButton active={view === "look"} onClick={() => setView("look")}>To Look At · {lookCount}</TabButton>
             <TabButton active={view === "property"} onClick={() => setView("property")}>By Property</TabButton>
           </div>
-          {view !== "property" && (
+          {view === "top" && (
+            <>
+              <div className="muted small">The {WORTH_YOUR_TIME} items across every property most worth the time — the dollars at stake weighed by how sure the finding is. Everything else is under To Fix and To Look At.</div>
+              <FixList items={topItems} tier="top" year={year} marks={marks} busy={marking} />
+            </>
+          )}
+          {(view === "fix" || view === "look") && (
             <>
               <div className="muted small">{TIER_HELP[view]}</div>
               <FixList items={allItems} tier={view} year={year} marks={marks} busy={marking}

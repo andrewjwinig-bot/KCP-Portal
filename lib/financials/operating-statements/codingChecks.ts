@@ -15,12 +15,23 @@
 //                where its charges went, when the vendor trail says.
 //   capitalize   One invoice on a repair / maintenance line big enough that it
 //                is probably a replacement or improvement, not an expense.
+//   duplicate    The same vendor, amount and account twice — the same invoice #,
+//                or within a few days — with no reversal: possibly paid twice.
+//   missing-bill A vendor that bills a line every month skipped one.
+//   price-change A flat monthly fee (3+ months the same) that changed.
+//
+// A move between a recoverable and a non-recoverable line also says what it
+// does to the CAM pool. Every finding carries a `sig` — the vendor pattern it
+// is about — so dismissing it once stops it coming back (codingChecksLoad.ts).
+// Precision over recall (owner: "i dont want to waste his time and i want to
+// guide him clearly and accurately"): each one names the vendor, the amounts,
+// the months and the account, and stays quiet when the evidence is thin.
 //
 // Pure: the loader (`codingChecksLoad.ts`) reads the GL and budget.
 
 import type { GlTransaction } from "./glParser";
 import type { SectionRole } from "./types";
-import { isCapitalLine, isKnownObligation, FLAG_MIN_DOLLARS } from "./flagRules";
+import { isCapitalLine, isKnownObligation, isSnowLine, isGroundsLine, FLAG_MIN_DOLLARS } from "./flagRules";
 
 export type CodingLine = {
   /** `section::label` — the statement's line key. */
@@ -37,7 +48,7 @@ export type CodingLine = {
   ytdActual: number;
 };
 
-export type CodingFindingKind = "moved" | "unposted" | "capitalize";
+export type CodingFindingKind = "moved" | "unposted" | "capitalize" | "duplicate" | "missing-bill" | "price-change";
 
 export type CodingFinding = {
   kind: CodingFindingKind;
@@ -48,7 +59,11 @@ export type CodingFinding = {
   /** "fix" = a known error (red "!"); "look" = worth a look ("?"). */
   tier: "fix" | "look";
   reason: string;
+  /** The dollars at stake (a price change: a year of the difference). */
   amount: number;
+  /** The pattern it is about — a dismissal of one suppresses every finding
+   *  with the same sig (the same vendor moved the same way, the same new fee). */
+  sig: string;
 };
 
 /** Expense roles a charge can be miscoded between. */
@@ -63,6 +78,10 @@ const AMOUNT_BAND: [number, number] = [0.6, 1.5];
 
 /** One invoice this size on a repair / maintenance line asks "capital?". */
 export const CAPITALIZE_MIN_DOLLARS = 10_000;
+/** This many regular vendors missing one month = the month isn't posted yet. */
+export const MISSING_MONTH_CAP = 4;
+/** A repeat smaller than this is not worth anyone's time. */
+export const DUPLICATE_MIN_DOLLARS = 250;
 /** …or this size when its description reads like a replacement / install. */
 export const CAPITALIZE_KEYWORD_MIN_DOLLARS = 5_000;
 const CAPITAL_WORDS =
@@ -99,6 +118,8 @@ type VendorBook = {
   byLine: Map<string, Map<number, number>>;
   /** line key → accounts it posted to. */
   accounts: Map<string, Set<string>>;
+  /** line key → month → number of postings. */
+  counts: Map<string, Map<number, number>>;
 };
 
 function vendorBooks(
@@ -116,10 +137,13 @@ function vendorBooks(
       const v = foldVendor(raw);
       if (!v || v.length < 3 || NOT_A_VENDOR.test(v)) continue;
       let b = out.get(v);
-      if (!b) out.set(v, (b = { name: raw, byLine: new Map(), accounts: new Map() }));
+      if (!b) out.set(v, (b = { name: raw, byLine: new Map(), accounts: new Map(), counts: new Map() }));
       let m = b.byLine.get(line.key);
       if (!m) b.byLine.set(line.key, (m = new Map()));
       m.set(t.month, (m.get(t.month) ?? 0) + t.amount);
+      let c = b.counts.get(line.key);
+      if (!c) b.counts.set(line.key, (c = new Map()));
+      c.set(t.month, (c.get(t.month) ?? 0) + 1);
       let a = b.accounts.get(line.key);
       if (!a) b.accounts.set(line.key, (a = new Set()));
       a.add(acct);
@@ -167,13 +191,22 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
   const lineOf = new Map<string, CodingLine>();
   for (const l of expense) for (const a of l.accounts) if (!lineOf.has(a)) lineOf.set(a, l);
   const byKey = new Map(lines.map((l) => [l.key, l]));
+  // A label two sections share ("Building Maintenance" recoverable and not)
+  // is named with its section, so Randy knows which one.
+  const labelCount = new Map<string, number>();
+  for (const l of expense) labelCount.set(l.label, (labelCount.get(l.label) ?? 0) + 1);
+  const disp = (k: string) => {
+    const l = byKey.get(k);
+    if (!l) return k;
+    return (labelCount.get(l.label) ?? 0) > 1 ? `${l.label} (${l.section})` : l.label;
+  };
   const cyBooks = vendorBooks(cy, lineOf, period);
   const pyBooks = vendorBooks(py, lineOf, 12);
   const out: CodingFinding[] = [];
 
   // ── MOVED: the vendor's usual amount on another line, home skipped. ─────────
   /** home line → the moves found away from it this year. */
-  const movedFrom = new Map<string, { vendor: string; to: string; account: string; months: number[]; usual: number; lastYear: boolean }[]>();
+  const movedFrom = new Map<string, { vendor: string; to: string; account: string; months: number[]; usual: number; lastYear: boolean; total?: number }[]>();
   for (const [v, book] of cyBooks) {
     for (let M = 1; M <= period; M++) {
       const home = homeOf(pyBooks.get(v), book, M);
@@ -192,13 +225,22 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
         let rec = list.find((r) => r.vendor === v && r.to === line);
         if (!rec) list.push((rec = { vendor: v, to: line, account, months: [], usual: home.usual, lastYear: home.fromLastYear }));
         rec.months.push(M);
+        rec.total = (rec.total ?? 0) + amt;
         const where = home.fromLastYear ? "last year" : "earlier this year";
+        // Between a recoverable and a non-recoverable line it moves the CAM
+        // pool — say by how much, to date.
+        const cam = from.role === "reimbursable-expense" && to.role !== "reimbursable-expense"
+          ? ` On a non-recoverable line it keeps ${money(rec.total)} to date out of what tenants reimburse.`
+          : to.role === "reimbursable-expense" && from.role !== "reimbursable-expense"
+            ? ` On a recoverable line tenants would be billed ${money(rec.total)} to date of a cost they don't share.`
+            : "";
         // The home line carrying NOTHING all year is the 2300 pattern — the
         // charges are plainly on the wrong line, so it is a fix.
         const homeEmpty = Math.abs(from.ytdActual) < 1;
         out.push({
-          kind: "moved", lineKey: line, month: M, tier: homeEmpty ? "fix" : "look", amount: amt,
-          reason: `${book.name} ${money(amt)} posted to ${account} ${to.label} — ${where} it billed ${from.label} every month (~${money(home.usual)}, ${home.months} months)${homeEmpty ? `, which has nothing posted this year` : ""}. Likely miscoded — move it to ${from.label}.`,
+          kind: "moved", lineKey: line, month: M, tier: homeEmpty || cam ? "fix" : "look", amount: amt,
+          sig: `moved|${v}|${home.line}|${line}`,
+          reason: `${book.name} ${money(amt)} posted to ${account} ${disp(line)} — ${where} it billed ${disp(home.line)} every month (~${money(home.usual)}, ${home.months} months)${homeEmpty ? `, which has nothing posted this year` : ""}. Likely miscoded — move it to ${disp(home.line)}.${cam}`,
         });
       }
     }
@@ -219,8 +261,8 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
       const m = moves[0];
       const vendorName = cyBooks.get(m.vendor)?.name ?? m.vendor;
       out.push({
-        kind: "unposted", lineKey: l.key, month: period, tier: "fix", amount: ytdBudget,
-        reason: `${head} ${vendorName} (~${money(m.usual)}/mo) — ${m.lastYear ? "billed here last year" : "billed here earlier"} — is posting to ${m.account} ${byKey.get(m.to)?.label} instead (${monthRange(m.months)}). Likely miscoded — reclass it here.`,
+        kind: "unposted", lineKey: l.key, month: period, tier: "fix", amount: ytdBudget, sig: `unposted|${l.key}`,
+        reason: `${head} ${vendorName} (~${money(m.usual)}/mo) — ${m.lastYear ? "billed here last year" : "billed here earlier"} — is posting to ${m.account} ${disp(m.to)} instead (${monthRange(m.months)}). Likely miscoded — reclass it here.`,
       });
       continue;
     }
@@ -232,7 +274,7 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
     const gone = lastYear.find((x) => !cyBooks.has(x.v));
     if (gone) {
       out.push({
-        kind: "unposted", lineKey: l.key, month: period, tier: "look", amount: ytdBudget,
+        kind: "unposted", lineKey: l.key, month: period, tier: "look", amount: ytdBudget, sig: `unposted|${l.key}`,
         reason: `${head} Last year ${gone.name} billed it ${gone.months.length} months (~${money(median(gone.months.map(([, a]) => a)))}/mo); no ${gone.name} charges anywhere this year — contract ended, or invoices not entered?`,
       });
       continue;
@@ -253,9 +295,9 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
       }
     }
     out.push({
-      kind: "unposted", lineKey: l.key, month: period, tier: "look", amount: ytdBudget,
+      kind: "unposted", lineKey: l.key, month: period, tier: "look", amount: ytdBudget, sig: `unposted|${l.key}`,
       reason: best
-        ? `${head} Possibly: ${best.name} posts ~${money(best.usual)}/mo to ${byKey.get(best.line)?.label} (${monthRange(best.months)}) — check it isn't this line's charge.`
+        ? `${head} Possibly: ${best.name} posts ~${money(best.usual)}/mo to ${disp(best.line)} (${monthRange(best.months)}) — check it isn't this line's charge.`
         : `${head} Check whether the service stopped or is being coded to another line.`,
     });
   }
@@ -286,8 +328,127 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
       const when = inv.date ? new Date(`${inv.date}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : MON[inv.month - 1];
       out.push({
         kind: "capitalize", lineKey: l.key, month: inv.month, tier: "look", amount: inv.amount,
+        sig: `capitalize|${foldVendor(inv.vendor)}|${inv.ref || inv.date}|${Math.round(inv.amount)}`,
         reason: `Should this be capitalized? ${inv.vendor || "A charge"} ${money(inv.amount)} on ${when} (${inv.account}) — "${inv.desc.slice(0, 90)}". A replacement, new installation or major project this size usually goes to a capital account (14xx) and is depreciated${recoverable ? ", and left on a recoverable line it inflates the tenants' CAM" : ""}.`,
       });
+    }
+  }
+  // ── The same vendor's history on one line across both years, month by
+  //    month: index 0–11 last year, 12–23 this year. ────────────────────────
+  const seriesOf = (v: string, line: string) => {
+    const amt = new Array(24).fill(0), cnt = new Array(24).fill(0);
+    const put = (bk: VendorBook | undefined, off: number) => {
+      for (const [mo, a] of bk?.byLine.get(line) ?? []) amt[off + mo - 1] += a;
+      for (const [mo, c] of bk?.counts.get(line) ?? []) cnt[off + mo - 1] += c;
+    };
+    put(pyBooks.get(v), 0);
+    put(cyBooks.get(v), 12);
+    return { amt, cnt };
+  };
+  const monName = (idx: number) => `${MON[idx % 12]}${idx < 12 ? " last year" : ""}`;
+  const postedAnywhere = (v: string, M: number) =>
+    [...(cyBooks.get(v)?.byLine.values() ?? [])].some((m) => Math.abs(m.get(M) ?? 0) >= 1);
+
+  // Every vendor of either year — one that stopped altogether in January
+  // is a missing bill too.
+  for (const v of new Set([...cyBooks.keys(), ...pyBooks.keys()])) {
+    const book = (cyBooks.get(v) ?? pyBooks.get(v))!;
+    const lineKeys = new Set([...(cyBooks.get(v)?.byLine.keys() ?? []), ...(pyBooks.get(v)?.byLine.keys() ?? [])]);
+    for (const line of lineKeys) {
+      const l = byKey.get(line)!;
+      const { amt, cnt } = seriesOf(v, line);
+      const acct = [...(cyBooks.get(v)?.accounts.get(line) ?? pyBooks.get(v)?.accounts.get(line) ?? [])][0] ?? "";
+
+      // ── MISSING BILL: billed every month, then a month with nothing from
+      //    this vendor anywhere. Seasonal lines (snow, grounds) are skipped.
+      if (!isSnowLine(l) && !isGroundsLine(l)) {
+        for (let M = 1; M <= period; M++) {
+          const i = 11 + M;
+          if (i < 4 || postedAnywhere(v, M)) continue;
+          if (![1, 2, 3].every((k) => amt[i - k] >= MOVED_MIN_DOLLARS)) continue;
+          const first = amt.findIndex((a) => a >= MOVED_MIN_DOLLARS);
+          const span = amt.slice(first, i);
+          if (span.length < 4 || span.filter((a) => a >= MOVED_MIN_DOLLARS).length / span.length < 0.9) continue;
+          const usual = median(span.filter((a) => a >= MOVED_MIN_DOLLARS));
+          // Caught up the month after (two bills, or about twice the amount).
+          if (M < period && (cnt[i + 1] >= 2 || amt[i + 1] >= usual * 1.6)) continue;
+          const latest = M === period;
+          out.push({
+            kind: "missing-bill", lineKey: line, month: M, tier: "look", amount: usual, sig: `missing|${v}|${line}|${M}`,
+            reason: `Missing bill? ${book.name} has billed ${disp(line)} (${acct}) every month (~${money(usual)}) — nothing from ${book.name} in ${MON[M - 1]}${latest ? " yet" : ""}.`,
+          });
+        }
+      }
+
+      // ── PRICE CHANGE: a flat fee 3+ months running, then a new amount.
+      for (let M = 1; M <= period; M++) {
+        const i = 11 + M;
+        if (cnt[i] !== 1 || amt[i] < MOVED_MIN_DOLLARS) continue;
+        const fee = amt[i - 1];
+        const flat = (a: number, k: number) => cnt[k] === 1 && Math.abs(a - fee) <= Math.max(5, fee * 0.01);
+        let run = 0;
+        for (let k = i - 1; k >= 0 && flat(amt[k], k); k--) run++;
+        if (run < 3 || fee < MOVED_MIN_DOLLARS) continue;
+        const diff = amt[i] - fee;
+        if (Math.abs(diff) < Math.max(50, fee * 0.05)) continue;
+        const pct = Math.round((Math.abs(diff) / fee) * 100);
+        out.push({
+          kind: "price-change", lineKey: line, month: M, tier: "look", amount: Math.abs(diff) * 12,
+          sig: `price|${v}|${line}|${Math.round(amt[i])}`,
+          reason: `Price change: ${book.name} went from ${money(fee)} to ${money(amt[i])}/mo in ${MON[M - 1]} (${diff > 0 ? "+" : "-"}${pct}%, ~${money(diff * 12)} a year) on ${disp(line)} — a flat ${money(fee)} for ${run} months before (since ${monName(i - run)}). Confirm the new rate against the contract.`,
+        });
+      }
+    }
+  }
+
+  // Several regular vendors all missing the same month is a month not fully
+  // posted yet, not several missed bills — one finding each would bury the
+  // list. Leave it to the posted-through check.
+  const missingByMonth = new Map<number, number>();
+  for (const f of out) if (f.kind === "missing-bill") missingByMonth.set(f.month, (missingByMonth.get(f.month) ?? 0) + 1);
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (out[i].kind === "missing-bill" && (missingByMonth.get(out[i].month) ?? 0) >= MISSING_MONTH_CAP) out.splice(i, 1);
+  }
+
+  // ── DUPLICATE: the same vendor, amount and account twice — the same
+  //    invoice #, or within three days — and no reversal. Every expense and
+  //    capital account, so a double-paid project is caught too. ─────────────
+  const anyExpense = new Set(lines.filter((l) => EXPENSE_ROLES.has(l.role) || l.role === "capital").flatMap((l) => l.accounts));
+  const lineByAcct = new Map<string, CodingLine>();
+  for (const l of lines) for (const a of l.accounts) if (!lineByAcct.has(a)) lineByAcct.set(a, l);
+  for (const [acct, rows] of Object.entries(cy)) {
+    if (!anyExpense.has(acct)) continue;
+    const groups = new Map<string, GlTransaction[]>();
+    for (const t of rows) {
+      if (!t.month || t.month > period) continue;
+      const v = foldVendor(t.vendor);
+      if (!v || NOT_A_VENDOR.test(v) || Math.abs(t.amount) < DUPLICATE_MIN_DOLLARS) continue;
+      const k = `${v}|${Math.round(Math.abs(t.amount) * 100)}`;
+      (groups.get(k) ?? groups.set(k, []).get(k)!).push(t);
+    }
+    for (const [k, ts] of groups) {
+      const pos = ts.filter((t) => t.amount > 0).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+      const neg = ts.filter((t) => t.amount < 0).length;
+      if (pos.length - neg < 2) continue; // reversed — nets back
+      // The vendor bills this exact amount in many months — a schedule, not a repeat.
+      if (new Set(pos.map((t) => t.month)).size >= 3) continue;
+      for (let a = 0; a < pos.length; a++) {
+        for (let b = a + 1; b < pos.length; b++) {
+          const x = pos[a], y = pos[b];
+          const sameRef = !!x.ref && x.ref === y.ref;
+          const days = x.date && y.date ? Math.abs(Date.parse(y.date) - Date.parse(x.date)) / 86_400_000 : 99;
+          if (!sameRef && days > 3) continue;
+          const l = lineByAcct.get(acct);
+          if (!l) continue;
+          const d = (t: GlTransaction) => t.date ? new Date(`${t.date}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : MON[t.month - 1];
+          out.push({
+            kind: "duplicate", lineKey: l.key, month: y.month, tier: sameRef ? "fix" : "look", amount: y.amount,
+            sig: `dup|${k}|${x.ref}|${y.ref}|${x.date}|${y.date}`,
+            reason: `Possibly paid twice: ${(y.vendor ?? "").trim()} ${money(y.amount)} on ${acct} — ${d(x)} and ${d(y)}${sameRef ? `, both invoice # ${x.ref}` : x.ref || y.ref ? ` (refs ${x.ref || "—"} and ${y.ref || "—"})` : ""}. Check AvidXchange / Skyline AP; if it was paid twice, ask the vendor for a credit and reverse one.`,
+          });
+          break;
+        }
+      }
     }
   }
   return out;
