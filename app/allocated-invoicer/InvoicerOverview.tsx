@@ -63,6 +63,11 @@ type SendPreview = {
 };
 
 /** A row's month (`YYYY-MM`) — a full-year send is keyed by its range. */
+/** The month an invoice bills, read off its file name ("2026-11 - 4080 - …" → "November"). */
+const invoiceMonthName = (fileName: string) => {
+  const m = fileName.match(/(\d{4})-(\d{2})/);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleString("en-US", { month: "long" }) : "Month";
+};
 const monthOfRow = (p: { period: string }) => { const r = p.period.match(/(\d{4}-\d{2})$/); return r ? r[1] : p.period; };
 const money = (n: number | null | undefined) => n == null ? "—" : "$" + (Math.round(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = (iso: string | null) => iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
@@ -375,7 +380,7 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                               const late = /SUPPLEMENTAL/i.test(inv.fileName);
                               return (
                                 <div key={inv.fileName}>
-                                  <span className="muted" style={{ marginRight: 6 }}>{late ? "Late charges" : "Month"}</span>
+                                  <span className="muted" style={{ marginRight: 6 }}>{late ? "New / Reclassed" : invoiceMonthName(inv.fileName)}</span>
                                   <a href={url} target="_blank" rel="noreferrer" style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>View</a>
                                   <span className="muted"> · </span>
                                   <a href={`${url}&download=1`} style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>Download</a>
