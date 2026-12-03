@@ -314,7 +314,7 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
       {open && typeof document !== "undefined" && createPortal(
         <div onClick={() => setOpen(null)} style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(15,23,42,0.45)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "60px 16px", overflowY: "auto" }}>
           <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`${open.label} allocated invoices`}
-            style={{ background: "var(--card)", borderRadius: 12, width: "100%", maxWidth: 820, boxShadow: "0 20px 60px rgba(0,0,0,0.35)" }}>
+            style={{ background: "var(--card)", borderRadius: 12, width: "100%", maxWidth: 1180, boxShadow: "0 20px 60px rgba(0,0,0,0.35)" }}>
             <div style={{ padding: "14px 18px", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "flex-start", gap: 10 }}>
               <div style={{ flex: 1 }}>
                 <div style={secLabel}>Allocated Expenses</div>
