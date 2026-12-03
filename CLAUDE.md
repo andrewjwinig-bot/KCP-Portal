@@ -3352,6 +3352,15 @@ time — and the team does not have time to open the GL over $80.
   AND half the line or more against the same month last year
   (`EXTREME_YOY_DOLLARS` / `EXTREME_YOY_SHARE`). Callers pass the same month
   last year as the 8th argument.
+- **AN ESTABLISHED NEW LEVEL IS NOT FLAGGED AGAINST LAST YEAR** (owner,
+  12/2026, 1100's landscaping: "that Hampton Property Maintenance charge existed
+  in October, September, August … clearly the new contract"). `establishedLevel`
+  in `trends.ts`: this month within 15% of the three before it, and those three
+  steady, drops the same-month-last-year reason — the months the change first
+  landed were flagged; a one-off against a steady run still is.
+- **THE MARKS ARE SOLID** (`FlagMark` on the statement; owner: "a little
+  faint"): a filled red "!" / amber "?" disc with a white glyph, 18px, the
+  reasons in a `HoverCard` (never a native tooltip), a click dismisses.
 - **A "?" SAYS WHAT IT SAW, WITH THE FIGURES** (owner: "more intuitive and
   advanced and specific … so i dont get overwhelmed … unless its a real area of
   concern"). `trendFlags` reads "Jumped: $28,350 vs ~$590 a month before",
