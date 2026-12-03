@@ -1175,6 +1175,7 @@ function StatementTable({ s, fixLines, viewKey, budgetYear, budgetFallback, note
             accent="var(--c-b91c1c)"
             defaultOpen
             rows={s.unmappedAccounts.filter((u) => u.pl).map((u) => ({ account: u.account, name: u.name, amount: u.ytdActual }))}
+            onOpen={(r) => setDetail({ mask: r.account, label: `${r.account} ${r.name ?? ""}`.trim(), sign: 1, tab: "gl", scope: "ytd" })}
             format={(n) => (Math.abs(n) < 0.5 ? "$0" : `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`)}
           />
         </div>
@@ -1185,7 +1186,8 @@ function StatementTable({ s, fixLines, viewKey, budgetYear, budgetFallback, note
           description="Balance-sheet & offset accounts carrying a YTD balance but no P&L line — e.g. Prepaid Insurance (the offset to Insurance expense), Cash, depreciation, deferred costs. Expected here."
           accent="var(--c-b45309)"
           rows={s.unmappedAccounts.filter((u) => !u.pl).map((u) => ({ account: u.account, name: u.name, amount: u.ytdActual }))}
-          format={(n) => (Math.abs(n) < 0.5 ? "$0" : `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`)}
+          onOpen={(r) => setDetail({ mask: r.account, label: `${r.account} ${r.name ?? ""}`.trim(), sign: 1, tab: "gl", scope: "ytd" })}
+            format={(n) => (Math.abs(n) < 0.5 ? "$0" : `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`)}
         />
       )}
       <p className="small muted" style={{ marginTop: s.unmappedAccounts.length > 0 ? 12 : 0 }}>

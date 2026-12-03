@@ -1,5 +1,5 @@
 "use client";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, ChevronRight } from "lucide-react";
 
 // Collapsible list of GL accounts that fall outside the statement/reprojection
 // lines — shared by Operating Statements ("Non-operating accounts") and
@@ -21,6 +21,7 @@ export function AccountListCard({
   amountLabel = "YTD Actual",
   action,
   actionLabel = "",
+  onOpen,
 }: {
   title: string;
   description: string;
@@ -34,6 +35,8 @@ export function AccountListCard({
    *  and the column does not appear. */
   action?: (row: AccountListRow) => React.ReactNode;
   actionLabel?: string;
+  /** Opens the account's GL detail (the statement's drill-down). */
+  onOpen?: (row: AccountListRow) => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const total = rows.reduce((s, r) => s + r.amount, 0);
@@ -74,9 +77,13 @@ export function AccountListCard({
             </thead>
             <tbody>
               {rows.map((r, i) => (
-                <tr key={`${r.account}-${i}`}>
+                <tr key={`${r.account}-${i}`} onClick={onOpen ? () => onOpen(r) : undefined}
+                  style={onOpen ? { cursor: "pointer" } : undefined} className={onOpen ? "task-row" : undefined}>
                   <td style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}><code style={{ fontSize: "var(--fs-12)" }}>{r.account}</code></td>
-                  <td>{r.name || <span className="muted">—</span>}</td>
+                  <td>
+                    {r.name || <span className="muted">—</span>}
+                    {onOpen && <ChevronRight size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", marginLeft: 4, color: "var(--muted)" }} />}
+                  </td>
                   <td style={numCell}>{format(r.amount)}</td>
                   {action && <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{action(r)}</td>}
                 </tr>
