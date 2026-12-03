@@ -219,7 +219,7 @@ function FlagMark({ fix, reasons, title, onDismiss }: { fix: boolean; reasons: s
         style={{
           marginLeft: 6, display: "inline-flex", alignItems: "center", justifyContent: "center",
           width: 18, height: 18, borderRadius: "50%", border: "none", padding: 0, cursor: "pointer",
-          background: fix ? "var(--c-b42318, #B42318)" : "var(--c-b54708, #B54708)", color: "#fff",
+          background: fix ? "var(--c-b42318)" : "var(--c-ea580c)", color: "#fff",
           fontSize: "var(--fs-12)", fontWeight: 900, lineHeight: 1, verticalAlign: "middle", fontFamily: "inherit",
         }}>{fix ? "!" : "?"}</button>
     </HoverCard>
