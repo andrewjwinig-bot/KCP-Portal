@@ -4,6 +4,8 @@ import { SharePullButton } from "@/app/components/SharePullButton";
 import { GL_PULL } from "@/lib/shareDrive/pullSpecs";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { pickInto } from "@/app/components/pickFiles";
+import { upload as blobUpload } from "@vercel/blob/client";
+import { GL_UPLOAD_PREFIX, GL_DIRECT_LIMIT_BYTES } from "@/lib/financials/operating-statements/glUpload";
 import { FilePath } from "@/app/components/FilePath";
 import { ChevronDown, ChevronRight, CircleCheck, Sparkles, TriangleAlert, Upload, MessageSquarePlus } from "lucide-react";
 
@@ -428,11 +430,29 @@ export default function OperatingStatementsPage() {
       concurrency: 1, // sequential → the file list resolves top-down
       upload: async (file) => {
         const fd = new FormData();
-        fd.append("file", file);
+        if (file.size > GL_DIRECT_LIMIT_BYTES) {
+          // Too big for a request to the app (4.5 MB) — a year-to-date PALL
+          // runs ~17 MB. Straight to Blob, and the import reads it from there.
+          try {
+            const seg = file.name.replace(/[^\w.\-]+/g, "_").slice(0, 80) || "gl.xls";
+            const blob = await blobUpload(`${GL_UPLOAD_PREFIX}${seg}`, file, {
+              access: "private",
+              handleUploadUrl: "/api/financials/operating-statements/blob-upload",
+              multipart: file.size > 8 * 1024 * 1024,
+            });
+            fd.append("blobUrl", blob.url);
+            fd.append("fileName", file.name);
+          } catch (e) {
+            return { status: "failed", error: `Couldn't upload the file: ${e instanceof Error ? e.message : "upload failed"}` };
+          }
+        } else {
+          fd.append("file", file);
+        }
         if (single) fd.append("key", single);
         fd.append("uploadedBy", user.label);
         if (leanImport) fd.append("lean", "1");
-        const j = await fetch("/api/financials/operating-statements", { method: "POST", body: fd }).then((r) => r.json());
+        const res = await fetch("/api/financials/operating-statements", { method: "POST", body: fd });
+        const j = await res.json().catch(() => ({ error: res.status === 413 ? "The file is too large to import." : res.status === 504 ? "The import ran out of time — re-import the file to finish the properties not yet in." : `Import failed (${res.status})` }));
         if (j.error || !j.ok) return { status: "failed", error: j.error ?? "Import failed" };
         // A posting report (interim update) fans out to every property it
         // touches, layering deltas onto months the full GL doesn't yet cover.

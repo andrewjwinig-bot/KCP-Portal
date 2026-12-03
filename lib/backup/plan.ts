@@ -33,9 +33,10 @@ export function isBackupPath(pathname: string): boolean {
   return pathname.startsWith(BACKUP_ROOT);
 }
 
-/** Throwaway counters (sign-in / PIN rate limits) — never worth a copy. */
+/** Throwaway counters (sign-in / PIN rate limits) and a GL file waiting to be
+ *  imported (read then deleted by the import) — never worth a copy. */
 export function isSkippedPath(pathname: string): boolean {
-  return pathname.startsWith("rate-limits/");
+  return pathname.startsWith("rate-limits/") || pathname.startsWith("gl-uploads/");
 }
 
 /** A JSON document goes into the zipped parts; anything else is a FILE, copied
