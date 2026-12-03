@@ -551,10 +551,17 @@ export default function OperatingStatementsPage() {
           void fetch("/api/financials/operating-statements/not-posted/email", { method: "POST", keepalive: true }).catch(() => {});
         }
         const alloc = raws.map((r) => r.allocated as ({ ok: boolean; total?: number; byProperty?: unknown[]; staged?: boolean; invoiceCount?: number; autoSent?: boolean; autoHeld?: string } | null | undefined)).find((a) => a?.ok && (a.total ?? 0) > 0) ?? null;
-        const pall = ok.map((r) => r.raw as { pall?: boolean; unplaced?: { index: number; accounts: number; cash: number | null; note: string }[]; failed?: { key: string; error: string }[]; notInFile?: { key: string; name: string }[] }).filter((x) => x?.pall);
-        const unplaced = pall.flatMap((x) => x.unplaced ?? []);
-        const failedSections = pall.flatMap((x) => x.failed ?? []);
-        const notInFile = pall.flatMap((x) => x.notInFile ?? []);
+        type PallRaw = { pall?: boolean; unplaced?: { index: number; accounts: number; cash: number | null; note: string }[]; failed?: { key: string; error: string }[]; notInFile?: { key: string; name: string }[] };
+        const pall = ok.map((r) => ({ file: r.filename, raw: r.raw as PallRaw })).filter((x) => x.raw?.pall);
+        const unplaced = pall.flatMap((x) => (x.raw.unplaced ?? []).map((u) => ({ ...u, file: x.file })));
+        const failedSections = pall.flatMap((x) => x.raw.failed ?? []);
+        // Missing = in NO file of this import. Each file lists what IT lacks, so
+        // PFUNDS (the funds alone) named every property PALL had just loaded —
+        // "38 properties not in this file" when all but one were in.
+        const importedKeys = new Set(raws.map((r) => r.key));
+        const missing = [...new Map(pall.flatMap((x) => x.raw.notInFile ?? []).filter((m) => !importedKeys.has(m.key)).map((m) => [m.key, m])).values()];
+        const allocDone = raws.find((r) => (r.allocated as { reason?: string } | null | undefined)?.reason === "already-finalized" || (r.allocated as { reason?: string } | null | undefined)?.reason === "already-sent");
+        const money0 = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
         const entities = new Set(raws.map((r) => r.key)).size;
         const accounts = ok.reduce((a, r) => a + (r.count ?? 0), 0);
         const years = [...new Set(raws.flatMap((r) => r.years ?? [r.year]).filter(Boolean))].sort((a, b) => a - b);
@@ -568,25 +575,42 @@ export default function OperatingStatementsPage() {
           ],
           unlocks: [
             ...(failedSections.length
-              ? [{ id: "pall-failed", title: `${failedSections.length} propert${failedSections.length === 1 ? "y" : "ies"} did not import`, subtitle: failedSections.map((f) => `${f.key}: ${f.error}`).join(" · "), href: "/financials/operating-statements", cta: "Review" }]
+              ? [{ id: "pall-failed", tone: "danger" as const, title: `${failedSections.length} propert${failedSections.length === 1 ? "y" : "ies"} did not import`, subtitle: failedSections.map((f) => `${f.key}: ${f.error}`).join(" · "), href: "/financials/operating-statements", cta: "Review" }]
               : []),
-            ...(unplaced.length
-              ? [{ id: "pall-unplaced", title: `${unplaced.length} section${unplaced.length === 1 ? "" : "s"} not identified — not imported`, subtitle: unplaced.map((u) => `Section ${u.index + 1} (${u.accounts} accounts${u.cash != null ? `, cash ${Math.round(u.cash).toLocaleString("en-US")}` : ""}): ${u.note}`).join(" · "), href: "/financials/operating-statements", cta: "Review" }]
+            // A statement in no file is the thing to act on; the sections the
+            // import couldn't name are the likely place it went, money first.
+            ...(missing.length
+              ? [{
+                  id: "pall-missing", tone: "warning" as const,
+                  title: `${missing.length === 1 ? `${missing[0].key} ${missing[0].name}` : `${missing.length} properties`} not loaded`,
+                  subtitle: [
+                    missing.length > 1 ? missing.map((m) => m.key).join(", ") : "",
+                    unplaced.filter((u) => Math.abs(u.cash ?? 0) >= 1).length
+                      ? `Unidentified with cash: ${unplaced.filter((u) => Math.abs(u.cash ?? 0) >= 1).map((u) => `${u.file} section ${u.index + 1} (${money0(u.cash ?? 0)})`).join(", ")}`
+                      : "",
+                    "Import its General Ledger on its own.",
+                  ].filter(Boolean).join(" · "),
+                  href: "/financials/operating-statements", cta: "Import",
+                }]
               : []),
-            ...(notInFile.length
-              ? [{ id: "pall-missing", title: `${notInFile.length} propert${notInFile.length === 1 ? "y" : "ies"} not in this file`, subtitle: `${notInFile.map((m) => m.key).join(", ")} — import their General Ledgers on their own.`, href: "/financials/operating-statements", cta: "Import" }]
+            // Every statement was found: what's left over is entities the
+            // portal keeps no statement for (holding companies, 0300).
+            ...(unplaced.length && !missing.length
+              ? [{ id: "pall-unplaced", tone: "info" as const, title: `Every statement found · ${unplaced.length} other section${unplaced.length === 1 ? "" : "s"} skipped`, subtitle: "Entities with no operating statement." }]
               : []),
             ...(notPostedTotal > 0
-              ? [{ id: "notposted", title: `${notPostedTotal} line${notPostedTotal === 1 ? "" : "s"} not posted`, subtitle: "A budgeted or scheduled figure still reads $0 — post it or confirm it doesn't apply.", href: "/financials/operating-statements/review", cta: "Review" }]
+              ? [{ id: "notposted", tone: "warning" as const, title: `${notPostedTotal} line${notPostedTotal === 1 ? "" : "s"} not posted`, subtitle: "A bill that always comes still reads $0.", href: "/financials/operating-statements/review", cta: "Review" }]
               : []),
             ...(alloc
               // Sent on its own (owner) — the card says so; a held one says why.
               ? [alloc.autoSent
-                ? { id: "alloc", title: `Allocated invoices sent to AvidXchange — $${Math.round(alloc.total ?? 0).toLocaleString("en-US")}`, subtitle: `${alloc.invoiceCount ?? 0} invoices across ${(alloc.byProperty?.length ?? 0)} properties, one email each. Nothing else to do.`, href: "/allocated-invoicer", cta: "View" }
-                : { id: "alloc", title: `Allocated invoices prepared — $${Math.round(alloc.total ?? 0).toLocaleString("en-US")}`, subtitle: `${alloc.invoiceCount ?? 0} invoices across ${(alloc.byProperty?.length ?? 0)} properties — not sent${alloc.autoHeld ? `: ${alloc.autoHeld}.` : ". Tomorrow morning's run retries the send."}`, href: "/allocated-invoicer", cta: "Review & Send" }]
-              : raws.some((r) => r.allocatedGlReady)
-                ? [{ id: "alloc", title: "Allocated Invoicer", subtitle: "Ready to bill properties for this period.", href: "/allocated-invoicer", cta: "Go to Invoicer" }]
-                : []),
+                ? { id: "alloc", tone: "success" as const, title: `Allocated Expenses sent to AvidXchange · ${money0(alloc.total ?? 0)}`, subtitle: `${alloc.invoiceCount ?? 0} invoices, one email each.`, href: "/allocated-invoicer", cta: "View" }
+                : { id: "alloc", tone: "warning" as const, title: `Allocated Expenses held · ${money0(alloc.total ?? 0)}`, subtitle: `${alloc.invoiceCount ?? 0} invoices, not sent${alloc.autoHeld ? `: ${alloc.autoHeld}` : " — tomorrow morning's run retries"}.`, href: "/allocated-invoicer", cta: "Review & Send" }]
+              : allocDone
+                ? [{ id: "alloc", tone: "info" as const, title: "Allocated Expenses · nothing new to bill", subtitle: "This GL's months were already sent." }]
+                : raws.some((r) => r.allocatedGlReady)
+                  ? [{ id: "alloc", tone: "info" as const, title: "Allocated Expenses ready", subtitle: "Bill the properties for this period.", href: "/allocated-invoicer", cta: "Open" }]
+                  : []),
           ],
           autoExplain: targets.length
             ? {
