@@ -43,7 +43,7 @@ type ReviewMonth = {
   period: number; monthLabel: string; flags: string[]; billing?: string;
   actual: number; budget: number | null; variance: number | null;
   note: string | null; noteSource?: "ai" | "user" | null;
-  tier?: "fix" | "look"; verdict?: "fix"; shortfall?: string;
+  tier?: "fix" | "look"; verdict?: "fix";
 };
 type ReviewLine = { lineKey: string; section: string; line: string; months: ReviewMonth[] };
 type ReviewIssue = {

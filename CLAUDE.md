@@ -3058,7 +3058,7 @@ time — and the team does not have time to open the GL over $80.
   balances, and a line where AUTO-EXPLAIN concluded a correction is needed —
   the note starts "FIX:", which is stripped and stored as the note's
   `verdict: "fix"` (`saveNote`; a person's edit keeps it). TO LOOK AT:
-  everything else (a trend, a revenue line short of budget). Off budget ALONE
+  everything else (a trend, a negative management fee month). Off budget ALONE
   is never flagged. Every item carries `why` and `todo` in plain words.
   - **Flags to Investigate opens on TO FIX, portfolio-wide** (tabs To Fix ·
     To Look At · By Property; `FixList.tsx`, a band per property). A To Fix
@@ -3324,21 +3324,15 @@ time — and the team does not have time to open the GL over $80.
     Where a month has both, `whatToCheck` shows the tenants AND the note.
   - The check never fails the statement or the review: no rent roll imported,
     or anything thrown, and it simply does not run.
-- **A LEASE-BILLED REVENUE LINE SHORT OF BUDGET IS A FOURTH KIND OF "?"**
-  (`revenueShortfallReason` in `flagRules.ts`). Trend flags need a line to MOVE
-  and the rent-roll check needs a suite to be billed wrong; a lease the budget
-  assumed that isn't billing, a CAM or tax recovery keyed low, or a tenant who
-  left is short by the same amount every month and trips neither — when the
-  suite reads vacant on the roll it even TIES. Only the budget remembers what
-  should have come in. Rules: revenue/reimbursement role, a line with a
-  rent-roll basis (`basisForLine` — base rent, CAM, RE tax, insurance: billed
-  on a lease every month, so it lands near budget), and ≥ `FLAG_MIN_DOLLARS`
-  SHORT. Never over (a new lease or escalation), never lumpy income
-  (percentage rent, recon true-ups, late fees are budgeted evenly and post in
-  lumps). Its own floor, like billing — NOT put through the trend filters,
-  which exist to ignore a steady gap. All three consumers call it: the
-  statement's "?", the Review (its own pass over EVERY month, reusing the month
-  statements it builds in pass 2), and auto-explain's selection.
+- **A REVENUE LINE UNDER BUDGET IS NOT FLAGGED — ONLY A SUITE THAT DOES NOT
+  TIE** (owner, 12/2026: a CAM line read "?" for $4,490 under budget while every
+  suite tied to the rent roll — "theres no real value in me knowing were below
+  budget when thats speculative … what there is value in is knowing that
+  something is definitely off"). The budget's revenue is leasing ASSUMPTIONS, so
+  `revenueShortfallReason` (and the Review's revenue pass, the `shortfall` flag
+  kind) was removed. A lease-billed line is judged by the rent-roll check alone:
+  a suite off the roll is the red "!" (BILLING); tying is the answer. Don't
+  bring a budget-only revenue flag back.
 - **THE LEASE TERM IS IN THE HOVER, NOT IN COLUMNS**, and the CAVEATS NAME THE
   DATE. On most rows the lease spans the whole window, so two date columns
   would be noise beside seven others; it decides the rows carrying a pill,

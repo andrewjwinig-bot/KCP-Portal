@@ -16,8 +16,8 @@ import { computeStatement } from "./compute";
 import { resolvePropertyBudget, makeBudgetLookup } from "./budgetCrosswalk";
 import { lineMonthly, lineOwnedAccounts } from "./lineSeries";
 import { trendFlags } from "./trends";
-import { seasonalTrendFlags, meetsFlagFloor, FLAG_MIN_DOLLARS, revenueShortfallReason, negativeFeeReason, isManagementFeeLine } from "./flagRules";
-import { basisForLine, checkBasisForLine } from "./rentCheck";
+import { seasonalTrendFlags, meetsFlagFloor, FLAG_MIN_DOLLARS, negativeFeeReason, isManagementFeeLine } from "./flagRules";
+import { checkBasisForLine } from "./rentCheck";
 import { loadRentCheckShared, loadRentCheckContext, runRentCheck, billingFlagReason } from "./rentCheckRun";
 import { markMissingDebt, mortgagePaymentsFor } from "./debtFlag";
 import { mortgageSplitsFor, type PaymentSplit } from "@/lib/financials/cash-sheet/mortgage";
@@ -67,8 +67,6 @@ export type ReviewMonth = {
   /** Auto-explain concluded a correction is needed (recode, capitalize,
    *  duplicate, missing bill). */
   verdict?: "fix";
-  /** A lease-billed revenue line short of budget — said apart from the trend. */
-  shortfall?: string;
   /** A management fee month below zero. */
   negative?: string;
 };
@@ -312,35 +310,6 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
       } catch { /* the check is an extra; it must never fail the review */ }
     }
 
-    // REVENUE PASS — a lease-billed revenue line short of budget.
-    //
-    // Like billing, it runs over EVERY month: a steady shortfall never trips a
-    // trend check, so pass 1 would never have flagged the month for it. It
-    // needs each month's budget, which pass 1 deliberately never computes — so
-    // it only runs when the property HAS a budget and a lease-billed revenue
-    // line, and the month statements it builds are kept for pass 2 to reuse.
-    const shortfallByLineMonth = new Map<string, string>();
-    const revenueLines = statementMax.sections.flatMap((sec) =>
-      (sec.role === "revenue" || sec.role === "reimbursement") ? sec.lines.filter((l) => basisForLine(l.label, l.mask)).map((l) => ({ sec, l })) : []);
-    if (sameYearBudget && revenueLines.length) {
-      for (let M = firstMonth; M <= max; M++) {
-        const st = monthStatement(M);
-        for (const sec of st.sections) {
-          for (const l of sec.lines) {
-            const reason = revenueShortfallReason(sec.role, l, l.periodActual, l.periodBudget);
-            if (!reason) continue;
-            const lineKey = `${sec.name}::${l.label}`;
-            shortfallByLineMonth.set(`${lineKey}|${M}`, reason);
-            flaggedPeriods.add(M);
-            if (!hitsByLine.has(lineKey)) {
-              const sign = sec.role === "revenue" || sec.role === "reimbursement" ? -1 : 1;
-              hitsByLine.set(lineKey, { section: sec.name, line: l.label, hits: [], history: lineMonthly(stored.monthly, l.mask, sign, max, lineOwnedAccounts(mapping, stored.monthly, sec.name, l.label)) });
-            }
-          }
-        }
-      }
-    }
-
     // NEGATIVE FEE PASS — a management fee month below zero, read off the GL's
     // own monthly nets (no budget needed), every month.
     const negativeByLineMonth = new Map<string, string>();
@@ -394,7 +363,6 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
       const periods = [...new Set([
         ...hits.map((h) => h.period),
         ...[...billingByLineMonth.keys()].filter((k) => k.startsWith(`${lineKey}|`)).map((k) => Number(k.split("|")[1])),
-        ...[...shortfallByLineMonth.keys()].filter((k) => k.startsWith(`${lineKey}|`)).map((k) => Number(k.split("|")[1])),
         ...[...negativeByLineMonth.keys()].filter((k) => k.startsWith(`${lineKey}|`)).map((k) => Number(k.split("|")[1])),
       ])].sort((a, b) => a - b);
       for (const period of periods) {
@@ -413,15 +381,12 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
         // because pass 1 deliberately never computes a month's budget — that is
         // what makes scanning every month of every property affordable.
         const keepTrend = trend.length > 0 && meetsFlagFloor(a?.variance ?? null, { label: line }, history);
-        // The shortfall carries its own floor, like billing — not the trend's.
-        const shortfall = shortfallByLineMonth.get(`${lineKey}|${period}`);
         const negative = negativeByLineMonth.get(`${lineKey}|${period}`);
-        const flags = [...(billing ? [billing] : []), ...(negative ? [negative] : []), ...(shortfall ? [shortfall] : []), ...(keepTrend ? trend : [])];
+        const flags = [...(billing ? [billing] : []), ...(negative ? [negative] : []), ...(keepTrend ? trend : [])];
         if (!flags.length) continue;
         const verdict = pp.notes[lineKey] && pp.verdicts[lineKey] === "fix" ? "fix" as const : undefined;
         months.push({
           period, monthLabel: MONTHS[period - 1], flags, ...(billing ? { billing } : {}),
-          ...(shortfall ? { shortfall } : {}),
           ...(negative ? { negative } : {}),
           tier: billing || verdict ? "fix" : "look", ...(verdict ? { verdict } : {}),
           actual: a?.actual ?? 0, budget: a?.budget ?? null, variance: a?.variance ?? null,
