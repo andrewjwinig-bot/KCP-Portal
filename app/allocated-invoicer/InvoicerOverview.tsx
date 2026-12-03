@@ -361,7 +361,6 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                       // A property can carry TWO invoices in one send — the month's
                       // (AE) and the late-charge true-up (TU, "SUPPLEMENTAL").
                       const invs = open.invoices?.filter((x) => x.propertyLabel.startsWith(`${b.code} `)) ?? [];
-                      const urlOf = (f: string) => `/api/allocation/invoices?period=${encodeURIComponent(open.period)}&file=${encodeURIComponent(f)}`;
                       return (
                         <tr key={`${b.code}-${i}`}>
                           <td style={tdL}><code style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: "var(--brand)", marginRight: 6 }}>{b.code}</code>{b.name || propName(b.code)}</td>
@@ -377,34 +376,21 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                             </td>
                           )}
                           <td style={{ ...td, whiteSpace: "nowrap" }}>
-                            {invs.length ? (
-                              <span style={{ display: "inline-flex", gap: 18, alignItems: "baseline" }}>
-                                {invs.map((inv) => {
-                                  const url = urlOf(inv.fileName);
-                                  const late = /SUPPLEMENTAL/i.test(inv.fileName);
-                                  return (
-                                    <span key={inv.fileName}>
-                                      <span className="muted" style={{ marginRight: 6 }}>{late ? "New / Reclassed" : invoiceMonthName(inv.fileName)}</span>
-                                      <a href={url} target="_blank" rel="noreferrer" style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>View</a>
-                                      <span className="muted"> · </span>
-                                      <a href={`${url}&download=1`} style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>Download</a>
-                                    </span>
-                                  );
-                                })}
-                                {!open.reconstructed && (() => {
-                                  // Invoices sent before 12/3/26 carry no backup pages of their own.
-                                  const bUrl = `/api/allocation/invoices?period=${encodeURIComponent(open.period)}&backup=${encodeURIComponent(b.code)}`;
-                                  return (
-                                    <span>
-                                      <span className="muted" style={{ marginRight: 6 }}>Backup</span>
-                                      <a href={bUrl} target="_blank" rel="noreferrer" style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>View</a>
-                                      <span className="muted"> · </span>
-                                      <a href={`${bUrl}&download=1`} style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>Download</a>
-                                    </span>
-                                  );
-                                })()}
-                              </span>
-                            ) : <span className="muted">—</span>}
+                            {invs.length ? (() => {
+                              // ONE document per property, as every invoice reads from 12/3/26:
+                              // its invoice(s) as sent, then the Supporting Detail.
+                              const pUrl = `/api/allocation/invoices?period=${encodeURIComponent(open.period)}&property=${encodeURIComponent(b.code)}`;
+                              const parts = [...new Set(invs.map((inv) => /SUPPLEMENTAL/i.test(inv.fileName) ? "New / Reclassed" : invoiceMonthName(inv.fileName)))];
+                              return (
+                                <span>
+                                  <span className="muted" style={{ marginRight: 6 }}>{parts.join(" + ")}{open.reconstructed ? "" : " + Backup"}</span>
+                                  <a href={pUrl} target="_blank" rel="noreferrer" style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>View</a>
+                                  <span className="muted"> · </span>
+                                  <a href={`${pUrl}&download=1`} style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>Download</a>
+                                </span>
+                              );
+                            })()
+                            : <span className="muted">—</span>}
                           </td>
                         </tr>
                       );

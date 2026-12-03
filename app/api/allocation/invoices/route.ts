@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import JSZip from "jszip";
 import { getInvoiceArchive } from "@/lib/allocated-invoicer/invoiceArchive";
 import { propertyBackupPdf } from "@/lib/allocated-invoicer/autoProcess";
+import { PDFDocument } from "pdf-lib";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,37 @@ export async function GET(req: Request) {
   // allocated GL entry × its %, against what its invoices billed (a reference,
   // for sends made before invoices carried their own backup pages).
   const backup = u.searchParams.get("backup");
+  // &property=<code> — that property's invoices for the send as ONE PDF, the
+  // way every invoice reads from 12/3/26 (owner: "put the backup with the
+  // invoices even though they were already sent"): each invoice exactly as it
+  // went to AvidXchange, then its Supporting Detail. An invoice that already
+  // carries its own backup pages gets nothing added.
+  const property = u.searchParams.get("property");
+  if (period && property) {
+    const a = await getInvoiceArchive(period);
+    const invs = (a?.invoices ?? []).filter((i) => i.propertyLabel.startsWith(`${property} `))
+      .sort((x, y) => Number(/SUPPLEMENTAL/i.test(x.fileName)) - Number(/SUPPLEMENTAL/i.test(y.fileName)));
+    if (!invs.length) return NextResponse.json({ error: "No invoices for that property on this send." }, { status: 404 });
+    const out = await PDFDocument.create();
+    const add = async (bytes: Uint8Array) => {
+      const src = await PDFDocument.load(bytes);
+      for (const pg of await out.copyPages(src, src.getPageIndices())) out.addPage(pg);
+    };
+    let hasBackup = false;
+    for (const i of invs) {
+      const bytes = Buffer.from(i.pdfBase64, "base64");
+      if (bytes.toString("latin1").includes("SUPPORTING DETAIL")) hasBackup = true;
+      await add(bytes);
+    }
+    if (!hasBackup && !a?.reconstructed) {
+      const b = await propertyBackupPdf(period, property);
+      if (!("error" in b)) await add(b.buffer);
+    }
+    const name = `${period} - ${invs[0].propertyLabel.replace(/ — /, " - ")} - Invoice and Backup.pdf`.replace(/[^\w .()&-]+/g, "_");
+    return new NextResponse(Buffer.from(await out.save()), {
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": `${u.searchParams.get("download") ? "attachment" : "inline"}; filename="${name}"` },
+    });
+  }
   if (period && backup) {
     const r = await propertyBackupPdf(period, backup);
     if ("error" in r) return NextResponse.json({ error: r.error }, { status: 404 });
