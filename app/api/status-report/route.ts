@@ -1105,6 +1105,11 @@ export async function POST(req: Request) {
         { label: "Four – Six Month Expirations",     min: 91,  max: 180, rows: [] },
         { label: "Seven – Twelve Month Expirations", min: 181, max: 365, rows: [] },
       ];
+      // Leases whose Lease To has passed while the tenant is still on the rent
+      // roll — moved out, open charges not yet closed in Skyline (owner: Nancy's
+      // 4070-115, expired 11/30/26). Their own section, after the total.
+      const pending: { label: string; min: number; max: number; rows: ExpRow[] } =
+        { label: "Pending Close-Outs · Lease Ended, Still on the Rent Roll", min: -Infinity, max: -1, rows: [] };
 
       for (const prop of properties) {
         const pcode = (prop.propertyCode as string).toUpperCase();
@@ -1113,10 +1118,14 @@ export async function POST(req: Request) {
         for (const unit of prop.units as any[]) {
           if (unit.isVacant) continue;
           if (!unit.leaseTo) continue;
-          if (unit.baseRent === 0 && unit.grossRentTotal === 0) continue;
           const d = parseDate(unit.leaseTo);
           if (!d) continue;
           const days = daysUntil(d);
+          if (days < 0 && unit.occupantName) {
+            pending.rows.push({ propName: name, tenant: dbaLabel(pdba, unit.occupantName || ""), unit: unit.unitRef || "", sqft: unit.sqft, leaseTo: fmtDate(unit.leaseTo), days });
+            continue;
+          }
+          if (unit.baseRent === 0 && unit.grossRentTotal === 0) continue;
           // Skip past-due and beyond 12 months.
           if (days < 0 || days > 365) continue;
           const bucket = buckets.find(b => days >= b.min && days <= b.max);
@@ -1125,8 +1134,9 @@ export async function POST(req: Request) {
       }
       // Sort each bucket by days ascending
       for (const b of buckets) b.rows.sort((a, b2) => a.days - b2.days);
+      pending.rows.sort((a, b2) => a.days - b2.days);
 
-      const hasAny = buckets.some(b => b.rows.length > 0);
+      const hasAny = buckets.some(b => b.rows.length > 0) || pending.rows.length > 0;
       if (hasAny) {
         const EXP_COLS: ColDef[] = [
           { header: "Tenant",        width: 150, align: "left"  },
@@ -1148,8 +1158,7 @@ export async function POST(req: Request) {
         let grandTenants = 0;
         let grandSqft    = 0;
 
-        for (const bucket of buckets) {
-          if (!bucket.rows.length) continue;
+        const drawBucket = (bucket: { label: string; rows: ExpRow[] }): number => {
 
           // Bucket header — ensure room
           if (curY + 24 > PH - M - 10) { ({ page, curY } = newPage()); }
@@ -1202,19 +1211,28 @@ export async function POST(req: Request) {
           const subW = fontBold.widthOfTextAtSize(subLabel, 8);
           page.drawText(subLabel, { x: tableX + tableW - 4 - subW, y: py(curY + ROW_H - 4), size: 8, font: fontBold, color: C_DARK });
           curY += ROW_H + 10;
+          return bucketSqft;
+        };
 
+        for (const bucket of buckets) {
+          if (!bucket.rows.length) continue;
+          grandSqft    += drawBucket(bucket);
           grandTenants += bucket.rows.length;
-          grandSqft    += bucketSqft;
         }
 
-        // Grand total
-        if (curY + 24 > PH - M - 10) { ({ page, curY } = newPage()); }
-        page.drawLine({ start: { x: M, y: py(curY + 1) }, end: { x: PW - M, y: py(curY + 1) }, thickness: 1.5, color: C_DARK });
-        page.drawRectangle({ x: M, y: py(curY + 22), width: PW - 2 * M, height: 22, color: C_HBKG });
-        page.drawText("Total", { x: M + 6, y: py(curY + 14), size: 9, font: fontBold, color: C_DARK });
-        const totLabel = `${grandTenants} tenant${grandTenants !== 1 ? "s" : ""}   ·   ${sqftFmt(grandSqft)} sf`;
-        const totW = fontBold.widthOfTextAtSize(totLabel, 9);
-        page.drawText(totLabel, { x: PW - M - 6 - totW, y: py(curY + 14), size: 9, font: fontBold, color: C_DARK });
+        // Grand total (the upcoming expirations only)
+        if (grandTenants) {
+          if (curY + 24 > PH - M - 10) { ({ page, curY } = newPage()); }
+          page.drawLine({ start: { x: M, y: py(curY + 1) }, end: { x: PW - M, y: py(curY + 1) }, thickness: 1.5, color: C_DARK });
+          page.drawRectangle({ x: M, y: py(curY + 22), width: PW - 2 * M, height: 22, color: C_HBKG });
+          page.drawText("Total", { x: M + 6, y: py(curY + 14), size: 9, font: fontBold, color: C_DARK });
+          const totLabel = `${grandTenants} tenant${grandTenants !== 1 ? "s" : ""}   ·   ${sqftFmt(grandSqft)} sf`;
+          const totW = fontBold.widthOfTextAtSize(totLabel, 9);
+          page.drawText(totLabel, { x: PW - M - 6 - totW, y: py(curY + 14), size: 9, font: fontBold, color: C_DARK });
+          curY += 34;
+        }
+
+        if (pending.rows.length) drawBucket(pending);
       }
     };
 

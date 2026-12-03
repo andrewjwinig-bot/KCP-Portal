@@ -1454,10 +1454,13 @@ colours, hover and click-through; `buildStaffPlan` falls back to
   floors. Tiles are the page's fund. `campusMath.ts` is pure, pinned by
   `campusMath.test.ts`.
 - **The STATUS REPORT draws them too** (`drawFloorPlanPages`,
-  `lib/buildings/statusReportPages.ts`): after a building's rent roll, one
-  landscape page per MAPPED floor, each suite filled by the REPORT MONTH'S roll
+  `lib/buildings/statusReportPages.ts`): after a building's rent roll, ONE
+  landscape page per building with EVERY mapped floor on it (owner: "fit all
+  buildings floorplans on to one page … now its like 42 pages"; `floorGrid`
+  picks the column count that draws the floors largest; a tenant name shows
+  only where the suite is wide enough), each suite filled by the REPORT MONTH'S roll
   (lease-expiry colours, as of the report date) with its number and tenant, a
-  legend, and "not shaded = common area or not yet mapped". The images ride
+  legend for the building, and "not shaded = common area or not yet mapped". **Its Upcoming Lease Expirations section ends in PENDING CLOSE-OUTS** (owner: Nancy's 4070-115, expired 11/30/26, moved out, charges not yet closed in Skyline): every tenant whose Lease To has passed while still on the rent roll, after the Total and out of it. The images ride
   into the function by `outputFileTracingIncludes` ("/api/status-report").
 
 # Shopping-center pages — DESIGNED pages replace the template one by one
