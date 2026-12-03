@@ -60,6 +60,8 @@ type SendPreview = {
   nothingToSend: boolean;
   label: string;
   prior?: { month: string; accountCode: string; accountName: string; amount: number; count: number }[];
+  duplicates?: { date: string; accountCode: string; description: string; ref: string; amount: number; note: string }[];
+  thin?: { month: string; entries: number }[];
 };
 
 /** A row's month (`YYYY-MM`) — a full-year send is keyed by its range. */
@@ -375,18 +377,34 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                             </td>
                           )}
                           <td style={{ ...td, whiteSpace: "nowrap" }}>
-                            {invs.length ? invs.map((inv) => {
-                              const url = urlOf(inv.fileName);
-                              const late = /SUPPLEMENTAL/i.test(inv.fileName);
-                              return (
-                                <div key={inv.fileName}>
-                                  <span className="muted" style={{ marginRight: 6 }}>{late ? "New / Reclassed" : invoiceMonthName(inv.fileName)}</span>
-                                  <a href={url} target="_blank" rel="noreferrer" style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>View</a>
-                                  <span className="muted"> · </span>
-                                  <a href={`${url}&download=1`} style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>Download</a>
-                                </div>
-                              );
-                            }) : <span className="muted">—</span>}
+                            {invs.length ? (
+                              <span style={{ display: "inline-flex", gap: 18, alignItems: "baseline" }}>
+                                {invs.map((inv) => {
+                                  const url = urlOf(inv.fileName);
+                                  const late = /SUPPLEMENTAL/i.test(inv.fileName);
+                                  return (
+                                    <span key={inv.fileName}>
+                                      <span className="muted" style={{ marginRight: 6 }}>{late ? "New / Reclassed" : invoiceMonthName(inv.fileName)}</span>
+                                      <a href={url} target="_blank" rel="noreferrer" style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>View</a>
+                                      <span className="muted"> · </span>
+                                      <a href={`${url}&download=1`} style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>Download</a>
+                                    </span>
+                                  );
+                                })}
+                                {!open.reconstructed && (() => {
+                                  // Invoices sent before 12/3/26 carry no backup pages of their own.
+                                  const bUrl = `/api/allocation/invoices?period=${encodeURIComponent(open.period)}&backup=${encodeURIComponent(b.code)}`;
+                                  return (
+                                    <span>
+                                      <span className="muted" style={{ marginRight: 6 }}>Backup</span>
+                                      <a href={bUrl} target="_blank" rel="noreferrer" style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>View</a>
+                                      <span className="muted"> · </span>
+                                      <a href={`${bUrl}&download=1`} style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>Download</a>
+                                    </span>
+                                  );
+                                })()}
+                              </span>
+                            ) : <span className="muted">—</span>}
                           </td>
                         </tr>
                       );
@@ -440,6 +458,20 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                 {(confirm.preview.months.length > 1 || confirm.preview.months.some((m) => m.supplemental)) && (
                   <div className="small muted" style={{ padding: "10px 18px 0" }}>
                     {confirm.preview.months.map((m) => `${m.label} ${money(m.total)}`).join(" · ")} — months already billed aren&rsquo;t billed again; only charges posted to them since are.
+                  </div>
+                )}
+                {!!confirm.preview.duplicates?.length && (
+                  <div style={{ padding: "12px 18px 0" }}>
+                    <StatusBanner compact tone="danger" title={`${confirm.preview.duplicates.length} possibly billed twice — same ref and amount elsewhere in the GL`}>
+                      {confirm.preview.duplicates.map((d) => `${d.accountCode} ${d.description} · ref ${d.ref} · ${money(d.amount)} (${d.date})`).join("; ")}. Check each before sending.
+                    </StatusBanner>
+                  </div>
+                )}
+                {!!confirm.preview.thin?.length && (
+                  <div style={{ padding: "12px 18px 0" }}>
+                    <StatusBanner compact tone="warning" icon="clock" title={`${confirm.preview.thin.map((t) => new Date(Number(t.month.slice(0, 4)), Number(t.month.slice(5, 7)) - 1, 1).toLocaleString("en-US", { month: "long" })).join(", ")} looks unposted`}>
+                      Only {confirm.preview.thin.map((t) => t.entries).join(", ")} 2000 {confirm.preview.thin.length === 1 && confirm.preview.thin[0].entries === 1 ? "entry" : "entries"} of its own (shared office aside). Its charges will arrive later as New / Reclassed.
+                    </StatusBanner>
                   </div>
                 )}
                 {confirm.preview.prior && confirm.preview.prior.length > 0 && (

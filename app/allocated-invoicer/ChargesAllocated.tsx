@@ -10,11 +10,12 @@ import { TriangleAlert, ChevronRight, ChevronDown, ArrowRight } from "lucide-rea
 import { th, thL, td, tdL } from "@/app/components/tableStyles";
 import LoadingState from "@/app/components/LoadingState";
 import { HoverCard } from "@/app/components/HoverCard";
+import { priorWhy, type TxRow } from "@/lib/allocated-invoicer/transactions";
 
 type Row = {
   status: "this-month" | "prior-new" | "prior-removed" | "prior-account";
   note: string; month: string; date: string; accountCode: string; accountName: string;
-  jrn: string; ref: string; description: string; amount: number; cameFrom?: string;
+  jrn: string; ref: string; description: string; amount: number; cameFrom?: string; duplicate?: string;
 };
 
 const money = (n: number) => (n < 0 ? `(${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -87,7 +88,10 @@ export function ChargesAllocated({ period }: { period: string }) {
                     {r.description || r.ref || <span className="muted">No description</span>}
                     {r.description && r.ref ? <span className="muted"> · {r.ref}</span> : null}
                     {r.status === "prior-removed" && <span style={{ color: "var(--c-b42318)", fontWeight: 700 }}> · Removed — credit</span>}
-                    {r.cameFrom && <div className="small" style={{ color: "var(--c-b54708)" }}>From <code>{r.cameFrom.replace(/ \(.*$/, "")}</code>{/\(moved\)/.test(r.cameFrom) ? " — moved since billed" : /\(reclass\)/.test(r.cameFrom) ? " — reclass entry" : ""}</div>}
+                    {(() => {
+                      const why = priorWhy({ ...r, suffix: r.accountCode.slice(-4) } as TxRow);
+                      return why ? <div className="small" style={{ color: r.duplicate ? "var(--c-b42318)" : "var(--c-b54708)", fontWeight: r.duplicate ? 700 : 400 }}>{r.duplicate && <TriangleAlert size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", marginRight: 4 }} />}{why}</div> : null;
+                    })()}
                   </td>
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{money(r.amount)}</td>
                 </tr>

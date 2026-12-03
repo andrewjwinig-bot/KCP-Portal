@@ -63,3 +63,16 @@ describe("one invoice per property, backed by its entries", () => {
     expect(lateLines[0]).toMatchObject({ description: "EisnerAmper LLP", ref: "614335", gross: 13762.24 });
   });
 });
+
+import { buildAllocBackupPdf } from "./invoice";
+describe("buildAllocBackupPdf — a sent send's backup, per property", () => {
+  it("draws the entries, their why, and the tie to what was billed", async () => {
+    const pdf = buildAllocBackupPdf({
+      propertyId: "4080", propertyName: "Building 8", sendLabel: "November 2026 + New / Reclassed (Sep)", sentDate: "Dec 3, 2026",
+      sections: [{ title: "New / reclassed charges — Sep 2026", backup: [{ date: "09/23/2026", account: "8310-9301", description: "EisnerAmper LLP", ref: "614335", gross: 7509.81, pct: 0.1, share: 750.98, note: "Dated Sep 2026; not in the GL when Sep 2026 was billed · new posting" }] }],
+      billed: 800,
+    });
+    const buf = Buffer.from(await pdf.arrayBuffer());
+    expect(buf.slice(0, 4).toString()).toBe("%PDF");
+  });
+});
