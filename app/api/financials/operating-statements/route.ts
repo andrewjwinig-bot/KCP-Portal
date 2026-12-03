@@ -22,7 +22,6 @@ import { loadCodingFindings } from "@/lib/financials/operating-statements/coding
 import { findingsForPeriod } from "@/lib/financials/operating-statements/codingChecks";
 import { basisForLine, checkBasisForLine } from "@/lib/financials/operating-statements/rentCheck";
 import { loadRentCheckContext, runRentCheck, billingFlagReason } from "@/lib/financials/operating-statements/rentCheckRun";
-import { markPaidMonths } from "@/lib/financials/operating-statements/paidMonth";
 import { collectNotPosted } from "@/lib/financials/operating-statements/notPosted";
 import { stageNotPosted } from "@/lib/financials/operating-statements/notPostedEmail";
 import { markMissingDebt } from "@/lib/financials/operating-statements/debtFlag";
@@ -271,8 +270,6 @@ export async function GET(req: Request) {
       if (all.length && (billing || coding?.fix || verdicts[`${sec.name}::${l.label}`] === "fix")) fixLines.push(`${sec.name}::${l.label}`);
     }
   }
-  // Record which month a paid-up-front line's cost posted (for "paid in March").
-  markPaidMonths(statement, stored.monthly, period);
 
   // Full-Year view — 12 monthly columns + a full-year total, all from the SAME
   // engine as the single-month statement. Each month's column is that month's

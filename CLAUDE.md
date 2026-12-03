@@ -3471,18 +3471,13 @@ time — and the team does not have time to open the GL over $80.
   The figure stays (0 against a $653 budget is worth seeing) but loses the green
   and never counts as a "favorable line"; whatever is really going on is already
   said by the ⚠ / ✅ marker in the actual column.
-- **The green ✓ "paid <month>" claims the YEAR'S OBLIGATION IS ALREADY MET, so
-  it needs a real obligation and a believable figure** (`fullyFundedYtd` in
-  `compute.ts`). Two ways that claim went wrong, both fixed:
-  - **An AS-NEEDED line has no obligation to have met.** It now takes the same
-    `isDiscretionaryLine` exemption `budgetExpectedMissing` does, one level up:
-    a provision that has been spent is not a prepayment. 9510's July is the
-    worked example — Legal & Accounting, $103 budgeted for the month, nothing
-    posted, **$10,460 spent year-to-date against a ~$1,236 annual provision**.
-    A line running 1,350% over was carrying a reassuring green tick.
-  - **Several times the annual budget is an OVERRUN, not a prepayment**
-    (`FULLY_FUNDED_MAX_MULTIPLE`, 1.5×). A prepaid premium lands near budget;
-    8× it does not. The band is generous because a renewal can jump 30–40%.
+- **THERE IS NO "✓ paid <month>" MARK** (owner, 12/2026, on a November
+  statement reading "paid Apr" on Parking Lot Cleaning and "paid Oct" on
+  Maintenance Salaries: "paying april parking lot cleaning has no impact on
+  novembers … lets remove all the paid flags"). It claimed a $0 month was
+  covered because the year's budget was already spent — on a monthly cost that
+  only means the line ran over. `fullyFundedYtd` is always null (kept on the
+  type for the export rows); `paidMonth.ts` is gone. A $0 month reads as $0.
 - **The auto-explain status line says NOTHING on success.** "Explained 9 of 18
   flagged lines · 9 had nothing to investigate" tallies what is already on the
   screen — the notes appeared and nine "?" went away. A run that did nothing
