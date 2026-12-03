@@ -76,3 +76,30 @@ export function possibleDuplicates(list: CheckRequest[]): DuplicateGroup[] {
   }
   return groups;
 }
+
+export type DuplicatePlanGroup = { keep: string; remove: string[]; reason: string };
+
+/**
+ * Which request in each group stays and which go (owner: "just delete the
+ * duplicates"). Only an imported PAST record is ever removed — a request
+ * made in the portal (pending or sent to AvidXchange) is never touched. In
+ * a group the portal request stays if there is one, else the past record
+ * imported first (then the earliest dated). A group of portal requests only
+ * removes nothing.
+ */
+export function duplicatePlan(list: CheckRequest[]): DuplicatePlanGroup[] {
+  const byId = new Map(list.map((r) => [r.id, r]));
+  const rank = (r: CheckRequest) => [r.status === "past" ? 1 : 0, r.importedFrom?.at ?? r.createdAt, r.createdAt, r.id] as const;
+  const cmp = (a: CheckRequest, b: CheckRequest) => {
+    const x = rank(a), y = rank(b);
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+    return 0;
+  };
+  const out: DuplicatePlanGroup[] = [];
+  for (const g of possibleDuplicates(list)) {
+    const rs = g.ids.map((id) => byId.get(id)!).sort(cmp);
+    const remove = rs.slice(1).filter((r) => r.status === "past").map((r) => r.id);
+    if (remove.length) out.push({ keep: rs[0].id, remove, reason: g.reason });
+  }
+  return out;
+}
