@@ -11,13 +11,17 @@ import { assembledTransactions, listFullGls, getDismissedFlags, type StoredGl } 
 import { lineMonthly, lineOwnedAccounts } from "./lineSeries";
 import { claimMapping } from "./mask";
 import { codingChecks, type CodingFinding, type CodingLine } from "./codingChecks";
+import { payrollFindings, isoPayDate, type PropertyPayroll } from "./payrollPosting";
+import { payrollInvoiceNumber } from "@/lib/payroll/invoiceNumber";
+import { listJSON } from "@/lib/storage";
+import { FUND_BUILDINGS } from "@/lib/financials/cash-analysis/funds";
 import type { ResolvedBudget } from "./budgetCrosswalk";
 import type { SectionRole } from "./types";
 import { glKeysFor } from "@/lib/financials/cash-analysis/funds";
 
 const PREFIX = "financials-coding-checks";
 /** Bump when the rules change, so kept results are re-run. */
-const RULES_VERSION = 2;
+const RULES_VERSION = 3;
 
 type Mapping = { sections: { name: string; role: SectionRole; lines: { label: string; mask: string }[] }[] };
 
@@ -54,6 +58,30 @@ export function codingLines(
   return out;
 }
 
+/** The Payroll Invoicer's saved payrolls, as this property's invoices for the
+ *  year — one per pay date (a payroll saved twice keeps its newest save). */
+async function propertyPayrolls(code: string, year: number): Promise<PropertyPayroll[]> {
+  type Inv = { propertyCode?: string; propertyKey?: string; invoiceNumber?: string; total?: number; lines?: { accCode: string; amount: number }[] };
+  const periods = (await listJSON("periods")) as { payDate?: string | null; savedAt?: string; invoices?: Inv[] }[];
+  const byDate = new Map<string, { savedAt: string; p: PropertyPayroll }>();
+  for (const per of periods) {
+    const iso = isoPayDate(per.payDate);
+    if (!iso || !iso.startsWith(`${year}-`)) continue;
+    const inv = (per.invoices ?? []).find((i) => String(i.propertyCode ?? i.propertyKey ?? "") === code);
+    if (!inv || !(Number(inv.total) >= 1)) continue;
+    const savedAt = per.savedAt ?? "";
+    const prev = byDate.get(iso);
+    if (prev && prev.savedAt >= savedAt) continue;
+    byDate.set(iso, { savedAt, p: {
+      payDate: iso,
+      invoiceNumber: inv.invoiceNumber || payrollInvoiceNumber(inv, per.payDate),
+      total: Number(inv.total),
+      lines: (inv.lines ?? []).map((l) => ({ accCode: String(l.accCode), amount: Number(l.amount) || 0 })),
+    } });
+  }
+  return [...byDate.values()].map((v) => v.p);
+}
+
 /**
  * A DISMISSAL TEACHES (owner: "i dont want to waste his time"). Dismissing a
  * finding on its line and month rules out its PATTERN — the same vendor moved
@@ -84,10 +112,12 @@ export async function loadCodingFindings(opts: {
     const keys = new Set(glKeysFor(key));
     const gls = (await listFullGls()).filter((g) => keys.has(g.key) && (g.year === year || g.year === year - 1));
     if (!gls.some((g) => g.year === year && g.transactionsStored !== false)) return [];
+    const payrolls = FUND_BUILDINGS[key] ? [] : await propertyPayrolls(key, year).catch(() => []);
     const fp = crypto.createHash("sha1").update(JSON.stringify({
       v: RULES_VERSION, period,
       gls: gls.map((g) => `${g.id}@${g.uploadedAt}`).sort(),
       lines: lines.map((l) => [l.key, Math.round(l.ytdActual), (l.budgetMonths ?? []).map(Math.round)]),
+      payrolls: payrolls.map((p) => `${p.invoiceNumber}:${Math.round(p.total)}`),
     })).digest("hex");
     const id = `${key}-${year}-${period}`;
     const kept = (await getJSON(PREFIX, id).catch(() => null)) as { fp: string; findings: CodingFinding[] } | null;
@@ -96,7 +126,7 @@ export async function loadCodingFindings(opts: {
       assembledTransactions(key, year),
       gls.some((g) => g.year === year - 1) ? assembledTransactions(key, year - 1).catch(() => null) : Promise.resolve(null),
     ]);
-    const findings = codingChecks({ period, lines, cy, py });
+    const findings = [...codingChecks({ period, lines, cy, py }), ...payrollFindings({ year, period, lines, cy, payrolls })];
     await storeJSON(PREFIX, id, { fp, findings, at: new Date().toISOString() }).catch(() => {});
     return withoutDismissed(key, year, findings);
   } catch {

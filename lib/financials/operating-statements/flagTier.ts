@@ -37,7 +37,7 @@ import type { ReviewResult } from "./review";
 import type { CodingFindingKind } from "./codingChecks";
 
 export type FlagTier = "fix" | "look";
-export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "negative" | "coding" | "unposted" | "capital" | "duplicate" | "missing-bill" | "price-change";
+export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "negative" | "coding" | "unposted" | "capital" | "duplicate" | "missing-bill" | "price-change" | "payroll";
 
 export type FlagItem = {
   /** Stable across re-runs — what a "marked fixed" tick is keyed by. */
@@ -80,13 +80,14 @@ export const KIND_LABEL: Record<FlagKind, string> = {
   duplicate: "Paid twice?",
   "missing-bill": "Missing bill?",
   "price-change": "Price change",
+  payroll: "Payroll not posted",
 };
 
 /** The GL-detail findings (codingChecks.ts) → the list's kind and its to-do —
  *  each written so it can be handed to Randy and worked without a walkthrough. */
 const CHECK_KIND: Record<CodingFindingKind, FlagKind> = {
   moved: "coding", unposted: "unposted", capitalize: "capital",
-  duplicate: "duplicate", "missing-bill": "missing-bill", "price-change": "price-change",
+  duplicate: "duplicate", "missing-bill": "missing-bill", "price-change": "price-change", payroll: "payroll",
 };
 const CHECK_TODO: Record<CodingFindingKind, string> = {
   moved: "Open both lines' GL detail. If the charges belong on the line the vendor always billed, reclass every month affected in Skyline (a JE from this account to that one). If the change is right (a new contract or scope), dismiss it — the same pattern won't be flagged again.",
@@ -95,6 +96,7 @@ const CHECK_TODO: Record<CodingFindingKind, string> = {
   duplicate: "Find both entries in Skyline AP / AvidXchange. If the invoice was paid twice, ask the vendor for a credit (or refund) and reverse the second entry; if they are two real invoices, dismiss it.",
   "missing-bill": "Look for the vendor's bill for that month in AvidXchange. If it is waiting, get it entered (it belongs in that month); if the service stopped, dismiss it.",
   "price-change": "Check the new rate against the contract or the vendor's notice. If it is right, dismiss it (and carry it into next year's budget and CAM estimates); if not, dispute it with the vendor.",
+  payroll: "Find the invoice in AvidXchange / Skyline AP and post it to this month (it is that pay date's payroll invoice). If it was posted to another property or month, correct that entry.",
 };
 const shortHash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 
@@ -247,7 +249,7 @@ const CONFIDENCE: Record<FlagKind, number> = {
   "missing-debt": 1, "not-posted": 1, billing: 1, "gl-tie": 1,
   verdict: 0.9, duplicate: 0.9, coding: 0.8,
   unposted: 0.6, "missing-bill": 0.6, negative: 0.5, capital: 0.5,
-  "price-change": 0.35, trend: 0.25,
+  "price-change": 0.35, trend: 0.25, payroll: 1,
 };
 export const WORTH_YOUR_TIME = 10;
 export function scoreOf(it: FlagItem): number {
