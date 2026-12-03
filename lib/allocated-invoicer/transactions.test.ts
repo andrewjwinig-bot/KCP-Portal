@@ -89,6 +89,7 @@ describe("safeguards on charges billed after their month", () => {
     expect(priorWhy(row({}))).toBe("New posting — not in the GL when Sep 2026 was billed");
     expect(priorWhy(row({ cameFrom: "8000-9900" }))).toContain("Reclassed from 8000-9900");
     expect(priorWhy(row({ status: "prior-removed", amount: -50 }))).toContain("credited back");
+    expect(priorWhy(row({ cameFrom: "1700-0000 Due to LIK", cameFromKind: "against" }))).toBe("New posting, booked against 1700-0000 Due to LIK — not in the GL when Sep 2026 was billed");
     expect(priorWhy(row({ status: "this-month", month: "2026-11" }))).toBeNull();
   });
   it("flags the same bill (ref + amount + account) on another date — possibly billed twice", () => {

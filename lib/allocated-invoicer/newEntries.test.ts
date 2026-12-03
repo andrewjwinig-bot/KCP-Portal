@@ -53,3 +53,37 @@ describe("originOf ignores the payable / cash side of an ordinary bill", () => {
     expect(originOf(c, {}, now)).toBeNull();
   });
 });
+
+import { groupOrigins, originLabel } from "./newEntries";
+describe("originOf — 2010's books and 2000's balance sheet", () => {
+  it("finds a charge reclassed out of 2010 (credited back on a 2010 expense account, same date)", () => {
+    const now = { "7110-9301": [t(5, 2629.67, "Marketing Salaries", "PR051")] };
+    const ten = { "8000-9900": [t(5, -2629.67, "Reclass marketing to 2000", "PR051")] };
+    const [c] = diffEntries({}, now, new Set([5]));
+    const o = originOf(c, {}, now, { others: [{ entity: "2010", before: {}, now: ten }] })!;
+    expect(o).toMatchObject({ entity: "2010", account: "8000-9900", kind: "reclass" });
+    expect(originLabel(o)).toBe("2010 8000-9900");
+  });
+  it("never matches 2010 on the amount alone", () => {
+    const now = { "7110-9301": [t(5, 2629.67, "Marketing Salaries", "PR051")] };
+    const ten = { "8000-9900": [{ month: 5, date: "2026-05-30", description: "Something else", ref: "X", amount: -2629.67 }] };
+    const [c] = diffEntries({}, now, new Set([5]));
+    expect(originOf(c, {}, now, { others: [{ entity: "2010", before: {}, now: ten }] })).toBeNull();
+  });
+  it("finds a charge moved out of a 2000 balance-sheet account (suspense), never payables or cash", () => {
+    const before = { "1999-0000": [t(6, 500, "Unknown vendor", "S1")] };
+    const now = { "8930-9301": [t(6, 500, "Unknown vendor", "S1")], "2110-0000": [t(6, -500, "AP", "S1")], "0110-0000": [t(6, -500, "Cash", "S1")] };
+    const [c] = diffEntries(before, now, new Set([6]));
+    expect(originOf(c, before, now, { names: { "1999-0000": "Suspense" } })).toMatchObject({ account: "1999-0000", how: "moved", kind: "balance" });
+    const [c2] = diffEntries({}, now, new Set([6]));
+    expect(originOf(c2, {}, now)).toBeNull();
+  });
+  it("matches several entries to ONE reclass line for their total", () => {
+    const now = { "7110-9301": [t(5, 2629.67, "Marketing Salaries", "PR051"), t(6, 2629.67, "Marketing Salaries", "PR061")] };
+    const ten = { "8000-9900": [{ month: 11, date: "2026-11-30", description: "Reclass marketing May–Jun", ref: "RJ9", amount: -5259.34 }] };
+    const others = [{ entity: "2010", before: {}, now: ten }];
+    const ch = diffEntries({}, now, new Set([5, 6])).map((c) => ({ ...c, origin: originOf(c, {}, now, { others }) }));
+    const out = groupOrigins(ch, now, { others });
+    expect(out.every((c) => c.origin?.entity === "2010" && c.origin.account === "8000-9900")).toBe(true);
+  });
+});

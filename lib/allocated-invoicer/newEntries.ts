@@ -9,6 +9,7 @@
 // `diffEntries` is pure — pinned by newEntries.test.ts.
 
 import type { GlTransaction } from "@/lib/financials/operating-statements/glParser";
+import { isCashAccount } from "@/lib/financials/cashAccounts";
 
 export type EntryChange = {
   status: "new" | "removed";
@@ -95,43 +96,117 @@ function change(status: "new" | "removed", acct: string, t: GlTransaction, names
 
 /** Where a NEW allocated entry came from (owner, 12/3/26: "trace it back from
  *  the old GLs to see what account codes they were before they were
- *  reclassed"). Two kinds of evidence, both from entries the portal holds:
- *   • moved   — an EARLIER 2000 import carried the same entry (month, date,
- *               amount, ref) on another account, and the new file no longer does;
- *   • offset  — the NEW file carries the opposite amount on another account in
- *               the same month (the other side of the reclass entry), matched on
- *               date + ref where it can, else on the amount alone.
- *  Null when neither is found — the entry is new to 2000 outright. */
-export type EntryOrigin = { account: string; how: "moved" | "offset"; description: string };
+ *  reclassed"; and "add the 2010 and balance sheet trace"). Evidence, in order,
+ *  all from GLs the portal holds:
+ *   1. 2000's income / expense accounts — moved (an EARLIER 2000 import carried
+ *      the same entry there, the new one does not) or offset (the new file
+ *      carries the opposite amount there, the other side of the reclass);
+ *   2. another entity's books (2010) — the same entry on one of ITS income /
+ *      expense accounts, moved out or credited back the same way;
+ *   3. 2000's balance sheet — suspense, prepaid, accrual, intercompany —
+ *      never payables (21xx) or cash, which are the other side of an ordinary
+ *      bill. Read as "booked against", not a reclass.
+ *  Outside 2000's income / expense accounts an offset must match on the date or
+ *  ref, never on the amount alone. Null when nothing is found. */
+export type EntryOrigin = {
+  account: string;
+  how: "moved" | "offset";
+  description: string;
+  /** The entity's books it was found in, when not 2000's (e.g. "2010"). */
+  entity?: string;
+  accountName?: string;
+  /** reclass — from an income / expense account; balance — the 2000 balance-sheet account it was booked against. */
+  kind: "reclass" | "balance";
+};
 
-export function originOf(
+export type OriginBook = { entity: string; before: Record<string, GlTransaction[]>; now: Record<string, GlTransaction[]>; names?: Record<string, string> };
+
+const isPl = (acct: string) => /^[4-9]/.test(acct);
+const cents = (n: number) => Math.round(n * 100);
+const isBalanceSource = (acct: string, names: Record<string, string>) => !isPl(acct) && !/^21\d\d-/.test(acct) && !isCashAccount(acct, names[acct] ?? "");
+
+function trace(
   c: EntryChange,
   before: Record<string, GlTransaction[]>,
   now: Record<string, GlTransaction[]>,
-): EntryOrigin | null {
-  if (c.status !== "new") return null;
-  // Only an income or expense account can be where a charge was RECLASSED
-  // from: the other side of an ordinary bill is Accounts Payable (2110) or
-  // cash, which read as a "reclass from 2110" on every late invoice (12/3/26).
-  const isPl = (acct: string) => /^[4-9]/.test(acct);
-  const cents = (n: number) => Math.round(n * 100);
+  eligible: (acct: string) => boolean,
+  amountAlone: boolean,
+): { account: string; how: "moved" | "offset"; description: string } | null {
   const want = cents(c.amount);
   const sameEntry = (t: GlTransaction) => t.month === c.month && cents(t.amount) === want && (t.date ?? "") === (c.date ?? "") && (t.ref ?? "").trim() === c.ref.trim();
   const inNow = (acct: string, t: GlTransaction) => (now[acct] ?? []).some((x) => x.month === t.month && cents(x.amount) === cents(t.amount) && (x.date ?? "") === (t.date ?? "") && (x.ref ?? "").trim() === (t.ref ?? "").trim());
   for (const [acct, list] of Object.entries(before)) {
-    if (acct === c.account || !isPl(acct)) continue;
+    if (acct === c.account || !eligible(acct)) continue;
     const hit = list.find((t) => sameEntry(t) && !inNow(acct, t));
     if (hit) return { account: acct, how: "moved", description: hit.description ?? "" };
   }
   const offsets: { acct: string; t: GlTransaction; strong: boolean }[] = [];
   for (const [acct, list] of Object.entries(now)) {
-    if (acct === c.account || !isPl(acct)) continue;
+    if (acct === c.account || !eligible(acct)) continue;
     for (const t of list) {
       if (t.month !== c.month || cents(t.amount) !== -want) continue;
-      const strong = (t.date ?? "") === (c.date ?? "") && ((t.ref ?? "").trim() === c.ref.trim() || !c.ref.trim());
+      const sameDate = (t.date ?? "") === (c.date ?? "");
+      const sameRef = !!c.ref.trim() && (t.ref ?? "").trim() === c.ref.trim();
+      const strong = amountAlone ? sameDate && (sameRef || !c.ref.trim()) : sameDate || sameRef;
       offsets.push({ acct, t, strong });
     }
   }
-  const pick = offsets.find((o) => o.strong) ?? (offsets.length === 1 ? offsets[0] : null);
+  const pick = offsets.find((o) => o.strong) ?? (amountAlone && offsets.length === 1 ? offsets[0] : null);
   return pick ? { account: pick.acct, how: "offset", description: pick.t.description ?? "" } : null;
+}
+
+export function originOf(
+  c: EntryChange,
+  before: Record<string, GlTransaction[]>,
+  now: Record<string, GlTransaction[]>,
+  opts: { names?: Record<string, string>; others?: OriginBook[] } = {},
+): EntryOrigin | null {
+  if (c.status !== "new") return null;
+  const names = opts.names ?? {};
+  const pl = trace(c, before, now, isPl, true);
+  if (pl) return { ...pl, accountName: names[pl.account], kind: "reclass" };
+  for (const b of opts.others ?? []) {
+    const x = trace(c, b.before, b.now, isPl, false);
+    if (x) return { ...x, entity: b.entity, accountName: b.names?.[x.account], kind: "reclass" };
+  }
+  const bs = trace(c, before, now, (a) => isBalanceSource(a, names), false);
+  if (bs) return { ...bs, accountName: names[bs.account], kind: "balance" };
+  return null;
+}
+
+/** A reclass booked as ONE entry for several charges (seven payrolls' marketing
+ *  moved in a single journal line): new entries on an account with no origin of
+ *  their own, whose TOTAL matches one opposite entry in 2010's income / expense
+ *  accounts or 2000's balance sheet, take it as their origin. Pure. */
+export function groupOrigins(
+  changes: EntryChange[],
+  now: Record<string, GlTransaction[]>,
+  opts: { names?: Record<string, string>; others?: OriginBook[] } = {},
+): EntryChange[] {
+  const names = opts.names ?? {};
+  const open = new Map<string, EntryChange[]>();
+  for (const c of changes) if (c.status === "new" && !c.origin) open.set(c.account, [...(open.get(c.account) ?? []), c]);
+  const found = new Map<string, EntryOrigin>();
+  for (const [acct, list] of open) {
+    if (list.length < 2) continue;
+    const total = cents(list.reduce((t, c) => t + c.amount, 0));
+    const books: { entity?: string; book: Record<string, GlTransaction[]>; eligible: (a: string) => boolean; kind: "reclass" | "balance"; names?: Record<string, string> }[] = [
+      { book: now, eligible: isPl, kind: "reclass", names },
+      ...(opts.others ?? []).map((b) => ({ entity: b.entity, book: b.now, eligible: isPl, kind: "reclass" as const, names: b.names })),
+      { book: now, eligible: (a: string) => isBalanceSource(a, names), kind: "balance", names },
+    ];
+    for (const b of books) {
+      const hits = Object.entries(b.book).flatMap(([a, ts]) => a === acct || !b.eligible(a) ? [] : ts.filter((t) => cents(t.amount) === -total).map((t) => ({ a, t })));
+      if (hits.length === 1) {
+        found.set(acct, { account: hits[0].a, how: "offset", description: hits[0].t.description ?? "", entity: b.entity, accountName: b.names?.[hits[0].a], kind: b.kind });
+        break;
+      }
+    }
+  }
+  return changes.map((c) => (c.status === "new" && !c.origin && found.has(c.account) ? { ...c, origin: found.get(c.account)! } : c));
+}
+
+/** How an origin reads: "2010 8000-9900", "1520-0000 Prepaid Expenses". */
+export function originLabel(o: EntryOrigin): string {
+  return [o.entity, o.account, o.kind === "balance" ? o.accountName : null].filter(Boolean).join(" ");
 }

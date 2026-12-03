@@ -15,7 +15,7 @@ import { priorWhy, type TxRow } from "@/lib/allocated-invoicer/transactions";
 type Row = {
   status: "this-month" | "prior-new" | "prior-removed" | "prior-account";
   note: string; month: string; date: string; accountCode: string; accountName: string;
-  jrn: string; ref: string; description: string; amount: number; cameFrom?: string; duplicate?: string;
+  jrn: string; ref: string; description: string; amount: number; cameFrom?: string; cameFromKind?: "reclass" | "against"; duplicate?: string;
 };
 
 const money = (n: number) => (n < 0 ? `(${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -78,9 +78,9 @@ export function ChargesAllocated({ period }: { period: string }) {
                 <tr key={`${gk}-${i}`}>
                   <td style={{ ...tdL, whiteSpace: "nowrap", paddingLeft: 30 }}>{shortDate(r.date)}</td>
                   <td style={{ ...tdL, whiteSpace: "nowrap" }}>
-                    {r.cameFrom
+                    {r.cameFrom && r.cameFromKind !== "against"
                       ? <HoverCard title="Reclassed" rows={[{ label: "From", value: r.cameFrom }, { label: "To", value: r.accountCode }]}>
-                          <span><code>{r.cameFrom}</code><ArrowRight size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", margin: "0 4px" }} /><code>{r.accountCode}</code></span>
+                          <span><code>{r.cameFrom.match(/^(?:\d{4} )?\d{4}-\d{4}/)?.[0] ?? r.cameFrom}</code><ArrowRight size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", margin: "0 4px" }} /><code>{r.accountCode}</code></span>
                         </HoverCard>
                       : <code>{r.accountCode}</code>}
                   </td>
