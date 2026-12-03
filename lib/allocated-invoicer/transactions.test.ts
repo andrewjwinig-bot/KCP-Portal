@@ -24,6 +24,12 @@ describe("transactionRows — prior-period entries are called out", () => {
     expect(priorPeriodSummary(rows)).toEqual([{ month: "2026-06", accountCode: "8310-9301", accountName: "Legal & Accounting", amount: 4800, count: 2 }]);
   });
 
+  it("does not list a charge only re-keyed since billed (same account, date, amount)", () => {
+    const billed = [{ ...tx("8120-9301", "09/30/2026", 139.55, "Canon"), ref: "" }];
+    const now = [{ ...tx("8120-9301", "09/30/2026", 139.55, "Canon"), ref: "614334" }];
+    const rows = transactionRows({ fresh: [], late: [{ month: "2026-09", transactions: now, changedBases: [] }], snapshots: { "2026-09": { month: "2026-09", savedAt: "x", period: "2026-09", tx: billed } } });
+    expect(rows).toEqual([]);
+  });
   it("without a snapshot, lists every entry on the accounts that changed — never silently", () => {
     const rows = transactionRows({
       fresh: [],

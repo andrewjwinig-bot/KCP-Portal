@@ -18,6 +18,12 @@ describe("diffEntries — what an import added to the allocated bucket", () => {
     expect(d).toHaveLength(1);
     expect(d[0]).toMatchObject({ status: "new", month: 7, amount: 10 });
   });
+  it("drops a charge only re-keyed between imports (same account, date, amount) — it nets to $0", () => {
+    const before = { "8120-9301": [t(9, 139.55, "Canon Business Solutions, Inc.", "")] };
+    const now = { "8120-9301": [t(9, 139.55, "Canon Business Solutions, Inc.", "614334"), t(10, 139.55, "Canon Business Solutions, Inc.", "614367")] };
+    const d = diffEntries(before, now, new Set([9, 10]));
+    expect(d.map((x) => [x.status, x.month, x.ref, x.amount])).toEqual([["new", 10, "614367", 139.55]]);
+  });
 });
 
 import { originOf } from "./newEntries";
