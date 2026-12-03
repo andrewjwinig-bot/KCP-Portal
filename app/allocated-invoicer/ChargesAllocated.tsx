@@ -87,6 +87,7 @@ export function ChargesAllocated({ period }: { period: string }) {
                     {r.description || r.ref || <span className="muted">No description</span>}
                     {r.description && r.ref ? <span className="muted"> · {r.ref}</span> : null}
                     {r.status === "prior-removed" && <span style={{ color: "var(--c-b42318)", fontWeight: 700 }}> · Removed — credit</span>}
+                    {r.cameFrom && <div className="small" style={{ color: "var(--c-b54708)" }}>From <code>{r.cameFrom.replace(/ \(.*$/, "")}</code>{/\(moved\)/.test(r.cameFrom) ? " — moved since billed" : /\(reclass\)/.test(r.cameFrom) ? " — reclass entry" : ""}</div>}
                   </td>
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{money(r.amount)}</td>
                 </tr>
