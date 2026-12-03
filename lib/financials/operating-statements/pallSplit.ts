@@ -118,13 +118,20 @@ export function activityCodes(rows: Row[]): Map<string, number> {
 
 /** Account → balance at the END of `throughMonth` (0 = the year's opening),
  *  from a stored GL: its opening plus its monthly nets. */
-export function balancesThrough(gl: { beginning?: Record<string, number>; monthly: Record<string, number[]> }, throughMonth: number): Record<string, number> {
+export function balancesThrough(gl: { beginning?: Record<string, number>; monthly: Record<string, number[]>; coverageStartMonth?: number }, throughMonth: number): Record<string, number> | null {
+  // The stored opening is the balance at the START of the earliest file the
+  // portal holds (`coverageStartMonth`), not necessarily January's. Before
+  // that month the portal cannot know the balance — read as unknown, never as
+  // a mismatch (a Jan–Nov PALL was refused for 4050–4070, 12/3/26, against an
+  // opening from a file that began later in the year).
+  const start = Math.max(1, gl.coverageStartMonth ?? 1);
+  if (throughMonth < start - 1) return null;
   const out: Record<string, number> = {};
   const accts = new Set([...Object.keys(gl.beginning ?? {}), ...Object.keys(gl.monthly)]);
   for (const a of accts) {
     let v = gl.beginning?.[a] ?? 0;
     const m = gl.monthly[a];
-    if (m) for (let i = 0; i < throughMonth; i++) v += m[i] ?? 0;
+    if (m) for (let i = start - 1; i < throughMonth; i++) v += m[i] ?? 0;
     out[a] = Math.round(v * 100) / 100;
   }
   return out;
@@ -158,7 +165,30 @@ export type SectionEvidence = {
   /** Opening balances the section printed. */
   opening: Record<string, number>;
   activity: Map<string, number>;
+  /** The section's own monthly nets (account → 12 months). */
+  monthly?: Record<string, number[]>;
 };
+
+/** How a section's MONTHLY ACTIVITY compares with what the portal holds for a
+ *  property, over the months both cover: (account, month) cells carrying $1+
+ *  on either side, and how many agree to the cent. A reclass or a late entry
+ *  moves a few cells; the rest still match — so a year-to-date file placed by
+ *  this stays placed after the books were adjusted, where an opening balance
+ *  moved by a prior-year adjustment does not. */
+export function activityFingerprint(section: Record<string, number[]>, stored: Record<string, number[]>, months: number[]): { compared: number; matched: number } {
+  let compared = 0, matched = 0;
+  for (const [a, nets] of Object.entries(section)) {
+    const st = stored[a];
+    if (!st) continue;
+    for (const m of months) {
+      const v = nets?.[m - 1] ?? 0, w = st[m - 1] ?? 0;
+      if (Math.abs(v) < 1 && Math.abs(w) < 1) continue;
+      compared++;
+      if (Math.abs(v - w) < 0.011) matched++;
+    }
+  }
+  return { compared, matched };
+}
 
 /**
  * Place each section. `candidates` = every statement key with the balances the
@@ -167,11 +197,23 @@ export type SectionEvidence = {
  */
 export function placeSections(
   sections: SectionEvidence[],
-  candidates: { key: string; balances: Record<string, number> | null }[],
+  candidates: { key: string; balances: Record<string, number> | null; monthly?: Record<string, number[]> | null; months?: number[] }[],
   resolve: (code: string) => string | null,
   firstHeader: string | null,
 ): Placement[] {
   const out: Placement[] = sections.map((s) => {
+    // Activity cells: the candidate whose stored months agree with this
+    // section's, if decisive (5+ cells, 60%+ of what it could compare, and
+    // clearly ahead of the next).
+    const byCells = (() => {
+      if (!s.monthly) return null;
+      const sc = candidates
+        .filter((c) => c.monthly && c.months?.length)
+        .map((c) => ({ key: c.key, ...activityFingerprint(s.monthly!, c.monthly!, c.months!) }))
+        .sort((a, b) => b.matched - a.matched);
+      const [b, n] = sc;
+      return b && b.matched >= 5 && b.matched >= b.compared * 0.6 && (!n || n.matched * 2 <= b.matched) ? b : null;
+    })();
     // Balances: the candidate that agrees on the most accounts, if it is
     // decisive (most of what it could compare, ≥2 accounts, and clearly ahead).
     const scored = candidates
@@ -193,7 +235,7 @@ export function placeSections(
     // Balances to the cent are near-proof and win over activity; the printed
     // header is proof too, so the two must agree. Activity alone places a
     // section only when nothing else speaks.
-    const strong = [byBalance?.key, byHeader].filter((k): k is string => !!k);
+    const strong = [byBalance?.key, byHeader, byCells?.key].filter((k): k is string => !!k);
     if (new Set(strong).size > 1) {
       return { index: s.index, key: null, how: null, note: `the evidence disagrees (${[...new Set(strong)].join(" / ")})` };
     }
@@ -205,7 +247,7 @@ export function placeSections(
     // Its charges can name a neighbour (a parent paying a subsidiary's card
     // bill). Where the portal holds that property's balances and they plainly
     // do not match, the charges are not enough.
-    if (!byBalance && !byHeader) {
+    if (!byBalance && !byHeader && !byCells) {
       const fp = scored.find((c) => c.key === key);
       if (fp && fp.compared >= 2 && fp.matched < fp.compared * 0.5) {
         return { index: s.index, key: null, how: null, note: `its charges name ${key}, but its balances do not match ${key}'s` };
@@ -214,10 +256,12 @@ export function placeSections(
     if (!byBalance && byHeader && byActivity && byActivity !== byHeader) {
       return { index: s.index, key: null, how: null, note: `the evidence disagrees (${byHeader} / ${byActivity})` };
     }
-    const how = byBalance ? "balances" : byHeader ? "header" : "activity";
+    const how = byBalance ? "balances" : byHeader ? "header" : byCells ? "balances" : "activity";
     const note = byBalance
       ? `opening balances match ${byBalance.matched} of ${byBalance.compared} accounts`
-      : how === "header" ? "named in the report header" : `its charges name ${key} ${tally.get(key)} times`;
+      : byHeader ? "named in the report header"
+      : byCells ? `its monthly activity matches ${byCells.matched} of ${byCells.compared} amounts the portal holds for ${key}`
+      : `its charges name ${key} ${tally.get(key)} times`;
     return { index: s.index, key, how, note };
   });
 

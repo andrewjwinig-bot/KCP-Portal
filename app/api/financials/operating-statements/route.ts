@@ -486,8 +486,10 @@ export async function POST(req: Request) {
     }
     const buf = Buffer.from(await file.arrayBuffer());
     const wb = XLSX.read(buf, { type: "buffer" });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
-    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: null }) as (string | number | null)[][];
+    // EVERY sheet, in order: an .xls sheet stops at 65,536 rows, so a long
+    // export (an 11-month PALL) runs on onto Sheet2, Sheet3… — reading the
+    // first alone dropped every property after Building 7 (12/3/26).
+    const rows = wb.SheetNames.flatMap((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }) as (string | number | null)[][]);
 
     // A Skyline "Posting Report" is an interim journal feed between full GL
     // uploads — parse it and store per-property deltas rather than a full GL.
@@ -731,10 +733,19 @@ async function importPall(split: PallSplit, fileName: string, form: FormData, re
   const all = await listFullGls();
   const candidates = Object.keys(mappings).map((key) => {
     const gl = year ? assembleGls(all.filter((g) => g.key === key && g.year === year)) : null;
-    return { key, balances: gl && (gl.beginning || startMonth > 1) ? balancesThrough(gl, startMonth - 1) : null };
+    // Months the portal holds that the file also covers — what the monthly
+    // activity can be compared on (a reclass moves a few of them, not most).
+    const months: number[] = [];
+    if (gl) for (let m = Math.max(startMonth, gl.coverageStartMonth ?? 1); m <= Math.min(12, gl.maxPeriodInFile || 0); m++) months.push(m);
+    return {
+      key,
+      balances: gl && (gl.beginning || startMonth > 1) ? balancesThrough(gl, startMonth - 1) : null,
+      monthly: gl?.monthly ?? null,
+      months,
+    };
   });
   const placements = placeSections(
-    split.sections.map((s, i) => ({ index: s.index, opening: parsed[i].beginning, activity: activityCodes(s.rows) })),
+    split.sections.map((s, i) => ({ index: s.index, opening: parsed[i].beginning, activity: activityCodes(s.rows), monthly: parsed[i].monthly })),
     candidates, resolve, headerCode(split.preamble),
   );
 

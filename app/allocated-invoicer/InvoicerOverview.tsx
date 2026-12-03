@@ -349,8 +349,10 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                   {(open.reconstructed && open.checks?.length ? open.checks.map((c) => ({ code: c.code, name: c.name, amount: c.rebuilt, original: c.original }))
                     : open.byProperty.length ? open.byProperty : (open.invoices ?? []).map((i) => ({ code: i.propertyLabel.split(" ")[0], name: i.propertyLabel.split(" — ")[1] ?? "", amount: NaN })))
                     .map((b: { code: string; name: string; amount: number; original?: number | null }, i) => {
-                      const inv = open.invoices?.find((x) => x.propertyLabel.startsWith(`${b.code} `)) ?? null;
-                      const url = inv ? `/api/allocation/invoices?period=${encodeURIComponent(open.period)}&file=${encodeURIComponent(inv.fileName)}` : null;
+                      // A property can carry TWO invoices in one send — the month's
+                      // (AE) and the late-charge true-up (TU, "SUPPLEMENTAL").
+                      const invs = open.invoices?.filter((x) => x.propertyLabel.startsWith(`${b.code} `)) ?? [];
+                      const urlOf = (f: string) => `/api/allocation/invoices?period=${encodeURIComponent(open.period)}&file=${encodeURIComponent(f)}`;
                       return (
                         <tr key={`${b.code}-${i}`}>
                           <td style={tdL}><code style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: "var(--brand)", marginRight: 6 }}>{b.code}</code>{b.name || propName(b.code)}</td>
@@ -366,11 +368,18 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                             </td>
                           )}
                           <td style={{ ...td, whiteSpace: "nowrap" }}>
-                            {url ? <>
-                              <a href={url} target="_blank" rel="noreferrer" style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>View</a>
-                              <span className="muted"> · </span>
-                              <a href={`${url}&download=1`} style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>Download</a>
-                            </> : <span className="muted">—</span>}
+                            {invs.length ? invs.map((inv) => {
+                              const url = urlOf(inv.fileName);
+                              const late = /SUPPLEMENTAL/i.test(inv.fileName);
+                              return (
+                                <div key={inv.fileName}>
+                                  <span className="muted" style={{ marginRight: 6 }}>{late ? "Late charges" : "Month"}</span>
+                                  <a href={url} target="_blank" rel="noreferrer" style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>View</a>
+                                  <span className="muted"> · </span>
+                                  <a href={`${url}&download=1`} style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>Download</a>
+                                </div>
+                              );
+                            }) : <span className="muted">—</span>}
                           </td>
                         </tr>
                       );
