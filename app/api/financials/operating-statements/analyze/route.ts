@@ -128,7 +128,7 @@ export async function POST(req: Request) {
       const trend = seasonalTrendFlags(
         sec.role, l, period, l.periodActual,
         trendFlags(amounts, counts, amounts[period - 1] ?? null, pySameMonth),
-        l.periodVariance,
+        l.periodVariance, amounts, pySameMonth,
       );
       // Surface a line if it's off budget OR shows a month-over-month / YoY signal.
       const negative = negativeFeeReason(sec.role, l, l.periodActual);

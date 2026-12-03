@@ -3333,6 +3333,50 @@ time — and the team does not have time to open the GL over $80.
   kind) was removed. A lease-billed line is judged by the rent-roll check alone:
   a suite off the roll is the red "!" (BILLING); tying is the answer. Don't
   bring a budget-only revenue flag back.
+- **RENT IS JUDGED BY THE RENT ROLL, NOT BY LAST YEAR — EXCEPT AN EXTREME
+  SWING** (owner, 12/2026: "with rents that is going to happen since tenancy
+  changes and there are escalations … sometimes it is good to compare to this
+  period last year for extreme outliers"). In `seasonalTrendFlags`: a revenue /
+  reimbursement line the rent roll bills (`basisForLine`) carries NO trend "?"
+  — its billing check is the "!" — and no revenue line is flagged for ordinary
+  year-over-year movement. Only `extremeYoyReason` survives on revenue: $5,000+
+  AND half the line or more against the same month last year
+  (`EXTREME_YOY_DOLLARS` / `EXTREME_YOY_SHARE`). Callers pass the same month
+  last year as the 8th argument.
+- **A "?" SAYS WHAT IT SAW, WITH THE FIGURES** (owner: "more intuitive and
+  advanced and specific … so i dont get overwhelmed … unless its a real area of
+  concern"). `trendFlags` reads "Jumped: $28,350 vs ~$590 a month before",
+  "1 charge this month vs 2 every month before — a bill missing?",
+  "$3,000 vs $1,000 the same month last year" — never "amount differs sharply".
+- **THE GL DETAIL IS READ FOR MISCODING, AN EMPTY RECURRING LINE AND CAPITAL**
+  (`codingChecks.ts` pure, pinned by its test; `codingChecksLoad.ts` keeps the
+  result per GL upload + budget in `financials-coding-checks`, so a statement
+  reads the transactions only after an import; owner: "all of parking lot
+  cleaning for 2300 was coded to parking lot maintenance by mistake … can you be
+  smart enough to spot that miscoding … before november comes"). Three findings,
+  expense lines only (not capital):
+  - **moved** — a vendor that bills one line month after month (3+ months, 75%
+    of its months on that line — read off LAST YEAR, else this year's earlier
+    months) posts about its usual amount (60–150%) to a DIFFERENT line and
+    nothing to its own that month. On the destination line, from the FIRST
+    month it happens: "Sharp Sweeping $850 posted to 6360-8502 Parking Lot
+    Maintenance — last year it billed Parking Lot Cleaning every month … Likely
+    miscoded". A red "!" (To Fix) when the line it belongs on has nothing posted
+    this year, else a "?". An extra charge billed beside the usual one, or a
+    different amount (different work), is not a move.
+  - **unposted** — budgeted in 70%+ of the months (3+), $500+ to date, $0 posted
+    all year (taxes / insurance / the fee have their own not-posted finding). It
+    says where the charges went when the vendor trail shows it (a "!"), else
+    that last year's vendor posted nowhere this year, else a vendor this year
+    posting ~the budget's monthly amount to another line, else to check whether
+    the service stopped.
+  - **capitalize** — one invoice on a repair / maintenance line of $10,000+, or
+    $5,000+ when it reads like a replacement / install (roof, paving, RTU,
+    build-out…), and not a contract billing that much every month: "Should this
+    be capitalized? …" (a "?"; on a recoverable line it says it inflates CAM).
+  The statement route and the Review both read it; Flags to Investigate lists
+  them as **Miscoded?** (`coding`) and **Capital?** (`capital`). A fund shell is
+  skipped in the Review (its buildings are reviewed as themselves).
 - **THE LEASE TERM IS IN THE HOVER, NOT IN COLUMNS**, and the CAVEATS NAME THE
   DATE. On most rows the lease spans the whole window, so two date columns
   would be noise beside seven others; it decides the rows carrying a pill,

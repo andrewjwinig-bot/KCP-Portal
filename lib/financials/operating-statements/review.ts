@@ -24,6 +24,8 @@ import { mortgageSplitsFor, type PaymentSplit } from "@/lib/financials/cash-shee
 import { expectedPostedThroughFor } from "./outstanding";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { saveReviewSweep } from "./flagStore";
+import { loadCodingFindings } from "./codingChecksLoad";
+import { FUND_BUILDINGS } from "@/lib/financials/cash-analysis/funds";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -69,6 +71,14 @@ export type ReviewMonth = {
   verdict?: "fix";
   /** A management fee month below zero. */
   negative?: string;
+  /** Read off the GL detail (codingChecks.ts): a vendor on a different line
+   *  than it always bills, a recurring budget with nothing posted all year,
+   *  a repair invoice that may be capital. */
+  coding?: string;
+  /** The coding finding is a known error (the line it belongs on is empty). */
+  codingFix?: boolean;
+  /** A repair invoice big enough that it may be capital. */
+  capital?: string;
 };
 
 /** A statement line and every month of the year it was flagged. */
@@ -266,7 +276,7 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
           const pySame = pyAmounts.length >= M ? pyAmounts[M - 1] : null;
           const base = trendFlags(series, [], series[M - 1] ?? null, pySame);
           // Same seasonal / lumpy adjustment as the per-property page + export.
-          const f = seasonalTrendFlags(sec.role, l, M, series[M - 1] ?? 0, base, null, series);
+          const f = seasonalTrendFlags(sec.role, l, M, series[M - 1] ?? 0, base, null, series, pySame);
           if (f.length) { hits.push({ period: M, flags: f }); flaggedPeriods.add(M); }
         }
         if (hits.length) hitsByLine.set(lineKey, { section: sec.name, line: l.label, hits, history: amounts });
@@ -328,6 +338,28 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
       }
     }
 
+    // CODING PASS — the GL detail read for miscoding (a vendor's usual charge on
+    // another line), a recurring budget with nothing posted all year, and a
+    // repair invoice that may be capital. Every month; a fund shell's members
+    // are reviewed as themselves, so the shell is skipped.
+    const codingByLineMonth = new Map<string, { reasons: string[]; capital: string[]; fix: boolean }>();
+    if (!FUND_BUILDINGS[m.key]) {
+      const findings = await loadCodingFindings({ key: m.key, year, period: max, mapping, stored, storedPY, budget: sameYearBudget });
+      for (const f of findings) {
+        const k = `${f.lineKey}|${f.month}`;
+        const c = codingByLineMonth.get(k) ?? { reasons: [], capital: [], fix: false };
+        const list = f.kind === "capitalize" ? c.capital : c.reasons;
+        if (!list.includes(f.reason)) list.push(f.reason);
+        if (f.tier === "fix") c.fix = true;
+        codingByLineMonth.set(k, c);
+        flaggedPeriods.add(f.month);
+        if (!hitsByLine.has(f.lineKey)) {
+          const [section, line] = f.lineKey.split("::");
+          hitsByLine.set(f.lineKey, { section, line, hits: [], history: [] });
+        }
+      }
+    }
+
     // Pass 2: only for months that actually have flags, pull that month's
     // statement (for per-month actual/budget/variance) + notes + dismissals.
     type PeriodData = {
@@ -364,6 +396,7 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
         ...hits.map((h) => h.period),
         ...[...billingByLineMonth.keys()].filter((k) => k.startsWith(`${lineKey}|`)).map((k) => Number(k.split("|")[1])),
         ...[...negativeByLineMonth.keys()].filter((k) => k.startsWith(`${lineKey}|`)).map((k) => Number(k.split("|")[1])),
+        ...[...codingByLineMonth.keys()].filter((k) => k.startsWith(`${lineKey}|`)).map((k) => Number(k.split("|")[1])),
       ])].sort((a, b) => a - b);
       for (const period of periods) {
         const pp = perPeriod.get(period);
@@ -382,13 +415,16 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
         // what makes scanning every month of every property affordable.
         const keepTrend = trend.length > 0 && meetsFlagFloor(a?.variance ?? null, { label: line }, history);
         const negative = negativeByLineMonth.get(`${lineKey}|${period}`);
-        const flags = [...(billing ? [billing] : []), ...(negative ? [negative] : []), ...(keepTrend ? trend : [])];
+        const coding = codingByLineMonth.get(`${lineKey}|${period}`);
+        const flags = [...(billing ? [billing] : []), ...(coding?.reasons ?? []), ...(coding?.capital ?? []), ...(negative ? [negative] : []), ...(keepTrend ? trend : [])];
         if (!flags.length) continue;
         const verdict = pp.notes[lineKey] && pp.verdicts[lineKey] === "fix" ? "fix" as const : undefined;
         months.push({
           period, monthLabel: MONTHS[period - 1], flags, ...(billing ? { billing } : {}),
           ...(negative ? { negative } : {}),
-          tier: billing || verdict ? "fix" : "look", ...(verdict ? { verdict } : {}),
+          ...(coding?.reasons.length ? { coding: coding.reasons.join(" "), ...(coding.fix ? { codingFix: true } : {}) } : {}),
+          ...(coding?.capital.length ? { capital: coding.capital.join(" ") } : {}),
+          tier: billing || verdict || coding?.fix ? "fix" : "look", ...(verdict ? { verdict } : {}),
           actual: a?.actual ?? 0, budget: a?.budget ?? null, variance: a?.variance ?? null,
           note: pp.notes[lineKey] ?? null,
           noteSource: pp.notes[lineKey] ? (pp.sources[lineKey] === "user" ? "user" : "ai") : null,
