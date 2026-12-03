@@ -5,6 +5,7 @@ import { PDFDocument, rgb, StandardFonts, PDFPage, PDFFont } from "pdf-lib";
 import { PROPERTY_DEFS } from "../../../lib/properties/data";
 import { getJSON, listJSON } from "@/lib/storage";
 import { occupancyTrend } from "@/lib/rentroll/occupancyTrend";
+import { markPendingCloseOuts } from "@/lib/rentroll/pendingCloseOuts";
 import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
 import { resolveDbaMap, dbaLabel } from "@/lib/centers/dba";
 import { EMPTY_LEASING_ACTIVITY, type LeasingActivity } from "@/lib/leasing/types";
@@ -517,6 +518,13 @@ export async function POST(req: Request) {
         fullProperties = properties;
       }
     }
+
+    // A lease that has ended, still on the roll and billing nothing is a
+    // pending close-out: its space counts VACANT everywhere in the report
+    // (owner, 12/2026 — GLT Transportation 4070-115).
+    const reportToday = new Date();
+    properties = markPendingCloseOuts(properties, reportToday);
+    fullProperties = markPendingCloseOuts(fullProperties, reportToday);
 
     const pdfDoc   = await PDFDocument.create();
     const font     = await pdfDoc.embedFont(StandardFonts.Helvetica);
@@ -1105,12 +1113,6 @@ export async function POST(req: Request) {
         { label: "Four – Six Month Expirations",     min: 91,  max: 180, rows: [] },
         { label: "Seven – Twelve Month Expirations", min: 181, max: 365, rows: [] },
       ];
-      // Leases whose Lease To has passed while the tenant is still on the rent
-      // roll — moved out, open charges not yet closed in Skyline (owner: Nancy's
-      // 4070-115, expired 11/30/26). Their own section, after the total.
-      const pending: { label: string; min: number; max: number; rows: ExpRow[] } =
-        { label: "Pending Close-Outs · Lease Ended, Still on the Rent Roll", min: -Infinity, max: -1, rows: [] };
-
       for (const prop of properties) {
         const pcode = (prop.propertyCode as string).toUpperCase();
         const name = propDisplayName(pcode, prop.reportedPropertyName || prop.propertyCode);
@@ -1121,10 +1123,6 @@ export async function POST(req: Request) {
           const d = parseDate(unit.leaseTo);
           if (!d) continue;
           const days = daysUntil(d);
-          if (days < 0 && unit.occupantName) {
-            pending.rows.push({ propName: name, tenant: dbaLabel(pdba, unit.occupantName || ""), unit: unit.unitRef || "", sqft: unit.sqft, leaseTo: fmtDate(unit.leaseTo), days });
-            continue;
-          }
           if (unit.baseRent === 0 && unit.grossRentTotal === 0) continue;
           // Skip past-due and beyond 12 months.
           if (days < 0 || days > 365) continue;
@@ -1134,9 +1132,8 @@ export async function POST(req: Request) {
       }
       // Sort each bucket by days ascending
       for (const b of buckets) b.rows.sort((a, b2) => a.days - b2.days);
-      pending.rows.sort((a, b2) => a.days - b2.days);
 
-      const hasAny = buckets.some(b => b.rows.length > 0) || pending.rows.length > 0;
+      const hasAny = buckets.some(b => b.rows.length > 0);
       if (hasAny) {
         const EXP_COLS: ColDef[] = [
           { header: "Tenant",        width: 150, align: "left"  },
@@ -1231,8 +1228,6 @@ export async function POST(req: Request) {
           page.drawText(totLabel, { x: PW - M - 6 - totW, y: py(curY + 14), size: 9, font: fontBold, color: C_DARK });
           curY += 34;
         }
-
-        if (pending.rows.length) drawBucket(pending);
       }
     };
 
@@ -1403,6 +1398,26 @@ export async function POST(req: Request) {
         const tx  = col.align === "right" ? cx2 + col.width - 4 - tw : cx2 + 4;
         page.drawText(val, { x: tx, y: py(curY + rowH - 6), size: 8, font: fontBold, color: C_DARK });
         cx2 += col.width;
+      }
+
+      // Pending close-outs: the lease has ended and the tenant has moved out,
+      // but Skyline still carries them until their charges close. The suite
+      // is counted VACANT above (and in every occupancy figure); here, under
+      // the Totals, it says who it was (owner, 12/2026 — 4070-115).
+      const closeOuts = units.filter((u: any) => u.pendingCloseOut);
+      if (closeOuts.length) {
+        let cy = curY + rowH + 14;
+        if (cy + 18 + closeOuts.length * 14 > PH - M - 10) { ({ page, curY: cy } = newPage()); }
+        page.drawText("PENDING CLOSE-OUTS", { x: tableX, y: py(cy + 9), size: 8, font: fontBold, color: C_DARK });
+        cy += 14;
+        for (const u of closeOuts) {
+          const who = fitText(dbaMap ? dbaLabel(dbaMap, u.closeOutTenant || "") : (u.closeOutTenant || ""), fontBold, 8, 190);
+          page.drawText(who, { x: tableX, y: py(cy + 9), size: 8, font: fontBold, color: C_DARK });
+          const rest = `Suite ${cellVal("Unit", u)}   ·   ${sqftFmt(u.sqft || 0)} sf   ·   Lease ended ${fmtDate(u.closeOutLeaseTo)}   ·   Moved out — space available, charges not yet closed in Skyline`;
+          page.drawText(fitText(rest, font, 8, tableW - 196), { x: tableX + 196, y: py(cy + 9), size: 8, font, color: C_MUTED });
+          cy += 14;
+        }
+        curY = cy - rowH;
       }
 
       // After the totals row, remember the current page/Y for the next
