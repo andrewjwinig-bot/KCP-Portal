@@ -1,0 +1,25 @@
+/**
+ * Who submitted a check request, as two initials (owner: "if it says
+ * M. Jaster just change to MJ and K Henry to KH … for consistency"). Marie's
+ * sheets typed the preparer every way; a portal request carries the
+ * signed-in person's first name, so the staff who can open the page are
+ * mapped to their surnames. DISPLAY only — the stored name is unchanged.
+ */
+const STAFF: Record<string, string> = {
+  drew: "DW", marie: "MJ", harry: "HF", greg: "GM", alison: "AF", randy: "RL", admin: "Admin",
+};
+
+export function submitterInitials(raw: string | null | undefined): string {
+  const s = (raw ?? "").trim();
+  if (!s) return "";
+  const words = s.replace(/[^A-Za-z'\s.-]/g, " ").split(/[\s.]+/).map((w) => w.replace(/['-]/g, "")).filter(Boolean);
+  if (!words.length) return s;
+  if (words.length === 1) {
+    const w = words[0];
+    const known = STAFF[w.toLowerCase()];
+    if (known) return known;
+    if (w.length <= 3 && w === w.toUpperCase()) return w; // already initials ("MJ")
+    return w.slice(0, 2).toUpperCase();
+  }
+  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+}

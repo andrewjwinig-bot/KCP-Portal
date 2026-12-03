@@ -24,6 +24,7 @@ import { pickInto } from "@/app/components/pickFiles";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { duplicatePlan, possibleDuplicates } from "@/lib/checkRequests/duplicates";
 import { vendorDisplayName } from "@/lib/checkRequests/vendorName";
+import { submitterInitials } from "@/lib/checkRequests/initials";
 import { nextRequestNumber, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestLine, type Vendor } from "@/lib/checkRequests/types";
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
@@ -196,14 +197,14 @@ export default function CheckRequestsPage() {
       if (onlyDups && !dupOf.has(r.id)) return false;
       if (fStatus && statusOf(r) !== fStatus) return false;
       if (fEntity && r.entity !== fEntity) return false;
-      if (fBy && (r.preparedBy ?? "") !== fBy) return false;
+      if (fBy && submitterInitials(r.preparedBy) !== fBy) return false;
       const d = etDay(r.createdAt);
       if (fFrom && d < fFrom) return false;
       if (fTo && d > fTo) return false;
       if (fMin.trim() && min > 0 && r.total < min) return false;
       if (fMax.trim() && max > 0 && r.total > max) return false;
       if (!q) return true;
-      return [r.number, r.entity, r.entityName, r.vendorCode, r.vendorName, r.purpose, r.poNumber, r.preparedBy ?? "", ...r.lines.map((l) => `${l.invoice} ${glAccount(l)}`)]
+      return [r.number, r.entity, r.entityName, r.vendorCode, r.vendorName, r.purpose, r.poNumber, r.preparedBy ?? "", submitterInitials(r.preparedBy), ...r.lines.map((l) => `${l.invoice} ${glAccount(l)}`)]
         .some((s) => s.toLowerCase().includes(q));
     });
     const val = (r: CheckRequest): string | number => {
@@ -212,7 +213,7 @@ export default function CheckRequestsPage() {
         case "vendor": return `${r.entity} ${r.vendorName}`.toLowerCase();
         case "description": return r.purpose.toLowerCase();
         case "total": return r.total;
-        case "by": return (r.preparedBy ?? "").toLowerCase();
+        case "by": return submitterInitials(r.preparedBy).toLowerCase();
       }
     };
     if (onlyDups) return out.sort((a, b) => dupOf.get(a.id)!.group - dupOf.get(b.id)!.group || a.createdAt.localeCompare(b.createdAt));
@@ -223,7 +224,7 @@ export default function CheckRequestsPage() {
     });
   }, [list, search, fStatus, fEntity, fBy, fFrom, fTo, fMin, fMax, sort, onlyDups, dupOf]);
   const activeFilters = [fStatus, fEntity, fBy, fFrom || fTo, fMin.trim() || fMax.trim()].filter(Boolean).length;
-  const submitters = useMemo(() => [...new Set((list ?? []).map((r) => r.preparedBy ?? "").filter(Boolean))].sort(), [list]);
+  const submitters = useMemo(() => [...new Set((list ?? []).map((r) => submitterInitials(r.preparedBy)).filter(Boolean))].sort(), [list]);
   const header = (
     <PageHeader title="Check Requests"
       info="Request a check to be printed in the office."
@@ -368,7 +369,7 @@ export default function CheckRequestsPage() {
                     {dupOf.has(r.id) && <div style={{ color: "var(--amber-text, #B54708)", fontSize: "var(--fs-13)", display: "flex", gap: 4, alignItems: "center", marginTop: 2 }}><TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> Possible duplicate · {dupOf.get(r.id)!.reason}</div>}
                   </td>
                   <td style={td}>{cell(r.total)}</td>
-                  <td style={{ ...tdL, width: "1%", whiteSpace: "nowrap" }}>{r.preparedBy ?? "—"}</td>
+                  <td style={{ ...tdL, width: "1%", whiteSpace: "nowrap" }}>{submitterInitials(r.preparedBy) || "—"}</td>
                 </tr>
               ))}
             </tbody>
