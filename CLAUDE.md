@@ -3415,6 +3415,20 @@ time — and the team does not have time to open the GL over $80.
   - **price-change** — a flat fee (one posting a month, the same amount 3+
     months, across the year boundary) that moved 5% / $50+: "Sharp Sweeping
     went from $850 to $1,020/mo in Jan (+20%, ~$2,040 a year)".
+  - **payroll** — EVERY SAVED PAYROLL IS LOOKED FOR IN THE GL (owner, 12/2026:
+    "4500 maintenance salaries looks like its missing the second pay period …
+    tell me if we missed a pay period"; `payrollPosting.ts`, pinned by its
+    test). The Payroll Invoicer saves each payroll's per-property invoice
+    (number, total, lines by account); `propertyPayrolls` reads them (newest
+    save per pay date) and each is found by its INVOICE NUMBER in a charge's
+    ref / description (claimed first, for every payroll), else its largest
+    line's amount on that account within a month of the pay date — one charge
+    per payroll, never a charge naming another payroll's invoice. Not found:
+    "Payroll not posted: the Nov 20 payroll (invoice PR…, $1,950) isn't in
+    the GL — Nov shows 1 of 2 payrolls (Nov 6 posted)", on the salary line it
+    lands on — a "!" for an earlier month, a "?" for the month in view. The
+    newest month with NO payroll posted is not flagged (not entered yet). Not
+    on fund shells.
   - A **move between a recoverable and a non-recoverable line** says what it
     does to CAM ("keeps $1,200 to date out of what tenants reimburse") and is a
     "!". No "wrong property" check — the properties share vendors (owner).

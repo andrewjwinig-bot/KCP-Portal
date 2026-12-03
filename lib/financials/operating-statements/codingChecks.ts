@@ -48,7 +48,7 @@ export type CodingLine = {
   ytdActual: number;
 };
 
-export type CodingFindingKind = "moved" | "unposted" | "capitalize" | "duplicate" | "missing-bill" | "price-change";
+export type CodingFindingKind = "moved" | "unposted" | "capitalize" | "duplicate" | "missing-bill" | "price-change" | "payroll";
 
 export type CodingFinding = {
   kind: CodingFindingKind;
