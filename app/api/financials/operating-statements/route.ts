@@ -18,6 +18,8 @@ import { cashAtStartOfMonth } from "@/lib/financials/operating-statements/cash";
 import { lineMonthly, lineOwnedAccounts } from "@/lib/financials/operating-statements/lineSeries";
 import { trendFlags } from "@/lib/financials/operating-statements/trends";
 import { seasonalTrendFlags, FLAG_MIN_DOLLARS, negativeFeeReason } from "@/lib/financials/operating-statements/flagRules";
+import { loadCodingFindings } from "@/lib/financials/operating-statements/codingChecksLoad";
+import { findingsForPeriod } from "@/lib/financials/operating-statements/codingChecks";
 import { basisForLine, checkBasisForLine } from "@/lib/financials/operating-statements/rentCheck";
 import { loadRentCheckContext, runRentCheck, billingFlagReason } from "@/lib/financials/operating-statements/rentCheckRun";
 import { markPaidMonths } from "@/lib/financials/operating-statements/paidMonth";
@@ -226,6 +228,20 @@ export async function GET(req: Request) {
       }
     } catch { /* the check is an extra; it must never fail the statement */ }
   }
+  // CODING CHECKS (codingChecks.ts) — read off the GL detail: a vendor billing
+  // its usual amount to a different line than it always has, a line budgeted
+  // every month with nothing posted all year (and where its charges went), and
+  // a repair invoice big enough that it is probably capital. Kept per GL
+  // upload, so this only reads the transactions after an import.
+  const codingByLine: Record<string, { reasons: string[]; fix: boolean }> = {};
+  if (!versionId) {
+    const findings = await loadCodingFindings({ key, year, period, mapping, stored, storedPY, budget: sameYearBudget });
+    for (const f of findingsForPeriod(findings, period)) {
+      const c = (codingByLine[f.lineKey] ??= { reasons: [], fix: false });
+      if (!c.reasons.includes(f.reason)) c.reasons.push(f.reason);
+      if (f.tier === "fix") c.fix = true;
+    }
+  }
   for (const sec of statement.sections) {
     const sign = sec.role === "revenue" || sec.role === "reimbursement" ? -1 : 1;
     for (const l of sec.lines) {
@@ -241,7 +257,7 @@ export async function GET(req: Request) {
       // is what decides whether an ambiguous line (landscaping: a contract at
       // some properties, a call-someone line at others) is held to the tight
       // floor or the loose one.
-      const flags = seasonalTrendFlags(sec.role, l, period, l.periodActual, base, l.periodVariance, amounts);
+      const flags = seasonalTrendFlags(sec.role, l, period, l.periodActual, base, l.periodVariance, amounts, pySame);
       // A billing mismatch stands on its own — it is evidence, not a trend
       // signal, so it is NOT put through the seasonal/variance filter above.
       // A line can sit exactly on budget and still have a tenant who was never
@@ -249,9 +265,10 @@ export async function GET(req: Request) {
       const billing = billingReasons[`${sec.name}::${l.label}`];
       // A management fee month below zero (negativeFeeReason).
       const negative = negativeFeeReason(sec.role, l, l.periodActual);
-      const all = [...(billing ? [billing] : []), ...(negative ? [negative] : []), ...flags];
+      const coding = codingByLine[`${sec.name}::${l.label}`];
+      const all = [...(billing ? [billing] : []), ...(coding?.reasons ?? []), ...(negative ? [negative] : []), ...flags];
       if (all.length) l.flags = all;
-      if (all.length && (billing || verdicts[`${sec.name}::${l.label}`] === "fix")) fixLines.push(`${sec.name}::${l.label}`);
+      if (all.length && (billing || coding?.fix || verdicts[`${sec.name}::${l.label}`] === "fix")) fixLines.push(`${sec.name}::${l.label}`);
     }
   }
   // Record which month a paid-up-front line's cost posted (for "paid in March").

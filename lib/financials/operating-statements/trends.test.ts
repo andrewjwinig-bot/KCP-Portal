@@ -25,9 +25,9 @@ describe("operating-statement trend signals", () => {
 
   it("collects human-readable reasons", () => {
     expect(trendFlags([1000, 1050, 980, 3000], [2, 2, 2, 1], 3000, 1000)).toEqual([
-      "amount differs sharply from recent months",
-      "transaction count differs from recent months",
-      "differs from the same month last year",
+      "Jumped: $3,000 vs ~$1,010 a month before",
+      "1 charge this month vs 2 every month before — a bill missing?",
+      "$3,000 vs $1,000 the same month last year",
     ]);
     expect(trendFlags([1000, 1020], [2, 2])).toEqual([]);
   });

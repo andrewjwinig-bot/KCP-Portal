@@ -1,0 +1,89 @@
+// Loads what `codingChecks` reads — the statement's lines (owned accounts,
+// same-year budget by month, YTD actual) and two years of GL transactions —
+// and KEEPS the result, keyed by the GL uploads and figures it was run on, so
+// opening a statement does not re-read every transaction each time. A new GL
+// import (or a budget change) changes the fingerprint and it runs again.
+
+import "server-only";
+import crypto from "node:crypto";
+import { getJSON, storeJSON } from "@/lib/storage";
+import { assembledTransactions, listFullGls, type StoredGl } from "./statementStore";
+import { lineMonthly, lineOwnedAccounts } from "./lineSeries";
+import { claimMapping } from "./mask";
+import { codingChecks, type CodingFinding, type CodingLine } from "./codingChecks";
+import type { ResolvedBudget } from "./budgetCrosswalk";
+import type { SectionRole } from "./types";
+import { glKeysFor } from "@/lib/financials/cash-analysis/funds";
+
+const PREFIX = "financials-coding-checks";
+/** Bump when the rules change, so kept results are re-run. */
+const RULES_VERSION = 1;
+
+type Mapping = { sections: { name: string; role: SectionRole; lines: { label: string; mask: string }[] }[] };
+
+export function codingLines(
+  mapping: Mapping,
+  stored: StoredGl,
+  storedPY: StoredGl | null,
+  budget: ResolvedBudget | null,
+  period: number,
+): CodingLine[] {
+  const masks = mapping.sections.map((s) => s.lines.map((l) => l.mask));
+  const budgetAccts = budget ? [...new Set(budget.lines.map((l) => l.glAccount))] : [];
+  const budgetClaims = budget ? claimMapping(masks, budgetAccts) : null;
+  const out: CodingLine[] = [];
+  mapping.sections.forEach((sec, si) => sec.lines.forEach((l, li) => {
+    const owned = lineOwnedAccounts(mapping, stored.monthly, sec.name, l.label);
+    const ownedPY = storedPY ? lineOwnedAccounts(mapping, storedPY.monthly, sec.name, l.label) : new Set<string>();
+    let budgetMonths: number[] | null = null;
+    if (budget && budgetClaims) {
+      const mine = new Set(budgetClaims[si][li]);
+      budgetMonths = new Array(12).fill(0);
+      for (const b of budget.lines) {
+        if (!mine.has(b.glAccount)) continue;
+        for (let m = 0; m < 12; m++) budgetMonths[m] += b.months[m] ?? 0;
+      }
+    }
+    out.push({
+      key: `${sec.name}::${l.label}`, section: sec.name, label: l.label, role: sec.role, mask: l.mask,
+      accounts: [...new Set([...owned, ...ownedPY])],
+      budgetMonths,
+      ytdActual: lineMonthly(stored.monthly, l.mask, 1, period, owned).reduce((a, n) => a + n, 0),
+    });
+  }));
+  return out;
+}
+
+/** The checks for a statement key + year, through `period` — every month's
+ *  moved / capitalize findings and the period's unposted ones. Never throws:
+ *  a check that cannot run returns nothing. */
+export async function loadCodingFindings(opts: {
+  key: string; year: number; period: number;
+  mapping: Mapping; stored: StoredGl; storedPY: StoredGl | null;
+  budget: ResolvedBudget | null;
+}): Promise<CodingFinding[]> {
+  const { key, year, period, mapping, stored, storedPY, budget } = opts;
+  try {
+    const lines = codingLines(mapping, stored, storedPY, budget, period);
+    const keys = new Set(glKeysFor(key));
+    const gls = (await listFullGls()).filter((g) => keys.has(g.key) && (g.year === year || g.year === year - 1));
+    if (!gls.some((g) => g.year === year && g.transactionsStored !== false)) return [];
+    const fp = crypto.createHash("sha1").update(JSON.stringify({
+      v: RULES_VERSION, period,
+      gls: gls.map((g) => `${g.id}@${g.uploadedAt}`).sort(),
+      lines: lines.map((l) => [l.key, Math.round(l.ytdActual), (l.budgetMonths ?? []).map(Math.round)]),
+    })).digest("hex");
+    const id = `${key}-${year}-${period}`;
+    const kept = (await getJSON(PREFIX, id).catch(() => null)) as { fp: string; findings: CodingFinding[] } | null;
+    if (kept?.fp === fp) return kept.findings;
+    const [cy, py] = await Promise.all([
+      assembledTransactions(key, year),
+      gls.some((g) => g.year === year - 1) ? assembledTransactions(key, year - 1).catch(() => null) : Promise.resolve(null),
+    ]);
+    const findings = codingChecks({ period, lines, cy, py });
+    await storeJSON(PREFIX, id, { fp, findings, at: new Date().toISOString() }).catch(() => {});
+    return findings;
+  } catch {
+    return [];
+  }
+}

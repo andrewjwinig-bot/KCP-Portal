@@ -293,3 +293,19 @@ describe("negativeFeeReason — a management fee month below zero is a look, wit
     expect(negativeFeeReason("revenue", { label: "Management Fees" }, -6550)).toBeNull();
   });
 });
+
+describe("rent is judged by the rent roll, not last year", () => {
+  it("a rent-roll-billed line gets no trend '?'", () => {
+    expect(seasonalTrendFlags("revenue", { label: "Rental Income", mask: "4230-*" }, 7, 50_000, ["$50,000 vs $45,000 the same month last year", "Jumped: $50,000 vs ~$45,000 a month before"], -5_000)).toEqual([]);
+    expect(seasonalTrendFlags("reimbursement", { label: "Common Area", mask: "4910-*" }, 7, 9_000, ["jumped vs recent months"], -2_000)).toEqual([]);
+  });
+  it("an EXTREME swing against last year still earns a '?' on rent", () => {
+    expect(seasonalTrendFlags("revenue", { label: "Rental Income", mask: "4230-*" }, 7, 20_000, ["Dropped: $20,000 vs ~$48,000 a month before"], -28_000, null, 48_000))
+      .toEqual(["Extreme swing: $20,000 vs $48,000 the same month last year (-58%)"]);
+    // A 10% escalation is not extreme.
+    expect(seasonalTrendFlags("revenue", { label: "Rental Income", mask: "4230-*" }, 7, 52_800, [], 0, null, 48_000)).toEqual([]);
+  });
+  it("no revenue line is flagged for differing from last year", () => {
+    expect(seasonalTrendFlags("revenue", { label: "Percentage Rent", mask: "4250-*" }, 7, 3_000, ["$3,000 vs $1,500 the same month last year"], -2_000)).toEqual([]);
+  });
+});

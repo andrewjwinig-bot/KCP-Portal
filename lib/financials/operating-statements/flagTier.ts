@@ -12,9 +12,14 @@
 //   gl-tie        the GL file does not tie to its own ending balances
 //   verdict       auto-explain read the charges and concluded a correction is
 //                 needed (recode, capitalize, duplicate, missing bill)
+//   coding        a vendor's usual charge posted to another line while the
+//                 line it always bills is empty (codingChecks.ts)
 // TO LOOK AT — looks off, may well be fine:
 //   trend         moved against its own recent months / the same month last year
 //   negative      a management fee month below zero (may be a correction)
+//   coding        a vendor's usual charge on another line; a line budgeted
+//                 every month with nothing posted all year
+//   capital       a repair invoice big enough that it may be capital
 // Off budget with nothing else odd is NOT flagged at all — budgets miss.
 //
 // Every item says WHY it is flagged and WHAT TO DO in words, so the list can
@@ -25,7 +30,7 @@ import { isPrepaidMonthlyLine } from "./flagRules";
 import type { ReviewResult } from "./review";
 
 export type FlagTier = "fix" | "look";
-export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "negative";
+export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "negative" | "coding" | "capital";
 
 export type FlagItem = {
   /** Stable across re-runs — what a "marked fixed" tick is keyed by. */
@@ -62,6 +67,8 @@ export const KIND_LABEL: Record<FlagKind, string> = {
   verdict: "Coding error",
   trend: "Looks off",
   negative: "Negative fee",
+  coding: "Miscoded?",
+  capital: "Capital?",
 };
 
 const money = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
@@ -111,7 +118,7 @@ export function flagItems(r: ReviewResult): FlagItem[] {
 
     for (const l of p.lines) {
       for (const mo of l.months) {
-        const trend = mo.flags.filter((f) => f !== mo.billing && f !== mo.negative);
+        const trend = mo.flags.filter((f) => f !== mo.billing && f !== mo.negative && !mo.coding?.includes(f) && !mo.capital?.includes(f));
         const common = {
           ...base, section: l.section, line: l.line, lineKey: l.lineKey, period: mo.period, monthLabel: mo.monthLabel,
           actual: mo.actual, budget: mo.budget, variance: mo.variance,
@@ -123,6 +130,18 @@ export function flagItems(r: ReviewResult): FlagItem[] {
             ...common, id: `${p.key}|billing|${l.lineKey}|${mo.period}`, tier: "fix", kind: "billing", amount,
             why: mo.billing,
             todo: "Open the line's GL detail and compare each named tenant's charge with the rent roll. Correct the recurring charge in Skyline and post the difference.",
+          });
+        } else if (mo.coding) {
+          out.push({
+            ...common, id: `${p.key}|coding|${l.lineKey}|${mo.period}`, tier: mo.codingFix ? "fix" : "look", kind: "coding", amount,
+            why: mo.coding,
+            todo: "Open the GL detail on both lines and confirm where the vendor's charges belong. If they are miscoded, reclass every month affected in Skyline; if the change is right, dismiss it.",
+          });
+        } else if (mo.capital) {
+          out.push({
+            ...common, id: `${p.key}|capital|${l.lineKey}|${mo.period}`, tier: "look", kind: "capital", amount,
+            why: mo.capital,
+            todo: "Pull the invoice. If it replaced or added something (roof, paving, equipment, a build-out), recode it to the capital account and keep it out of CAM; if it was a repair, dismiss it.",
           });
         } else if (mo.verdict === "fix") {
           out.push({

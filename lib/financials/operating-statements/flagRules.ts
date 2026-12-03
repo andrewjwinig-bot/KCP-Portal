@@ -4,6 +4,8 @@
 // statement route, so the Review still flagged summer snow etc.
 
 import type { SectionRole } from "./types";
+import { basisForLine } from "./rentCheck";
+import { extremeYoyReason } from "./trends";
 
 /**
  * The smallest variance worth anyone's time.
@@ -169,8 +171,26 @@ export function seasonalTrendFlags(
   /** This line's month-by-month amounts at this property — settles whether an
    *  ambiguous line (landscaping) is on a contract HERE. */
   history?: number[] | null,
+  /** The same month last year — a revenue line is held only to an EXTREME
+   *  swing against it. */
+  lastYearSameMonth?: number | null,
 ): string[] {
   if (role === "capital") return [];
+  if (role === "revenue" || role === "reimbursement") {
+    // RENT IS JUDGED BY THE RENT ROLL, NOT BY LAST YEAR (owner, 12/2026: "with
+    // rents that is going to happen since tenancy changes and there are
+    // escalations … if the rent looks wrong given our current tenancy … call
+    // that out"). A line the rent roll bills (base rent, CAM, RET, other) is
+    // judged by its billing check — the "!" when a suite does not tie — and no
+    // revenue line is flagged for ordinary year-over-year movement. The one
+    // exception (owner: "sometimes it is good to compare to this period last
+    // year for extreme outliers"): an EXTREME swing, half the line or more and
+    // $5,000+, is still a "?".
+    const extreme = extremeYoyReason(periodActual, lastYearSameMonth);
+    if (basisForLine(line.label, line.mask)) return extreme ? [extreme] : [];
+    baseFlags = baseFlags.filter((f) => !/same month last year$/.test(f));
+    if (extreme) baseFlags = [...baseFlags, extreme];
+  }
   if (!meetsFlagFloor(periodVariance, line, history)) return [];
   if (isSnowLine(line) && !SNOW_SEASON.has(period)) {
     // A mis-coded snow charge is worth seeing, but the same floor applies —

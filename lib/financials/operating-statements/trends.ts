@@ -34,11 +34,47 @@ export function yoyAnomaly(thisYear: number | null, lastYear: number | null): bo
   return Math.abs(lastYear) < 1 ? true : diff / Math.abs(lastYear) > 0.4;
 }
 
-/** Human-readable reasons a line is worth a look this month. */
+const dollars = (n: number) => `${n < 0 ? "-" : ""}$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
+
+/**
+ * An EXTREME swing against the same month last year — the one comparison a
+ * rent line is still held to (owner, 12/2026: "sometimes it is good to compare
+ * to this period last year for extreme outliers"). Escalations and turnover
+ * move rent every year, so the ordinary 40% / $500 test is noise there; half
+ * the line gone or doubled, by $5,000 or more, is not.
+ */
+export const EXTREME_YOY_DOLLARS = 5_000;
+export const EXTREME_YOY_SHARE = 0.5;
+export function extremeYoyReason(thisYear: number | null | undefined, lastYear: number | null | undefined): string | null {
+  if (thisYear == null || lastYear == null) return null;
+  const diff = thisYear - lastYear;
+  if (Math.abs(diff) < EXTREME_YOY_DOLLARS) return null;
+  if (Math.abs(lastYear) >= 1 && Math.abs(diff) / Math.abs(lastYear) < EXTREME_YOY_SHARE) return null;
+  const pct = Math.abs(lastYear) >= 1 ? ` (${diff > 0 ? "+" : "-"}${Math.round((Math.abs(diff) / Math.abs(lastYear)) * 100)}%)` : "";
+  return `Extreme swing: ${dollars(thisYear)} vs ${dollars(lastYear)} the same month last year${pct}`;
+}
+
+/**
+ * Reasons a line is worth a look this month — SPECIFIC, with the figures
+ * (owner, 12/2026: "more intuitive and advanced and specific … so i dont get
+ * overwhelmed"). "Jumped: $28,350 vs ~$590 a month before" says what to look
+ * at; "amount differs sharply from recent months" sent someone to the GL to
+ * find out.
+ */
 export function trendFlags(amounts: number[], counts: number[], thisYearSameMonth: number | null = null, lastYearSameMonth: number | null = null): string[] {
   const out: string[] = [];
-  if (amountAnomaly(amounts)) out.push("amount differs sharply from recent months");
-  if (countAnomaly(counts)) out.push("transaction count differs from recent months");
-  if (yoyAnomaly(thisYearSameMonth, lastYearSameMonth)) out.push("differs from the same month last year");
+  if (amountAnomaly(amounts)) {
+    const last = amounts[amounts.length - 1];
+    const prior = amounts.slice(0, -1);
+    const avg = prior.reduce((x, y) => x + y, 0) / prior.length;
+    out.push(`${last > avg ? "Jumped" : "Dropped"}: ${dollars(last)} vs ~${dollars(avg)} a month before`);
+  }
+  if (countAnomaly(counts)) {
+    const prior = counts[0], last = counts[counts.length - 1];
+    out.push(`${last} charge${last === 1 ? "" : "s"} this month vs ${prior} every month before — ${last < prior ? "a bill missing?" : "billed twice?"}`);
+  }
+  if (yoyAnomaly(thisYearSameMonth, lastYearSameMonth)) {
+    out.push(`${dollars(thisYearSameMonth!)} vs ${dollars(lastYearSameMonth!)} the same month last year`);
+  }
   return out;
 }
