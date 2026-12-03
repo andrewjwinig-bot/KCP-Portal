@@ -59,6 +59,7 @@ import {
   markPendingFinalized,
   listPendingSends,
 } from "./pendingSendStore";
+import { sendOutliers, outlierSummary, type SendOutliers } from "./outliers";
 import { saveInvoiceArchive, getInvoiceArchive, type RebuildCheck } from "./invoiceArchive";
 import { listAllocationRuns } from "./runStore";
 import { periodKey } from "@/lib/invoicing/unsent";
@@ -945,6 +946,9 @@ export type SendPreview = {
   /** The send's own month(s) with almost no entries of their own — probably
    *  not posted yet. */
   thin: { month: string; entries: number }[];
+  /** Invoices far above their building's usual, and a send far bigger than
+   *  usual (`outliers.ts`) — named on the confirm; they hold the auto-send. */
+  outliers: SendOutliers;
 };
 
 /** Dry run of `sendAllocation`: no mail, no ledger write, no send record. The
@@ -954,9 +958,11 @@ export async function previewAllocationSend(period: string): Promise<SendPreview
   if (pending?.sentAt) return { error: "already-sent" };
   const gl = await loadSendGl(period, pending);
   if (!gl) return { error: "not-prepared" };
-  const res = computeMonths(gl, await getAllocLedger());
+  const ledger = await getAllocLedger();
+  const res = computeMonths(gl, ledger);
   if ("error" in res) return { error: res.error };
   const batches = [...res.months, ...(res.catchup ? [res.catchup] : [])];
+  const outliers = await outliersFor(period, res, ledger);
   const nothingToSend = res.months.length === 0 && !res.catchup;
   const txRows = nothingToSend ? [] : await sendTransactionRows(gl, res);
   const prior = res.catchup ? priorPeriodSummary(txRows) : [];
@@ -977,6 +983,7 @@ export async function previewAllocationSend(period: string): Promise<SendPreview
     prior,
     duplicates,
     thin,
+    outliers,
     label: billedOf(res).billedLabel,
   };
 }
@@ -1206,6 +1213,20 @@ function pendingBack(p: { summary: { byProperty: { code: string; name: string; a
 
 export type AutoSendResult = { period: string; sent: boolean; held?: string; result?: SendResult };
 
+/** How this send compares with what each building is usually billed
+ *  (`outliers.ts`) — the sends already made are the record of normal. */
+async function outliersFor(
+  period: string,
+  res: { byProperty: { code: string; name: string; amount: number }[]; months: { statementMonth: string }[] },
+  ledger: { billAllOnNextSend?: boolean },
+): Promise<SendOutliers> {
+  const history = (await listPendingSends().catch(() => []))
+    .filter((p) => p.source === "allocated" && p.sentAt && p.period !== period && p.summary?.byProperty?.length)
+    .map((p) => ({ period: p.period, sentAt: p.sentAt as string, byProperty: p.summary.byProperty ?? [] }));
+  const december = !!ledger.billAllOnNextSend || res.months.some((m) => isYearEndMonth(m.statementMonth));
+  return sendOutliers(res.byProperty, history, { december });
+}
+
 export async function autoSendAllocation(period: string, by?: string | null): Promise<AutoSendResult> {
   const pending = await getPendingSend("allocated", period);
   if (!pending) return { period, sent: false, held: "nothing staged" };
@@ -1219,7 +1240,8 @@ export async function autoSendAllocation(period: string, by?: string | null): Pr
   // not the routine import — hold it for a person (owner, 10/19/26).
   {
     const gl = await loadSendGl(period, pending);
-    const c = gl ? computeMonths(gl, await getAllocLedger()) : null;
+    const ledger = await getAllocLedger();
+    const c = gl ? computeMonths(gl, ledger) : null;
     if (c && !("error" in c) && c.months.length > 1) {
       return { period, sent: false, held: `bills ${c.months.length} new months (${c.months.map((m) => m.statementMonth).join(", ")}) — review and send` };
     }
@@ -1237,6 +1259,12 @@ export async function autoSendAllocation(period: string, by?: string | null): Pr
     if (c && !("error" in c) && c.catchup) {
       const months = [...new Set(c.catchup.sourceMonths ?? [])].sort().map(shortMonth).join(", ");
       return { period, sent: false, held: `includes $${Math.round(c.catchup.total).toLocaleString()} of prior-period charges (${months}) — review and send` };
+    }
+    // AN INVOICE WAY OFF ITS BUILDING'S NORMAL (owner, 12/3/26: "flag specific
+    // ones that look way way way off") — whatever the cause.
+    if (c && !("error" in c)) {
+      const off = outlierSummary(await outliersFor(period, c, ledger));
+      if (off) return { period, sent: false, held: `${off} — review and send` };
     }
   }
   const result = await sendAllocation(period, by ? `${by} (auto)` : "Auto-sent on GL import");

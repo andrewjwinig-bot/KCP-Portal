@@ -62,6 +62,8 @@ type SendPreview = {
   prior?: { month: string; accountCode: string; accountName: string; amount: number; count: number }[];
   duplicates?: { date: string; accountCode: string; description: string; ref: string; amount: number; note: string }[];
   thin?: { month: string; entries: number }[];
+  /** Invoices far above their building's usual; a send far bigger than usual. */
+  outliers?: { invoices: { code: string; name: string; amount: number; usual: number | null; reason: string }[]; batch: string[] };
 };
 
 /** A row's month (`YYYY-MM`) — a full-year send is keyed by its range. */
@@ -445,6 +447,16 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                     {confirm.preview.months.map((m) => `${m.label} ${money(m.total)}`).join(" · ")} — months already billed aren&rsquo;t billed again; only charges posted to them since are.
                   </div>
                 )}
+                {(!!confirm.preview.outliers?.invoices.length || !!confirm.preview.outliers?.batch.length) && (
+                  <div style={{ padding: "12px 18px 0" }}>
+                    <StatusBanner compact tone="danger"
+                      title={confirm.preview.outliers!.invoices.length
+                        ? `${confirm.preview.outliers!.invoices.length} invoice${confirm.preview.outliers!.invoices.length === 1 ? "" : "s"} far above normal — check before sending`
+                        : "Bigger than a usual send — check before sending"}>
+                      {[...confirm.preview.outliers!.batch, ...confirm.preview.outliers!.invoices.map((i) => `${i.code} ${i.name || propName(i.code)}: ${i.reason}`)].join("; ")}.
+                    </StatusBanner>
+                  </div>
+                )}
                 {!!confirm.preview.duplicates?.length && (
                   <div style={{ padding: "12px 18px 0" }}>
                     <StatusBanner compact tone="danger" title={`${confirm.preview.duplicates.length} possibly billed twice — same ref and amount elsewhere in the GL`}>
@@ -489,7 +501,13 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                       {confirm.preview.byProperty.map((b) => (
                         <tr key={b.code}>
                           <td style={tdL}><code style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: "var(--brand)", marginRight: 6 }}>{b.code}</code>{b.name || propName(b.code)}</td>
-                          <td style={td}>{money(b.amount)}</td>
+                          <td style={td}>
+                            {money(b.amount)}
+                            {(() => {
+                              const off = confirm.preview!.outliers?.invoices.find((i) => i.code === b.code);
+                              return off ? <div className="small" style={{ color: "var(--c-b42318)", fontWeight: 700 }}>{off.usual ? `usually ~${money(off.usual)}` : "no history"}</div> : null;
+                            })()}
+                          </td>
                         </tr>
                       ))}
                       <tr style={{ fontWeight: 800 }}>
