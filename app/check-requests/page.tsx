@@ -22,6 +22,7 @@ import { propertyLabel } from "@/app/components/HeaderSelect";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import { pickInto } from "@/app/components/pickFiles";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
+import { possibleDuplicates } from "@/lib/checkRequests/duplicates";
 import { nextRequestNumber, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestLine, type Vendor } from "@/lib/checkRequests/types";
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
@@ -173,12 +174,22 @@ export default function CheckRequestsPage() {
   }
 
   const [sort, setSort] = useState<Sort<SortKey>>({ key: "date", dir: -1 });
+  // Every request compared against every other (owner: "its hard for me to
+  // know if its like right or not") — the banner says the answer either way.
+  const dupGroups = useMemo(() => possibleDuplicates(list ?? []), [list]);
+  const dupOf = useMemo(() => {
+    const m = new Map<string, { group: number; reason: string }>();
+    dupGroups.forEach((g, i) => g.ids.forEach((id) => m.set(id, { group: i, reason: g.reason })));
+    return m;
+  }, [dupGroups]);
+  const [onlyDups, setOnlyDups] = useState(false);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!list) return [];
     const etDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
     const min = Number(fMin.replace(/[$,]/g, "")), max = Number(fMax.replace(/[$,]/g, ""));
     const out = list.filter((r) => {
+      if (onlyDups && !dupOf.has(r.id)) return false;
       if (fStatus && statusOf(r) !== fStatus) return false;
       if (fEntity && r.entity !== fEntity) return false;
       if (fBy && (r.preparedBy ?? "") !== fBy) return false;
@@ -200,12 +211,13 @@ export default function CheckRequestsPage() {
         case "by": return (r.preparedBy ?? "").toLowerCase();
       }
     };
+    if (onlyDups) return out.sort((a, b) => dupOf.get(a.id)!.group - dupOf.get(b.id)!.group || a.createdAt.localeCompare(b.createdAt));
     return out.sort((a, b) => {
       const x = val(a), y = val(b);
       const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
       return c * sort.dir || b.createdAt.localeCompare(a.createdAt);
     });
-  }, [list, search, fStatus, fEntity, fBy, fFrom, fTo, fMin, fMax, sort]);
+  }, [list, search, fStatus, fEntity, fBy, fFrom, fTo, fMin, fMax, sort, onlyDups, dupOf]);
   const activeFilters = [fStatus, fEntity, fBy, fFrom || fTo, fMin.trim() || fMax.trim()].filter(Boolean).length;
   const submitters = useMemo(() => [...new Set((list ?? []).map((r) => r.preparedBy ?? "").filter(Boolean))].sort(), [list]);
   const header = (
@@ -293,6 +305,15 @@ export default function CheckRequestsPage() {
         </StatusBanner>
       )}
 
+      {list.length > 0 && (dupGroups.length === 0
+        ? <StatusBanner tone="success" title="No duplicates">
+            All {list.length} requests checked — no two share a vendor and amount with the same invoice number or within a week of each other.
+          </StatusBanner>
+        : <StatusBanner tone="warning" title={`${dupGroups.length} possible duplicate${dupGroups.length === 1 ? "" : "s"} to review`}
+            actions={<button type="button" className="btn sm" onClick={() => setOnlyDups((v) => !v)}>{onlyDups ? "Show all requests" : "Show them"}</button>}>
+            {dupGroups.reduce((n, g) => n + g.ids.length, 0)} of {list.length} requests share a vendor and amount with another request — same invoice number or within a week.
+          </StatusBanner>)}
+
       <div className="card" style={{ padding: 0, overflowX: "auto" }}>
         <div style={{ padding: "12px 16px", borderBottom: "1px solid var(--border)", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <input type="search" placeholder="Search vendor, request #, invoice, account, description…" value={search}
@@ -317,12 +338,16 @@ export default function CheckRequestsPage() {
                 <SortTh k="description" sort={sort} setSort={setSort} left>Description</SortTh>
                 <SortTh k="total" sort={sort} setSort={setSort} firstDir={-1}>Total</SortTh>
                 <SortTh k="by" sort={sort} setSort={setSort} left>By</SortTh>
-                <th style={th} aria-label="PDF" />
               </tr>
             </thead>
             <tbody>
               {shown.map((r) => (
-                <tr key={r.id} className="task-row" style={{ cursor: "pointer" }} onClick={() => setEditing(r)}>
+                <tr key={r.id} className="task-row" style={{ cursor: "pointer" }}
+                  // A past or sent request is locked — it is the record — so a click
+                  // opens its PDF; an unsent one opens to edit (owner).
+                  onClick={() => statusOf(r) === "pending"
+                    ? setEditing(r)
+                    : window.open(`/api/check-requests?id=${encodeURIComponent(r.id)}&pdf=1`, "_blank", "noopener,noreferrer")}>
                   <td style={{ ...tdL, width: "1%", whiteSpace: "nowrap" }}>
                     <RequestNo n={r.number} />
                     <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 2 }}>{day(r.createdAt)}</div>
@@ -332,15 +357,12 @@ export default function CheckRequestsPage() {
                     <div style={{ fontWeight: 600 }}>{propertyLabel(r.entity, r.entityName)}</div>
                     <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{r.vendorCode ? `${r.vendorCode} · ${r.vendorName}` : r.vendorName}</div>
                   </td>
-                  <td style={{ ...tdL, whiteSpace: "normal" }}>{r.purpose || "—"}</td>
+                  <td style={{ ...tdL, whiteSpace: "normal" }}>
+                    {r.purpose || "—"}
+                    {dupOf.has(r.id) && <div style={{ color: "var(--amber-text, #B54708)", fontSize: "var(--fs-13)", display: "flex", gap: 4, alignItems: "center", marginTop: 2 }}><TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> Possible duplicate · {dupOf.get(r.id)!.reason}</div>}
+                  </td>
                   <td style={td}>{cell(r.total)}</td>
                   <td style={{ ...tdL, width: "1%", whiteSpace: "nowrap" }}>{r.preparedBy ?? "—"}</td>
-                  <td style={{ ...td, width: "1%", whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
-                    <a className="btn sm icon-tip" href={`/api/check-requests?id=${encodeURIComponent(r.id)}&pdf=1`} target="_blank" rel="noopener noreferrer"
-                      aria-label="View PDF" data-tip="View PDF">
-                      <FileText {...ICON} aria-hidden />
-                    </a>
-                  </td>
                 </tr>
               ))}
             </tbody>
