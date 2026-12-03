@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { get as getBlob, del as delBlob } from "@vercel/blob";
+import { isGlUploadUrl } from "@/lib/financials/operating-statements/glUpload";
 import * as XLSX from "xlsx";
 import { parseGeneralLedgerMonthly, parseGeneralLedgerByYear, summaryForPeriod, reconcileGl, isDetailedGl, type GlReconciliation } from "@/lib/financials/operating-statements/glParser";
 import { splitPall, headerCode, activityCodes, placeSections, sectionAsFile, balancesThrough, type PallSplit } from "@/lib/financials/operating-statements/pallSplit";
@@ -465,7 +467,20 @@ async function importPostingReport(
 export async function POST(req: Request) {
   try {
     const form = await req.formData();
-    const file = form.get("file");
+    let file = form.get("file");
+    // A file too big for the request (a year-to-date PALL, ~17 MB) was put in
+    // Blob by the browser first; read it from there, then remove it.
+    const blobUrl = form.get("blobUrl");
+    if (!(file instanceof File) && isGlUploadUrl(blobUrl)) {
+      const r = await getBlob(blobUrl, { access: "private", useCache: false }).catch(() => null);
+      if (!r || r.statusCode !== 200 || !r.stream) {
+        return NextResponse.json({ error: "Couldn't read the uploaded file back from storage — try the import again." }, { status: 502 });
+      }
+      const bytes = Buffer.from(await new Response(r.stream).arrayBuffer());
+      await delBlob(blobUrl).catch(() => {});
+      const nameRaw = form.get("fileName");
+      file = new File([bytes], typeof nameRaw === "string" && nameRaw ? nameRaw : "General Ledger.xls");
+    }
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "Missing file" }, { status: 400 });
     }

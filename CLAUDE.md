@@ -2847,7 +2847,7 @@ two sections on one property, leaves a section UNPLACED and reported. Each
 placed section is laid out as its own file (`sectionAsFile`) and runs the
 one-property import (`importGlRows` in the route), so ties-out, the 2000
 Allocated send and the 9510 quarterly CAM all fire as before. The report lists
-sections not identified and monthly statements NOT IN THE FILE. Pinned by `pallSplit.test.ts`. **The G&A ledger is 2000, or a GL
+sections not identified and monthly statements NOT IN THE FILE. Pinned by `pallSplit.test.ts`. **A GL over 4 MB goes STRAIGHT TO BLOB from the browser** (owner, 12/2026: a Jan–Nov PALL ran 17 MB; `glUpload.ts`, `…/operating-statements/blob-upload`): the page uploads it to `gl-uploads/`, posts `blobUrl` + `fileName` instead of the file, and the import reads it back and deletes it (`isGlUploadUrl`; never backed up). **The G&A ledger is 2000, or a GL
 carrying 10+ -9301/-9302/-9303 accounts** (`ALLOC_LEDGER_MIN_ACCOUNTS`): 4500
 carries two -9301 lines, and "any one" read Gray's Ferry as the G&A ledger and
 staged an allocation from its books.
