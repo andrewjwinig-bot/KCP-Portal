@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { get as getBlob, del as delBlob } from "@vercel/blob";
 import { isGlUploadUrl } from "@/lib/financials/operating-statements/glUpload";
 import * as XLSX from "xlsx";
+import { allSheetRows } from "@/lib/excel/sheetRows";
 import { parseGeneralLedgerMonthly, parseGeneralLedgerByYear, summaryForPeriod, reconcileGl, isDetailedGl, type GlReconciliation } from "@/lib/financials/operating-statements/glParser";
 import { splitPall, headerCode, activityCodes, placeSections, sectionAsFile, balancesThrough, type PallSplit } from "@/lib/financials/operating-statements/pallSplit";
 import { loadMappings } from "@/lib/financials/operating-statements/mappingStore";
@@ -508,7 +509,9 @@ export async function POST(req: Request) {
     // EVERY sheet, in order: an .xls sheet stops at 65,536 rows, so a long
     // export (an 11-month PALL) runs on onto Sheet2, Sheet3… — reading the
     // first alone dropped every property after Building 7 (12/3/26).
-    const rows = wb.SheetNames.flatMap((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }) as (string | number | null)[][]);
+    // Each from A1 (allSheetRows): a continuation sheet with an empty column A
+    // came back shifted one column left and its properties went unplaced.
+    const rows = allSheetRows<string | number | null>(wb, { raw: true, defval: null });
 
     // A Skyline "Posting Report" is an interim journal feed between full GL
     // uploads — parse it and store per-property deltas rather than a full GL.

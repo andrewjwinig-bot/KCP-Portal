@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { allSheetRows } from "@/lib/excel/sheetRows";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -344,11 +345,10 @@ function buildAccountTotals(transactions: GLTransaction[]): Map<string, GLAccoun
 export function parseGLExcel(buffer: ArrayBuffer): GLParseResult {
   const wb = XLSX.read(new Uint8Array(buffer), { type: "array", cellDates: false });
   // Every sheet, in order — a long .xls runs past 65,536 rows onto Sheet2.
-  const rows: unknown[][] = wb.SheetNames.flatMap((n) => (XLSX.utils.sheet_to_json(wb.Sheets[n], {
-    header: 1,
-    defval: "",
-    raw: true,
-  }) as unknown[][]).map((r) => (r as unknown[]).map((c) => (c == null ? "" : c))));
+  // Each sheet from A1 (allSheetRows) — a continuation sheet read from its own
+  // range came back a column to the left.
+  const rows: unknown[][] = allSheetRows<unknown>(wb, { defval: "", raw: true })
+    .map((r) => (r as unknown[]).map((c) => (c == null ? "" : c)));
 
   const period = extractPeriod(rows);
   const { periodText, periodEndDate, statementMonth } = period;
