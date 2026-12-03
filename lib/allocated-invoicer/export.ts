@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { monthName, priorPeriodSummary, type TxRow } from "./transactions";
 
 // ─── Number formats ──────────────────────────────────────────────────────────
 // Whole-dollar accounting: comma thousands, no decimals, negatives in parens.
@@ -37,6 +38,9 @@ export type BuildAllocExportArgs = {
   rows: AllocExportRow[];
   propertyOrder: { id: string; name: string }[];
   accountCodes: string[];  // ordered list of all account codes in the data
+  /** Every 2000 transaction this send allocates (`transactions.ts`) — the
+   *  Transactions tab. Prior-period entries are called out on every row. */
+  transactions?: TxRow[];
 };
 
 // ─── Builder ─────────────────────────────────────────────────────────────────
@@ -176,8 +180,78 @@ export function buildAllocExportXlsx(args: BuildAllocExportArgs): Blob {
   ];
   XLSX.utils.book_append_sheet(wb, summarySheet, "Summary");
 
+  if (args.transactions) appendTransactionsSheet(wb, args.transactions);
+
   const wbout = XLSX.write(wb, { bookType: "xlsx", type: "array" });
   return new Blob([wbout], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
+}
+
+/** The Transactions tab on its own — for a send already made, or a staged one. */
+export function buildTransactionsXlsx(rows: TxRow[]): Blob {
+  registerFormats();
+  const wb = XLSX.utils.book_new();
+  appendTransactionsSheet(wb, rows);
+  const out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+  return new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
+// ── Sheet 3: Transactions ──────────────────────────────────────────────────
+// Every 2000 G&A entry the send allocates (owner, 12/3/26). Prior-period
+// entries — posted to a month already billed — lead the tab, under a box that
+// totals them by month and account, and every one says so in its Status cell.
+// (SheetJS community cannot colour a cell, so the call-out is in words.)
+function appendTransactionsSheet(wb: XLSX.WorkBook, rows: TxRow[]): void {
+  const prior = rows.filter((r) => r.status !== "this-month");
+  const current = rows.filter((r) => r.status === "this-month");
+  const aoa: (string | number | null)[][] = [];
+  const moneyCells: string[] = [];
+  const push = (r: (string | number | null)[]) => { aoa.push(r); };
+
+  if (prior.length) {
+    const total = Math.round(prior.reduce((s, r) => s + r.amount, 0) * 100) / 100;
+    push([`*** PRIOR-PERIOD ENTRIES: ${prior.length} entries posted to months ALREADY BILLED, net $${total.toLocaleString("en-US", { minimumFractionDigits: 2 })} — billed on this send as TRUE-UP (TU) invoices ***`]);
+    push(["Month", "Account", "Account Name", "Entries", "Net Change"]);
+    for (const s of priorPeriodSummary(rows)) {
+      push([monthName(s.month), s.accountCode, s.accountName, s.count, s.amount]);
+      moneyCells.push(`E${aoa.length}`);
+    }
+    push([]);
+  } else {
+    push(["No prior-period entries — every entry below is dated in this send's month."]);
+    push([]);
+  }
+
+  const header = ["Status", "Month", "Date", "Account", "Account Name", "Suffix", "Jrn", "Ref", "Description", "Amount"];
+  const section = (title: string, list: TxRow[]) => {
+    if (!list.length) return;
+    push([title]);
+    push(header);
+    const first = aoa.length + 1;
+    for (const r of list) {
+      push([r.note, monthName(r.month), r.date, r.accountCode, r.accountName, r.suffix, r.jrn, r.ref, r.description, r.amount]);
+      moneyCells.push(`J${aoa.length}`);
+    }
+    const last = aoa.length;
+    push(["", "", "", "", "", "", "", "", "Total", null]);
+    const totalRow = aoa.length;
+    const cached = Math.round(list.reduce((s, r) => s + r.amount, 0) * 100) / 100;
+    (aoa as unknown[])[totalRow - 1] = ["", "", "", "", "", "", "", "", "Total", { f: `SUM(J${first}:J${last})`, v: cached }];
+    moneyCells.push(`J${totalRow}`);
+    push([]);
+  };
+  section("PRIOR-PERIOD ENTRIES (months already billed)", prior);
+  section("THIS SEND'S MONTH", current);
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa.map((r) => r.map((c) => (c && typeof c === "object" ? null : c))));
+  aoa.forEach((r, i) => r.forEach((c, j) => {
+    if (c && typeof c === "object" && "f" in (c as object)) {
+      const o = c as unknown as { f: string; v: number };
+      ws[XLSX.utils.encode_cell({ r: i, c: j })] = { t: "n", f: o.f, v: o.v };
+    }
+  }));
+  for (const a of moneyCells) { const cell = ws[a] as XLSX.CellObject | undefined; if (cell) cell.z = '#,##0.00;(#,##0.00);"-"'; }
+  ws["!cols"] = [{ wch: 62 }, { wch: 15 }, { wch: 11 }, { wch: 12 }, { wch: 30 }, { wch: 7 }, { wch: 6 }, { wch: 12 }, { wch: 44 }, { wch: 14 }];
+  XLSX.utils.book_append_sheet(wb, ws, "Transactions");
 }

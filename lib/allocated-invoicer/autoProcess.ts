@@ -47,7 +47,7 @@ import {
 import { getAllocLedger, saveAllocLedger } from "./carryoverStore";
 import { reconcileAllocation } from "./tieOut";
 import { recordAllocationRun } from "./runStore";
-import { buildAllocExportXlsx, type AllocExportRow } from "./export";
+import { buildAllocExportXlsx, buildTransactionsXlsx, type AllocExportRow } from "./export";
 import { ALLOC_VENDOR_CODE, buildAllocInvoicePdf, makeAllocInvoiceId, type AllocLineItem } from "./invoice";
 import JSZip from "jszip";
 import { reportAlreadySent, markReportSent } from "@/lib/invoicing/reportSent";
@@ -69,6 +69,8 @@ import { deliverInvoicesToAvid, type AvidInvoicePdf } from "@/lib/invoicing/avid
 import { sendApRegister, type RegisterRow, type HeldRow } from "@/lib/invoicing/apRegister";
 import { totalsKey } from "./sharedOffice";
 import { withSharedOfficeLoaded } from "./sharedOfficeLoad";
+import { transactionRows, toSnap, priorPeriodSummary, type TxRow } from "./transactions";
+import { getBilledSnapshots, saveBilledSnapshot } from "./billedTxStore";
 
 // Invoices go to AP (Avid) for processing; the team summary ccs Drew + Harry
 // (matching CC & Payroll for one consistent recipient set across all flows).
@@ -276,6 +278,8 @@ export type MonthsResult = {
   total: number;
   /** Total invoices across all months + catch-up. */
   invoiceCount: number;
+  /** Months already billed whose allocation changed → the base accounts that moved. */
+  lateBases: Record<string, string[]>;
 };
 
 function monthLabel(ym: string): string {
@@ -286,7 +290,7 @@ function monthLabel(ym: string): string {
 
 /** Build the supplemental catch-up allocation from accumulated per-account deltas,
  *  billed against the held balance after the fresh months. Null when empty. */
-type CatchupEntry = { name: string; delta: number; suffix: "9301" | "9302" | "9303" };
+type CatchupEntry = { name: string; delta: number; suffix: "9301" | "9302" | "9303"; pct?: number };
 function buildCatchup(
   catchup: Map<string, Map<string, CatchupEntry>>,
   sourceMonths: string[],
@@ -304,11 +308,19 @@ function buildCatchup(
   const expenses: MonthExpense[] = [];
   for (const [pid, cm] of catchup) {
     const decs: DecAcct[] = [];
+    // NETTED PER PROPERTY (owner, 12/3/26): a charge reclassed from one 2000
+    // account to another is a decrease on one and an increase on the other —
+    // billing the increase alone bills it twice. The property's true-up is the
+    // SUM of every account's change (plus what it holds on them), billed whole
+    // or held whole.
+    const net = round2([...cm].reduce((s, [base, c]) => s + c.delta + (ledger.balances[pid]?.accounts?.[base]?.heldTotal ?? 0), 0));
+    const billProp = yearEnd ? net > 0 : net >= threshold;
     for (const [base, c] of cm) {
       const prior = round2(ledger.balances[pid]?.accounts?.[base]?.heldTotal ?? 0);
       const accrued = round2(c.delta + prior);
-      const billed = yearEnd || accrued >= threshold;
-      const row: AllocExportRow = { propertyId: pid, propertyName: propName(pid), accountCode: base, accountName: c.name, accountSuffix: c.suffix, grossAmount: c.delta, allocPct: 0, allocAmount: c.delta };
+      const billed = billProp;
+      const pct = c.pct && c.pct > 0 ? c.pct : 0;
+      const row: AllocExportRow = { propertyId: pid, propertyName: propName(pid), accountCode: base, accountName: c.name, accountSuffix: c.suffix, grossAmount: pct ? round2(c.delta / pct) : c.delta, allocPct: pct || 1, allocAmount: c.delta };
       rows.push(row);
       decs.push({ base, name: c.name, thisMonth: c.delta, prior, accrued, billed, rows: [row] });
       if (billed) billingTotals.set(pid, round2((billingTotals.get(pid) ?? 0) + accrued));
@@ -350,6 +362,7 @@ export function computeMonths(gl: GLParseResult, ledger: CarryoverLedger, thresh
   const recognizedUpdates: RecognizedUpdate[] = [];
   const catchup = new Map<string, Map<string, CatchupEntry>>();
   const catchupMonths = new Set<string>();
+  const lateBases: Record<string, string[]> = {};
   const nowISO = new Date().toISOString();
 
   // NEVER BILL A MONTH OLDER THAN THE NEWEST ONE ALREADY BILLED (owner,
@@ -391,8 +404,10 @@ export function computeMonths(gl: GLParseResult, ledger: CarryoverLedger, thresh
           hasDelta = true;
           if (!catchup.has(pid)) catchup.set(pid, new Map());
           const cm = catchup.get(pid)!;
-          const cur: CatchupEntry = cm.get(base) ?? { name: g.name, delta: 0, suffix: (g.rows[0]?.accountSuffix ?? "9301") };
+          const cur: CatchupEntry = cm.get(base) ?? { name: g.name, delta: 0, suffix: (g.rows[0]?.accountSuffix ?? "9301"), pct: g.rows.length === 1 ? g.rows[0].allocPct : 0 };
+          if (cur.pct && !(g.rows.length === 1 && g.rows[0].allocPct === cur.pct)) cur.pct = 0;
           cur.delta = round2(cur.delta + delta);
+          (lateBases[month] ??= []).includes(base) || lateBases[month].push(base);
           cur.name = g.name;
           cm.set(base, cur);
           catchupMonths.add(month);
@@ -417,7 +432,7 @@ export function computeMonths(gl: GLParseResult, ledger: CarryoverLedger, thresh
   }
   const byProperty = [...map.values()].filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount);
   const total = round2(byProperty.reduce((s, x) => s + x.amount, 0));
-  return { months, catchup: catchupResult, skipped, recognizedUpdates, byProperty, total, invoiceCount };
+  return { months, catchup: catchupResult, skipped, recognizedUpdates, byProperty, total, invoiceCount, lateBases };
 }
 
 // Build one month's per-property invoice PDFs as individual buffers (one per
@@ -484,6 +499,68 @@ async function buildMonthInvoices(c: ComputedAllocation, prefix: string, opts: {
     } catch { /* skip a bad PDF, keep the rest */ }
   }
   return out;
+}
+
+/** The Transactions tab for a send: its new month(s) whole, and every
+ *  prior-period entry the true-up bills (named exactly where a snapshot of
+ *  the billed month exists, else by the accounts that changed). */
+export async function sendTransactionRows(gl: GLParseResult, res: MonthsResult): Promise<TxRow[]> {
+  const parts = new Map(splitIntoMonths(gl).map((p) => [p.statementMonth, p]));
+  const lateMonths = Object.keys(res.lateBases ?? {});
+  const snapshots = await getBilledSnapshots(lateMonths);
+  return transactionRows({
+    fresh: res.months.map((m) => ({ month: m.statementMonth, transactions: (parts.get(m.statementMonth)?.transactions ?? []).map(toSnap) })),
+    late: lateMonths.map((m) => ({ month: m, transactions: (parts.get(m)?.transactions ?? []).map(toSnap), changedBases: res.lateBases[m] })),
+    snapshots,
+  });
+}
+
+/** The Transactions workbook for a staged or SENT allocated period. A staged
+ *  one is exactly what its send would bill. A sent one is rebuilt from its
+ *  stashed GL: its new month(s) whole, and every entry dated in the months
+ *  its late charges covered (read off the send's label), flagged. */
+export async function transactionsWorkbook(period: string): Promise<{ buffer: Buffer; fileName: string } | { error: string }> {
+  const r = await transactionsFor(period);
+  if ("error" in r) return r;
+  const blob = buildTransactionsXlsx(r.rows);
+  return { buffer: Buffer.from(await blob.arrayBuffer()), fileName: `${period} - Allocated Transactions.xlsx` };
+}
+
+/** The charges a staged or sent allocated period allocates (see `transactionsWorkbook`). */
+export async function transactionsFor(period: string): Promise<{ rows: TxRow[] } | { error: string }> {
+  const pending = await getPendingSend("allocated", period);
+  const gl = await loadSendGl(period, pending);
+  if (!gl) return { error: "not-prepared" };
+  let rows: TxRow[];
+  if (!pending?.sentAt) {
+    const res = computeMonths(gl, await getAllocLedger());
+    if ("error" in res) return { error: res.error };
+    rows = await sendTransactionRows(gl, res);
+  } else {
+    const parts = splitIntoMonths(gl);
+    const fresh = new Set(pending.billedMonths ?? []);
+    const lateText = (pending.billedLabel ?? "").match(/late charges \(([^)]*)\)/i)?.[1] ?? "";
+    const lateShort = new Set(lateText.split(/,\s*/).map((x) => x.trim().split(" ")[0]).filter(Boolean));
+    const late = parts.filter((p) => !fresh.has(p.statementMonth) && lateShort.has(shortMonth(p.statementMonth)));
+    rows = transactionRows({
+      fresh: parts.filter((p) => fresh.has(p.statementMonth)).map((p) => ({ month: p.statementMonth, transactions: p.transactions.map(toSnap) })),
+      late: late.map((p) => ({ month: p.statementMonth, transactions: p.transactions.map(toSnap), changedBases: [...new Set(p.transactions.map((t) => baseAccountCode(t.accountCode)))] })),
+      snapshots: {},
+      sentView: true,
+    });
+  }
+  return { rows };
+}
+
+async function saveSendSnapshots(gl: GLParseResult, res: MonthsResult, period: string): Promise<void> {
+  const parts = new Map(splitIntoMonths(gl).map((p) => [p.statementMonth, p]));
+  const months = [...res.months.map((m) => m.statementMonth), ...Object.keys(res.lateBases ?? {})];
+  const savedAt = new Date().toISOString();
+  for (const m of new Set(months)) {
+    const part = parts.get(m);
+    if (!part) continue;
+    await saveBilledSnapshot({ month: m, savedAt, period, tx: part.transactions.map(toSnap) });
+  }
 }
 
 /** Serialize a GLParseResult (its accountTotals Map → entries) for stashing a
@@ -649,6 +726,9 @@ export type SendPreview = {
   nothingToSend: boolean;
   /** What it bills, as it reads — "July 2026 + late charges (Jun)". */
   label: string;
+  /** Every prior-period entry the true-up bills, totalled by month + account
+   *  (`transactions.ts`) — named on the confirm before anyone sends. */
+  prior: { month: string; accountCode: string; accountName: string; amount: number; count: number }[];
 };
 
 /** Dry run of `sendAllocation`: no mail, no ledger write, no send record. The
@@ -662,6 +742,7 @@ export async function previewAllocationSend(period: string): Promise<SendPreview
   if ("error" in res) return { error: res.error };
   const batches = [...res.months, ...(res.catchup ? [res.catchup] : [])];
   const nothingToSend = res.months.length === 0 && !res.catchup;
+  const prior = res.catchup ? priorPeriodSummary(await sendTransactionRows(gl, res)) : [];
   // Nothing left to bill means the staged send is closed — record it as
   // FINALIZED (never sent) so the history stops offering a Send for it.
   if (nothingToSend && pending && !pending.finalizedAt) {
@@ -674,6 +755,7 @@ export async function previewAllocationSend(period: string): Promise<SendPreview
     invoiceCount: res.invoiceCount,
     months: batches.map((m) => ({ statementMonth: m.statementMonth, label: m.supplemental ? `Late charges (${[...new Set(m.sourceMonths ?? [])].sort().map(shortMonth).join(", ")})` : monthLabel(m.statementMonth), total: m.total, supplemental: !!m.supplemental })),
     nothingToSend,
+    prior,
     label: billedOf(res).billedLabel,
   };
 }
@@ -710,6 +792,7 @@ export async function sendAllocation(period: string, by?: string | null): Promis
     // Fresh months + the supplemental catch-up (late charges to already-finalized
     // months) send together.
     const batches = [...res.months, ...(res.catchup ? [res.catchup] : [])];
+    const txRows = await sendTransactionRows(gl, res);
     const multi = batches.length > 1;
     const nowISO = () => new Date().toISOString();
     // Build the invoice PDFs (no side effects yet — carryover is finalized only
@@ -728,7 +811,13 @@ export async function sendAllocation(period: string, by?: string | null): Promis
     try {
       const now = new Date();
       await markTaskComplete(now.getFullYear(), now.getMonth(), "m-alloc-exp", { at: now.toISOString(), source: "allocated" });
-      if (await reportAlreadySent("allocated", period)) {
+      if (pdfCount === 0) {
+        // Every change held under the hold — NOTHING goes to AvidXchange. The
+        // holds still commit to the ledger below, but this is not a send: no
+        // email, and it is recorded as finalized, never "sent" (a $0 "Late
+        // charges (Oct 2026) has been sent" headlined the page, 12/3/26).
+        delivered = true;
+      } else if (await reportAlreadySent("allocated", period)) {
         delivered = true; // already fully sent on a prior run
         // The register keeps its own record — sent now only if it never went.
         await sendApRegister({ source: "allocated", label: "Allocated Expenses", vendorCode: ALLOC_VENDOR_CODE, period, periodLabel: billedOf(res).billedLabel || period, rows: batches.flatMap(registerRows), held: heldRowsFor(batches), by }).catch(() => {});
@@ -746,6 +835,7 @@ export async function sendAllocation(period: string, by?: string | null): Promis
           periodText: gl.periodText || period, rows: allRows,
           propertyOrder: res.byProperty.map((b) => ({ id: b.code, name: b.name })),
           accountCodes,
+          transactions: txRows,
         });
         const summaryXlsx = Buffer.from(await summaryBlob.arrayBuffer());
         const result = await deliverInvoicesToAvid({
@@ -816,6 +906,9 @@ export async function sendAllocation(period: string, by?: string | null): Promis
         } catch { /* best-effort */ }
         try { led = applyCatchupToLedger(led, res.catchup.expenses, res.catchup.statementMonth, nowISO()).ledger; finalized = true; } catch { /* best-effort */ }
       }
+      // What each month billed, entry by entry, so the next true-up names the
+      // exact entries new to it (`transactions.ts`).
+      try { await saveSendSnapshots(gl, res, period); } catch (e) { console.error(`[allocated] ${period}: billed-entry snapshot not saved`, e); }
       // Persist the recognized baselines for EVERY month this GL touched (fresh,
       // legacy-backfilled, and catch-up), so a later re-import bills only new deltas.
       try { led = applyRecognized(led, res.recognizedUpdates, nowISO()); } catch { /* best-effort */ }
@@ -827,7 +920,10 @@ export async function sendAllocation(period: string, by?: string | null): Promis
         try { await saveAllocLedger(led); committed = true; } catch (e) { if (i === 2) console.error(`[allocated] ${period}: the ledger did not save — month left open`, e); }
       }
       if (!committed) throw new Error("ledger not saved");
-      try { await markPendingSent("allocated", period, by, billedOf(res)); } catch { /* best-effort */ }
+      try {
+        if (pdfCount === 0) await markPendingFinalized("allocated", period);
+        else await markPendingSent("allocated", period, by, billedOf(res));
+      } catch { /* best-effort */ }
       // Keep the PDFs exactly as sent — a finalized month can't be regenerated.
       try {
         await saveInvoiceArchive({
@@ -908,6 +1004,14 @@ export async function autoSendAllocation(period: string, by?: string | null): Pr
     const c = gl ? computeMonths(gl, await getAllocLedger()) : null;
     if (c && !("error" in c) && c.months.length > 1) {
       return { period, sent: false, held: `bills ${c.months.length} new months (${c.months.map((m) => m.statementMonth).join(", ")}) — review and send` };
+    }
+    // PRIOR-PERIOD CHARGES ARE NEVER SENT ON THEIR OWN (owner, 12/3/26: a YTD
+    // re-import after reclasses auto-billed $49K of May–Oct "late charges").
+    // A send carrying any is held; the confirm and the Transactions tab name
+    // every prior-period entry before a person sends it.
+    if (c && !("error" in c) && c.catchup) {
+      const months = [...new Set(c.catchup.sourceMonths ?? [])].sort().map(shortMonth).join(", ");
+      return { period, sent: false, held: `includes $${Math.round(c.catchup.total).toLocaleString()} of prior-period charges (${months}) — review and send` };
     }
   }
   const result = await sendAllocation(period, by ? `${by} (auto)` : "Auto-sent on GL import");

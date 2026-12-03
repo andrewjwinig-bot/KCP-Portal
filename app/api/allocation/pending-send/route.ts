@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { listPendingSends, getPendingSend } from "@/lib/allocated-invoicer/pendingSendStore";
-import { sendAllocation, previewAllocationSend } from "@/lib/allocated-invoicer/autoProcess";
+import { sendAllocation, previewAllocationSend, transactionsWorkbook, transactionsFor } from "@/lib/allocated-invoicer/autoProcess";
 import { SITE_COOKIE, verifySiteToken } from "@/lib/site-auth";
 import { ALL_USERS, USERS, type UserId } from "@/lib/users";
 
@@ -34,6 +34,22 @@ function slim(p: Awaited<ReturnType<typeof getPendingSend>>) {
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const period = url.searchParams.get("period");
+  // ?period=…&transactions=1 — every 2000 entry the period allocates, prior-
+  // period entries called out (a staged send, or one already sent).
+  if (period && url.searchParams.get("transactions") && url.searchParams.get("format") === "json") {
+    const r = await transactionsFor(period).catch((e) => ({ error: e instanceof Error ? e.message : "Failed" }));
+    if ("error" in r) return NextResponse.json({ error: sendError(r.error) }, { status: 404 });
+    return NextResponse.json(r);
+  }
+  if (period && url.searchParams.get("transactions")) {
+    const r = await transactionsWorkbook(period).catch((e) => ({ error: e instanceof Error ? e.message : "Failed" }));
+    if ("error" in r) return NextResponse.json({ error: sendError(r.error) }, { status: 404 });
+    return new NextResponse(new Uint8Array(r.buffer), { headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": `attachment; filename="${r.fileName}"`,
+      "Cache-Control": "no-store",
+    } });
+  }
   if (period && url.searchParams.get("preview")) {
     const r = await previewAllocationSend(period).catch((e) => ({ error: e instanceof Error ? e.message : "Preview failed" }));
     if ("error" in r) return NextResponse.json({ error: sendError(r.error) === "Failed to send the allocated invoices." ? r.error : sendError(r.error) }, { status: r.error === "not-prepared" ? 404 : 409 });

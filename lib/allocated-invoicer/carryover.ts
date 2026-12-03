@@ -126,6 +126,7 @@ export function applyCatchupToLedger(
   expenses: MonthExpense[],
   asOfMonth: string,
   nowISO: string,
+  threshold: number = CARRYOVER_THRESHOLD,
 ): { ledger: CarryoverLedger; decisions: ExpenseDecision[] } {
   const next: CarryoverLedger = {
     ...ledger,
@@ -136,12 +137,22 @@ export function applyCatchupToLedger(
     updatedAt: nowISO,
   };
   const decisions: ExpenseDecision[] = [];
+  // Netted per property, as the catch-up invoice is (`buildCatchup`): the
+  // property bills every account's change together, or holds them together.
+  const netByProp = new Map<string, number>();
+  for (const e of expenses) {
+    netByProp.set(e.propertyId, round2((netByProp.get(e.propertyId) ?? 0) + round2(e.amount) + priorForAccount(ledger, e.propertyId, e.accountCode)));
+  }
+  const propBilled = (pid: string) => {
+    const net = netByProp.get(pid) ?? 0;
+    return isYearEndMonth(asOfMonth) ? net > 0 : net >= threshold;
+  };
   for (const e of expenses) {
     const pid = e.propertyId, acct = e.accountCode;
     const thisMonth = round2(e.amount);
     const prior = priorForAccount(ledger, pid, acct);
     const accrued = round2(thisMonth + prior);
-    const billed = isAccountBilled(accrued, asOfMonth);
+    const billed = propBilled(pid);
     decisions.push({ propertyId: pid, accountCode: acct, accountName: e.accountName, thisMonth, prior, accrued, billed });
     if (!next.balances[pid]) next.balances[pid] = { propertyId: pid, accounts: {}, updatedAt: nowISO };
     if (billed) {
