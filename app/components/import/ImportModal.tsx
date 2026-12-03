@@ -1,5 +1,5 @@
 "use client";
-import { Check, X } from "lucide-react";
+import { Check, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
 
 // The shared import modal — two states of one surface:
 //   A) uploading ("thinking"): progress ring, shimmer status, live file list.
@@ -199,16 +199,27 @@ function ReportState({ run, done, failed, total, onClose, onDismissAutoExplain }
       </div>
 
       <div style={{ padding: "12px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
-        {rep?.unlocks?.map((u) => (
-          <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 12, border: "1px solid var(--ok-border)", background: "var(--ok-bg)", borderRadius: 12, padding: "12px 15px" }}>
-            <span style={{ width: 28, height: 28, borderRadius: 8, background: "var(--ok)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, flexShrink: 0 }}><Check size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} /></span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: "var(--fs-13-5)", fontWeight: 700, color: "var(--ok-head)" }}>{u.title}</div>
-              <div className="muted" style={{ fontSize: "var(--fs-12-5)" }}>{u.subtitle}</div>
-            </div>
-            <a href={u.href} className="btn primary" style={{ fontSize: "var(--fs-12-5)", padding: "7px 13px", fontWeight: 700, textDecoration: "none", flexShrink: 0 }}>{u.cta ?? "Open"}</a>
+        {!!rep?.unlocks?.length && (
+          // Hairline rows, the tone in the icon and the title's colour — a
+          // green tick only for what is actually done.
+          <div style={{ border: "1px solid var(--border)", borderRadius: 12, padding: "0 14px" }}>
+            {rep.unlocks.map((u, i) => {
+              const tone = u.tone ?? "success";
+              const color = tone === "danger" ? "var(--c-b42318)" : tone === "warning" ? "var(--c-b54708)" : tone === "info" ? "var(--muted)" : "var(--c-067647)";
+              const Icon = tone === "success" ? CircleCheck : tone === "info" ? Info : TriangleAlert;
+              return (
+                <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 2px", borderTop: i ? "1px solid var(--hairline)" : undefined }}>
+                  <Icon size={20} strokeWidth={1.75} aria-hidden style={{ color, flexShrink: 0 }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: "var(--fs-14)", fontWeight: 700, color: tone === "info" ? "var(--text)" : color }}>{u.title}</div>
+                    {u.subtitle && <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{u.subtitle}</div>}
+                  </div>
+                  {u.href && <a href={u.href} className="btn sm" style={{ textDecoration: "none", flexShrink: 0 }}>{u.cta ?? "Open"}</a>}
+                </div>
+              );
+            })}
           </div>
-        ))}
+        )}
 
         {rep?.autoExplain && run.autoExplain !== "dismissed" && run.autoExplain !== "none" && (
           <AutoExplainCard state={run.autoExplain} outcome={run.autoExplainOutcome ?? null} spec={rep.autoExplain} onDismiss={onDismissAutoExplain} />

@@ -30,7 +30,10 @@ export type ImportFile = {
 export type ImportFileResult = Partial<ImportFile> & { status: ImportFileStatus };
 
 export type ImportStat = { value: string; label: string };
-export type ImportUnlock = { id: string; title: string; subtitle: string; href: string; cta?: string };
+/** A line under the report. `tone` says what it IS — done (success), needs
+ *  attention (warning), wrong (danger), a fact (info) — so "not posted" never
+ *  reads as a green tick. No `href` = nothing to open. */
+export type ImportUnlock = { id: string; title: string; subtitle: string; href?: string; cta?: string; tone?: "success" | "warning" | "danger" | "info" };
 /** What an auto-explain run actually did. The card reports THIS, never an
  *  assumed success: it used to say "every flagged line carries a note" after a
  *  run in which every call had failed and nothing was written. */
