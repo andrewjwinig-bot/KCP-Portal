@@ -650,8 +650,10 @@ function EditModal({
         style={{
           background: "var(--card)", color: "var(--text)",
           borderRadius: 12, border: "1px solid var(--border)",
-          maxWidth: 560, width: "100%",
-          maxHeight: "90vh", overflowY: "auto",
+          // Wide enough for "2010 · JPM 2000 CLEAR (x1622)" in each account box
+          // side by side (owner, 12/2026: "can you widen this").
+          maxWidth: 760, width: "100%",
+          maxHeight: "90vh", overflowY: "auto", overflowX: "hidden",
           padding: 20,
           boxShadow: "0 12px 40px rgba(15,23,42,0.25)",
         }}
@@ -671,7 +673,23 @@ function EditModal({
           <button onClick={onClose} className="btn" style={{ fontSize: "var(--fs-13)", padding: "4px 10px" }}><X size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} /></button>
         </div>
 
-        <div style={{ display: "grid", gap: 14 }}>
+        <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
+          {/* A new transfer starts from the bank's confirmation (owner: "prompt
+              user to just import the confirmation first to autofill the
+              fields") — shown until one is chosen. */}
+          {!item && !pendingFile && !pdfUrl && !reading && (
+            <StatusBanner compact tone="info" title="Start with the bank's confirmation"
+              actions={(
+                <label className="btn primary" style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 8 }}>
+                  <Upload size={16} strokeWidth={1.75} aria-hidden />
+                  Import Confirmation
+                  <input type="file" accept="application/pdf,.pdf" style={{ display: "none" }}
+                    onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
+                </label>
+              )}>
+              The date, accounts, amount and note fill themselves in. Or fill them in below.
+            </StatusBanner>
+          )}
           {reading && (
             <StatusBanner compact tone="info" title={reading}>Filling the date, accounts, amount and note from the PDF.</StatusBanner>
           )}
@@ -708,7 +726,7 @@ function EditModal({
             </select>
           </Field>
 
-          <div style={{ display: "grid", gap: 14, gridTemplateColumns: "1fr 1fr" }}>
+          <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}>
             <Field label="From">
               <AccountSelect
                 value={fromLabel}
@@ -826,8 +844,8 @@ function AccountSelect({
   // until staff remaps it.
   const valueIsCanonical = !value || inBankLabels.has(value);
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">— Select account —</option>
+    <select value={value} onChange={(e) => onChange(e.target.value)} style={{ width: "100%", minWidth: 0 }}>
+      <option value="">Select account</option>
       {!valueIsCanonical && (
         <optgroup label="Current (legacy)">
           <option value={value}>{value}</option>
@@ -848,7 +866,7 @@ function AccountSelect({
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+    <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
       <span style={{ fontSize: "var(--fs-11)", fontWeight: 700, color: "var(--muted)", letterSpacing: "0.06em", textTransform: "uppercase" }}>
         {label}
       </span>
