@@ -613,7 +613,7 @@ async function importGlRows(
     const now = new Date();
     const expected = expectedPostedThrough(now);
     if (primary.year === expected.year && primary.maxPeriodInFile === expected.period) {
-      const { behind } = await outstandingGlUploads(now);
+      const { behind } = await outstandingGlUploads(now, { posting: true });
       glBehind = behind.length;
       if (behind.length === 0) {
         tasksCompleted = ["m-post", "m-close"];

@@ -2889,6 +2889,18 @@ December still owe September; January–March the prior December) — read by
 month-end task auto-tick), the Review's coverage and the statement page's
 "Time to post" banner. Pinned by `quarterlyLand.test.ts`.
 
+**A MONTH IS DUE FROM THE 20TH OF THE MONTH AFTER** (owner, 12/2026: "im so
+confused why would it tell me its time to post november if it isnt" — PM and
+AP are posted ~the 20th, the tracker's own due day). `dueThrough` /
+`expectedPostedThroughFor` (`postingSchedule.ts`, `POST_DUE_DAY`): before the
+20th the month before the prior one is owed, so "Time to post Nov" first shows
+on December 20th — the statement banner, the dashboard / digest GL reminders
+and the Review's coverage all read it; a quarterly statement owes the last
+quarter end of that. The GL import's month-end tick (m-post / m-close) judges
+against the month being POSTED (`postingThroughFor`, `outstandingGlUploads(now,
+{ posting: true })`), so posting November on the 15th still completes it.
+Pinned by `quarterlyLand.test.ts`.
+
 # Operating statements — the "?" is a signal, so keep it scarce
 
 The amber **"?"** next to a statement line means "this month looks off, go look".

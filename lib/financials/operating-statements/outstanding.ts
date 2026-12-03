@@ -6,8 +6,8 @@
 
 import "server-only";
 import { monthlyStatements } from "./mappingStore";
-import { expectedPostedThrough, expectedPostedThroughFor } from "./postingSchedule";
-export { expectedPostedThrough, expectedPostedThroughFor };
+import { expectedPostedThrough, expectedPostedThroughFor, postingThroughFor, dueThrough } from "./postingSchedule";
+export { expectedPostedThrough, expectedPostedThroughFor, dueThrough };
 import { listFullGls, type StoredGl } from "./statementStore";
 import { assembleGls, closedThrough } from "./glAssemble";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
@@ -24,11 +24,15 @@ export type OutstandingGl = {
 
 /** Properties whose latest posted GL is behind what they owe — the prior
  *  calendar month, or the last quarter end for a quarterly (land) statement. */
-export async function outstandingGlUploads(now = new Date()): Promise<{
+export async function outstandingGlUploads(now = new Date(), opts?: {
+  /** Judge against the month being POSTED (the prior month) rather than the
+   *  month DUE — the GL import's month-end tick: every property in, due or not. */
+  posting?: boolean;
+}): Promise<{
   expected: { year: number; period: number };
   behind: OutstandingGl[];
 }> {
-  const expected = expectedPostedThrough(now);
+  const expected = opts?.posting ? expectedPostedThrough(now) : dueThrough(now);
   const [mappings, fulls] = await Promise.all([monthlyStatements(), listFullGls()]);
 
   const byKeyYear = new Map<string, Map<number, StoredGl[]>>();
@@ -63,7 +67,7 @@ export async function outstandingGlUploads(now = new Date()): Promise<{
       : !own ? viaParts
       : !viaParts ? own
       : (earlier(own, viaParts) === own ? viaParts : own);
-    const owed = expectedPostedThroughFor(m.propertyCode || m.key, now);
+    const owed = (opts?.posting ? postingThroughFor : expectedPostedThroughFor)(m.propertyCode || m.key, now);
     const isBehind = !latest
       || latest.year < owed.year
       || (latest.year === owed.year && latest.period < owed.period);
