@@ -3,7 +3,7 @@ import { listFullGls, getTransactions } from "@/lib/financials/operating-stateme
 import { mergeTransactions } from "@/lib/financials/operating-statements/glAssemble";
 import { ALLOC_PCT, PROPERTY_DEFS } from "@/lib/properties/data";
 import { newWorkbook, COLOR, FMT, titleBlock, headerBand, footNote } from "@/lib/excel/theme";
-import { diffEntries, type EntryChange } from "./newEntries";
+import { diffEntries, originOf, type EntryChange } from "./newEntries";
 
 const MONTH = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -28,7 +28,8 @@ export async function loadNewEntries(year: number, fromMonth = 1, toMonth = 12):
   const months = new Set<number>();
   for (let m = fromMonth; m <= toMonth; m++) months.add(m);
   const names = { ...Object.assign({}, ...prior.map((g) => g.names ?? {})), ...(newest.names ?? {}) };
-  return { year, newestFile: newest.fileName, newestAt: newest.uploadedAt, priorUploads: prior.length, months: [...months], changes: diffEntries(before, now, months, names) };
+  const changes = diffEntries(before, now, months, names).map((c) => ({ ...c, origin: originOf(c, before, now) }));
+  return { year, newestFile: newest.fileName, newestAt: newest.uploadedAt, priorUploads: prior.length, months: [...months], changes };
 }
 
 const suffixOf = (a: string) => a.match(/-(\d{4})$/)?.[1] ?? "";
@@ -41,17 +42,18 @@ export async function newEntriesWorkbook(r: NewEntriesReport): Promise<Buffer> {
   // Sheet 1 — every entry, new and removed.
   const ws = wb.addWorksheet("New Entries");
   const at = new Date(r.newestAt).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
-  let row = titleBlock(ws, { entity: "2000 LIK Clearing — G&A Allocated Accounts", document: "Entries Added or Removed Since Last Billed", asOf: `${r.newestFile} (imported ${at}) vs the ${r.priorUploads} earlier 2000 imports`, width: 9 });
-  const header = ["Status", "Month", "Account", "Account Name", "Date", "Ref", "Vendor", "Description", "Amount"];
+  let row = titleBlock(ws, { entity: "2000 LIK Clearing — G&A Allocated Accounts", document: "Entries Added or Removed Since Last Billed", asOf: `${r.newestFile} (imported ${at}) vs the ${r.priorUploads} earlier 2000 imports`, width: 10 });
+  const header = ["Status", "Month", "Account", "Account Name", "Date", "Ref", "Vendor", "Description", "Amount", "Came From"];
   headerBand(ws, row, header);
   const first = row + 1;
   for (const c of r.changes) {
     row++;
     const x = ws.getRow(row);
-    x.values = [c.status === "new" ? "NEW — added since billed" : "REMOVED — credit", `${MONTH[c.month]} ${r.year}`, c.account, c.accountName, c.date ?? "", c.ref, c.vendor, c.description, c.amount];
+    x.values = [c.status === "new" ? "NEW — added since billed" : "REMOVED — credit", `${MONTH[c.month]} ${r.year}`, c.account, c.accountName, c.date ?? "", c.ref, c.vendor, c.description, c.amount,
+      c.origin ? `${c.origin.account}${c.origin.how === "moved" ? " (moved from)" : " (reclass entry)"}${c.origin.description ? " — " + c.origin.description : ""}` : c.status === "new" ? "New to 2000 — not found elsewhere" : ""];
     x.getCell(9).numFmt = FMT.moneyCents;
     // Highlighted: every row here is a prior-period change.
-    for (let i = 1; i <= 9; i++) x.getCell(i).fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.status === "removed" ? COLOR.zebra : COLOR.warnTint } };
+    for (let i = 1; i <= 10; i++) x.getCell(i).fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.status === "removed" ? COLOR.zebra : COLOR.warnTint } };
     x.getCell(1).font = { bold: true, color: { argb: c.status === "removed" ? COLOR.negative : COLOR.warn } };
   }
   row++;
@@ -62,8 +64,8 @@ export async function newEntriesWorkbook(r: NewEntriesReport): Promise<Buffer> {
   tot.getCell(9).value = r.changes.length ? { formula: `SUM(I${first}:I${row - 1})`, result: net } : 0;
   tot.getCell(9).numFmt = FMT.moneyCents;
   tot.getCell(9).font = { bold: true };
-  footNote(ws, row + 2, "Each entry is compared with every earlier 2000 import for the same month: NEW entries were not in the GL when that month was billed; REMOVED entries were billed and are no longer in the GL (reclassed out or voided). The net is what the late-charge true-up bills, before the hold.", 9);
-  [26, 10, 12, 28, 11, 12, 24, 44, 14].forEach((w, i) => (ws.getColumn(i + 1).width = w));
+  footNote(ws, row + 2, "Each entry is compared with every earlier 2000 import for the same month: NEW entries were not in the GL when that month was billed; REMOVED entries were billed and are no longer in the GL (reclassed out or voided). The net is what the late-charge true-up bills, before the hold. Came From: the account the same entry sat on in an earlier import (moved), or the other side of the reclass entry in this file.", 10);
+  [26, 10, 12, 28, 11, 12, 24, 44, 14, 44].forEach((w, i) => (ws.getColumn(i + 1).width = w));
 
   // Sheet 2 — the same entries split to each property, as the invoices split them.
   const ps = wb.addWorksheet("By Property");

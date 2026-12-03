@@ -13,7 +13,7 @@ import LoadingState from "@/app/components/LoadingState";
 type Row = {
   status: "this-month" | "prior-new" | "prior-removed" | "prior-account";
   note: string; month: string; date: string; accountCode: string; accountName: string;
-  jrn: string; ref: string; description: string; amount: number;
+  jrn: string; ref: string; description: string; amount: number; cameFrom?: string;
 };
 
 const money = (n: number) => (n < 0 ? `(${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -80,6 +80,7 @@ export function ChargesAllocated({ period }: { period: string }) {
                     {r.description || r.ref || <span className="muted">No description</span>}
                     {r.description && r.ref ? <span className="muted"> · {r.ref}</span> : null}
                     {r.status === "prior-removed" && <span style={{ color: "var(--c-b42318)", fontWeight: 700 }}> · Removed — credit</span>}
+                    {r.cameFrom && <div className="small" style={{ color: "var(--c-b54708)" }}>From <code>{r.cameFrom.replace(/ \(.*$/, "")}</code>{/\(moved\)/.test(r.cameFrom) ? " — moved since billed" : /\(reclass\)/.test(r.cameFrom) ? " — reclass entry" : ""}</div>}
                   </td>
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{money(r.amount)}</td>
                 </tr>

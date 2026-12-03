@@ -19,3 +19,23 @@ describe("diffEntries — what an import added to the allocated bucket", () => {
     expect(d[0]).toMatchObject({ status: "new", month: 7, amount: 10 });
   });
 });
+
+import { originOf } from "./newEntries";
+describe("originOf — where a new allocated entry came from", () => {
+  it("finds the account an earlier import carried it on (moved)", () => {
+    const before = { "8000-9900": [t(5, 3068.08, "Marketing Salaries", "EA")] };
+    const now = { "7110-9301": [t(5, 3068.08, "Marketing Salaries", "EA")] };
+    const [c] = diffEntries(before, now, new Set([5]));
+    expect(originOf(c, before, now)).toMatchObject({ account: "8000-9900", how: "moved" });
+  });
+  it("finds the other side of a reclass entry in the new file (offset)", () => {
+    const now = { "8310-9301": [t(6, 14390.84, "Reclass audit fees", "RJ1")], "8310-9800": [t(6, -14390.84, "Reclass audit fees", "RJ1")] };
+    const [c] = diffEntries({}, now, new Set([6]));
+    expect(originOf(c, {}, now)).toMatchObject({ account: "8310-9800", how: "offset" });
+  });
+  it("is null for an entry new to the ledger outright", () => {
+    const now = { "8940-9301": [t(7, 300, "Phone")] };
+    const [c] = diffEntries({}, now, new Set([7]));
+    expect(originOf(c, {}, now)).toBeNull();
+  });
+});
