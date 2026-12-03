@@ -64,7 +64,9 @@ export function parseLegacyRequest(grid: Cell[][]): LegacyRequest | null {
   const after = (pos: [number, number] | null, skip: (v: Cell) => boolean = isBlank): Cell => {
     if (!pos) return "";
     const row = grid[pos[0]] ?? [];
-    for (let c = pos[1] + 1; c < row.length; c++) if (!skip(row[c])) return row[c];
+    // The next filled cell — unless it is the NEXT LABEL ("ENTITY NAME:"),
+    // which means this field was left blank on the sheet.
+    for (let c = pos[1] + 1; c < row.length; c++) if (!skip(row[c])) return /:\s*$/.test(text(row[c])) ? "" : row[c];
     return "";
   };
 

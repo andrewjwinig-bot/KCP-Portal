@@ -89,3 +89,14 @@ describe("requestFingerprint", () => {
     expect(requestFingerprint({ ...base, vendorCode: "ACME01" })).not.toBe(requestFingerprint(base));
   });
 });
+
+import { withPortalEntityName } from "./entityName";
+describe("a blank ENTITY #", () => {
+  it("does not take the next label as the code, and a stored one reads as the property", () => {
+    const grid = [["REQUEST FOR CHECK"], ["ENTITY #:", "", "ENTITY NAME:", "The Korman Co"], ["VENDOR NAME:", "Sample Vendor"]];
+    expect(parseLegacyRequest(grid as any)?.entity ?? "").toBe("");
+    const r = withPortalEntityName({ entity: "ENTITY NAME:", entityName: "The Korman Co" } as any);
+    expect(r.entity).toBe("TKCO");
+    expect(r.entityName).toBe("The Korman Co");
+  });
+});
