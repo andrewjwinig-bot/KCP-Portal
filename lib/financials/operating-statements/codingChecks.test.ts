@@ -101,3 +101,68 @@ describe("codingChecks — should this be capitalized?", () => {
     expect(codingChecks({ period: 4, lines, cy, py: null })).toHaveLength(0);
   });
 });
+
+describe("codingChecks — moves between recoverable and not", () => {
+  it("says what the move does to the CAM pool", () => {
+    const REC = "6220-8502", NON = "6220-8501";
+    const lines = [
+      line("Building Maintenance", REC, { ytdActual: 5_000 }),
+      { ...line("Building Maintenance", NON, { ytdActual: 1_200 }), key: "Non-Reimbursable Expenses::Building Maintenance", section: "Non-Reimbursable Expenses", role: "non-reimbursable-expense" as const },
+    ];
+    const py = { [REC]: [1, 2, 3, 4, 5, 6].map((m) => tx(m, "Elevator Co", 600)) };
+    const cy = { [NON]: [tx(1, "Elevator Co", 600), tx(2, "Elevator Co", 600)] };
+    const feb = findingsForPeriod(codingChecks({ period: 2, lines, cy, py }), 2).find((f) => f.kind === "moved")!;
+    expect(feb.reason).toMatch(/Building Maintenance \(Non-Reimbursable Expenses\)/);
+    expect(feb.reason).toMatch(/keeps \$1,200 to date out of what tenants reimburse/);
+    expect(feb.tier).toBe("fix");
+  });
+});
+
+describe("codingChecks — missing bills, price changes, duplicates", () => {
+  const ELEC = "6110-8502", SWEEP = "6340-8502";
+  const lines = [line("Electric", ELEC, { ytdActual: 10_000 }), line("Parking Lot Cleaning", SWEEP, { ytdActual: 5_000 })];
+
+  it("a vendor that bills every month and skipped one", () => {
+    const py = { [ELEC]: Array.from({ length: 12 }, (_, i) => tx(i + 1, "PECO", 1_800 + i * 10)) };
+    const cy = { [ELEC]: [1, 2, 3, 4, 5, 6, 7, 8, 9, 11].map((m) => tx(m, "PECO", 1_850)) };
+    const res = codingChecks({ period: 11, lines, cy, py }).filter((f) => f.kind === "missing-bill");
+    expect(res).toHaveLength(1);
+    expect(res[0].month).toBe(10);
+    expect(res[0].reason).toMatch(/^Missing bill\? PECO has billed Electric \(6110-8502\) every month \(~\$1,8\d\d\) — nothing from PECO in Oct\.$/);
+  });
+  it("a bill caught up the month after is not missing", () => {
+    const cy = { [ELEC]: [...[1, 2, 3, 4, 5].map((m) => tx(m, "PECO", 1_850)), tx(7, "PECO", 1_850, "Jun", "a"), tx(7, "PECO", 1_850, "Jul", "b")] };
+    expect(codingChecks({ period: 7, lines, cy, py: null }).filter((f) => f.kind === "missing-bill")).toHaveLength(0);
+  });
+  it("many vendors missing one month = the month isn't posted yet — no flags", () => {
+    const cy: Record<string, GlTransaction[]> = {};
+    cy[ELEC] = ["A Co", "B Co", "C Co", "D Co"].flatMap((v) => [1, 2, 3, 4].map((m) => tx(m, v, 500)));
+    expect(codingChecks({ period: 5, lines, cy, py: null }).filter((f) => f.kind === "missing-bill")).toHaveLength(0);
+  });
+  it("a flat fee that changed — across the year boundary", () => {
+    const py = { [SWEEP]: [9, 10, 11, 12].map((m) => tx(m, "Sharp Sweeping", 850)) };
+    const cy = { [SWEEP]: [1, 2].map((m) => tx(m, "Sharp Sweeping", 1_020)) };
+    const res = codingChecks({ period: 2, lines, cy, py }).filter((f) => f.kind === "price-change");
+    expect(res).toHaveLength(1);
+    expect(res[0].month).toBe(1);
+    expect(res[0].reason).toMatch(/^Price change: Sharp Sweeping went from \$850 to \$1,020\/mo in Jan \(\+20%, ~\$2,040 a year\)/);
+    expect(res[0].reason).toMatch(/flat \$850 for 4 months before \(since Sep last year\)/);
+  });
+  it("a utility that varies is not a price change", () => {
+    const cy = { [ELEC]: [1, 2, 3, 4, 5].map((m) => tx(m, "PECO", 1_500 + m * 97)) };
+    expect(codingChecks({ period: 5, lines, cy, py: null }).filter((f) => f.kind === "price-change")).toHaveLength(0);
+  });
+  it("the same invoice # twice is possibly paid twice; a reversal clears it", () => {
+    const cy = { [SWEEP]: [tx(3, "Waste Management", 1_240, "Mar service", "4471"), { ...tx(3, "Waste Management", 1_240, "Mar service", "4471"), date: "2026-03-20" }] };
+    const res = codingChecks({ period: 3, lines, cy, py: null }).filter((f) => f.kind === "duplicate");
+    expect(res).toHaveLength(1);
+    expect(res[0].tier).toBe("fix");
+    expect(res[0].reason).toMatch(/^Possibly paid twice: Waste Management \$1,240 on 6340-8502 — Mar 15 and Mar 20, both invoice # 4471/);
+    const reversed = { [SWEEP]: [...cy[SWEEP], { ...tx(3, "Waste Management", -1_240, "Reverse", "4471"), date: "2026-03-25" }] };
+    expect(codingChecks({ period: 3, lines, cy: reversed, py: null }).filter((f) => f.kind === "duplicate")).toHaveLength(0);
+  });
+  it("the same amount every month is a schedule, not a repeat", () => {
+    const cy = { [SWEEP]: [1, 2, 3].flatMap((m) => [tx(m, "Porter Co", 400, "Wk1", `${m}a`), { ...tx(m, "Porter Co", 400, "Wk2", `${m}b`), date: `2026-0${m}-17` }]) };
+    expect(codingChecks({ period: 3, lines, cy, py: null }).filter((f) => f.kind === "duplicate")).toHaveLength(0);
+  });
+});

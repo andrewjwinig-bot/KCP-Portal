@@ -79,3 +79,50 @@ describe("the management fee is billed every month", () => {
     expect(items[0].why).toContain("$0 for Aug");
   });
 });
+
+import { worthYourTime } from "./flagTier";
+describe("GL-detail findings and the Worth Your Time list", () => {
+  const moved = "Sharp Sweeping LLC $850 posted to 6360-8502 Parking Lot Maintenance — last year it billed Parking Lot Cleaning every month. Likely miscoded.";
+  const r = result([prop({
+    lines: [
+      { lineKey: "Exp::Parking Lot Maintenance", section: "Exp", line: "Parking Lot Maintenance", months: [month({
+        flags: [moved], tier: "fix", checks: [{ kind: "moved", tier: "fix", reason: moved, amount: 850 }],
+      })] },
+      { lineKey: "Exp::Electric", section: "Exp", line: "Electric", months: [month({ flags: ["Jumped: $2,600 vs ~$2,000 a month before"], variance: -600 })] },
+      { lineKey: "Exp::Waste", section: "Exp", line: "Waste", months: [month({
+        flags: ["Possibly paid twice"], checks: [{ kind: "duplicate", tier: "fix", reason: "Possibly paid twice", amount: 1_240 }],
+      })] },
+    ],
+  })]);
+  const items = flagItems(r);
+
+  it("one item per finding, with its own label and to-do, and no duplicate trend item", () => {
+    const m = items.find((i) => i.kind === "coding")!;
+    expect(m.tier).toBe("fix");
+    expect(m.why).toBe(moved);
+    expect(m.todo).toMatch(/reclass every month affected/);
+    expect(items.filter((i) => i.lineKey === "Exp::Parking Lot Maintenance")).toHaveLength(1);
+    expect(items.find((i) => i.kind === "duplicate")!.todo).toMatch(/ask the vendor for a credit/);
+  });
+
+  it("ranks dollars × confidence — a likely double-pay above a bigger trend", () => {
+    const top = worthYourTime(items);
+    expect(top[0].kind).toBe("duplicate");
+    expect(top.map((i) => i.kind)).toEqual(["duplicate", "coding", "trend"]);
+  });
+});
+
+describe("a pattern across months is one item", () => {
+  it("folds a year of the same move into its months and dollars in all", () => {
+    const why = "Sharp Sweeping LLC $850 posted to Parking Lot Maintenance — likely miscoded.";
+    const months = [1, 2, 3].map((m) => month({
+      period: m, monthLabel: ["Jan", "Feb", "Mar"][m - 1], flags: [why], tier: "fix",
+      checks: [{ kind: "moved", tier: "fix", reason: why, amount: 850, sig: "moved|sharp|a|b" }],
+    }));
+    const items = flagItems(result([prop({ lines: [{ lineKey: "Exp::PLM", section: "Exp", line: "Parking Lot Maintenance", months }] })]));
+    expect(items).toHaveLength(1);
+    expect(items[0].amount).toBe(2_550);
+    expect(items[0].monthLabel).toBe("Jan–Mar");
+    expect(items[0].why).toMatch(/3 months \(Jan–Mar\), \$2,550 in all\.$/);
+  });
+});

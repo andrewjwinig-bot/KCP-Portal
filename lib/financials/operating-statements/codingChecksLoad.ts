@@ -7,7 +7,7 @@
 import "server-only";
 import crypto from "node:crypto";
 import { getJSON, storeJSON } from "@/lib/storage";
-import { assembledTransactions, listFullGls, type StoredGl } from "./statementStore";
+import { assembledTransactions, listFullGls, getDismissedFlags, type StoredGl } from "./statementStore";
 import { lineMonthly, lineOwnedAccounts } from "./lineSeries";
 import { claimMapping } from "./mask";
 import { codingChecks, type CodingFinding, type CodingLine } from "./codingChecks";
@@ -17,7 +17,7 @@ import { glKeysFor } from "@/lib/financials/cash-analysis/funds";
 
 const PREFIX = "financials-coding-checks";
 /** Bump when the rules change, so kept results are re-run. */
-const RULES_VERSION = 1;
+const RULES_VERSION = 2;
 
 type Mapping = { sections: { name: string; role: SectionRole; lines: { label: string; mask: string }[] }[] };
 
@@ -54,6 +54,22 @@ export function codingLines(
   return out;
 }
 
+/**
+ * A DISMISSAL TEACHES (owner: "i dont want to waste his time"). Dismissing a
+ * finding on its line and month rules out its PATTERN — the same vendor moved
+ * the same way, the same new fee — so it is not flagged again in a later
+ * month. Read off the statement's own dismissals; nothing new to click.
+ */
+async function withoutDismissed(key: string, year: number, findings: CodingFinding[]): Promise<CodingFinding[]> {
+  const months = [...new Set(findings.map((f) => f.month))];
+  const dismissed = new Map<number, Set<string>>();
+  await Promise.all(months.map(async (M) => {
+    dismissed.set(M, new Set(await getDismissedFlags(key, year, M).catch(() => [] as string[])));
+  }));
+  const ruledOut = new Set(findings.filter((f) => dismissed.get(f.month)?.has(f.lineKey)).map((f) => f.sig));
+  return findings.filter((f) => !ruledOut.has(f.sig));
+}
+
 /** The checks for a statement key + year, through `period` — every month's
  *  moved / capitalize findings and the period's unposted ones. Never throws:
  *  a check that cannot run returns nothing. */
@@ -75,14 +91,14 @@ export async function loadCodingFindings(opts: {
     })).digest("hex");
     const id = `${key}-${year}-${period}`;
     const kept = (await getJSON(PREFIX, id).catch(() => null)) as { fp: string; findings: CodingFinding[] } | null;
-    if (kept?.fp === fp) return kept.findings;
+    if (kept?.fp === fp && kept.findings.every((f) => f.sig)) return withoutDismissed(key, year, kept.findings);
     const [cy, py] = await Promise.all([
       assembledTransactions(key, year),
       gls.some((g) => g.year === year - 1) ? assembledTransactions(key, year - 1).catch(() => null) : Promise.resolve(null),
     ]);
     const findings = codingChecks({ period, lines, cy, py });
     await storeJSON(PREFIX, id, { fp, findings, at: new Date().toISOString() }).catch(() => {});
-    return findings;
+    return withoutDismissed(key, year, findings);
   } catch {
     return [];
   }

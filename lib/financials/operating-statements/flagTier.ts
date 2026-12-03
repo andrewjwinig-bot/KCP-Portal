@@ -13,13 +13,19 @@
 //   verdict       auto-explain read the charges and concluded a correction is
 //                 needed (recode, capitalize, duplicate, missing bill)
 //   coding        a vendor's usual charge posted to another line while the
-//                 line it always bills is empty (codingChecks.ts)
+//                 line it always bills is empty, or between recoverable and
+//                 non-recoverable (codingChecks.ts)
+//   unposted      a recurring budget with nothing posted, its charges traced
+//   duplicate     the same invoice # posted twice, no reversal
 // TO LOOK AT — looks off, may well be fine:
 //   trend         moved against its own recent months / the same month last year
 //   negative      a management fee month below zero (may be a correction)
-//   coding        a vendor's usual charge on another line; a line budgeted
-//                 every month with nothing posted all year
+//   coding        a vendor's usual charge on another line
+//   unposted      a line budgeted every month with nothing posted all year
 //   capital       a repair invoice big enough that it may be capital
+//   duplicate     the same vendor + amount twice within days
+//   missing-bill  a vendor that bills every month skipped one
+//   price-change  a flat monthly fee that changed
 // Off budget with nothing else odd is NOT flagged at all — budgets miss.
 //
 // Every item says WHY it is flagged and WHAT TO DO in words, so the list can
@@ -28,9 +34,10 @@
 
 import { isPrepaidMonthlyLine } from "./flagRules";
 import type { ReviewResult } from "./review";
+import type { CodingFindingKind } from "./codingChecks";
 
 export type FlagTier = "fix" | "look";
-export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "negative" | "coding" | "capital";
+export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "negative" | "coding" | "unposted" | "capital" | "duplicate" | "missing-bill" | "price-change";
 
 export type FlagItem = {
   /** Stable across re-runs — what a "marked fixed" tick is keyed by. */
@@ -68,8 +75,28 @@ export const KIND_LABEL: Record<FlagKind, string> = {
   trend: "Looks off",
   negative: "Negative fee",
   coding: "Miscoded?",
+  unposted: "Nothing posted",
   capital: "Capital?",
+  duplicate: "Paid twice?",
+  "missing-bill": "Missing bill?",
+  "price-change": "Price change",
 };
+
+/** The GL-detail findings (codingChecks.ts) → the list's kind and its to-do —
+ *  each written so it can be handed to Randy and worked without a walkthrough. */
+const CHECK_KIND: Record<CodingFindingKind, FlagKind> = {
+  moved: "coding", unposted: "unposted", capitalize: "capital",
+  duplicate: "duplicate", "missing-bill": "missing-bill", "price-change": "price-change",
+};
+const CHECK_TODO: Record<CodingFindingKind, string> = {
+  moved: "Open both lines' GL detail. If the charges belong on the line the vendor always billed, reclass every month affected in Skyline (a JE from this account to that one). If the change is right (a new contract or scope), dismiss it — the same pattern won't be flagged again.",
+  unposted: "Find the charges: if they are on another line, reclass them here; if the bills aren't being entered, chase them in AvidXchange; if the service ended, dismiss it.",
+  capitalize: "Pull the invoice. If it replaced or added something (roof, paving, equipment, a build-out), recode it to the capital account and keep it out of CAM; if it was a repair, dismiss it.",
+  duplicate: "Find both entries in Skyline AP / AvidXchange. If the invoice was paid twice, ask the vendor for a credit (or refund) and reverse the second entry; if they are two real invoices, dismiss it.",
+  "missing-bill": "Look for the vendor's bill for that month in AvidXchange. If it is waiting, get it entered (it belongs in that month); if the service stopped, dismiss it.",
+  "price-change": "Check the new rate against the contract or the vendor's notice. If it is right, dismiss it (and carry it into next year's budget and CAM estimates); if not, dispute it with the vendor.",
+};
+const shortHash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 
 const money = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
 
@@ -116,32 +143,51 @@ export function flagItems(r: ReviewResult): FlagItem[] {
       });
     }
 
+    // One pattern = one item: a vendor coded to the wrong line all year is ONE
+    // thing to fix (its months and dollars in all), not eleven rows.
+    const bySig = new Map<string, { period: number; label: string; amount: number }[]>();
+    for (const l of p.lines) for (const mo of l.months) for (const c of mo.checks ?? []) {
+      if (!c.sig) continue;
+      (bySig.get(c.sig) ?? bySig.set(c.sig, []).get(c.sig)!).push({ period: mo.period, label: mo.monthLabel, amount: Math.abs(c.amount) });
+    }
     for (const l of p.lines) {
       for (const mo of l.months) {
-        const trend = mo.flags.filter((f) => f !== mo.billing && f !== mo.negative && !mo.coding?.includes(f) && !mo.capital?.includes(f));
+        const checks = mo.checks ?? [];
+        const trend = mo.flags.filter((f) => f !== mo.billing && f !== mo.negative && !checks.some((c) => c.reason === f));
         const common = {
           ...base, section: l.section, line: l.line, lineKey: l.lineKey, period: mo.period, monthLabel: mo.monthLabel,
           actual: mo.actual, budget: mo.budget, variance: mo.variance,
           note: mo.note, noteSource: mo.noteSource ?? null,
         };
         const amount = Math.abs(mo.variance ?? mo.actual ?? 0);
+        for (const c of checks) {
+          const group = c.sig ? (bySig.get(c.sig) ?? []) : [];
+          if (group.length > 1) {
+            const last = group.reduce((a, b) => (b.period > a.period ? b : a));
+            if (mo.period !== last.period) continue; // folded into the latest month
+            const first = group.reduce((a, b) => (b.period < a.period ? b : a));
+            const total = group.reduce((a, g) => a + g.amount, 0);
+            out.push({
+              ...common, id: `${p.key}|${c.kind}|${l.lineKey}|${shortHash(c.sig!)}`,
+              monthLabel: `${first.label}–${last.label}`,
+              tier: c.tier, kind: CHECK_KIND[c.kind], amount: total,
+              why: `${c.reason} ${group.length} months (${first.label}–${last.label}), ${money(total)} in all.`,
+              todo: CHECK_TODO[c.kind],
+            });
+            continue;
+          }
+          out.push({
+            ...common, id: `${p.key}|${c.kind}|${l.lineKey}|${mo.period}|${shortHash(c.reason)}`,
+            tier: c.tier, kind: CHECK_KIND[c.kind], amount: Math.abs(c.amount), why: c.reason, todo: CHECK_TODO[c.kind],
+          });
+        }
+        // The findings above ARE this month's item when nothing else is said.
+        if (checks.length && !mo.billing && !mo.negative && !trend.length && mo.verdict !== "fix") continue;
         if (mo.billing) {
           out.push({
             ...common, id: `${p.key}|billing|${l.lineKey}|${mo.period}`, tier: "fix", kind: "billing", amount,
             why: mo.billing,
             todo: "Open the line's GL detail and compare each named tenant's charge with the rent roll. Correct the recurring charge in Skyline and post the difference.",
-          });
-        } else if (mo.coding) {
-          out.push({
-            ...common, id: `${p.key}|coding|${l.lineKey}|${mo.period}`, tier: mo.codingFix ? "fix" : "look", kind: "coding", amount,
-            why: mo.coding,
-            todo: "Open the GL detail on both lines and confirm where the vendor's charges belong. If they are miscoded, reclass every month affected in Skyline; if the change is right, dismiss it.",
-          });
-        } else if (mo.capital) {
-          out.push({
-            ...common, id: `${p.key}|capital|${l.lineKey}|${mo.period}`, tier: "look", kind: "capital", amount,
-            why: mo.capital,
-            todo: "Pull the invoice. If it replaced or added something (roof, paving, equipment, a build-out), recode it to the capital account and keep it out of CAM; if it was a repair, dismiss it.",
           });
         } else if (mo.verdict === "fix") {
           out.push({
@@ -185,6 +231,34 @@ export function byProperty(items: FlagItem[]): { propertyKey: string; propertyCo
   return [...map.values()]
     .map((g) => ({ ...g, items: sortItems(g.items) }))
     .sort((a, b) => b.items.length - a.items.length || b.amount - a.amount);
+}
+
+/**
+ * WORTH YOUR TIME — the short list across the whole portfolio (owner, 12/2026:
+ * "so i dont get overwhelmed since there are so many properties … unless its a
+ * real area of concern"; "im going to give randy all these things to
+ * investigate but i dont want to waste his time"). Each item is scored by its
+ * dollars × how sure the finding is: a scheduled debt payment not posted or a
+ * tenant billed off the rent roll is certain; a vendor's usual charge on
+ * another line is very likely; a line that moved against its own history is a
+ * maybe. Known errors weigh half again. Under $500 never makes it.
+ */
+const CONFIDENCE: Record<FlagKind, number> = {
+  "missing-debt": 1, "not-posted": 1, billing: 1, "gl-tie": 1,
+  verdict: 0.9, duplicate: 0.9, coding: 0.8,
+  unposted: 0.6, "missing-bill": 0.6, negative: 0.5, capital: 0.5,
+  "price-change": 0.35, trend: 0.25,
+};
+export const WORTH_YOUR_TIME = 10;
+export function scoreOf(it: FlagItem): number {
+  const dollars = it.kind === "gl-tie" ? 25_000 : it.amount;
+  return dollars * CONFIDENCE[it.kind] * (it.tier === "fix" ? 1.5 : 1);
+}
+export function worthYourTime(items: FlagItem[], n = WORTH_YOUR_TIME): FlagItem[] {
+  return items
+    .filter((it) => it.kind === "gl-tie" || it.amount >= 500)
+    .sort((a, b) => scoreOf(b) - scoreOf(a))
+    .slice(0, n);
 }
 
 export const TIER_LABEL: Record<FlagTier, string> = { fix: "To Fix", look: "To Look At" };

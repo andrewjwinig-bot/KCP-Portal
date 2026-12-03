@@ -25,6 +25,7 @@ import { expectedPostedThroughFor } from "./outstanding";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { saveReviewSweep } from "./flagStore";
 import { loadCodingFindings } from "./codingChecksLoad";
+import type { CodingFindingKind } from "./codingChecks";
 import { FUND_BUILDINGS } from "@/lib/financials/cash-analysis/funds";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -74,11 +75,7 @@ export type ReviewMonth = {
   /** Read off the GL detail (codingChecks.ts): a vendor on a different line
    *  than it always bills, a recurring budget with nothing posted all year,
    *  a repair invoice that may be capital. */
-  coding?: string;
-  /** The coding finding is a known error (the line it belongs on is empty). */
-  codingFix?: boolean;
-  /** A repair invoice big enough that it may be capital. */
-  capital?: string;
+  checks?: { kind: CodingFindingKind; tier: "fix" | "look"; reason: string; amount: number; sig?: string }[];
 };
 
 /** A statement line and every month of the year it was flagged. */
@@ -342,15 +339,13 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
     // another line), a recurring budget with nothing posted all year, and a
     // repair invoice that may be capital. Every month; a fund shell's members
     // are reviewed as themselves, so the shell is skipped.
-    const codingByLineMonth = new Map<string, { reasons: string[]; capital: string[]; fix: boolean }>();
+    const codingByLineMonth = new Map<string, { kind: CodingFindingKind; tier: "fix" | "look"; reason: string; amount: number; sig?: string }[]>();
     if (!FUND_BUILDINGS[m.key]) {
       const findings = await loadCodingFindings({ key: m.key, year, period: max, mapping, stored, storedPY, budget: sameYearBudget });
       for (const f of findings) {
         const k = `${f.lineKey}|${f.month}`;
-        const c = codingByLineMonth.get(k) ?? { reasons: [], capital: [], fix: false };
-        const list = f.kind === "capitalize" ? c.capital : c.reasons;
-        if (!list.includes(f.reason)) list.push(f.reason);
-        if (f.tier === "fix") c.fix = true;
+        const c = codingByLineMonth.get(k) ?? [];
+        if (!c.some((x) => x.reason === f.reason)) c.push({ kind: f.kind, tier: f.tier, reason: f.reason, amount: f.amount, sig: f.sig });
         codingByLineMonth.set(k, c);
         flaggedPeriods.add(f.month);
         if (!hitsByLine.has(f.lineKey)) {
@@ -416,15 +411,14 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
         const keepTrend = trend.length > 0 && meetsFlagFloor(a?.variance ?? null, { label: line }, history);
         const negative = negativeByLineMonth.get(`${lineKey}|${period}`);
         const coding = codingByLineMonth.get(`${lineKey}|${period}`);
-        const flags = [...(billing ? [billing] : []), ...(coding?.reasons ?? []), ...(coding?.capital ?? []), ...(negative ? [negative] : []), ...(keepTrend ? trend : [])];
+        const flags = [...(billing ? [billing] : []), ...(coding ?? []).map((c) => c.reason), ...(negative ? [negative] : []), ...(keepTrend ? trend : [])];
         if (!flags.length) continue;
         const verdict = pp.notes[lineKey] && pp.verdicts[lineKey] === "fix" ? "fix" as const : undefined;
         months.push({
           period, monthLabel: MONTHS[period - 1], flags, ...(billing ? { billing } : {}),
           ...(negative ? { negative } : {}),
-          ...(coding?.reasons.length ? { coding: coding.reasons.join(" "), ...(coding.fix ? { codingFix: true } : {}) } : {}),
-          ...(coding?.capital.length ? { capital: coding.capital.join(" ") } : {}),
-          tier: billing || verdict || coding?.fix ? "fix" : "look", ...(verdict ? { verdict } : {}),
+          ...(coding?.length ? { checks: coding } : {}),
+          tier: billing || verdict || coding?.some((c) => c.tier === "fix") ? "fix" : "look", ...(verdict ? { verdict } : {}),
           actual: a?.actual ?? 0, budget: a?.budget ?? null, variance: a?.variance ?? null,
           note: pp.notes[lineKey] ?? null,
           noteSource: pp.notes[lineKey] ? (pp.sources[lineKey] === "user" ? "user" : "ai") : null,
