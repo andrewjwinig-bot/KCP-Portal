@@ -6,6 +6,8 @@ import { PROPERTY_DEFS } from "../../../lib/properties/data";
 import { getJSON, listJSON } from "@/lib/storage";
 import { occupancyTrend } from "@/lib/rentroll/occupancyTrend";
 import { markPendingCloseOuts } from "@/lib/rentroll/pendingCloseOuts";
+import { amenityFor } from "@/lib/rentroll/amenities";
+import { isSharedSpace, OFFICE_WORKS_CODE } from "@/lib/officeWorks/offices";
 import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
 import { resolveDbaMap, dbaLabel } from "@/lib/centers/dba";
 import { EMPTY_LEASING_ACTIVITY, type LeasingActivity } from "@/lib/leasing/types";
@@ -167,6 +169,16 @@ function fitText(s: string, font: PDFFont, size: number, maxW: number): string {
   return s.slice(0, hi) + "…";
 }
 
+/** A conference / training room, or one of The Office Works' shared rooms:
+ *  common area on the roll, never a lease — it carries no lease dates here
+ *  (owner, 12/2026). */
+function isCommonArea(unit: any): boolean {
+  const ref = String(unit?.unitRef ?? "");
+  if (unit?.amenity || amenityFor(ref)) return true;
+  const [code, suite = ""] = ref.split("-");
+  return code === OFFICE_WORKS_CODE && isSharedSpace(suite, String(unit?.occupantName ?? ""));
+}
+
 function cellVal(col: string, unit: any, tenantMeta?: Record<string, { baseYear?: number | string | null }>): string {
   switch (col) {
     case "Tenant":       return unit.isVacant ? "Vacant" : (unit.occupantName || "");
@@ -178,8 +190,8 @@ function cellVal(col: string, unit: any, tenantMeta?: Record<string, { baseYear?
       return i >= 0 ? ref.slice(i + 1) : ref;
     }
     case "Sq Ft":        return sqftFmt(unit.sqft);
-    case "Lease From":   return fmtDate(unit.leaseFrom);
-    case "Lease To":     return fmtDate(unit.leaseTo);
+    case "Lease From":   return isCommonArea(unit) ? "—" : fmtDate(unit.leaseFrom);
+    case "Lease To":     return isCommonArea(unit) ? "—" : fmtDate(unit.leaseTo);
     case "B/Y":          return unit.isVacant ? "—" : baseYear2(tenantMeta?.[unit.unitRef]?.baseYear);
     case "Base Rent/mo": return unit.baseRent  ? money(unit.baseRent)  : "—";
     case "Ann. $/sf":  return unit.annualRentPerSqft ? `$${unit.annualRentPerSqft.toFixed(2)}` : "—";
@@ -1118,7 +1130,7 @@ export async function POST(req: Request) {
         const name = propDisplayName(pcode, prop.reportedPropertyName || prop.propertyCode);
         const pdba = dbaByCodeMap.get(pcode) ?? null;
         for (const unit of prop.units as any[]) {
-          if (unit.isVacant) continue;
+          if (unit.isVacant || isCommonArea(unit)) continue;
           if (!unit.leaseTo) continue;
           const d = parseDate(unit.leaseTo);
           if (!d) continue;
