@@ -1,5 +1,5 @@
 "use client";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, FileText } from "lucide-react";
 
 // THE INVOICER'S FRONT PAGE, now that it runs itself (owner: "right now the
 // page as it is doesnt really do anything"). Allocated Expenses go to
@@ -382,11 +382,10 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                               const pUrl = `/api/allocation/invoices?period=${encodeURIComponent(open.period)}&property=${encodeURIComponent(b.code)}`;
                               const parts = [...new Set(invs.map((inv) => /SUPPLEMENTAL/i.test(inv.fileName) ? "New / Reclassed" : invoiceMonthName(inv.fileName)))];
                               return (
-                                <span>
-                                  <span className="muted" style={{ marginRight: 6 }}>{parts.join(" + ")}{open.reconstructed ? "" : " + Backup"}</span>
-                                  <a href={pUrl} target="_blank" rel="noreferrer" style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>View</a>
-                                  <span className="muted"> · </span>
-                                  <a href={`${pUrl}&download=1`} style={{ color: "var(--c-0b4a7d)", fontWeight: 700 }}>Download</a>
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                                  <span className="muted" style={{ marginRight: 4 }}>{parts.join(" + ")}{open.reconstructed ? "" : " + Backup"}</span>
+                                  <a className="btn sm" style={{ textDecoration: "none" }} href={pUrl} target="_blank" rel="noreferrer"><FileText size={16} strokeWidth={1.75} /> View</a>
+                                  <a className="btn sm icon-tip" style={{ textDecoration: "none" }} href={`${pUrl}&download=1`} aria-label="Download PDF" data-tip="Download PDF"><Download size={16} strokeWidth={1.75} /></a>
                                 </span>
                               );
                             })()
