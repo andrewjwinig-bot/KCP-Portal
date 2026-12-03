@@ -39,3 +39,11 @@ describe("originOf — where a new allocated entry came from", () => {
     expect(originOf(c, {}, now)).toBeNull();
   });
 });
+
+describe("originOf ignores the payable / cash side of an ordinary bill", () => {
+  it("a late invoice credited to 2110 is new, not a reclass", () => {
+    const now = { "8310-9301": [t(9, 7509.81, "EisnerAmper LLP", "614335")], "2110-0000": [t(9, -7509.81, "EisnerAmper LLP", "614335")] };
+    const [c] = diffEntries({}, now, new Set([9]));
+    expect(originOf(c, {}, now)).toBeNull();
+  });
+});

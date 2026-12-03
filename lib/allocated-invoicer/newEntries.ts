@@ -87,18 +87,22 @@ export function originOf(
   now: Record<string, GlTransaction[]>,
 ): EntryOrigin | null {
   if (c.status !== "new") return null;
+  // Only an income or expense account can be where a charge was RECLASSED
+  // from: the other side of an ordinary bill is Accounts Payable (2110) or
+  // cash, which read as a "reclass from 2110" on every late invoice (12/3/26).
+  const isPl = (acct: string) => /^[4-9]/.test(acct);
   const cents = (n: number) => Math.round(n * 100);
   const want = cents(c.amount);
   const sameEntry = (t: GlTransaction) => t.month === c.month && cents(t.amount) === want && (t.date ?? "") === (c.date ?? "") && (t.ref ?? "").trim() === c.ref.trim();
   const inNow = (acct: string, t: GlTransaction) => (now[acct] ?? []).some((x) => x.month === t.month && cents(x.amount) === cents(t.amount) && (x.date ?? "") === (t.date ?? "") && (x.ref ?? "").trim() === (t.ref ?? "").trim());
   for (const [acct, list] of Object.entries(before)) {
-    if (acct === c.account) continue;
+    if (acct === c.account || !isPl(acct)) continue;
     const hit = list.find((t) => sameEntry(t) && !inNow(acct, t));
     if (hit) return { account: acct, how: "moved", description: hit.description ?? "" };
   }
   const offsets: { acct: string; t: GlTransaction; strong: boolean }[] = [];
   for (const [acct, list] of Object.entries(now)) {
-    if (acct === c.account) continue;
+    if (acct === c.account || !isPl(acct)) continue;
     for (const t of list) {
       if (t.month !== c.month || cents(t.amount) !== -want) continue;
       const strong = (t.date ?? "") === (c.date ?? "") && ((t.ref ?? "").trim() === c.ref.trim() || !c.ref.trim());

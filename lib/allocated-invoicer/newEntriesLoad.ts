@@ -43,14 +43,14 @@ export async function newEntriesWorkbook(r: NewEntriesReport): Promise<Buffer> {
   const ws = wb.addWorksheet("New Entries");
   const at = new Date(r.newestAt).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "medium", timeStyle: "short" });
   let row = titleBlock(ws, { entity: "2000 LIK Clearing — G&A Allocated Accounts", document: "Entries Added or Removed Since Last Billed", asOf: `${r.newestFile} (imported ${at}) vs the ${r.priorUploads} earlier 2000 imports`, width: 10 });
-  const header = ["Status", "Month", "Account", "Account Name", "Date", "Ref", "Vendor", "Description", "Amount", "Came From"];
+  const header = ["Status", "Month", "Account", "Account Name", "Date", "Ref", "Vendor", "Description", "Amount", "New or Reclass"];
   headerBand(ws, row, header);
   const first = row + 1;
   for (const c of r.changes) {
     row++;
     const x = ws.getRow(row);
     x.values = [c.status === "new" ? "NEW — added since billed" : "REMOVED — credit", `${MONTH[c.month]} ${r.year}`, c.account, c.accountName, c.date ?? "", c.ref, c.vendor, c.description, c.amount,
-      c.origin ? `${c.origin.account}${c.origin.how === "moved" ? " (moved from)" : " (reclass entry)"}${c.origin.description ? " — " + c.origin.description : ""}` : c.status === "new" ? "New to 2000 — not found elsewhere" : ""];
+      c.origin ? `Reclassed from ${c.origin.account}` : c.status === "new" ? "New posting" : ""];
     x.getCell(9).numFmt = FMT.moneyCents;
     // Highlighted: every row here is a prior-period change.
     for (let i = 1; i <= 10; i++) x.getCell(i).fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.status === "removed" ? COLOR.zebra : COLOR.warnTint } };
@@ -64,7 +64,7 @@ export async function newEntriesWorkbook(r: NewEntriesReport): Promise<Buffer> {
   tot.getCell(9).value = r.changes.length ? { formula: `SUM(I${first}:I${row - 1})`, result: net } : 0;
   tot.getCell(9).numFmt = FMT.moneyCents;
   tot.getCell(9).font = { bold: true };
-  footNote(ws, row + 2, "Each entry is compared with every earlier 2000 import for the same month: NEW entries were not in the GL when that month was billed; REMOVED entries were billed and are no longer in the GL (reclassed out or voided). The net is what the late-charge true-up bills, before the hold. Came From: the account the same entry sat on in an earlier import (moved), or the other side of the reclass entry in this file.", 10);
+  footNote(ws, row + 2, "Each entry is compared with every earlier 2000 import for the same month: NEW entries were not in the GL when that month was billed; REMOVED entries were billed and are no longer in the GL (reclassed out or voided). The net is what the late-charge true-up bills, before the hold. New or Reclass: Reclassed from names the income or expense account the charge sat on before (an earlier import, or the other side of the reclass entry); everything else is a new posting.", 10);
   [26, 10, 12, 28, 11, 12, 24, 44, 14, 44].forEach((w, i) => (ws.getColumn(i + 1).width = w));
 
   // Sheet 2 — the same entries split to each property, as the invoices split them.
