@@ -1460,7 +1460,7 @@ colours, hover and click-through; `buildStaffPlan` falls back to
   picks the column count that draws the floors largest; a tenant name shows
   only where the suite is wide enough), each suite filled by the REPORT MONTH'S roll
   (lease-expiry colours, as of the report date) with its number and tenant, a
-  legend for the building, and "not shaded = common area or not yet mapped". **Its Upcoming Lease Expirations section ends in PENDING CLOSE-OUTS** (owner: Nancy's 4070-115, expired 11/30/26, moved out, charges not yet closed in Skyline): every tenant whose Lease To has passed while still on the rent roll, after the Total and out of it. The images ride
+  legend for the building, and "not shaded = common area or not yet mapped". **A PENDING CLOSE-OUT IS COUNTED VACANT** (owner, 12/2026: GLT Transportation 4070-115, lease ended 11/30/26, moved out, still on the roll until its charges close; `markPendingCloseOuts`, `lib/rentroll/pendingCloseOuts.ts`, pinned by its test): a unit whose Lease To has passed, still naming a tenant and billing NO rent turns VACANT for the whole report — occupancy tables, the building's rent roll ("Vacant"), floor plans — and is listed under that building's Totals as PENDING CLOSE-OUTS ("Moved out — space available"). Never an amenity (conference / training rooms), never The Office Works (4900 — its shared rooms are common area and its offices run month-to-month), never a holdover still paying. There is NO separate close-out section at the end. The images ride
   into the function by `outputFileTracingIncludes` ("/api/status-report").
 
 # Shopping-center pages — DESIGNED pages replace the template one by one
