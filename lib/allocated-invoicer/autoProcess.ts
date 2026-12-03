@@ -48,7 +48,7 @@ import { getAllocLedger, saveAllocLedger } from "./carryoverStore";
 import { reconcileAllocation } from "./tieOut";
 import { recordAllocationRun } from "./runStore";
 import { buildAllocExportXlsx, buildTransactionsXlsx, type AllocExportRow } from "./export";
-import { ALLOC_VENDOR_CODE, buildAllocInvoicePdf, makeAllocInvoiceId, type AllocLineItem } from "./invoice";
+import { ALLOC_VENDOR_CODE, buildAllocInvoicePdf, makeAllocInvoiceId, type AllocLineItem, type InvoiceSection, type InvoiceBackupLine } from "./invoice";
 import JSZip from "jszip";
 import { reportAlreadySent, markReportSent } from "@/lib/invoicing/reportSent";
 import { markTaskComplete } from "@/lib/tracker/completionStore";
@@ -72,6 +72,7 @@ import { withSharedOfficeLoaded } from "./sharedOfficeLoad";
 import { transactionRows, toSnap, priorPeriodSummary, type TxRow } from "./transactions";
 import { getBilledSnapshots, saveBilledSnapshot } from "./billedTxStore";
 import { loadNewEntries } from "./newEntriesLoad";
+import type { EntryChange } from "./newEntries";
 
 // Invoices go to AP (Avid) for processing; the team summary ccs Drew + Harry
 // (matching CC & Payroll for one consistent recipient set across all flows).
@@ -433,25 +434,15 @@ export function computeMonths(gl: GLParseResult, ledger: CarryoverLedger, thresh
   }
   const byProperty = [...map.values()].filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount);
   const total = round2(byProperty.reduce((s, x) => s + x.amount, 0));
+  // One invoice per property per send (the month and any new / reclassed
+  // charges together — `buildPropertyInvoices`).
+  invoiceCount = byProperty.length;
   return { months, catchup: catchupResult, skipped, recognizedUpdates, byProperty, total, invoiceCount, lateBases };
 }
 
 // Build one month's per-property invoice PDFs as individual buffers (one per
 // billing property). `prefix` names a per-month folder for a range batch (used
 // only for the team's zip archive; each PDF is sent to Avid on its own email).
-/** One row per invoice a batch bills — the same rule `buildMonthInvoices`
- *  uses to decide what gets a PDF, so the register lists exactly what went. */
-function registerRows(c: ComputedAllocation): RegisterRow[] {
-  const out: RegisterRow[] = [];
-  for (const [id, decs] of c.decByProp) {
-    const billed = decs.filter((a) => a.billed);
-    const amount = round2(billed.reduce((s, a) => s + a.accrued, 0));
-    if (!billed.length || amount <= 0) continue;
-    out.push({ invoiceNumber: makeAllocInvoiceId(id, c.statementMonth, !!c.supplemental), code: id, name: propName(id), amount });
-  }
-  return out;
-}
-
 /** Properties with charges held under the hold threshold in this batch — no
  *  invoice for them (or only part), so AP's register says why. */
 /** Across a range send, a property's held amount is what is held after its
@@ -509,11 +500,160 @@ export async function sendTransactionRows(gl: GLParseResult, res: MonthsResult):
   const parts = new Map(splitIntoMonths(gl).map((p) => [p.statementMonth, p]));
   const lateMonths = Object.keys(res.lateBases ?? {});
   const snapshots = await getBilledSnapshots(lateMonths);
-  return transactionRows({
+  const withSnap = lateMonths.filter((m) => snapshots[m]);
+  const noSnap = lateMonths.filter((m) => !snapshots[m]);
+  const rows = transactionRows({
     fresh: res.months.map((m) => ({ month: m.statementMonth, transactions: (parts.get(m.statementMonth)?.transactions ?? []).map(toSnap) })),
-    late: lateMonths.map((m) => ({ month: m, transactions: (parts.get(m)?.transactions ?? []).map(toSnap), changedBases: res.lateBases[m] })),
+    late: withSnap.map((m) => ({ month: m, transactions: (parts.get(m)?.transactions ?? []).map(toSnap), changedBases: res.lateBases[m] })),
     snapshots,
   });
+  // A month billed before snapshots were kept: the exact entries come from the
+  // 2000 GL imports the portal holds — this import against every earlier one
+  // (`newEntries.ts`). Only where that comparison cannot be read does the tab
+  // fall back to every entry on the accounts that changed.
+  const byYear = new Map<number, string[]>();
+  for (const m of noSnap) byYear.set(Number(m.slice(0, 4)), [...(byYear.get(Number(m.slice(0, 4))) ?? []), m]);
+  for (const [year, months] of byYear) {
+    const nums = months.map((m) => Number(m.slice(5, 7)));
+    const diff = await loadNewEntries(year, Math.min(...nums), Math.max(...nums)).catch(() => ({ error: "unreadable" }));
+    if ("error" in diff) {
+      rows.push(...transactionRows({ fresh: [], late: months.map((m) => ({ month: m, transactions: (parts.get(m)?.transactions ?? []).map(toSnap), changedBases: res.lateBases[m] })), snapshots: {} }));
+      continue;
+    }
+    for (const c of diff.changes) {
+      const ym = `${year}-${String(c.month).padStart(2, "0")}`;
+      if (!months.includes(ym)) continue;
+      rows.push(diffRow(c, ym));
+    }
+  }
+  return rows;
+}
+
+function diffRow(c: EntryChange, ym: string): TxRow {
+  const name = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
+  return {
+    status: c.status === "new" ? "prior-new" : "prior-removed",
+    note: c.status === "new" ? `PRIOR PERIOD — ${name}: posted after ${name} was billed` : `PRIOR PERIOD — ${name}: billed in ${name}, no longer in the GL — credit`,
+    month: ym, date: c.date ?? "", accountCode: c.account, accountName: c.accountName, suffix: c.account.slice(-4),
+    jrn: "", ref: c.ref, description: [...new Set([c.vendor.trim(), c.description.trim()].filter(Boolean))].join(" — "), amount: c.amount,
+    cameFrom: c.origin ? c.origin.account : undefined,
+  };
+}
+
+/** ONE invoice per property per send (owner, 12/3/26: "combine them into one
+ *  invoice per property … indicate on a supplemental page the list of
+ *  individual transactions as backup so every invoice has the actual charges
+ *  that its being billed"). Its sections: each new month billed, then the new /
+ *  reclassed charges to months already billed. Every billed account carries
+ *  its GL entries as backup — the entry × the property's allocation % — plus
+ *  any carried-forward balance, and a line for whatever the entries do not
+ *  explain, so the backup always adds to the invoice. Numbered AE + the month
+ *  (TU only when the invoice has no new month). */
+export type PropertyInvoicePlan = { id: string; sections: InvoiceSection[]; grandTotal: number; head: ComputedAllocation; trueUpOnly: boolean };
+
+/** What each property's ONE invoice carries (pure — pinned by combinedInvoice.test.ts). */
+export function propertyInvoicePlans(res: MonthsResult, txRows: TxRow[]): PropertyInvoicePlan[] {
+  const fresh = res.months;
+  const late = res.catchup;
+  const pctOf = (id: string, suffix: string) => (ALLOC_PCT[id] as Record<string, number> | undefined)?.[suffix] ?? 0;
+  const lateMonths = [...new Set(late?.sourceMonths ?? [])].sort();
+  const lateTitle = `New / reclassed charges — ${lateMonths.length ? lateMonths.map(shortMonth).join(", ") + " " + lateMonths[lateMonths.length - 1].slice(0, 4) : ""}`;
+  const props = new Set<string>();
+  for (const b of [...fresh, ...(late ? [late] : [])]) for (const [id, decs] of b.decByProp) if (decs.some((d) => d.billed)) props.add(id);
+
+  const backupFor = (id: string, decs: DecAcct[], entries: TxRow[]): InvoiceBackupLine[] => {
+    const out: InvoiceBackupLine[] = [];
+    for (const d of decs) {
+      const mine = entries.filter((e) => baseAccountCode(e.accountCode) === d.base && pctOf(id, e.suffix) > 0);
+      let explained = 0;
+      for (const e of mine.sort((a, b) => a.date.localeCompare(b.date))) {
+        const pct = pctOf(id, e.suffix);
+        const share = round2(e.amount * pct);
+        explained = round2(explained + share);
+        out.push({ date: e.date, account: e.accountCode, description: e.description || e.accountName, ref: e.ref, gross: e.amount, pct, share });
+      }
+      const rest = round2(d.thisMonth - explained);
+      if (Math.abs(rest) >= 0.01) {
+        out.push({ date: "", account: `${d.base}-8501`, gross: null, pct: null, share: rest,
+          description: Math.abs(rest) < 1 ? "Rounding" : mine.length ? "Other change since billed (not matched to a single entry)" : `${d.name} — allocated, no single GL entry` });
+      }
+      if (d.prior) out.push({ date: "", account: `${d.base}-8501`, gross: null, pct: null, share: d.prior, description: "Carried forward from prior months" });
+    }
+    return out;
+  };
+
+  const sectionOf = (id: string, b: ComputedAllocation, title: string, entries: TxRow[]): InvoiceSection | null => {
+    const billed = (b.decByProp.get(id) ?? []).filter((d) => d.billed);
+    if (!billed.length) return null;
+    const lineItems: AllocLineItem[] = [];
+    const carriedForward: Record<string, { amount: number; accountName: string }> = {};
+    for (const a of billed) {
+      for (const r of a.rows) lineItems.push({ accountCode: r.accountCode, accountName: r.accountName, accountSuffix: r.accountSuffix, grossAmount: r.grossAmount, allocPct: r.allocPct, allocAmount: r.allocAmount });
+      if (a.prior > 0) carriedForward[a.base] = { amount: a.prior, accountName: a.name };
+    }
+    return { title, lineItems, carriedForward, backup: backupFor(id, billed, entries) };
+  };
+
+  const plans: PropertyInvoicePlan[] = [];
+  for (const id of [...props].sort()) {
+    const sections: InvoiceSection[] = [];
+    let total = 0;
+    for (const m of fresh) {
+      const sec = sectionOf(id, m, `${monthLabel(m.statementMonth)} charges`, txRows.filter((r) => r.status === "this-month" && r.month === m.statementMonth));
+      if (sec) { sections.push(sec); total += (m.decByProp.get(id) ?? []).filter((d) => d.billed).reduce((t, d) => t + d.accrued, 0); }
+    }
+    if (late) {
+      const sec = sectionOf(id, late, lateTitle, txRows.filter((r) => r.status !== "this-month"));
+      if (sec) { sections.push(sec); total += (late.decByProp.get(id) ?? []).filter((d) => d.billed).reduce((t, d) => t + d.accrued, 0); }
+    }
+    const grandTotal = round2(total);
+    if (!sections.length || grandTotal <= 0) continue;
+    const lastFresh = fresh.filter((m) => (m.decByProp.get(id) ?? []).some((d) => d.billed)).pop();
+    const head = lastFresh ?? late!;
+    plans.push({ id, sections, grandTotal, head, trueUpOnly: !lastFresh });
+  }
+  return plans;
+}
+
+async function buildPropertyInvoices(res: MonthsResult, txRows: TxRow[], prefix = ""): Promise<(AvidInvoicePdf & { zipPath: string })[]> {
+  const out: (AvidInvoicePdf & { zipPath: string })[] = [];
+  for (const { id, sections, grandTotal, head, trueUpOnly } of propertyInvoicePlans(res, txRows)) {
+    const statementMonth = head.statementMonth;
+    try {
+      const pdf = buildAllocInvoicePdf({
+        propertyId: id, propertyName: propName(id),
+        periodText: [trueUpOnly ? null : monthLabel(statementMonth), sections.some((x) => x.title.startsWith("New")) ? "New / Reclassed" : null].filter(Boolean).join(" + "),
+        periodEndDate: head.gl.periodEndDate, statementMonth,
+        invoiceDate: head.gl.periodEndDate || new Date().toISOString().slice(0, 10),
+        invoiceId: makeAllocInvoiceId(id, statementMonth, trueUpOnly),
+        lineItems: [], sections, grandTotal,
+      });
+      const fileName = `${statementMonth}${trueUpOnly ? " - SUPPLEMENTAL" : ""} - ${id} - ${propName(id)}.pdf`;
+      out.push({ propertyLabel: `${id} — ${propName(id)}`, fileName, pdf: Buffer.from(await pdf.arrayBuffer()), zipPath: `${prefix}${fileName}` });
+    } catch (e) { console.error(`[allocated] invoice for ${id} not built`, e); }
+  }
+  return out;
+}
+
+/** AP's register: one row per property invoice, numbered as the invoice is. */
+function propertyRegisterRows(res: MonthsResult): RegisterRow[] {
+  const out: RegisterRow[] = [];
+  const ids = new Set<string>();
+  for (const b of [...res.months, ...(res.catchup ? [res.catchup] : [])]) for (const id of b.decByProp.keys()) ids.add(id);
+  for (const id of [...ids].sort()) {
+    let amount = 0;
+    let lastFresh: ComputedAllocation | undefined;
+    for (const m of res.months) {
+      const billed = (m.decByProp.get(id) ?? []).filter((d) => d.billed);
+      if (billed.length) { amount += billed.reduce((t, d) => t + d.accrued, 0); lastFresh = m; }
+    }
+    if (res.catchup) amount += (res.catchup.decByProp.get(id) ?? []).filter((d) => d.billed).reduce((t, d) => t + d.accrued, 0);
+    amount = round2(amount);
+    if (amount <= 0) continue;
+    const head = lastFresh ?? res.catchup!;
+    out.push({ invoiceNumber: makeAllocInvoiceId(id, head.statementMonth, !lastFresh), code: id, name: propName(id), amount });
+  }
+  return out;
 }
 
 /** The Transactions workbook for a staged or SENT allocated period. A staged
@@ -556,14 +696,7 @@ export async function transactionsFor(period: string): Promise<{ rows: TxRow[] }
         for (const c of diff.changes) {
           if (!lateNums.includes(c.month)) continue;
           const ym = `${year}-${String(c.month).padStart(2, "0")}`;
-          const name = new Date(year, c.month - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
-          rows.unshift({
-            status: c.status === "new" ? "prior-new" : "prior-removed",
-            note: c.status === "new" ? `PRIOR PERIOD — ${name}: posted after ${name} was billed` : `PRIOR PERIOD — ${name}: billed in ${name}, no longer in the GL — credit`,
-            month: ym, date: c.date ?? "", accountCode: c.account, accountName: c.accountName, suffix: c.account.slice(-4),
-            jrn: "", ref: c.ref, description: [...new Set([c.vendor.trim(), c.description.trim()].filter(Boolean))].join(" — "), amount: c.amount,
-            cameFrom: c.origin ? c.origin.account : undefined,
-          });
+          rows.unshift(diffRow(c, ym));
         }
         rows.sort((a, b) => (a.status === "this-month" ? 1 : 0) - (b.status === "this-month" ? 1 : 0) || a.month.localeCompare(b.month) || a.accountCode.localeCompare(b.accountCode));
       }
@@ -817,10 +950,7 @@ export async function sendAllocation(period: string, by?: string | null): Promis
     const nowISO = () => new Date().toISOString();
     // Build the invoice PDFs (no side effects yet — carryover is finalized only
     // AFTER a successful delivery, so a partial email failure can be retried).
-    const invoices: (AvidInvoicePdf & { zipPath: string })[] = [];
-    for (const m of batches) {
-      invoices.push(...await buildMonthInvoices(m, multi ? `${m.supplemental ? "supplemental" : m.statementMonth}/` : ""));
-    }
+    const invoices = await buildPropertyInvoices(res, txRows);
     const pdfCount = invoices.length;
 
     // Send each invoice PDF to Avid on its OWN email (no zip), and one summary to
@@ -840,7 +970,7 @@ export async function sendAllocation(period: string, by?: string | null): Promis
       } else if (await reportAlreadySent("allocated", period)) {
         delivered = true; // already fully sent on a prior run
         // The register keeps its own record — sent now only if it never went.
-        await sendApRegister({ source: "allocated", label: "Allocated Expenses", vendorCode: ALLOC_VENDOR_CODE, period, periodLabel: billedOf(res).billedLabel || period, rows: batches.flatMap(registerRows), held: heldRowsFor(batches), by }).catch(() => {});
+        await sendApRegister({ source: "allocated", label: "Allocated Expenses", vendorCode: ALLOC_VENDOR_CODE, period, periodLabel: billedOf(res).billedLabel || period, rows: propertyRegisterRows(res), held: heldRowsFor(batches), by }).catch(() => {});
       } else {
         // Zip of all invoice PDFs — for the team's records only (never to Avid).
         let archiveZip: Buffer | null = null;
@@ -878,7 +1008,7 @@ export async function sendAllocation(period: string, by?: string | null): Promis
         if (result.allDelivered) {
           await markReportSent("allocated", period, AVID_TO);
           // AP's register — every invoice # and amount, to match against Avid.
-          await sendApRegister({ source: "allocated", label: "Allocated Expenses", vendorCode: ALLOC_VENDOR_CODE, period, periodLabel: billedOf(res).billedLabel || period, rows: batches.flatMap(registerRows), held: heldRowsFor(batches), by });
+          await sendApRegister({ source: "allocated", label: "Allocated Expenses", vendorCode: ALLOC_VENDOR_CODE, period, periodLabel: billedOf(res).billedLabel || period, rows: propertyRegisterRows(res), held: heldRowsFor(batches), by });
         }
       }
     } catch { /* best-effort */ }
