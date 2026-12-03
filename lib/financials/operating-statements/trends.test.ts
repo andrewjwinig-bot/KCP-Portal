@@ -32,3 +32,21 @@ describe("operating-statement trend signals", () => {
     expect(trendFlags([1000, 1020], [2, 2])).toEqual([]);
   });
 });
+
+import { establishedLevel } from "./trends";
+describe("an established new level is not flagged against last year", () => {
+  it("drops the year-over-year reason once the new amount has run three months", () => {
+    // Aug–Nov at the new contract (~$2,400) vs $1,500 last November.
+    const amounts = [1500, 1500, 1500, 1500, 1500, 1500, 1500, 2400, 2400, 2450, 2400];
+    expect(establishedLevel(amounts)).toBe(true);
+    expect(trendFlags(amounts, [], 2400, 1500)).toEqual([]);
+  });
+  it("still flags the months the change first lands", () => {
+    const sep = [1500, 1500, 1500, 1500, 1500, 1500, 1500, 2400, 2400];
+    expect(trendFlags(sep, [], 2400, 1500)).toContain("$2,400 vs $1,500 the same month last year");
+  });
+  it("a one-off against a steady run still flags", () => {
+    const amounts = [1500, 1500, 1500, 1500, 1500, 4200];
+    expect(trendFlags(amounts, [], 4200, 1500).length).toBeGreaterThan(0);
+  });
+});

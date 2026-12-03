@@ -55,6 +55,25 @@ export function extremeYoyReason(thisYear: number | null | undefined, lastYear: 
 }
 
 /**
+ * THE NEW LEVEL IS ALREADY ESTABLISHED (owner, 12/2026, on 1100's landscaping:
+ * "that Hampton Property Maintenance charge existed in October, September,
+ * August and beyond … clearly an established trend that this is the new
+ * contract so it should be ok"). This month sits within 15% of the three months
+ * before it, and those three are steady among themselves — so whatever moved
+ * against last year moved months ago and has been the run rate since. The
+ * months it first landed were flagged; repeating it every month after is noise.
+ */
+export function establishedLevel(amounts: number[]): boolean {
+  if (amounts.length < 4) return false;
+  const last = amounts[amounts.length - 1];
+  const prior = amounts.slice(-4, -1);
+  const avg = prior.reduce((x, y) => x + y, 0) / prior.length;
+  if (Math.abs(avg) < 1) return false;
+  const near = (a: number) => Math.abs(a - avg) / Math.abs(avg) <= 0.15;
+  return prior.every(near) && near(last);
+}
+
+/**
  * Reasons a line is worth a look this month — SPECIFIC, with the figures
  * (owner, 12/2026: "more intuitive and advanced and specific … so i dont get
  * overwhelmed"). "Jumped: $28,350 vs ~$590 a month before" says what to look
@@ -73,7 +92,7 @@ export function trendFlags(amounts: number[], counts: number[], thisYearSameMont
     const prior = counts[0], last = counts[counts.length - 1];
     out.push(`${last} charge${last === 1 ? "" : "s"} this month vs ${prior} every month before — ${last < prior ? "a bill missing?" : "billed twice?"}`);
   }
-  if (yoyAnomaly(thisYearSameMonth, lastYearSameMonth)) {
+  if (yoyAnomaly(thisYearSameMonth, lastYearSameMonth) && !establishedLevel(amounts)) {
     out.push(`${dollars(thisYearSameMonth!)} vs ${dollars(lastYearSameMonth!)} the same month last year`);
   }
   return out;

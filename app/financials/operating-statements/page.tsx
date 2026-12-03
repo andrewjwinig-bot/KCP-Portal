@@ -205,6 +205,28 @@ const flagTint = (f: "fav" | "unf" | null) =>
   f === "unf" ? "rgba(185,28,28,0.13)" : f === "fav" ? "rgba(21,128,61,0.13)" : undefined;
 
 /**
+ * THE MARK ON A LINE — a solid disc, white glyph (owner, 12/2026: the "?" and
+ * "!" were "a little faint" as tinted outlines). Red "!" = to fix, amber "?" =
+ * to look at. The reasons are in the shared hover card, not a native tooltip;
+ * a click dismisses it once checked.
+ */
+function FlagMark({ fix, reasons, title, onDismiss }: { fix: boolean; reasons: string[]; title?: string; onDismiss: () => void }) {
+  return (
+    <HoverCard width={340} title={title ?? (fix ? "To fix" : "Worth a look")}
+      rows={reasons.slice(0, 4).map((r, i) => ({ label: reasons.length > 1 ? `${i + 1}` : "Why", value: r }))}
+      footer={{ label: "Click", value: "dismiss once checked" }}>
+      <button type="button" onClick={onDismiss} aria-label={`${fix ? "To fix" : "Worth a look"} — click to dismiss`}
+        style={{
+          marginLeft: 6, display: "inline-flex", alignItems: "center", justifyContent: "center",
+          width: 18, height: 18, borderRadius: "50%", border: "none", padding: 0, cursor: "pointer",
+          background: fix ? "var(--c-b42318, #B42318)" : "var(--c-b54708, #B54708)", color: "#fff",
+          fontSize: "var(--fs-12)", fontWeight: 900, lineHeight: 1, verticalAlign: "middle", fontFamily: "inherit",
+        }}>{fix ? "!" : "?"}</button>
+    </HoverCard>
+  );
+}
+
+/**
  * Does this line carry the amber "?" — an item still to investigate?
  *
  * ONE definition, read by the mark itself, by the count in the header and by
@@ -1515,24 +1537,14 @@ function SectionCard({ sec, nf, monthLabel, view, thresh, onOpenDetail, filterCl
                 <td style={labelStyle}>
                   <Abbr text={l.label} />
                   {l.flags?.length && !l.fullyFundedYtd && !l.expectedMissing && !nf.dismissedFlags.has(lineKeyOf(sec.name, l.label)) ? (
-                    <button
-                      type="button"
-                      onClick={() => nf.onDismissFlag(lineKeyOf(sec.name, l.label))}
-                      title={`${nf.fixLines?.has(lineKeyOf(sec.name, l.label)) ? "To fix" : "Looks off this month"} — ${l.flags.join("; ")}. Click to dismiss once you've confirmed it's correct.`}
-                      style={nf.fixLines?.has(lineKeyOf(sec.name, l.label))
-                        ? { marginLeft: 6, display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, borderRadius: "50%", background: "var(--tint-red-bg, rgba(185,28,28,0.10))", border: "1px solid var(--tint-red-line, rgba(185,28,28,0.45))", color: "var(--c-b91c1c)", fontSize: "var(--fs-10)", fontWeight: 800, cursor: "pointer", verticalAlign: "middle", padding: 0, fontFamily: "inherit" }
-                        : { marginLeft: 6, display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, borderRadius: "50%", background: "var(--tint-amber-bg, rgba(180,83,9,0.12))", border: "1px solid var(--tint-amber-line, rgba(180,83,9,0.45))", color: "var(--c-b45309)", fontSize: "var(--fs-10)", fontWeight: 800, cursor: "pointer", verticalAlign: "middle", padding: 0, fontFamily: "inherit" }}
-                    >{nf.fixLines?.has(lineKeyOf(sec.name, l.label)) ? "!" : "?"}</button>
+                    <FlagMark fix={!!nf.fixLines?.has(lineKeyOf(sec.name, l.label))} reasons={l.flags}
+                      onDismiss={() => nf.onDismissFlag(lineKeyOf(sec.name, l.label))} />
                   ) : null}
                   {/* A not-posted known obligation: the ⚠ in its cells says
                       what is wrong; this is the way to clear it once checked. */}
                   {showsUnposted(l) && !nf.dismissedFlags.has(lineKeyOf(sec.name, l.label)) ? (
-                    <button
-                      type="button"
-                      onClick={() => nf.onDismissFlag(lineKeyOf(sec.name, l.label))}
-                      title="Not posted — click to dismiss once you've confirmed it doesn't apply this month"
-                      style={{ marginLeft: 6, display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, borderRadius: "50%", background: "var(--tint-red-bg, rgba(185,28,28,0.10))", border: "1px solid var(--tint-red-line, rgba(185,28,28,0.45))", color: "var(--c-b91c1c)", fontSize: "var(--fs-10)", fontWeight: 800, cursor: "pointer", verticalAlign: "middle", padding: 0, fontFamily: "inherit" }}
-                    >!</button>
+                    <FlagMark fix reasons={["Not posted — a bill that always comes reads $0."]} title="Not posted"
+                      onDismiss={() => nf.onDismissFlag(lineKeyOf(sec.name, l.label))} />
                   ) : null}
                   {view.showGL && <div className="muted" style={{ fontSize: "var(--fs-11)", fontVariantNumeric: "tabular-nums", marginTop: 1 }}>{l.mask}</div>}
                 </td>
