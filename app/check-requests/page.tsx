@@ -22,7 +22,7 @@ import { propertyLabel } from "@/app/components/HeaderSelect";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import { pickInto } from "@/app/components/pickFiles";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
-import { possibleDuplicates } from "@/lib/checkRequests/duplicates";
+import { duplicatePlan, possibleDuplicates } from "@/lib/checkRequests/duplicates";
 import { vendorDisplayName } from "@/lib/checkRequests/vendorName";
 import { nextRequestNumber, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestLine, type Vendor } from "@/lib/checkRequests/types";
 
@@ -184,6 +184,8 @@ export default function CheckRequestsPage() {
     return m;
   }, [dupGroups]);
   const [onlyDups, setOnlyDups] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const removable = useMemo(() => duplicatePlan(list ?? []), [list]);
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!list) return [];
@@ -311,7 +313,10 @@ export default function CheckRequestsPage() {
             All {list.length} requests checked — no two share a vendor and amount with the same invoice number or within a week of each other.
           </StatusBanner>
         : <StatusBanner tone="warning" title={`${dupGroups.length} possible duplicate${dupGroups.length === 1 ? "" : "s"} to review`}
-            actions={<button type="button" className="btn sm" onClick={() => setOnlyDups((v) => !v)}>{onlyDups ? "Show all requests" : "Show them"}</button>}>
+            actions={<>
+              <button type="button" className="btn sm" onClick={() => setOnlyDups((v) => !v)}>{onlyDups ? "Show all requests" : "Show them"}</button>
+              {removable.length > 0 && <button type="button" className="btn sm" onClick={() => setRemoving(true)}><Trash2 {...ICON} aria-hidden /> Remove duplicates</button>}
+            </>}>
             {dupGroups.reduce((n, g) => n + g.ids.length, 0)} of {list.length} requests share a vendor and amount with another request — same invoice number or within a week.
           </StatusBanner>)}
 
@@ -371,6 +376,10 @@ export default function CheckRequestsPage() {
         )}
       </div>
 
+      {removing && (
+        <RemoveDuplicatesModal plan={removable} list={list} onClose={() => setRemoving(false)}
+          onDone={() => { setRemoving(false); setOnlyDups(false); reload(); }} />
+      )}
       {editing && (
         <RequestModal existingNumbers={list.map((r) => r.number)} hasVendors={(meta?.count ?? 0) > 0} item={editing === "new" ? null : editing} onClose={() => setEditing(null)}
           onSaved={(r) => { setList((cur) => [r, ...(cur ?? []).filter((x) => x.id !== r.id)]); setEditing(r); reload(); }}
@@ -390,6 +399,69 @@ function RequestNo({ n }: { n: string }) {
 }
 
 const blankLine = (entity: string): CheckRequestLine => ({ invoice: "", entity, account: "", sub: "", amount: 0 });
+
+/** Confirm before removing duplicate past requests: every group with the one
+ *  that stays and the ones that go. The server re-derives the plan and removes
+ *  only what it agrees on (`/api/check-requests/duplicates`). */
+function RemoveDuplicatesModal({ plan, list, onClose, onDone }: {
+  plan: ReturnType<typeof duplicatePlan>; list: CheckRequest[]; onClose: () => void; onDone: () => void;
+}) {
+  const byId = useMemo(() => new Map(list.map((r) => [r.id, r])), [list]);
+  const ids = plan.flatMap((g) => g.remove);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const row = (id: string, keep: boolean) => {
+    const r = byId.get(id);
+    if (!r) return null;
+    return (
+      <tr key={id}>
+        <td style={{ ...tdL, whiteSpace: "nowrap" }}><RequestNo n={r.number} /><div className="muted" style={{ fontSize: "var(--fs-13)" }}>{day(r.createdAt)}</div></td>
+        <td style={{ ...tdL, whiteSpace: "normal" }}>{vendorDisplayName(r.vendorName)}<div className="muted" style={{ fontSize: "var(--fs-13)" }}>{r.purpose || "—"}</div></td>
+        <td style={td}>{usd(r.total)}</td>
+        <td style={{ ...tdL, whiteSpace: "nowrap", color: keep ? "var(--green-text, #067647)" : "var(--red-text, #B42318)", fontWeight: 600 }}>{keep ? "Keep" : "Remove"}</td>
+      </tr>
+    );
+  };
+  async function go() {
+    setBusy(true); setErr(null);
+    try {
+      const res = await fetch("/api/check-requests/duplicates", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ remove: ids }) });
+      const b = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(b.error || `Couldn't remove them (${res.status})`);
+      onDone();
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false); }
+  }
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 100, backgroundColor: "rgba(15,23,42,0.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: "var(--card)", color: "var(--text)", borderRadius: 12, border: "1px solid var(--border)", maxWidth: 880, width: "100%", maxHeight: "92vh", overflowY: "auto", padding: 20, boxShadow: "0 12px 40px rgba(15,23,42,0.25)", display: "grid", gap: 14 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Remove {ids.length} duplicate{ids.length === 1 ? "" : "s"}</h2>
+            <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 2 }}>One request in each group stays. Only imported past requests are removed — the nightly backup still holds them.</div>
+          </div>
+          <button type="button" className="btn sm" onClick={onClose} aria-label="Close"><X {...ICON} /></button>
+        </div>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr><th style={thL}>Request #</th><th style={thL}>Vendor / Description</th><th style={th}>Total</th><th style={thL} aria-label="Action" /></tr></thead>
+          {plan.map((g) => (
+            <tbody key={g.keep}>
+              <tr><td colSpan={4} className="muted" style={{ ...tdL, fontSize: "var(--fs-13)", fontWeight: 700, paddingTop: 14 }}>{g.reason}</td></tr>
+              {row(g.keep, true)}
+              {g.remove.map((id) => row(id, false))}
+            </tbody>
+          ))}
+        </table>
+        {err && <StatusBanner compact tone="danger" title="Couldn&apos;t remove them">{err}</StatusBanner>}
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="button" className="btn primary" onClick={go} disabled={busy || !ids.length}>
+            <Trash2 {...ICON} aria-hidden /> {busy ? "Removing…" : `Remove ${ids.length} duplicate${ids.length === 1 ? "" : "s"}`}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onDeleted }: {
   item: CheckRequest | null;

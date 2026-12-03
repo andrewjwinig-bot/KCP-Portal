@@ -25,3 +25,15 @@ describe("possibleDuplicates", () => {
     expect(possibleDuplicates([req("a"), req("b", { vendorCode: "BOB" }), req("c", { total: 1300 })])).toEqual([]);
   });
 });
+
+describe("duplicatePlan", () => {
+  it("keeps the portal request and removes only imported past copies", () => {
+    const p = (id: string, at: string, o: Partial<CheckRequest> = {}) => req(id, { status: "past", importedFrom: { file: "x.xlsx", sheet: "s", at, by: null }, ...o });
+    const plan = (list: CheckRequest[]) => import("./duplicates").then((m) => m.duplicatePlan(list));
+    return Promise.all([
+      plan([p("b", "2026-12-02"), req("a", { status: "sent" }), p("c", "2026-12-01")]).then((r) => expect(r).toEqual([{ keep: "a", remove: ["c", "b"], reason: expect.any(String) }])),
+      plan([p("b", "2026-12-02"), p("c", "2026-12-01")]).then((r) => expect(r[0]).toMatchObject({ keep: "c", remove: ["b"] })),
+      plan([req("a"), req("b", { createdAt: "2026-03-03T12:00:00Z" })]).then((r) => expect(r).toEqual([])),
+    ]);
+  });
+});
