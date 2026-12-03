@@ -3359,7 +3359,7 @@ time — and the team does not have time to open the GL over $80.
   steady, drops the same-month-last-year reason — the months the change first
   landed were flagged; a one-off against a steady run still is.
 - **THE MARKS ARE SOLID** (`FlagMark` on the statement; owner: "a little
-  faint"): a filled red "!" / amber "?" disc with a white glyph, 18px, the
+  faint"): a filled red "!" / ORANGE "?" disc (`--c-ea580c` — owner: the ? "can be orange" and the ! "can be red"; the amber read brown beside the red) with a white glyph, 18px, the
   reasons in a `HoverCard` (never a native tooltip), a click dismisses.
 - **A "?" SAYS WHAT IT SAW, WITH THE FIGURES** (owner: "more intuitive and
   advanced and specific … so i dont get overwhelmed … unless its a real area of
