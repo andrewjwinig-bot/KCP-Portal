@@ -171,11 +171,12 @@ const shortMon = (ym: string) => { const [y, m] = ym.split("-").map(Number); ret
 export function priorWhy(r: TxRow): string | null {
   if (r.status === "this-month") return r.duplicate ? `CHECK: ${r.duplicate}` : null;
   const mon = shortMon(r.month);
+  // The entry's date is beside it, so the line says only why it bills now.
   const why = r.status === "prior-removed"
-    ? `Billed with ${mon}; no longer in the GL (reclassed out or voided) — credited back`
+    ? `Billed with ${mon}; since reclassed out or voided — credited back`
     : r.status === "prior-account"
-      ? `Dated ${mon}; its account changed after ${mon} was billed`
-      : `Dated ${mon}; not in the GL when ${mon} was billed · ${r.cameFrom ? `reclassed from ${r.cameFrom}` : "new posting (no earlier account found)"}`;
+      ? `Its account changed after ${mon} was billed`
+      : `${r.cameFrom ? `Reclassed from ${r.cameFrom}` : "New posting"} — not in the GL when ${mon} was billed`;
   return r.duplicate ? `${why} · CHECK: ${r.duplicate}` : why;
 }
 

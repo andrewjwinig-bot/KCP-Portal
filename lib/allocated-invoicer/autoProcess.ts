@@ -550,13 +550,21 @@ async function sendTransactionRowsRaw(gl: GLParseResult, res: MonthsResult): Pro
   return rows;
 }
 
+/** "Trust Point HCM" + "Trust Point HCM — 14210410" reads once. */
+function joinVendor(vendor: string, description: string): string {
+  const v = vendor.trim(), d = description.trim();
+  if (!v) return d;
+  if (!d || d.toLowerCase().startsWith(v.toLowerCase())) return d || v;
+  return `${v} — ${d}`;
+}
+
 function diffRow(c: EntryChange, ym: string): TxRow {
   const name = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
   return {
     status: c.status === "new" ? "prior-new" : "prior-removed",
     note: c.status === "new" ? `PRIOR PERIOD — ${name}: posted after ${name} was billed` : `PRIOR PERIOD — ${name}: billed in ${name}, no longer in the GL — credit`,
     month: ym, date: c.date ?? "", accountCode: c.account, accountName: c.accountName, suffix: c.account.slice(-4),
-    jrn: "", ref: c.ref, description: [...new Set([c.vendor.trim(), c.description.trim()].filter(Boolean))].join(" — "), amount: c.amount,
+    jrn: "", ref: c.ref, description: joinVendor(c.vendor, c.description), amount: c.amount,
     cameFrom: c.origin ? c.origin.account : undefined,
   };
 }
@@ -591,14 +599,14 @@ export function propertyInvoicePlans(res: MonthsResult, txRows: TxRow[]): Proper
         const pct = pctOf(id, e.suffix);
         const share = round2(e.amount * pct);
         explained = round2(explained + share);
-        out.push({ date: e.date, account: e.accountCode, description: e.description || e.accountName, ref: e.ref, gross: e.amount, pct, share, note: priorWhy(e) ?? undefined, alert: !!e.duplicate });
+        out.push({ date: e.date, account: e.accountCode, accountName: e.accountName, description: e.description || e.accountName, ref: e.ref, gross: e.amount, pct, share, note: priorWhy(e) ?? undefined, alert: !!e.duplicate });
       }
       const rest = round2(d.thisMonth - explained);
       if (Math.abs(rest) >= 0.01) {
-        out.push({ date: "", account: `${d.base}-8501`, gross: null, pct: null, share: rest,
+        out.push({ date: "", account: `${d.base}-8501`, accountName: d.name, gross: null, pct: null, share: rest,
           description: Math.abs(rest) < 1 ? "Rounding" : mine.length ? "Other change since billed (not matched to a single entry)" : `${d.name} — allocated, no single GL entry` });
       }
-      if (d.prior) out.push({ date: "", account: `${d.base}-8501`, gross: null, pct: null, share: d.prior, description: "Carried forward from prior months" });
+      if (d.prior) out.push({ date: "", account: `${d.base}-8501`, accountName: d.name, gross: null, pct: null, share: d.prior, description: "Carried forward from prior months" });
     }
     return out;
   };
@@ -738,7 +746,7 @@ export async function propertyBackupPdf(period: string, id: string): Promise<{ b
   const lines = (rows: TxRow[]): InvoiceBackupLine[] => rows
     .filter((e) => pctOf(e.suffix) > 0)
     .sort((a, b) => a.accountCode.localeCompare(b.accountCode) || a.date.localeCompare(b.date))
-    .map((e) => ({ date: e.date, account: e.accountCode, description: e.description || e.accountName, ref: e.ref, gross: e.amount, pct: pctOf(e.suffix), share: round2(e.amount * pctOf(e.suffix)), note: priorWhy(e) ?? undefined, alert: !!e.duplicate }));
+    .map((e) => ({ date: e.date, account: e.accountCode, accountName: e.accountName, description: e.description || e.accountName, ref: e.ref, gross: e.amount, pct: pctOf(e.suffix), share: round2(e.amount * pctOf(e.suffix)), note: priorWhy(e) ?? undefined, alert: !!e.duplicate }));
   const fresh = [...new Set(r.rows.filter((x) => x.status === "this-month").map((x) => x.month))].sort();
   const lateMonths = [...new Set(r.rows.filter((x) => x.status !== "this-month").map((x) => x.month))].sort();
   const sections = [

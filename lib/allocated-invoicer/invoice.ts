@@ -18,6 +18,8 @@ export type AllocLineItem = {
 export type InvoiceBackupLine = {
   date: string;
   account: string;
+  /** The GL line's name — heads its account's group on the backup pages. */
+  accountName?: string;
   description: string;
   ref?: string;
   gross: number | null;
@@ -85,6 +87,14 @@ function formatStatementMonth(yyyymm: string): string {
   const [y, m] = (yyyymm || "").split("-").map(Number);
   if (!y || !m) return yyyymm || "";
   return new Date(y, m - 1, 1).toLocaleString(undefined, { month: "long", year: "numeric" });
+}
+
+/** The text, cut to fit `maxW` points in the current font. */
+function fitWidth(doc: jsPDF, s: string, maxW: number): string {
+  if (doc.getTextWidth(s) <= maxW) return s;
+  let t = s;
+  while (t.length > 1 && doc.getTextWidth(t + "…") > maxW) t = t.slice(0, -1);
+  return t.trimEnd() + "…";
 }
 
 function truncate(s: string, maxChars: number): string {
@@ -502,6 +512,19 @@ function drawBackup(doc: jsPDF, args: BuildAllocInvoicePdfArgs, sections: Invoic
     }
     let secTotal = 0;
     for (const [base, group] of [...byBase].sort((a, b) => a[0].localeCompare(b[0]))) {
+      // The expense line heads its group (owner, 12/3/26: "put the expense
+      // line titles in the headers").
+      const names = [...new Set(group.map((l) => (l.accountName ?? "").trim()).filter(Boolean))];
+      need(ROW * 2 + 4);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.setTextColor(16, 24, 40);
+      doc.text(truncate(names.length ? names.join(" · ") : `Account ${base}`, 90), xs[0] + 4, y + 11);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(110, 110, 110);
+      doc.text(`${base}-8501`, right(5), y + 11, { align: "right" });
+      doc.setTextColor(0, 0, 0);
+      y += ROW + 2;
       for (const l of group) {
         const noteLines = l.note ? doc.splitTextToSize(l.note, cols[2] + cols[3] + cols[4] + cols[5] - 8) as string[] : [];
         need(ROW + noteLines.length * 9);
@@ -511,7 +534,7 @@ function drawBackup(doc: jsPDF, args: BuildAllocInvoicePdfArgs, sections: Invoic
         doc.text(fmtDate(l.date), xs[0] + 4, y + 9);
         doc.text(l.account, xs[1] + 4, y + 9);
         const desc = [l.description, l.ref].filter(Boolean).join(" · ");
-        doc.text(truncate(desc, 52), xs[2] + 4, y + 9);
+        doc.text(fitWidth(doc, desc, cols[2] - 6), xs[2] + 4, y + 9);
         if (l.gross != null) doc.text(toMoney(l.gross), right(3), y + 9, { align: "right" });
         if (l.pct != null) doc.text((l.pct * 100).toFixed(2) + "%", right(4), y + 9, { align: "right" });
         doc.text(toMoney(l.share), right(5), y + 9, { align: "right" });
@@ -533,7 +556,7 @@ function drawBackup(doc: jsPDF, args: BuildAllocInvoicePdfArgs, sections: Invoic
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8.5);
       doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
-      doc.text(`${base}-8501 total`, xs[1] + 4, y + 10);
+      doc.text(`Total ${names.length === 1 ? names[0] : base + "-8501"}`, xs[1] + 4, y + 10);
       doc.text(toMoney(sub), right(5), y + 10, { align: "right" });
       doc.setTextColor(0, 0, 0);
       y += ROW + 4;
