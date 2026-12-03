@@ -33,8 +33,8 @@ import type { PropertyCarry } from "@/lib/allocated-invoicer/carryover";
 import { periodKey } from "@/lib/invoicing/unsent";
 import { RepairCard } from "./RepairCard";
 import { RecoverCard } from "./RecoverCard";
-import { SeptemberCheckCard } from "./SeptemberCheckCard";
 import { ThresholdWhatIfCard } from "./ThresholdWhatIfCard";
+import { ChargesAllocated } from "./ChargesAllocated";
 
 type HistoryPeriod = {
   period: string; label: string; sentAt: string | null; sentBy: string | null;
@@ -59,6 +59,7 @@ type SendPreview = {
   months: { statementMonth: string; label: string; total: number; supplemental?: boolean }[];
   nothingToSend: boolean;
   label: string;
+  prior?: { month: string; accountCode: string; accountName: string; amount: number; count: number }[];
 };
 
 /** A row's month (`YYYY-MM`) — a full-year send is keyed by its range. */
@@ -171,7 +172,11 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
   }, [open, confirm]);
 
   // The hero names a MONTH ("August 2026 has been sent"), not a range row.
-  const lastSent = periods?.find((p) => p.sentAt && !p.period.includes("_to_")) ?? periods?.find((p) => p.sentAt) ?? null;
+  // The headline is the newest send that BILLED something — a $0 run (every
+  // change held under $250) sent nothing to AvidXchange and must not read as
+  // "sent" over the send that did (12/3/26).
+  const billedSomething = (p: HistoryPeriod) => !!p.sentAt && ((p.invoiceCount ?? 1) > 0) && ((p.total ?? 1) !== 0);
+  const lastSent = periods?.find((p) => billedSomething(p)) ?? null;
   const staged = periods?.filter((p) => p.status === "not-sent") ?? [];
 
   // Open balances: each property's held accounts, largest first.
@@ -189,7 +194,6 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
     <>
       <RepairCard onApplied={() => { loadHistory(); onSent?.(); }} />
       <RecoverCard onApplied={() => { loadHistory(); onSent?.(); }} />
-      <SeptemberCheckCard />
       {/* 1 — WAS IT SENT */}
       <div style={{ display: "grid", gap: 10 }}>
         {periods === null ? (
@@ -277,6 +281,9 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
               {rebuilding ? "Rebuilding…" : `Rebuild missing invoices (${missing.length})`}
             </button>
           )}
+          <a className="btn sm" style={{ textDecoration: "none", whiteSpace: "nowrap" }} href={`/api/allocation/history/new-entries?year=${new Date().getFullYear()}`}>
+            New Entries Since Billed (Excel)
+          </a>
           {toolbar}
         </div>
         {rebuildMsg && <StatusBanner compact tone={rebuildMsg.ok ? "success" : "danger"} style={{ margin: "0 14px 10px" }} title={rebuildMsg.text} />}
@@ -313,6 +320,7 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                 <div style={secLabel}>Allocated Expenses</div>
                 <div style={{ fontSize: 18, fontWeight: 800, marginTop: 2 }}>{open.label}</div>
               </div>
+              <a className="btn sm" style={{ textDecoration: "none" }} href={`/api/allocation/pending-send?period=${encodeURIComponent(open.period)}&transactions=1`}>Transactions (Excel)</a>
               {open.invoices && open.invoices.length > 0 && (
                 <a className="btn sm primary" style={{ textDecoration: "none" }} href={`/api/allocation/invoices?period=${encodeURIComponent(open.period)}`}>Download all (ZIP)</a>
               )}
@@ -370,6 +378,7 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                 </tbody>
               </table>
             </div>
+            <ChargesAllocated period={open.period} />
             {open.reconstructed && (
               <StatusBanner compact tone="warning" style={{ margin: "4px 18px 16px" }} title="Rebuilt from the GL — not the original invoices">
                 The exact invoices sent to AvidXchange for this month aren&rsquo;t on file. These were rebuilt{open.reconstructedAt ? ` on ${fmtDate(open.reconstructedAt)}` : ""} by replaying the GL from January
@@ -415,6 +424,29 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
                 {(confirm.preview.months.length > 1 || confirm.preview.months.some((m) => m.supplemental)) && (
                   <div className="small muted" style={{ padding: "10px 18px 0" }}>
                     {confirm.preview.months.map((m) => `${m.label} ${money(m.total)}`).join(" · ")} — months already billed aren&rsquo;t billed again; only charges posted to them since are.
+                  </div>
+                )}
+                {confirm.preview.prior && confirm.preview.prior.length > 0 && (
+                  <div style={{ padding: "12px 18px 0" }}>
+                    <StatusBanner compact tone="warning"
+                      title={`Includes prior-period entries — ${money(confirm.preview.prior.reduce((s, r) => s + r.amount, 0))} posted to months already billed`}
+                    >Check each one is new to 2000 before sending; every entry is on the Transactions tab.</StatusBanner>
+                    <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 8 }}>
+                      <thead><tr><th style={thL}>Month</th><th style={thL}>Account</th><th style={th}>Entries</th><th style={th}>Gross Change</th></tr></thead>
+                      <tbody>
+                        {confirm.preview.prior.map((r) => (
+                          <tr key={`${r.month}|${r.accountCode}`}>
+                            <td style={tdL}>{new Date(Number(r.month.slice(0, 4)), Number(r.month.slice(5, 7)) - 1, 1).toLocaleString("en-US", { month: "short", year: "numeric" })}</td>
+                            <td style={tdL}><code>{r.accountCode}</code> {r.accountName}</td>
+                            <td style={td}>{r.count}</td>
+                            <td style={td}>{money(r.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <a className="text-link small" href={`/api/allocation/pending-send?period=${encodeURIComponent(confirm.p.period)}&transactions=1`}>
+                      Every entry (Excel)<ChevronRight size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px" }} />
+                    </a>
                   </div>
                 )}
                 <div style={{ padding: "12px 0 4px" }}>
