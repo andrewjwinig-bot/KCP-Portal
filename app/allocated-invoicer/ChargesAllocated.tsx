@@ -5,9 +5,9 @@
 // well … what the allocation data is actually on"). Prior-period entries —
 // posted to a month already billed — lead, each saying so.
 
-import { Fragment as FragmentRows, useEffect, useState } from "react";
-import { TriangleAlert, ChevronRight, ChevronDown, ArrowRight } from "lucide-react";
-import { th, thL, td, tdL } from "@/app/components/tableStyles";
+import { useEffect, useState } from "react";
+import { TriangleAlert, ChevronRight, ChevronDown, ArrowRight, Download } from "lucide-react";
+import { thDetail, thDetailL, tdDetail, tdDetailL } from "@/app/components/tableStyles";
 import LoadingState from "@/app/components/LoadingState";
 import { HoverCard } from "@/app/components/HoverCard";
 import { priorWhy, type TxRow } from "@/lib/allocated-invoicer/transactions";
@@ -42,9 +42,13 @@ export function ChargesAllocated({ period }: { period: string }) {
   const prior = rows.filter((r) => r.status !== "this-month");
   const current = rows.filter((r) => r.status === "this-month");
   const sum = (l: Row[]) => l.reduce((s, r) => s + r.amount, 0);
-  // Grouped by ACCOUNT NAME (owner: "sort the list by Account Names and group
-  // the like charges"), a subtotal per group, the entries behind a click.
-  const section = (title: string, list: Row[], flagged: boolean) => {
+  const monthOf = (ym: string) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
+  const currentMonths = [...new Set(current.map((r) => r.month))].sort();
+  const secLabel: React.CSSProperties = { fontSize: "var(--fs-11)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted)" };
+
+  // Grouped by the expense line (owner: "group the like charges"); a group's
+  // entries open in place, under their own column headings.
+  const section = (key: string, title: string, list: Row[], meta: React.ReactNode) => {
     if (!list.length) return null;
     const groups = new Map<string, Row[]>();
     for (const r of list) {
@@ -53,72 +57,82 @@ export function ChargesAllocated({ period }: { period: string }) {
     }
     const sorted = [...groups].sort((a, b) => a[0].localeCompare(b[0]));
     return (
-      <>
-        <tr><td colSpan={4} style={{ ...tdL, fontWeight: 800, background: "var(--canvas, #F4F6F9)" }}>
-          {flagged && <TriangleAlert size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", marginRight: 6, color: "var(--c-b54708)" }} />}
-          {title} · {list.length} {list.length === 1 ? "entry" : "entries"} · ${money(sum(list))}
-        </td></tr>
+      <div style={{ marginTop: 18 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 10, paddingBottom: 6, borderBottom: "2px solid var(--border)" }}>
+          <span style={secLabel}>{title}</span>
+          <span className="muted" style={{ fontSize: "var(--fs-14)" }}>{meta}</span>
+          <span style={{ marginLeft: "auto", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>${money(sum(list))}</span>
+        </div>
         {sorted.map(([name, items]) => {
-          const gk = `${title}|${name}`;
+          const gk = `${key}|${name}`;
           const isOpen = openGroups.has(gk);
           const codes = [...new Set(items.map((r) => r.accountCode))].sort();
           const Chev = isOpen ? ChevronDown : ChevronRight;
+          const flagged = items.some((r) => r.duplicate);
           return (
-            <FragmentRows key={gk}>
-              <tr onClick={() => toggle(gk)} style={{ cursor: "pointer" }}>
-                <td style={{ ...tdL, fontWeight: 700 }} colSpan={3}>
-                  <Chev size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", marginRight: 4 }} />
-                  {name}
-                  <span style={{ fontWeight: 400, marginLeft: 8 }}>{codes.map((c) => <code key={c} style={{ marginRight: 4 }}>{c}</code>)}</span>
-                  <span className="muted" style={{ fontWeight: 400, marginLeft: 6 }}>· {items.length} {items.length === 1 ? "entry" : "entries"}</span>
-                </td>
-                <td style={{ ...td, fontWeight: 700, whiteSpace: "nowrap" }}>{money(sum(items))}</td>
-              </tr>
-              {isOpen && [...items].sort((a, b) => a.date.localeCompare(b.date)).map((r, i) => (
-                <tr key={`${gk}-${i}`}>
-                  <td style={{ ...tdL, whiteSpace: "nowrap", paddingLeft: 30 }}>{shortDate(r.date)}</td>
-                  <td style={{ ...tdL, whiteSpace: "nowrap" }}>
-                    {r.cameFrom && r.cameFromKind !== "against"
-                      ? <HoverCard title="Reclassed" rows={[{ label: "From", value: r.cameFrom }, { label: "To", value: r.accountCode }]}>
-                          <span><code>{r.cameFrom.match(/^(?:\d{4} )?\d{4}-\d{4}/)?.[0] ?? r.cameFrom}</code><ArrowRight size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", margin: "0 4px" }} /><code>{r.accountCode}</code></span>
-                        </HoverCard>
-                      : <code>{r.accountCode}</code>}
-                  </td>
-                  <td style={tdL}>
-                    {r.description || r.ref || <span className="muted">No description</span>}
-                    {r.description && r.ref ? <span className="muted"> · {r.ref}</span> : null}
-                    {r.status === "prior-removed" && <span style={{ color: "var(--c-b42318)", fontWeight: 700 }}> · Removed — credit</span>}
-                    {(() => {
-                      const why = priorWhy({ ...r, suffix: r.accountCode.slice(-4) } as TxRow);
-                      return why ? <div className="small" style={{ color: r.duplicate ? "var(--c-b42318)" : "var(--c-b54708)", fontWeight: r.duplicate ? 700 : 400 }}>{r.duplicate && <TriangleAlert size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", marginRight: 4 }} />}{why}</div> : null;
-                    })()}
-                  </td>
-                  <td style={{ ...td, whiteSpace: "nowrap" }}>{money(r.amount)}</td>
-                </tr>
-              ))}
-            </FragmentRows>
+            <div key={gk} style={{ borderBottom: "1px solid var(--hairline)" }}>
+              <button type="button" onClick={() => toggle(gk)} aria-expanded={isOpen}
+                style={{ all: "unset", boxSizing: "border-box", width: "100%", display: "flex", alignItems: "center", gap: 8, padding: "11px 2px", cursor: "pointer" }}>
+                <Chev size={16} strokeWidth={1.75} aria-hidden style={{ color: "var(--muted)", flex: "none" }} />
+                <span style={{ fontWeight: 600 }}>{name}</span>
+                <span style={{ display: "inline-flex", gap: 4 }}>{codes.map((c) => <code key={c}>{c}</code>)}</span>
+                <span className="muted" style={{ fontSize: "var(--fs-14)" }}>{items.length} {items.length === 1 ? "entry" : "entries"}</span>
+                {flagged && <span style={{ color: "var(--c-b42318)", fontWeight: 700, fontSize: "var(--fs-14)", display: "inline-flex", alignItems: "center", gap: 4 }}><TriangleAlert size={16} strokeWidth={1.75} aria-hidden />Check</span>}
+                <span style={{ marginLeft: "auto", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{money(sum(items))}</span>
+              </button>
+              {isOpen && (
+                <div style={{ padding: "0 0 10px 24px", overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+                    <colgroup><col style={{ width: 96 }} /><col style={{ width: 220 }} /><col /><col style={{ width: 120 }} /></colgroup>
+                    <thead><tr><th style={thDetailL}>Date</th><th style={thDetailL}>Account</th><th style={thDetailL}>Vendor / Description</th><th style={thDetail}>Amount</th></tr></thead>
+                    <tbody>
+                      {[...items].sort((a, b) => a.date.localeCompare(b.date)).map((r, i) => {
+                        const why = priorWhy({ ...r, suffix: r.accountCode.slice(-4) } as TxRow);
+                        return (
+                          <tr key={`${gk}-${i}`}>
+                            <td style={{ ...tdDetailL, whiteSpace: "nowrap", verticalAlign: "top" }}>{shortDate(r.date)}</td>
+                            <td style={{ ...tdDetailL, whiteSpace: "nowrap", verticalAlign: "top" }}>
+                              {r.cameFrom && r.cameFromKind !== "against"
+                                ? <HoverCard title="Reclassed" rows={[{ label: "From", value: r.cameFrom }, { label: "To", value: r.accountCode }]}>
+                                    <span><code>{r.cameFrom.match(/^(?:\d{4} )?\d{4}-\d{4}/)?.[0] ?? r.cameFrom}</code><ArrowRight size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", margin: "0 4px" }} /><code>{r.accountCode}</code></span>
+                                  </HoverCard>
+                                : <code>{r.accountCode}</code>}
+                            </td>
+                            <td style={{ ...tdDetailL, verticalAlign: "top" }}>
+                              {r.description || r.ref || <span className="muted">No description</span>}
+                              {r.description && r.ref ? <span className="muted"> · {r.ref}</span> : null}
+                              {why && <div style={{ fontSize: "var(--fs-13)", marginTop: 2, color: r.duplicate ? "var(--c-b42318)" : "var(--c-b54708)", fontWeight: r.duplicate ? 700 : 400 }}>{why}</div>}
+                            </td>
+                            <td style={{ ...tdDetail, whiteSpace: "nowrap", verticalAlign: "top" }}>{money(r.amount)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           );
         })}
-      </>
+      </div>
     );
   };
 
   return (
-    <div style={{ padding: "6px 0 12px" }}>
-      <div style={{ padding: "0 18px 6px", display: "flex", alignItems: "baseline", gap: 10 }}>
-        <span style={{ fontSize: 15, fontWeight: 800 }}>Charges Allocated</span>
-        <a className="text-link small" href={`/api/allocation/pending-send?period=${encodeURIComponent(period)}&transactions=1`}>Excel</a>
+    <div style={{ padding: "10px 18px 18px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div>
+          <div style={{ fontSize: 17, fontWeight: 800 }}>Charges Allocated</div>
+          <div className="muted" style={{ fontSize: "var(--fs-14)" }}>{rows.length} entries from the 2000 GL · ${money(sum(rows))}</div>
+        </div>
+        <a className="btn sm" style={{ marginLeft: "auto", textDecoration: "none" }} href={`/api/allocation/pending-send?period=${encodeURIComponent(period)}&transactions=1`}>
+          <Download size={16} strokeWidth={1.75} /> Excel
+        </a>
       </div>
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
-          <colgroup><col style={{ width: 110 }} /><col style={{ width: 240 }} /><col /><col style={{ width: 120 }} /></colgroup>
-          <thead><tr><th style={thL}>Date</th><th style={thL}>Account</th><th style={thL}>Description</th><th style={th}>Amount</th></tr></thead>
-          <tbody>
-            {section("Prior-period entries — months already billed", prior, true)}
-            {section("This send's month", current, false)}
-          </tbody>
-        </table>
-      </div>
+      {section("prior", "From months already billed", prior,
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "var(--c-b54708)" }}><TriangleAlert size={16} strokeWidth={1.75} aria-hidden />{prior.length} {prior.length === 1 ? "entry" : "entries"} · each says why it bills now</span>)}
+      {section("current", currentMonths.length ? `${currentMonths.map(monthOf).join(", ")} charges` : "This send's month", current,
+        <>{current.length} {current.length === 1 ? "entry" : "entries"}</>)}
     </div>
   );
 }
