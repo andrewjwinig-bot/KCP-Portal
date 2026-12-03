@@ -59,7 +59,30 @@ export function diffEntries(
       else out.push(change("removed", acct, t, names, -1));
     }
   }
-  return out.sort((a, b) => a.month - b.month || a.account.localeCompare(b.account) || (a.date ?? "").localeCompare(b.date ?? ""));
+  return withoutRekeyed(out).sort((a, b) => a.month - b.month || a.account.localeCompare(b.account) || (a.date ?? "").localeCompare(b.date ?? ""));
+}
+
+/** A charge that only had its ref or description edited between imports (e.g.
+ *  Canon's 9/30 bill re-keyed with its invoice # 614334) reads as removed AND
+ *  new — same account, date and amount. It was billed once and nets to $0, so
+ *  the pair is dropped rather than listed as a credit and a charge (12/3/26). */
+function withoutRekeyed(list: EntryChange[]): EntryChange[] {
+  const k = (c: EntryChange) => [c.account, c.month, c.date ?? "", Math.round(Math.abs(c.amount) * 100)].join("|");
+  const removed = new Map<string, number>();
+  for (const c of list) if (c.status === "removed") removed.set(k(c), (removed.get(k(c)) ?? 0) + 1);
+  const pairs = new Map<string, number>();
+  for (const c of list) {
+    if (c.status !== "new") continue;
+    const n = removed.get(k(c)) ?? 0;
+    if (n > 0) { removed.set(k(c), n - 1); pairs.set(k(c), (pairs.get(k(c)) ?? 0) + 1); }
+  }
+  const dropNew = new Map(pairs), dropRemoved = new Map(pairs);
+  return list.filter((c) => {
+    const m = c.status === "new" ? dropNew : dropRemoved;
+    const n = m.get(k(c)) ?? 0;
+    if (n > 0) { m.set(k(c), n - 1); return false; }
+    return true;
+  });
 }
 
 function change(status: "new" | "removed", acct: string, t: GlTransaction, names: Record<string, string>, sign: number): EntryChange {

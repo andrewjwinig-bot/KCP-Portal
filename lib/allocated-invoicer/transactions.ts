@@ -106,10 +106,29 @@ export function transactionRows(args: {
     const name = monthName(l.month);
     const snap = args.snapshots[l.month];
     if (snap) {
-      for (const t of minus(l.transactions, snap.tx)) {
+      // An entry only re-keyed (ref / description edited) is in both lists at
+      // the same account, date and amount: billed once, nets to $0 — not listed.
+      const added = minus(l.transactions, snap.tx);
+      const gone = minus(snap.tx, l.transactions);
+      const same = (t: SnapTx) => [t.accountCode, t.date, Math.round(Math.abs(t.net) * 100)].join("|");
+      const goneKeys = new Map<string, number>();
+      for (const t of gone) goneKeys.set(same(t), (goneKeys.get(same(t)) ?? 0) + 1);
+      const rekeyed = new Map<string, number>();
+      for (const t of added) {
+        const n = goneKeys.get(same(t)) ?? 0;
+        if (n > 0) { goneKeys.set(same(t), n - 1); rekeyed.set(same(t), (rekeyed.get(same(t)) ?? 0) + 1); }
+      }
+      const skip = (m: Map<string, number>) => (t: SnapTx) => {
+        const n = m.get(same(t)) ?? 0;
+        if (n > 0) { m.set(same(t), n - 1); return false; }
+        return true;
+      };
+      const keepAdded = added.filter(skip(new Map(rekeyed)));
+      const keepGone = gone.filter(skip(new Map(rekeyed)));
+      for (const t of keepAdded) {
         out.push(row(t, l.month, "prior-new", `PRIOR PERIOD — ${name}: posted after ${name} was billed`));
       }
-      for (const t of minus(snap.tx, l.transactions)) {
+      for (const t of keepGone) {
         out.push(row(t, l.month, "prior-removed", `PRIOR PERIOD — ${name}: billed in ${name}, no longer in the GL (reclassed or voided) — credit`, -1));
       }
     } else {
