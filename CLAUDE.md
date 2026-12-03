@@ -2830,7 +2830,16 @@ The rules the audit put in place — keep them:
 - **Revenue / expense accounts on NO line are called out** (`pl` on
   `unmappedAccounts`): their own red card on the statement ("not in NOI"),
   ahead of the expected balance-sheet list, and a section with a live total in
-  the single-month Excel and PDF. An account active this month that nets to
+  the single-month Excel and PDF. Every row of both lists OPENS THE ACCOUNT'S GL DETAIL
+  (`onOpen` on `AccountListCard` → the statement's `LineDetailModal`, the
+  account as the mask), so "what is in the Clearing Account" is one click.
+  1100's General & Administrative was a hand-picked list
+  (`8190-8501,8330-8501,8400-8501,89*-*`) that dropped Equipment Rental (8120),
+  Outside Consultants (8320) and Business Meals (8890) onto this card; it is
+  `8*-*` like every other centre (Business Taxes 8210 and Legal 8310 keep their
+  own lines — the narrowest mask wins). 9990-0000 Clearing Account stays OFF
+  every line on purpose: a clearing account should net to $0, so a balance
+  there is something to clear, not an expense. An account active this month that nets to
   zero for the year is listed too.
 
 # Operating statements — ONE GL FILE FOR EVERY PROPERTY (PALL)
@@ -3397,6 +3406,15 @@ time — and the team does not have time to open the GL over $80.
   **Paid twice?**, **Missing bill?**, **Price change**, each with its own
   to-do (`CHECK_TODO`). A fund shell is skipped in the Review (its buildings
   are reviewed as themselves).
+- **AUTO-EXPLAIN STARTS FROM THE GL-DETAIL FINDINGS, ON THE RIGHT MONTH**
+  (owner: "i thought we were going to auto explain flagged lines upon
+  import … now that you have it more specific"). The analyze route reads
+  `loadCodingFindings` for the month, explains every line carrying one (even a
+  single-charge line), hands the model `glDetailFindings` (verified — name the
+  vendor, amounts, months, account and the exact fix), and never lets the model
+  answer NONE on such a line (only a person dismisses it). The month is
+  `lastPlMonth` — the import asked for the file's last month, and a YTD file
+  with a 12/31 accrual reached December, so it explained an empty December.
 - **FLAGS TO INVESTIGATE OPENS ON "WORTH YOUR TIME"** (owner: "so i dont get
   overwhelmed … unless its a real area of concern"; "im going to give randy
   all these things … i dont want to waste his time"; `worthYourTime` in
