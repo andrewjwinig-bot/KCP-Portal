@@ -291,7 +291,9 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr><th style={thL}>Month</th><th style={thL}>Sent to AvidXchange</th><th style={th}>Invoices</th><th style={th}>Total</th></tr></thead>
             <tbody>
-              {periods.map((p) => (
+              {/* A run that billed nothing (every change held under $250) sent
+                  nothing to AvidXchange — it is not a row of history. */}
+              {periods.filter((p) => !(p.sentAt && p.invoiceCount === 0 && (p.total ?? 0) === 0)).map((p) => (
                 <tr key={p.period} onClick={() => setOpen(p)} style={{ cursor: "pointer" }}>
                   <td style={{ ...tdL, fontWeight: 700 }}>{p.label}</td>
                   <td style={tdL}>{statusCell(p)}</td>
