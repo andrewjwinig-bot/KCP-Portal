@@ -6,9 +6,10 @@
 // posted to a month already billed — lead, each saying so.
 
 import { Fragment as FragmentRows, useEffect, useState } from "react";
-import { TriangleAlert, ChevronRight, ChevronDown } from "lucide-react";
+import { TriangleAlert, ChevronRight, ChevronDown, ArrowRight } from "lucide-react";
 import { th, thL, td, tdL } from "@/app/components/tableStyles";
 import LoadingState from "@/app/components/LoadingState";
+import { HoverCard } from "@/app/components/HoverCard";
 
 type Row = {
   status: "this-month" | "prior-new" | "prior-removed" | "prior-account";
@@ -75,12 +76,17 @@ export function ChargesAllocated({ period }: { period: string }) {
               {isOpen && [...items].sort((a, b) => a.date.localeCompare(b.date)).map((r, i) => (
                 <tr key={`${gk}-${i}`}>
                   <td style={{ ...tdL, whiteSpace: "nowrap", paddingLeft: 30 }}>{shortDate(r.date)}</td>
-                  <td style={{ ...tdL, whiteSpace: "nowrap" }}><code>{r.accountCode}</code></td>
+                  <td style={{ ...tdL, whiteSpace: "nowrap" }}>
+                    {r.cameFrom
+                      ? <HoverCard title="Reclassed" rows={[{ label: "From", value: r.cameFrom }, { label: "To", value: r.accountCode }]}>
+                          <span><code>{r.cameFrom}</code><ArrowRight size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", margin: "0 4px" }} /><code>{r.accountCode}</code></span>
+                        </HoverCard>
+                      : <code>{r.accountCode}</code>}
+                  </td>
                   <td style={tdL}>
                     {r.description || r.ref || <span className="muted">No description</span>}
                     {r.description && r.ref ? <span className="muted"> · {r.ref}</span> : null}
                     {r.status === "prior-removed" && <span style={{ color: "var(--c-b42318)", fontWeight: 700 }}> · Removed — credit</span>}
-                    {r.cameFrom && <div className="small" style={{ color: "var(--c-b54708)" }}>From <code>{r.cameFrom.replace(/ \(.*$/, "")}</code>{/\(moved\)/.test(r.cameFrom) ? " — moved since billed" : /\(reclass\)/.test(r.cameFrom) ? " — reclass entry" : ""}</div>}
                   </td>
                   <td style={{ ...td, whiteSpace: "nowrap" }}>{money(r.amount)}</td>
                 </tr>
@@ -100,7 +106,7 @@ export function ChargesAllocated({ period }: { period: string }) {
       </div>
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
-          <colgroup><col style={{ width: 110 }} /><col style={{ width: 120 }} /><col /><col style={{ width: 120 }} /></colgroup>
+          <colgroup><col style={{ width: 110 }} /><col style={{ width: 240 }} /><col /><col style={{ width: 120 }} /></colgroup>
           <thead><tr><th style={thL}>Date</th><th style={thL}>Account</th><th style={thL}>Description</th><th style={th}>Amount</th></tr></thead>
           <tbody>
             {section("Prior-period entries — months already billed", prior, true)}
