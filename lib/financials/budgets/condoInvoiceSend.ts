@@ -10,7 +10,7 @@ import { sendMailDetailed, VERIFIED_FROM } from "@/lib/mail";
 import { portalEmail } from "@/lib/email/portalEmail";
 import { CONDO_FEES_PRIOR, CONDO_UNITS } from "./condoFees";
 import { getCondoFees } from "./condoFeeStore";
-import { buildCondoInvoicePdf, condoInvoiceDate, condoInvoiceId, quarterLabel, quarterToInvoice, type CondoQuarter } from "./condoInvoice";
+import { beforePortal, buildCondoInvoicePdf, CONDO_INVOICE_FROM, condoInvoiceDate, condoInvoiceId, daysLate, quarterLabel, quarterToInvoice, type CondoQuarter } from "./condoInvoice";
 
 const store = createMapStore<{ at: string; to: string; amount: number; invoiceId: string }>({ prefix: "condo-invoices" });
 const TO = () => (process.env.CONDO_INVOICE_TO ?? "dwinig@kormancommercial.com").trim();
@@ -34,15 +34,20 @@ export async function condoInvoiceFor(q: CondoQuarter): Promise<{ pdf: Uint8Arra
 export async function sendCondoInvoiceToDrew(now = new Date(), opts: { force?: boolean; quarter?: CondoQuarter } = {}): Promise<string> {
   const q = opts.quarter ?? quarterToInvoice(now);
   const key = `${q.year}-Q${q.quarter}`;
+  if (beforePortal(q)) return `${key}: invoiced outside the portal — the portal starts with Q${CONDO_INVOICE_FROM.quarter} ${CONDO_INVOICE_FROM.year}`;
   if (!opts.force && (await store.get(key))) return `${key}: already sent`;
   const inv = await condoInvoiceFor(q);
   if (!inv) return `${key}: no ${q.year} condo fee yet — open the JV III Condo budget`;
   const usd = `$${inv.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
+  const late = daysLate(q, now);
   const e = portalEmail({
     subject: `Building 3 condo invoice ${inv.invoiceId} — ${usd} for Q${q.quarter} ${q.year}`,
     eyebrow: "Condo Fees",
-    title: `Building 3's Q${q.quarter} condo invoice is ready to send`,
-    lead: `The invoice to Jefferson for Building 3's quarterly condominium assessment is attached. Check it and send it on — it has not gone to them.`,
+    // A catch-up after the quarter's 1st says so, rather than reading as on time.
+    title: late ? `Building 3's Q${q.quarter} condo invoice is late — send it now` : `Building 3's Q${q.quarter} condo invoice is ready to send`,
+    lead: late
+      ? `This quarter began ${late} day${late === 1 ? "" : "s"} ago and the invoice to Jefferson has not gone out. It is attached — check it and send it on.`
+      : `The invoice to Jefferson for Building 3's quarterly condominium assessment is attached. Check it and send it on — it has not gone to them.`,
     figure: { value: usd, label: quarterLabel(q) },
     rows: [
       { label: "Invoice #", value: inv.invoiceId, code: true },

@@ -44,9 +44,9 @@ export function CondoFeesCard({ fees, propertyCode, canEdit, onSaved }: { fees: 
         <div style={{ fontSize: 17, fontWeight: 800 }}>{fees.year} Condo Fees · Neshaminy III Condominium Association</div>
         <div className="muted" style={{ fontSize: "var(--fs-14)", marginTop: 2 }}>
           {isCondo
-            ? "Set by the expenses above: they, the reserve and the 3% management fee are split 6 : 7 : 7 : 7 among the four buildings and billed quarterly — January, April, July and October."
+            ? "Set by the expenses above: they, the reserve and the 3% management fee are split 6 : 7 : 7 : 7 among the four buildings, billed monthly on each building's statement."
             : mine
-              ? `${mine.name}'s quarterly fee is its Other-Condo Fee in this budget — ${money(mine.quarterly)} in January, April, July and October, set by the condo's budget.`
+              ? `${mine.name}'s condo fee is its Other-Condo Fee in this budget — ${money(mine.quarterly)} a quarter, billed monthly, set by the condo's budget.`
               : "Set by the condo's budget."}
         </div>
       </div>
@@ -80,8 +80,7 @@ export function CondoFeesCard({ fees, propertyCode, canEdit, onSaved }: { fees: 
                 <td style={td}>{u.prior == null ? "—" : num(u.quarterly - u.prior)}</td>
                 <td style={tdL}>{u.owned
                   ? <span className="muted">Other-Condo Fee in its budget</span>
-                  : <span style={{ color: "var(--c-b45309)", fontWeight: 700 }}>Jefferson's — invoiced {money(u.quarterly)} each quarter (to Drew first)</span>}
-                  {!u.owned && <> · <a className="text-link" href={`/api/financials/budgets/condo-fees?invoice=1&year=${fees.year}&quarter=1`} target="_blank" rel="noreferrer">Q1 invoice PDF</a></>}</td>
+                  : <span className="muted">Jefferson's — billed monthly on its statement</span>}</td>
               </tr>
             ))}
             <tr>

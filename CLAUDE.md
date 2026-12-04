@@ -5000,13 +5000,13 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   3% management fee on them, split by each building's share of the
   association's SF (`CONDO_UNITS`: 3610 43,742 · 3620 / 3630 / 3640 49,538 —
   the workbook's, not the rent roll's; money on the EXACT share, the 4-place
-  % shown), billed Jan / Apr / Jul / Oct. On the condo: 4970-8502 = the
+  % shown), billed monthly (below). On the condo: 4970-8502 = the
   assessments, the true-up $0, Management Fee = 3% (source `condo`, locked).
   On Buildings 1 / 2 / 4: their quarterly fee on Other-Condo Fee (6990-8502,
   reimbursable — in the CAM pool) in those months, set BEFORE the recoveries
   run, locked, ⓘ with the share. **Building 3 (3630) is not ours** — the
   Condo Fees card (`CondoFeesCard.tsx`, on the condo's tab and each
-  building's) shows its quarterly fee to INVOICE. The reserve contribution is
+  building's) shows its fee, billed monthly like the others. The reserve contribution is
   typed on that card (`POST /api/financials/budgets/condo-fees`, Drew /
   Alison / admin / Greg; `budget-condo-settings/<year>`). The condo's draft
   KEEPS its result (`budget-condo-fees/<year>`, `condoFeeStore.ts`) each time
@@ -5016,14 +5016,18 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   **SPLIT 6 : 7 : 7 : 7, NOT SF** (owner: "use the 6 7 7 7 i think thats like a
   loosely rounded version of sq feet"; `parts` on `CONDO_UNITS`) — 2026's
   fees were exactly 6/27 and 7/27. **Greg types the reserve contribution**
-  (the card's input). **Building 3 is Jefferson's, and its invoice is
-  GENERATED, then emailed to DREW to send on — never to Jefferson directly**
-  (`condoInvoice.ts` PDF in the invoice look, `CF3630MMYY`, dated / due the
-  quarter's 1st; `condoInvoiceSend.ts`, from the 15th of the month before each
-  quarter, once a quarter — `condo-invoices`, run by `/api/cron/quarterly-cam`;
-  `CONDO_INVOICE_TO` overrides). The amount is the condo draft's kept fee for
-  the year, else `CONDO_FEES_PRIOR`. The card links the PDF (`GET
-  /api/financials/budgets/condo-fees?invoice=1&year=&quarter=`).
+  (the card's input). **ALL FOUR BUILDINGS ARE BILLED MONTHLY BY TANYA ON
+  THEIR STATEMENTS — Building 3 (Jefferson's) included** (owner, 12/4/26).
+  So the fee is set as a quarterly figure but laid in the budget a THIRD OF
+  THE QUARTER EACH MONTH (`quarterMonths`; the management fee a twelfth,
+  `mgmtFeeMonths`) — the GL posts 4970 / 6990 monthly, and a Jan / Apr / Jul /
+  Oct budget would read as a variance eight months of twelve. **The portal
+  sends NO condo invoice**: the quarterly Building 3 invoice to Drew
+  (`condoInvoice.ts` / `condoInvoiceSend.ts`) is OFF — removed from
+  `/api/cron/quarterly-cam` after its first run emailed Q4 2026 (dated 10/1,
+  already billed) on 12/4/26 — because beside Tanya's monthly billing it would
+  bill Jefferson twice. If it is ever turned back on it starts at
+  `CONDO_INVOICE_FROM` (Q1 2027) and a late one says so (`daysLate`).
 - **EVERY PROPERTY'S SKYLINE BUDGET IMPORT IS THE TEAM'S OWN LAYOUT**
   (owner, 12/2026: "the area inside the box is what gets imported to skyline
   … everything outside the shaded box is to help me verify … they need to

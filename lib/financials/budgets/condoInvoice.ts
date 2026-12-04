@@ -39,6 +39,21 @@ export function quarterToInvoice(now: Date): CondoQuarter {
   return { year: y, quarter: (Math.floor(m / 3) + 1) as 1 | 2 | 3 | 4 };
 }
 
+/** The first quarter the PORTAL invoices (12/4/26: the first daily run caught
+ *  up Q4 2026 — dated 10/1, already under way and billed by hand — and emailed
+ *  it as new). Every quarter before this was invoiced outside the portal and
+ *  is never sent, even by the catch-up. */
+export const CONDO_INVOICE_FROM: CondoQuarter = { year: 2027, quarter: 1 };
+export const beforePortal = (q: CondoQuarter) =>
+  q.year * 4 + q.quarter < CONDO_INVOICE_FROM.year * 4 + CONDO_INVOICE_FROM.quarter;
+
+/** Days the invoice is past its date when sent (0 if on time). */
+export function daysLate(q: CondoQuarter, now: Date): number {
+  const due = Date.UTC(q.year, billingMonth(q), 1);
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return Math.max(0, Math.round((today - due) / 86_400_000));
+}
+
 export const quarterLabel = (q: CondoQuarter) =>
   `Q${q.quarter} ${q.year} (${MONTH[billingMonth(q)]} – ${MONTH[billingMonth(q) + 2]})`;
 
