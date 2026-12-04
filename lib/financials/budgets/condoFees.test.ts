@@ -77,13 +77,19 @@ describe("the condo's Skyline imports tie to the cent", () => {
   });
 });
 
-import { quarterToInvoice, condoInvoiceId, buildCondoInvoicePdf } from "./condoInvoice";
+import { quarterToInvoice, condoInvoiceId, buildCondoInvoicePdf, beforePortal, daysLate } from "./condoInvoice";
 describe("Building 3's quarterly invoice", () => {
   it("is for the coming quarter from the 15th of the month before", () => {
     expect(quarterToInvoice(new Date("2026-12-14T12:00Z"))).toEqual({ year: 2026, quarter: 4 });
     expect(quarterToInvoice(new Date("2026-12-15T12:00Z"))).toEqual({ year: 2027, quarter: 1 });
     expect(quarterToInvoice(new Date("2027-03-20T12:00Z"))).toEqual({ year: 2027, quarter: 2 });
     expect(quarterToInvoice(new Date("2027-05-02T12:00Z"))).toEqual({ year: 2027, quarter: 2 });
+  });
+  it("never sends a quarter billed before the portal, and says when one is late", () => {
+    expect(beforePortal({ year: 2026, quarter: 4 })).toBe(true);
+    expect(beforePortal({ year: 2027, quarter: 1 })).toBe(false);
+    expect(daysLate({ year: 2027, quarter: 1 }, new Date("2026-12-15T12:00Z"))).toBe(0);
+    expect(daysLate({ year: 2027, quarter: 2 }, new Date("2027-04-05T12:00Z"))).toBe(4);
   });
   it("numbers by quarter and draws a PDF", () => {
     expect(condoInvoiceId({ year: 2027, quarter: 1 })).toBe("CF36300127");
