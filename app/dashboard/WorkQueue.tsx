@@ -14,13 +14,14 @@ import { useEffect, useMemo, useState } from "react";
 import LoadingState from "@/app/components/LoadingState";
 import Link from "next/link";
 import {
-  CircleCheck, Clock, FileCheck, Flag, Landmark, Plus, Send, Upload, UserRound, type LucideIcon,
+  Banknote, CircleCheck, Clock, FileCheck, Flag, Landmark, Plus, Send, Upload, UserRound, type LucideIcon,
 } from "lucide-react";
 import { RoundCheck } from "@/app/components/RoundCheck";
 import { TaskModal } from "@/app/components/MyTasks";
 import MonthCloseCard from "./MonthCloseCard";
 import { taskOccurrencesBetween, type TaskOccurrence, type TaskOwner } from "@/lib/tracker/taskDefs";
 import { ImportStepsButton } from "@/app/components/ImportStepsButton";
+import { payDayLabel } from "@/lib/payroll/payDays";
 import { IMPORT_REMINDERS, reminderStatus, reminderPeriodLabel, type ImportCoverage, type ImportEvent } from "@/lib/tracker/imports";
 import { openBucketOf, parseDueDate, priorityOf, type Priority, type Repeat, type Todo } from "@/lib/todos/types";
 import type { MonthClose, CloseItem } from "@/lib/close/monthClose";
@@ -408,6 +409,7 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
   // threw the whole first frame away, and the page flashed the classic look.
   const hour = Number(now.toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }));
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const payDay = payDayLabel(now.toLocaleDateString("en-CA", { timeZone: "America/New_York" }));
 
   if (!mounted) return <LoadingState status="Loading your work queue…" rows={4} />;
 
@@ -415,7 +417,13 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
     <div style={{ display: "grid", gap: 20 }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 16 }}>
         <div style={{ display: "grid", gap: 4 }}>
-          <span style={{ ...SECTION, color: "var(--muted)" }}>{now.toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" })}</span>
+          <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+            <span style={{ ...SECTION, color: "var(--muted)" }}>{now.toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" })}</span>
+            {/* A little treat (owner): when the next pay day is, green on the day. */}
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--fs-13)", fontWeight: payDay.today ? 700 : 600, color: payDay.today ? "var(--c-067647)" : "var(--muted)" }}>
+              <Banknote size={16} strokeWidth={1.75} aria-hidden />{payDay.label}
+            </span>
+          </span>
           <h1 style={{ margin: 0 }}>{greeting}, {firstName}</h1>
           <span style={{ color: "var(--muted)", fontSize: "var(--fs-14)" }}>
             {counts.me} thing{counts.me === 1 ? "" : "s"} need you{overdue ? ` · ${overdue} overdue` : ""} · {counts.waiting} waiting on others

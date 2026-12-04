@@ -27,6 +27,11 @@ const keyOf = (payDate: string) => {
 const TO = (process.env.PAYROLL_SKYLINE_TO ?? "mjaster@kormancommercial.com, rlee@kormancommercial.com").trim();
 const DREW = "dwinig@kormancommercial.com";
 
+/** Every kept entry, keyed by pay date (YYYY-MM-DD). */
+export async function storedSkylineEntries(): Promise<Record<string, SkylineEntry>> {
+  return store.all();
+}
+
 /** Build from the register Harry imported and keep it for the send. */
 export async function buildAndStoreSkylineEntry(register: Buffer): Promise<SkylineEntry | null> {
   const reg = readRegister(register);
