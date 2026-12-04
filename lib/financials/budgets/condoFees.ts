@@ -10,9 +10,10 @@
 // management fee and any capital-reserve contribution; the year's
 // assessments cover exactly that, split 6 : 7 : 7 : 7 (owner, 12/2026: "use
 // the 6 7 7 7 i think thats like a loosely rounded version of sq feet" — the
-// 2026 fees were exactly 6/27 and 7/27 of the total), paid
-// QUARTERLY in January, April, July and October. Each building's quarterly fee
-// becomes its budget's "Other-Condo Fee" (6990-8502) in those months.
+// 2026 fees were exactly 6/27 and 7/27 of the total), set as a QUARTERLY
+// figure and BILLED MONTHLY — Tanya bills all four buildings on their monthly
+// statements (owner, 12/4/26), so each building's fee is its budget's
+// "Other-Condo Fee" (6990-8502) a third of a quarter each month.
 //
 // Pure — the draft (`draft.ts`) reads the condo's lines and lays the result on
 // the condo and the three buildings; `condoFeeStore.ts` keeps it between them.
@@ -27,7 +28,8 @@ export const CONDO_UNITS: { code: string; name: string; sf: number; parts: numbe
   { code: "3640", name: "Building 4", sf: 49_538, parts: 7, owned: true },
 ];
 
-/** Building 3 is Jefferson's — invoiced its quarterly fee (condoInvoice.ts). */
+/** Building 3 is Jefferson's — billed monthly by Tanya like the others (the
+ *  portal's own quarterly invoice, condoInvoice.ts, is not sent). */
 export const BUILDING_3_OWNER = "Jefferson";
 
 /** The condo statement's key and its Skyline property code. */
@@ -105,19 +107,24 @@ export function computeCondoFees(year: number, expenses: number, reserve = 0, mg
   };
 }
 
-/** A quarterly figure laid on the billing months (Jan, Apr, Jul, Oct). */
+/** A quarterly figure laid MONTHLY — a third of it in each month of the
+ *  quarter, the quarter's last month taking the rounding (owner, 12/4/26:
+ *  Tanya bills all four buildings monthly on their statements, so the GL posts
+ *  4970 / 6990 every month and a Jan / Apr / Jul / Oct budget read as a
+ *  variance in eight months of twelve). */
 export function quarterMonths(quarterly: number): number[] {
-  const out = new Array(12).fill(0);
-  for (const m of CONDO_FEE_MONTHS) out[m] = quarterly;
+  const per = Math.round(quarterly / 3);
+  const out: number[] = [];
+  for (let q = 0; q < 4; q++) out.push(per, per, quarterly - per * 2);
   return out;
 }
 
-/** The management fee by month — a quarter of it in each billing month, the
- *  last quarter taking the rounding so the months add to the year. */
+/** The management fee by month — a twelfth in each, December taking the
+ *  rounding so the months add to the year. */
 export function mgmtFeeMonths(fee: number): number[] {
-  const q = Math.round(fee / 4);
-  const out = quarterMonths(q);
-  out[CONDO_FEE_MONTHS[3]] = fee - q * 3;
+  const per = Math.round(fee / 12);
+  const out = new Array(12).fill(per);
+  out[11] = fee - per * 11;
   return out;
 }
 

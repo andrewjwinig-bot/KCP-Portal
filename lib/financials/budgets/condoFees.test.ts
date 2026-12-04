@@ -26,9 +26,11 @@ describe("the JV III condo's assessments", () => {
     expect(f.total).toBe(f.units.reduce((a, u) => a + u.quarterly * 4, 0));
   });
 
-  it("bills in January, April, July and October; the fee adds to the year", () => {
-    expect(quarterMonths(100)).toEqual([100, 0, 0, 100, 0, 0, 100, 0, 0, 100, 0, 0]);
+  it("bills monthly — a third of the quarter each month — and adds to the year", () => {
+    expect(quarterMonths(14_413)).toEqual([4_804, 4_804, 4_805, 4_804, 4_804, 4_805, 4_804, 4_804, 4_805, 4_804, 4_804, 4_805]);
+    expect(quarterMonths(14_413).reduce((a, v) => a + v, 0)).toBe(14_413 * 4);
     expect(mgmtFeeMonths(6_671).reduce((a, v) => a + v, 0)).toBe(6_671);
+    expect(mgmtFeeMonths(6_671).every((v) => v > 0)).toBe(true);
   });
 });
 
@@ -53,7 +55,8 @@ describe("the condo's Skyline imports tie to the cent", () => {
   it("a sheet per building, each paying its own assessment", () => {
     expect(sheets.map((s) => s.code)).toEqual(["3610A", "3620A", "3630A", "3640A"]);
     const b1 = sheets[0].rows.find((r) => r.glAccount === "4970-8502")!;
-    expect(b1.months[0]).toBe(-fees.units[0].quarterly);
+    expect(b1.months[0]).toBe(quarterMonths(-fees.units[0].quarterly)[0]);
+    expect(b1.months.reduce((a, v) => a + v, 0)).toBe(-fees.units[0].quarterly * 4);
   });
 
   it("the four add back to the condo's budget for every account and every month", () => {
@@ -71,7 +74,7 @@ describe("the condo's Skyline imports tie to the cent", () => {
     const ws = wb.getWorksheet("Budget Import - 3610A")!;
     expect(ws.getCell("A1").value).toBe("Budget Import - 3610A");
     expect(ws.getCell("B4").value).toBe("4970-8502");
-    expect(ws.getCell("C4").value).toBe(-fees.units[0].quarterly);
+    expect(ws.getCell("C4").value).toBe(quarterMonths(-fees.units[0].quarterly)[0]);
     expect(typeof ws.getCell("D5").value).toBe("number");
     expect(wb.getWorksheet("Condo - Ties to Budget")).toBeTruthy();
   });
