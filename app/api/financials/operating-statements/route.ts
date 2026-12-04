@@ -4,13 +4,13 @@ import { isGlUploadUrl } from "@/lib/financials/operating-statements/glUpload";
 import * as XLSX from "xlsx";
 import { allSheetRows } from "@/lib/excel/sheetRows";
 import { parseGeneralLedgerMonthly, parseGeneralLedgerByYear, summaryForPeriod, reconcileGl, isDetailedGl, type GlReconciliation } from "@/lib/financials/operating-statements/glParser";
-import { splitPall, headerCode, activityCodes, placeSections, sectionAsFile, balancesThrough, type PallSplit } from "@/lib/financials/operating-statements/pallSplit";
+import { splitPall, headerCode, activityCodes, paidForCodes, placeSections, sectionAsFile, balancesThrough, type PallSplit } from "@/lib/financials/operating-statements/pallSplit";
 import { loadMappings } from "@/lib/financials/operating-statements/mappingStore";
 import { resolveKeyIn } from "@/lib/financials/operating-statements/resolveKey";
 import { computeStatement } from "@/lib/financials/operating-statements/compute";
 import { monthlyStatements, getMapping, resolveStatementKey } from "@/lib/financials/operating-statements/mappingStore";
 import { resolvePropertyBudget, makeBudgetLookup } from "@/lib/financials/operating-statements/budgetCrosswalk";
-import { saveGl, getGl, versionsFor, listFullGls, mergeAccountNames, getNotesBundle, saveNote, saveTransactions, getDismissedFlags, type StoredGl } from "@/lib/financials/operating-statements/statementStore";
+import { saveGl, getGl, versionsFor, listFullGls, mergeAccountNames, getNotesBundle, dropStaleAiNotes, saveNote, saveTransactions, getDismissedFlags, type StoredGl } from "@/lib/financials/operating-statements/statementStore";
 import { assembleGls, closedThrough, postedThrough, reconcileGlFiles, lastPlMonth } from "@/lib/financials/operating-statements/glAssemble";
 import { detectPostingFormat, parsePostingReport } from "@/lib/financials/operating-statements/postingReport";
 import { savePostingDelta, type PostingDelta } from "@/lib/financials/operating-statements/postingDeltaStore";
@@ -178,7 +178,8 @@ export async function GET(req: Request) {
   const sameYearBudget = budget && !budget.fallback ? budget : null;
   const budgetHidden = !!(budget && budget.fallback);
   const budgetLookup = sameYearBudget ? makeBudgetLookup(sameYearBudget, period) : undefined;
-  const { notes, sources: rawSources, meta: noteMeta, verdicts } = await getNotesBundle(key, year, period);
+  const noteBundle = await getNotesBundle(key, year, period);
+  const { notes, sources: rawSources, meta: noteMeta, verdicts } = noteBundle;
   // Lines that are KNOWN ERRORS (To Fix): a tenant billed off the rent roll,
   // or auto-explain concluded a correction is needed. A not-posted obligation
   // is decided on the page (it depends on the ⚠ for the month in view).
@@ -188,9 +189,6 @@ export async function GET(req: Request) {
   // "ai". Keeps the ✨ on auto-explained notes across refreshes (incl. notes
   // written before sources were tracked), and self-corrects: a manual edit
   // flips it to "user" and drops the sparkle.
-  const noteSources: Record<string, "user" | "ai"> = {};
-  for (const lk of Object.keys(notes)) noteSources[lk] = rawSources[lk] ?? "ai";
-
   const statement = computeStatement({
     mapping,
     propertyName: propertyName(key, mapping.entityName),
@@ -199,6 +197,15 @@ export async function GET(req: Request) {
     gl,
     budgetLookup,
   });
+  // An AI note written when the line read differently (a month posted in two
+  // passes) is gone; the next auto-explain writes it fresh.
+  {
+    const actual = new Map<string, number>();
+    for (const sec of statement.sections) for (const l of sec.lines) actual.set(`${sec.name}::${l.label}`, l.periodActual);
+    dropStaleAiNotes(noteBundle, (lk) => actual.get(lk));
+  }
+  const noteSources: Record<string, "user" | "ai"> = {};
+  for (const lk of Object.keys(notes)) noteSources[lk] = rawSources[lk] ?? "ai";
   // "Looks off this month" markers — a "?" on lines whose amount jumps vs recent
   // months or swings vs the same month last year. (Cheap: amount + YoY only; the
   // richer transaction-count checks run inside auto-explain.) Lines the user has
@@ -767,8 +774,8 @@ async function importPall(split: PallSplit, fileName: string, form: FormData, re
     };
   });
   const placements = placeSections(
-    split.sections.map((s, i) => ({ index: s.index, opening: parsed[i].beginning, activity: activityCodes(s.rows), monthly: parsed[i].monthly })),
-    candidates, resolve, headerCode(split.preamble),
+    split.sections.map((s, i) => ({ index: s.index, opening: parsed[i].beginning, activity: activityCodes(s.rows), monthly: parsed[i].monthly, paidFor: paidForCodes(s.rows) })),
+    candidates, resolve, headerCode(split.preamble), FUND_BUILDINGS,
   );
 
   const imported: Record<string, unknown>[] = [];

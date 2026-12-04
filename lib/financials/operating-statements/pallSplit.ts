@@ -167,7 +167,44 @@ export type SectionEvidence = {
   activity: Map<string, number>;
   /** The section's own monthly nets (account → 12 months). */
   monthly?: Record<string, number[]>;
+  /** The property codes its payments were made FOR (`paidForCodes`). */
+  paidFor?: Map<string, number>;
 };
+
+/** The property a transaction was made FOR: Skyline prints it right after the
+ *  offset account on a fund's payment rows ("PMT. GT SK 0110-0000 3620") — the
+ *  fund shell pays its buildings' bills. Counted per code. */
+export function paidForCodes(rows: Row[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    for (let c = 2; c < r.length - 1; c++) {
+      const v = r[c];
+      if (typeof v !== "string" || !ACCOUNT_RE.test(v.trim())) continue;
+      const next = r[c + 1];
+      const code = typeof next === "number" ? String(next) : typeof next === "string" ? next.trim() : "";
+      if (/^[0-9A-Z]{4}[A-Z]?$/.test(code)) out.set(code, (out.get(code) ?? 0) + 1);
+      break;
+    }
+  }
+  return out;
+}
+
+/** A FUND'S OWN LEDGER, from a funds export (12/3/26: JV III's section of
+ *  "11 PFUNDS" went unplaced two imports running — a shell is quiet, so its
+ *  balances and activity give too little to match, and it names no suite). Its
+ *  payments are made for its buildings: two or more of ONE fund's buildings,
+ *  ≥90% of its coded payments and 10+ of them. Only ONE section may claim a fund. */
+export function fundBy(paidFor: Map<string, number> | undefined, funds: Record<string, string[]>): { fund: string; members: string[] } | null {
+  if (!paidFor?.size) return null;
+  const total = [...paidFor.values()].reduce((a, b) => a + b, 0);
+  const hits: { fund: string; members: string[] }[] = [];
+  for (const [fund, members] of Object.entries(funds)) {
+    const seen = members.filter((m) => (paidFor.get(m) ?? 0) >= 3);
+    const n = members.reduce((s, m) => s + (paidFor.get(m) ?? 0), 0);
+    if (seen.length >= 2 && n >= 10 && n >= total * 0.9) hits.push({ fund, members: seen });
+  }
+  return hits.length === 1 ? hits[0] : null;
+}
 
 /** How a section's MONTHLY ACTIVITY compares with what the portal holds for a
  *  property, over the months both cover: (account, month) cells carrying $1+
@@ -196,6 +233,42 @@ export function activityFingerprint(section: Record<string, number[]>, stored: R
  * so only activity can place it). `resolve` maps a code to a statement key.
  */
 export function placeSections(
+  sections: SectionEvidence[],
+  candidates: { key: string; balances: Record<string, number> | null; monthly?: Record<string, number[]> | null; months?: number[] }[],
+  resolve: (code: string) => string | null,
+  firstHeader: string | null,
+  /** Fund shell → its buildings. Read ONLY on a funds export (its header names a
+   *  Skyline fund code, F…), where a section paying one fund's buildings' bills
+   *  is that fund's own ledger (`fundBy`). */
+  funds?: Record<string, string[]>,
+): Placement[] {
+  const placed = placeSectionsCore(sections, candidates, resolve, firstHeader);
+  if (!funds || !firstHeader || !/^F[A-Z]/.test(firstHeader)) return placed;
+  const taken = new Set(placed.filter((p) => p.key).map((p) => p.key!));
+  const claims = new Map<string, number[]>();
+  const found = new Map<number, { fund: string; members: string[] }>();
+  for (const p of placed) {
+    if (p.key) continue;
+    const s = sections.find((x) => x.index === p.index)!;
+    const f = fundBy(s.paidFor, funds);
+    if (!f || taken.has(f.fund)) continue;
+    // Balances on file that plainly disagree still refuse it.
+    const bal = candidates.find((c) => c.key === f.fund)?.balances;
+    if (bal) {
+      const fp = balanceFingerprint(s.opening, bal);
+      if (fp.compared >= 2 && fp.matched < fp.compared * 0.5) continue;
+    }
+    found.set(p.index, f);
+    claims.set(f.fund, [...(claims.get(f.fund) ?? []), p.index]);
+  }
+  return placed.map((p) => {
+    const f = found.get(p.index);
+    if (!f || claims.get(f.fund)!.length !== 1) return p;
+    return { index: p.index, key: f.fund, how: "activity" as const, note: `its payments are made for ${f.members.join(", ")} — ${f.fund}'s buildings` };
+  });
+}
+
+function placeSectionsCore(
   sections: SectionEvidence[],
   candidates: { key: string; balances: Record<string, number> | null; monthly?: Record<string, number[]> | null; months?: number[] }[],
   resolve: (code: string) => string | null,

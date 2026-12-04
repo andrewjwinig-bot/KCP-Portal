@@ -232,7 +232,35 @@ export type NoteMeta = { editedAt: string; editedBy: string };
  *  reverse a duplicate, post / chase a missing bill) — the line is a known error
  *  (`flagTier.ts`), not just one to look at. */
 export type NoteVerdict = "fix";
-type NoteLineRecord = { key: string; year: number; period: number; lineKey: string; note: string; source: NoteSource; editedAt: string; editedBy: string; verdict?: NoteVerdict };
+type NoteLineRecord = { key: string; year: number; period: number; lineKey: string; note: string; source: NoteSource; editedAt: string; editedBy: string; verdict?: NoteVerdict;
+  /** An AI note's line figure (the month's actual) when it was written. */
+  basis?: number };
+
+/** THE GL IMPORT THAT LEFT NINE PROPERTIES ON A PART-POSTED MONTH (12/3/26,
+ *  17:00–20:20 UTC; `allSheetRows`). Auto-explain notes written then, before
+ *  notes carried a `basis`, describe figures that are gone — read as absent, so
+ *  the next run writes them fresh. */
+const BROKEN_IMPORT_WINDOW = ["2026-12-03T17:00:00Z", "2026-12-03T20:20:00Z"] as const;
+
+/** An AI note is STALE once the line it explained has moved — a month posted in
+ *  two passes kept the note written on its first half (owner, 12/2026: "audit …
+ *  data that might not have updated from the updated GLs"). A person's note is
+ *  never stale. */
+export function isStaleAiNote(source: NoteSource | undefined, basis: number | undefined, actual: number | undefined): boolean {
+  if ((source ?? "ai") !== "ai" || basis == null || actual == null) return false;
+  return Math.abs(basis - actual) >= 1;
+}
+
+/** Drop the AI notes whose line has moved since they were written (in place). */
+export function dropStaleAiNotes(
+  bundle: { notes: Record<string, string>; sources: Record<string, NoteSource>; verdicts: Record<string, NoteVerdict>; bases?: Record<string, number> },
+  actualOf: (lineKey: string) => number | undefined,
+): void {
+  for (const lk of Object.keys(bundle.notes)) {
+    if (!isStaleAiNote(bundle.sources[lk], bundle.bases?.[lk], actualOf(lk))) continue;
+    delete bundle.notes[lk]; delete bundle.sources[lk]; delete bundle.verdicts[lk];
+  }
+}
 
 // Notes are scoped per (property, year, PERIOD/month) so each month's variance
 // explanations are independent — a comment on January never shows on February.
@@ -263,21 +291,24 @@ async function recoverLegacyYearNotes(key: string, year: number): Promise<void> 
 }
 
 /** All of a property/year/period's notes, sources, and edit metadata in one read. */
-export async function getNotesBundle(key: string, year: number, period: number): Promise<{ notes: Record<string, string>; sources: Record<string, NoteSource>; meta: Record<string, NoteMeta>; verdicts: Record<string, NoteVerdict> }> {
+export async function getNotesBundle(key: string, year: number, period: number): Promise<{ notes: Record<string, string>; sources: Record<string, NoteSource>; meta: Record<string, NoteMeta>; verdicts: Record<string, NoteVerdict>; bases: Record<string, number> }> {
   await recoverLegacyYearNotes(key, year);
   const recs = (await listJSON(noteScope(key, year, period))) as NoteLineRecord[];
   const notes: Record<string, string> = {};
   const sources: Record<string, NoteSource> = {};
   const meta: Record<string, NoteMeta> = {};
   const verdicts: Record<string, NoteVerdict> = {};
+  const bases: Record<string, number> = {};
   for (const r of recs) {
     if (!r?.lineKey || !r.note) continue;
+    if ((r.source ?? "ai") === "ai" && r.basis == null && r.editedAt >= BROKEN_IMPORT_WINDOW[0] && r.editedAt < BROKEN_IMPORT_WINDOW[1]) continue;
+    if (r.basis != null) bases[r.lineKey] = r.basis;
     notes[r.lineKey] = r.note;
     sources[r.lineKey] = r.source ?? "ai";
     if (r.editedAt) meta[r.lineKey] = { editedAt: r.editedAt, editedBy: r.editedBy ?? "Unknown" };
     if (r.verdict) verdicts[r.lineKey] = r.verdict;
   }
-  return { notes: withCurrentLineKeys(key, notes), sources: withCurrentLineKeys(key, sources), meta: withCurrentLineKeys(key, meta), verdicts: withCurrentLineKeys(key, verdicts) };
+  return { notes: withCurrentLineKeys(key, notes), sources: withCurrentLineKeys(key, sources), meta: withCurrentLineKeys(key, meta), verdicts: withCurrentLineKeys(key, verdicts), bases: withCurrentLineKeys(key, bases) };
 }
 
 export async function getNotes(key: string, year: number, period: number): Promise<Record<string, string>> {
@@ -294,6 +325,8 @@ export async function saveNote(
   editor?: string,
   /** The auto-explain verdict; a person's edit keeps the one already there. */
   verdict?: NoteVerdict,
+  /** An AI note's line figure now — it reads as stale once the line moves. */
+  basis?: number,
 ): Promise<void> {
   const scope = noteScope(key, year, period);
   const slug = noteSlug(lineKey);
@@ -304,6 +337,7 @@ export async function saveNote(
       editedAt: new Date().toISOString(),
       editedBy: source === "ai" ? "Auto-explain" : (editor || "Unknown"),
       ...((source === "ai" ? verdict : verdict ?? prev?.verdict) ? { verdict: (source === "ai" ? verdict : verdict ?? prev?.verdict) as NoteVerdict } : {}),
+      ...(source === "ai" && basis != null ? { basis: Math.round(basis * 100) / 100 } : {}),
     } satisfies NoteLineRecord);
     // Training signal: a human editing an AI note into something different.
     if (source === "user" && prev?.source === "ai" && prev.note && note.trim() !== prev.note) {
@@ -345,7 +379,9 @@ export async function clearAiNotes(key: string, year: number, period: number): P
 // were dismissed in quick succession and silently lost one, so a dismissal could
 // "reappear" on the next refresh.
 const FLAG_DISMISS_PREFIX = "financials-operating-statements-flagdismiss";
-type DismissRecord = { key: string; year: number; period: number; lineKey: string; dismissedAt: string };
+type DismissRecord = { key: string; year: number; period: number; lineKey: string; dismissedAt: string;
+  /** Auto-explain's "nothing to do" — the line's figure then. A person's dismissal has none. */
+  basis?: number };
 
 // Legacy single-blob id ({ lineKeys: [...] } per period) — migrated on read.
 const dismissId = (key: string, year: number, period: number): string =>
@@ -376,15 +412,31 @@ export async function getDismissedFlags(key: string, year: number, period: numbe
   return recs.filter((r) => r?.lineKey).map((r) => currentLineKey(key, r.lineKey));
 }
 
-export async function setFlagDismissed(key: string, year: number, period: number, lineKey: string, dismissed: boolean): Promise<string[]> {
+export async function setFlagDismissed(key: string, year: number, period: number, lineKey: string, dismissed: boolean, basis?: number): Promise<string[]> {
   const scope = dismissScope(key, year, period);
   const slug = dismissSlug(lineKey);
   if (dismissed) {
-    await storeJSON(scope, slug, { key, year, period, lineKey, dismissedAt: new Date().toISOString() } satisfies DismissRecord);
+    await storeJSON(scope, slug, { key, year, period, lineKey, dismissedAt: new Date().toISOString(), ...(basis != null ? { basis: Math.round(basis * 100) / 100 } : {}) } satisfies DismissRecord);
   } else {
     await deleteJSON(scope, slug);
   }
   return getDismissedFlags(key, year, period);
+}
+
+/** Auto-explain's own dismissals whose line has MOVED since — restored, so the
+ *  line is looked at again. A person's dismissal (no basis) stays. */
+export async function restoreStaleAutoDismissals(key: string, year: number, period: number, actualOf: (lineKey: string) => number | undefined): Promise<string[]> {
+  const scope = dismissScope(key, year, period);
+  const recs = (await listJSON(scope)) as DismissRecord[];
+  const restored: string[] = [];
+  for (const r of recs) {
+    if (!r?.lineKey || r.basis == null) continue;
+    const a = actualOf(currentLineKey(key, r.lineKey));
+    if (a == null || Math.abs(a - r.basis) < 1) continue;
+    await deleteJSON(scope, dismissSlug(r.lineKey));
+    restored.push(r.lineKey);
+  }
+  return restored;
 }
 
 /** Restore every dismissed "?" on a month. Returns the line keys that were dismissed. */

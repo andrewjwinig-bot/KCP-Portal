@@ -1,4 +1,5 @@
 import "server-only";
+import { expectedPostedThroughFor } from "./postingSchedule";
 import { ownGlFor } from "./fundCombine";
 import { monthlyStatements, getMapping } from "./mappingStore";
 import { listFullGls } from "./statementStore";
@@ -78,7 +79,13 @@ export async function collectNotPosted(year: number, key?: string): Promise<NotP
     if (!stored) continue;
     const mapping = await getMapping(m.key);
     if (!mapping) continue;
-    const max = stored.maxPeriodInFile;
+    // Judged at the last month that is DUE (the 20th rule; quarterly land at
+    // its quarter end), never the file's last month: a YTD file run in early
+    // December reaches a half-posted November — or a 12/31 accrual's December —
+    // and Marie was emailed both as "not posted" (12/3/26).
+    const due = expectedPostedThroughFor(m.propertyCode || m.key);
+    const max = year > due.year ? 0 : year < due.year ? stored.maxPeriodInFile : Math.min(stored.maxPeriodInFile, due.period);
+    if (max < 1) continue;
     const name = propertyName(m.key, m.entityName);
     const budget = await resolvePropertyBudget(m.propertyCode, year);
     const sameYearBudget = budget && !budget.fallback ? budget : null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitPall, headerCode, sectionAsFile, activityCodes, balancesThrough, balanceFingerprint, placeSections, type Row } from "./pallSplit";
+import { splitPall, headerCode, sectionAsFile, activityCodes, balancesThrough, balanceFingerprint, placeSections, paidForCodes, fundBy, type Row, type SectionEvidence } from "./pallSplit";
 import { parseGeneralLedgerMonthly, isDetailedGl } from "./glParser";
 
 // A synthetic PALL export laid out as Skyline prints it: the header ONCE, then
@@ -131,5 +131,36 @@ describe("a year-to-date PALL after reclasses (12/3/26)", () => {
     );
     expect(p[0]).toMatchObject({ key: "4050" });
     expect(p[0].note).toMatch(/monthly activity matches 11 of 12/);
+  });
+});
+
+describe("a fund's own ledger in a funds export (12/3/26: JV III unplaced)", () => {
+  // A payment row as the funds export prints it: … offset account, then the
+  // building the payment was made FOR.
+  const pay = (code: string | number): Row => [46300, null, null, null, "Vendor", null, null, null, null, "PMT.", "GT", "SK", "0110-0000", code, null, null, "pmt", null, null, -10];
+  const funds = { PJV3: ["3610", "3620", "3640"], PNIPLX: ["4050", "4060", "4070", "4080"] };
+  const jv3 = [...Array(6).fill(pay("3610")), ...Array(5).fill(pay(3620)), ...Array(4).fill(pay("3640"))];
+
+  it("reads the building each payment was made for", () => {
+    const m = paidForCodes(jv3);
+    expect([m.get("3610"), m.get("3620"), m.get("3640")]).toEqual([6, 5, 4]);
+  });
+  it("names the fund whose buildings it pays — two or more of them, nearly all its payments", () => {
+    expect(fundBy(paidForCodes(jv3), funds)).toEqual({ fund: "PJV3", members: ["3610", "3620", "3640"] });
+    // One building alone is that building's own ledger, never the fund's.
+    expect(fundBy(paidForCodes(Array(15).fill(pay("3610"))), funds)).toBeNull();
+    // A ledger paying every property's bills (2000) is no fund's.
+    const mixed = [...jv3, ...Array(8).fill(pay("4050")), ...Array(8).fill(pay("4060"))];
+    expect(fundBy(paidForCodes(mixed), funds)).toBeNull();
+  });
+  it("places it only on a funds export, and only one section per fund", () => {
+    const ev = (i: number): SectionEvidence => ({ index: i, opening: {}, activity: new Map(), paidFor: paidForCodes(jv3) });
+    const none = (c: string) => (c === "FIIICO" ? "CONDO" : null);
+    const one = placeSections([{ index: 0, opening: {}, activity: new Map() }, ev(1)], [], none, "FIIICO", funds);
+    expect(one[1]).toMatchObject({ key: "PJV3", how: "activity" });
+    // Not on PALL (header 0300) — a holding company there pays the same bills.
+    expect(placeSections([ev(0), ev(1)], [], none, "0300", funds)[1].key).toBeNull();
+    // Two sections claiming one fund: neither.
+    expect(placeSections([{ index: 0, opening: {}, activity: new Map() }, ev(1), ev(2)], [], none, "FIIICO", funds).slice(1).map((p) => p.key)).toEqual([null, null]);
   });
 });
