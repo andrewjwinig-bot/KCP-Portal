@@ -5,7 +5,7 @@ import "server-only";
 import { computeStatement } from "./compute";
 import { summaryForPeriod } from "./glParser";
 import { getMapping } from "./mappingStore";
-import { assembledGlConsolidated, getNotesBundle, getDismissedFlags } from "./statementStore";
+import { assembledGlConsolidated, getNotesBundle, getDismissedFlags, dropStaleAiNotes } from "./statementStore";
 import { FUND_BUILDINGS } from "@/lib/financials/cash-analysis/funds";
 import { resolvePropertyBudget, makeBudgetLookup } from "./budgetCrosswalk";
 import { markMissingDebt } from "./debtFlag";
@@ -38,6 +38,10 @@ export async function loadStatement(key: string, year: number, requestedPeriod?:
   // Record the month a paid-up-front line posted (for the export's "paid in Mar").
   // Name the accounts no line picks up — the export lists the P&L ones.
   statement.unmappedAccounts = statement.unmappedAccounts.map((u) => ({ ...u, name: stored.names?.[u.account] ?? null }));
-  const { notes } = await getNotesBundle(key, year, period);
+  const bundle = await getNotesBundle(key, year, period);
+  const actual = new Map<string, number>();
+  for (const sec of statement.sections) for (const l of sec.lines) actual.set(`${sec.name}::${l.label}`, l.periodActual);
+  dropStaleAiNotes(bundle, (lk) => actual.get(lk));
+  const { notes } = bundle;
   return { statement, meta: { propertyCode: mapping.propertyCode, propertyName, year, period, budgetYear: sameYearBudget?.budgetYear ?? null }, notes };
 }

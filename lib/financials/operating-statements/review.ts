@@ -9,7 +9,7 @@
 import { ownGlFor } from "./fundCombine";
 import "server-only";
 import { monthlyStatements, getMapping } from "./mappingStore";
-import { listFullGls, getDismissedFlags, getNotesBundle } from "./statementStore";
+import { listFullGls, getDismissedFlags, getNotesBundle, dropStaleAiNotes } from "./statementStore";
 import { assembleGls, reconcileGlFiles } from "./glAssemble";
 import { summaryForPeriod } from "./glParser";
 import { computeStatement } from "./compute";
@@ -168,7 +168,15 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
       continue;
     }
     const storedPY = ownGlFor(m.key, (k) => assembleGls(fulls.filter((g) => g.key === k && g.year === year - 1)));
-    const max = stored.maxPeriodInFile;
+    // Through the last month that is DUE (the 20th rule), never past it: a YTD
+    // file run in early December reaches a half-posted November, and every
+    // bill not entered yet read as a "!" on Randy's list (12/3/26).
+    const dueM = expectedPostedThroughFor(m.propertyCode || m.key);
+    const max = year > dueM.year ? 0 : year < dueM.year ? stored.maxPeriodInFile : Math.min(stored.maxPeriodInFile, dueM.period);
+    if (max < 1) {
+      properties.push({ key: m.key, propertyCode: m.propertyCode, propertyName: name, hasData: false, latestPeriod: 0, latestMonthLabel: "—", monthsCovered: 0, lines: [], flaggedMonthCount: 0, issues: [], tieOut: null, coverage: null });
+      continue;
+    }
     const mapping = await getMapping(m.key);
     if (!mapping) continue;
     const budget = await resolvePropertyBudget(m.propertyCode, year);
@@ -373,10 +381,13 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
           amounts.set(`${sec.name}::${l.label}`, { actual: l.periodActual, budget: l.periodBudget, variance: l.periodVariance });
         }
       }
-      const [{ notes, sources, verdicts }, dismissedArr] = await Promise.all([
+      const [bundle, dismissedArr] = await Promise.all([
         getNotesBundle(m.key, year, P),
         getDismissedFlags(m.key, year, P),
       ]);
+      // An AI note written on a figure the line no longer carries is not shown.
+      dropStaleAiNotes(bundle, (lk) => amounts.get(lk)?.actual);
+      const { notes, sources, verdicts } = bundle;
       perPeriod.set(P, { amounts, notes, sources, verdicts: verdicts ?? {}, dismissed: new Set(dismissedArr) });
     }));
 

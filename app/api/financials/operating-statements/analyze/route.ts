@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getMapping } from "@/lib/financials/operating-statements/mappingStore";
-import { assembledGl, assembledTransactions, saveNote, getNotesBundle, setFlagDismissed } from "@/lib/financials/operating-statements/statementStore";
+import { assembledGl, assembledTransactions, saveNote, getNotesBundle, setFlagDismissed, isStaleAiNote, restoreStaleAutoDismissals } from "@/lib/financials/operating-statements/statementStore";
 import { summaryForPeriod } from "@/lib/financials/operating-statements/glParser";
 import { computeStatement } from "@/lib/financials/operating-statements/compute";
 import { resolvePropertyBudget, makeBudgetLookup, budgetDetailForMask } from "@/lib/financials/operating-statements/budgetCrosswalk";
@@ -109,11 +109,17 @@ export async function POST(req: Request) {
   // Preserve manual notes: don't analyze (or overwrite) a line the user has
   // already written/edited a note for. Auto-explain only fills empty lines and
   // refreshes its own prior AI notes.
-  const { notes: existingNotes, sources: existingSources } = await getNotesBundle(key, year, period);
+  const { notes: existingNotes, sources: existingSources, bases: existingBases } = await getNotesBundle(key, year, period);
+  // Each line's figure now: an AI note (or "nothing to do") written when the
+  // line read differently — a month posted in two passes — is redone.
+  const actualByLine = new Map<string, number>();
+  for (const sec of statement.sections) for (const l of sec.lines) actualByLine.set(`${sec.name}::${l.label}`, l.periodActual);
+  await restoreStaleAutoDismissals(key, year, period, (lk) => actualByLine.get(lk)).catch(() => []);
   const hasManualNote = (lk: string) => existingSources[lk] === "user" && !!(existingNotes[lk] || "").trim();
   // Skip lines already auto-explained (an AI note on file) unless force=true, so
   // re-runs and re-imports don't re-spend tokens on months already done.
-  const hasAiNote = (lk: string) => existingSources[lk] === "ai" && !!(existingNotes[lk] || "").trim();
+  const hasAiNote = (lk: string) => existingSources[lk] === "ai" && !!(existingNotes[lk] || "").trim()
+    && !isStaleAiNote(existingSources[lk], existingBases[lk], actualByLine.get(lk));
 
   const flagged: Record<string, unknown>[] = [];
   let skippedExplained = 0;
@@ -397,7 +403,7 @@ export async function POST(req: Request) {
       // that finding is evidence, and only a person dismisses it.
       if (/^none\.?$/i.test(body) && (f.glDetailFindings as string[] | undefined)?.length) continue;
       if (/^none\.?$/i.test(body)) {
-        await setFlagDismissed(key, year, period, lk, true).catch(() => {});
+        await setFlagDismissed(key, year, period, lk, true, actualByLine.get(lk)).catch(() => {});
         cleared.push(lk);
         continue;
       }
@@ -405,7 +411,7 @@ export async function POST(req: Request) {
       // known error (flagTier.ts). The prefix is the verdict, not the note.
       const fix = /^fix\s*[:\-–—]\s*/i.test(body);
       const text = fix ? body.replace(/^fix\s*[:\-–—]\s*/i, "") : body;
-      await saveNote(key, year, period, lk, text, "ai", undefined, fix ? "fix" : undefined);
+      await saveNote(key, year, period, lk, text, "ai", undefined, fix ? "fix" : undefined, actualByLine.get(lk));
       saved[lk] = text;
     }
     return NextResponse.json({ notes: saved, cleared, analyzed: flagged.length });
