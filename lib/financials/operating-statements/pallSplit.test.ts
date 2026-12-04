@@ -145,6 +145,14 @@ describe("a fund's own ledger in a funds export (12/3/26: JV III unplaced)", () 
     const m = paidForCodes(jv3);
     expect([m.get("3610"), m.get("3620"), m.get("3640")]).toEqual([6, 5, 4]);
   });
+  it("reads it whatever the cell layout — one cell, or blank columns between", () => {
+    const oneCell: Row = [46300, null, null, null, "Vendor", null, "PMT.   GT   SK 0110-0000 3640", null, -10];
+    const gaps: Row = [46300, null, "PMT.", null, "GT", null, "SK", null, "0110-0000", null, null, 3620, null, -10];
+    const m = paidForCodes([oneCell, gaps, gaps]);
+    expect([m.get("3640"), m.get("3620")]).toEqual([1, 2]);
+    // A word after the account ("Cash") or an amount is not a property.
+    expect(paidForCodes([[null, null, "0110-0000", "CASH", 25.5], [null, null, "0110-0000", -1020]]).size).toBe(0);
+  });
   it("names the fund whose buildings it pays — two or more of them, nearly all its payments", () => {
     expect(fundBy(paidForCodes(jv3), funds)).toEqual({ fund: "PJV3", members: ["3610", "3620", "3640"] });
     // One building alone is that building's own ledger, never the fund's.
