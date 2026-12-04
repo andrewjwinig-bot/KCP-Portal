@@ -26,6 +26,10 @@
       "schedule": "45 12 * * *"
     },
     {
+      "path": "/api/cron/payroll-funding",
+      "schedule": "10 13 * * 1-5"
+    },
+    {
       "path": "/api/cron/advances",
       "schedule": "20 13 * * 1-5"
     },

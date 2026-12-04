@@ -6,8 +6,7 @@
 // payPeriod is which biweekly payday of the month the pay date falls on (1, 2,
 // or 3), derived from the same payday cadence the dashboard uses.
 
-// A known biweekly payday (a Friday). Paydays are every 14 days from here.
-const ANCHOR_UTC = Date.UTC(2026, 4, 8); // 2026-05-08
+import { PAYDAY_ANCHOR_UTC as ANCHOR_UTC } from "./payDays";
 const DAY = 86_400_000;
 
 /** Parse a pay-date string (M/D/YYYY or YYYY-MM-DD) to a Date, or null. */

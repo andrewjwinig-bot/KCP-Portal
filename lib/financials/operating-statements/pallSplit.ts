@@ -177,14 +177,19 @@ export type SectionEvidence = {
 export function paidForCodes(rows: Row[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const r of rows) {
-    for (let c = 2; c < r.length - 1; c++) {
+    // The row's words from column 2 on, empty cells skipped and a cell holding
+    // several words split ("PMT. GT SK 0110-0000 3640" can be one cell or
+    // several, with blank columns between), so the layout does not matter.
+    const words: string[] = [];
+    for (let c = 2; c < r.length; c++) {
       const v = r[c];
-      if (typeof v !== "string" || !ACCOUNT_RE.test(v.trim())) continue;
-      const next = r[c + 1];
-      const code = typeof next === "number" ? String(next) : typeof next === "string" ? next.trim() : "";
-      if (/^[0-9A-Z]{4}[A-Z]?$/.test(code)) out.set(code, (out.get(code) ?? 0) + 1);
-      break;
+      if (typeof v === "number") { if (Number.isInteger(v)) words.push(String(v)); else words.push("#"); }
+      else if (typeof v === "string") words.push(...v.trim().split(/\s+/).filter(Boolean));
     }
+    const at = words.findIndex((w) => ACCOUNT_RE.test(w));
+    if (at < 0) continue;
+    const code = words[at + 1] ?? "";
+    if (/^(?=.*\d)[0-9A-Z]{4}[A-Z]?$/.test(code)) out.set(code, (out.get(code) ?? 0) + 1);
   }
   return out;
 }
@@ -247,6 +252,7 @@ export function placeSections(
   const taken = new Set(placed.filter((p) => p.key).map((p) => p.key!));
   const claims = new Map<string, number[]>();
   const found = new Map<number, { fund: string; members: string[] }>();
+  const refused = new Map<number, string>();
   for (const p of placed) {
     if (p.key) continue;
     const s = sections.find((x) => x.index === p.index)!;
@@ -256,14 +262,20 @@ export function placeSections(
     const bal = candidates.find((c) => c.key === f.fund)?.balances;
     if (bal) {
       const fp = balanceFingerprint(s.opening, bal);
-      if (fp.compared >= 2 && fp.matched < fp.compared * 0.5) continue;
+      if (fp.compared >= 2 && fp.matched < fp.compared * 0.5) { refused.set(p.index, `${f.fund}'s balances on file disagree (${fp.matched} of ${fp.compared})`); continue; }
     }
     found.set(p.index, f);
     claims.set(f.fund, [...(claims.get(f.fund) ?? []), p.index]);
   }
   return placed.map((p) => {
     const f = found.get(p.index);
-    if (!f || claims.get(f.fund)!.length !== 1) return p;
+    if (!f || claims.get(f.fund)!.length !== 1) {
+      if (p.key) return p;
+      // Say what its payments were for, so a miss explains itself in the log.
+      const paid = [...(sections.find((x) => x.index === p.index)?.paidFor ?? new Map<string, number>())].sort((a, b) => b[1] - a[1]).slice(0, 6);
+      const why = refused.get(p.index);
+      return paid.length ? { ...p, note: `${p.note}; its payments are for ${paid.map(([c, n]) => `${c}×${n}`).join(", ")}${why ? ` — ${why}` : ""}` } : p;
+    }
     return { index: p.index, key: f.fund, how: "activity" as const, note: `its payments are made for ${f.members.join(", ")} — ${f.fund}'s buildings` };
   });
 }

@@ -183,6 +183,8 @@ Anything sent to AP for processing (`kormancommercial@avidbill.com`) as the bill
   payroll changes, and the Payroll Invoicer shows a red banner; a balance over
   7 days old says so; no balance on file → a banner asking for one.
 
+- **AND AGAIN THE WEDNESDAY BEFORE PAY DAY** (owner, 12/2026: "a reminder on the wednesday before pay day if the clearing account wont have enough"; `fundingWednesday.ts`, cron `/api/cron/payroll-funding`, weekdays 13:10 UTC, acting only two days before a pay day). The payroll is that pay date's register if Harry has imported it, else the last one kept (the email says "est. from the <date> payroll"), against the last Bank Balances import of x1622. Short → Drew and Harry, once per pay date (`payroll-funding-wednesday`). Pay days are ONE calendar: `lib/payroll/payDays.ts` (every other Friday from 5/8/2026 — invoice numbers read it too). **Drew's Work Queue shows the next pay day beside the date** (owner: "a little pay day icon … as a little treat"): "Pay day Friday", green "Pay day today".
+
 - **No separate "2000 G&A GL" import reminder** (owner): 2000 is one of the GLs the General Ledger row already counts (`outstandingGlUploads`), and importing it there sends the Allocated Expenses on its own.
 
 # Whose job is it — Drew's vs Harry's tasks and imports
