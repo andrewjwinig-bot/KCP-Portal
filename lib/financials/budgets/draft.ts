@@ -732,6 +732,12 @@ export const LIK_BUSINESS_TAXES: { name: string; month: number; amount: number }
   { name: "NJ Div of Taxation", month: 12, amount: 100 },
 ];
 
+/** 2010's ROCKWOOD WEALTH MANAGEMENT fee (owner, 12/7/26: "add quarterly
+ *  expense of 5000 for Rockwood Wealth Management under Accounting"): $5,000
+ *  a quarter, billed at the start of each quarter, as its own typeable row on
+ *  Legal & Accounting (8310) — ADDED to the line's figure off the GL. */
+export const LIK_ROCKWOOD = { name: "Rockwood Wealth Management", months: [1, 4, 7, 10], amount: 5000 };
+
 /** LIK's own office: suite 4080-400 at Building 8. */
 export const LIK_OFFICE_SUITE = LIK_OFFICE_UNIT;
 /** Its electric, a month — the 2026 workbook's input (rates fixed for three years). */
@@ -1306,6 +1312,29 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
       const months = new Array(12).fill(0) as number[];
       for (const x of subLines) addInto(months, x.months);
       sec.lines[idx] = { ...sec.lines[idx], months, total: r0(sum(months)), source: "schedule", subLines };
+      const subtotal = new Array(12).fill(0);
+      for (const x of sec.lines) addInto(subtotal, x.months);
+      sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
+      break;
+    }
+  }
+  if (String(meta.propertyCode).toUpperCase() === LIK_MANAGEMENT) {
+    // Rockwood rides on Legal & Accounting as its own row, beside the line's
+    // GL accounts (or the line's own figure, as one row, where it has none).
+    for (const sec of sections) {
+      if (!EXPENSE_ROLE_SET.has(sec.role)) continue;
+      const idx = sec.lines.findIndex((l) => /^legal\s*&\s*accounting$/i.test(l.label.trim()));
+      if (idx < 0) continue;
+      const l = sec.lines[idx];
+      const own: BudgetSubLine[] = l.subLines?.length ? l.subLines : [{
+        account: (l.glAccounts ?? [])[0] ?? "8310-9800", months: l.months, total: l.total, basisTotal: l.basisTotal ?? 0, typeable: true,
+      }];
+      const rw = new Array(12).fill(0) as number[];
+      for (const m of LIK_ROCKWOOD.months) rw[m - 1] = LIK_ROCKWOOD.amount;
+      const subLines: BudgetSubLine[] = [...own, { account: LIK_ROCKWOOD.name, months: rw, total: r0(sum(rw)), basisTotal: 0, typeable: true }];
+      const months = new Array(12).fill(0) as number[];
+      for (const x of subLines) addInto(months, x.months);
+      sec.lines[idx] = { ...l, months: months.map(r0), total: r0(sum(months)), subLines };
       const subtotal = new Array(12).fill(0);
       for (const x of sec.lines) addInto(subtotal, x.months);
       sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));

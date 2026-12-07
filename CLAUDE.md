@@ -3829,6 +3829,11 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   PA Dept of State $50 in August, NJ Div of Taxation $100 in December — $2,250.
   Each is a typeable row under the line (`section::label#<name>`); the rows
   carry no reprojection column.
+  **Rockwood Wealth Management is $5,000 a quarter on Legal & Accounting**
+  (owner, 12/7/26; `LIK_ROCKWOOD` in `draft.ts`): January / April / July /
+  October, its own typeable row ADDED to the line's figure off the GL (which
+  becomes a row of its own where the line had no GL split). It publishes on
+  the line's 8310 account.
   **2010's Expenses run in the LIK workbook's order** (owner: "hard to line up
   and compare since they are out of order"): Salaries & Benefits, Office
   Rental, Bank Fees, Business Taxes, Legal & Accounting, Employee Training,
