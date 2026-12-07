@@ -4575,6 +4575,11 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   the 3-year average" wherever the line is budgeted on the average, and the
   PDF carries an "About Snow Removal" paragraph with the property's three
   years and the average (the draft line's `snowAverage`).
+  **An increase is coloured only past 10%** (owner, 12/2026: "only make it
+  red if its over 10% increase"; `tone(n, pct)` on the card and the CAM / RET
+  Estimates page): a smaller increase reads in plain ink, a decrease stays
+  green, a tenant new from $0 counts as over. Rows, property bands, totals,
+  tiles and the breakdown alike.
   **The columns are just "25*" · "26" · "27"** (owner: "we know thats its
   monthly"), a footnote under the table — "A month. * 2025 is the reconciled
   actual; 2026 and 2027 are estimates." — and a PDF icon in the LAST column of

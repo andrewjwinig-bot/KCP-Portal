@@ -42,7 +42,13 @@ const td: React.CSSProperties = { padding: "9px 8px", fontSize: "var(--fs-13-5)"
 const SUITE: React.CSSProperties = { fontSize: "var(--fs-12)", fontWeight: 700, color: "var(--c-0b4a7d)", whiteSpace: "nowrap" };
 const DIVIDE = "2px solid var(--border)";
 const UP = "var(--c-b45309)", DOWN = "var(--c-15803d)";
-const tone = (n: number) => (n > 0.5 ? UP : n < -0.5 ? DOWN : "var(--muted)");
+// An increase is coloured only past 10% (owner, 12/2026: "only make it red if
+// its over 10% increase"); a smaller one reads in plain ink. `pct` null = new
+// from nothing, which counts as over.
+const UP_FLOOR_PCT = 10;
+const pctOf = (change: number, base: number | null | undefined) => (base && base > 0.5 ? (change / base) * 100 : null);
+const tone = (n: number, pct: number | null) =>
+  (n > 0.5 ? (pct == null || pct > UP_FLOOR_PCT ? UP : "var(--text)") : n < -0.5 ? DOWN : "var(--muted)");
 const LABEL = { cam: "CAM", ins: "INS", ret: "RET" } as const;
 
 
@@ -117,7 +123,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
       <div className="pills" style={{ padding: "8px 16px 12px" }}>
         <StatPill label="Billed today" value={`${money0(tot.now.total)}/mo`} sub={`${tot.tenants} tenants`} />
         <StatPill label={`${year} estimates`} value={`${money0(tot.next.total)}/mo`} sub={tot.overridden ? `${tot.overridden} set by hand` : "CAM + insurance + taxes"} />
-        <StatPill label="Change" value={signed(tot.change)} sub={up ? `${pctS(tot.changePct)} · ${up} up 15%+` : pctS(tot.changePct)} accent={tone(tot.change)} />
+        <StatPill label="Change" value={signed(tot.change)} sub={up ? `${pctS(tot.changePct)} · ${up} up 15%+` : pctS(tot.changePct)} accent={tone(tot.change, tot.changePct)} />
       </div>
 
       {check.some((c) => c.over) && (
@@ -173,7 +179,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
               {ry != null && <td style={{ ...td, borderTop: DIVIDE, color: "var(--muted)" }}>{money0(tot.recon.total)}</td>}
               <td style={{ ...td, borderTop: DIVIDE }}>{money0(tot.now.total)}</td>
               <td style={{ ...td, borderTop: DIVIDE }}>{money0(tot.next.total)}</td>
-              <td style={{ ...td, borderTop: DIVIDE, color: tone(tot.change) }}>{signed(tot.change)}</td>
+              <td style={{ ...td, borderTop: DIVIDE, color: tone(tot.change, tot.changePct) }}>{signed(tot.change)}</td>
               <td style={{ ...td, borderTop: DIVIDE }} />
               <td style={{ ...td, borderTop: DIVIDE }} />
             </tr>
@@ -269,7 +275,7 @@ function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why
           {Math.abs(e.next.total) < 0.5 ? "–" : money0(e.next.total)}
         </HoverCard>
       </td>
-      <td style={{ ...td, fontWeight: 700, color: tone(e.change) }}>
+      <td style={{ ...td, fontWeight: 700, color: tone(e.change, e.changePct) }}>
         {signed(e.change)}{e.changePct != null && Math.abs(e.change) >= 0.5 && <div style={{ fontSize: "var(--fs-12)", fontWeight: 600 }}>{pctS(e.changePct)}</div>}
       </td>
       <td style={{ ...td, textAlign: "left", whiteSpace: "normal", minWidth: 260, fontSize: "var(--fs-13-5)", lineHeight: 1.4 }}>
@@ -330,10 +336,10 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
                     {r.part === "cam" && <span style={{ marginLeft: 6, verticalAlign: "middle" }}><CapexInfo label={r.label.replace(/ \*$/, "")} year={year} /></span>}
                     {note && <div className="muted" style={{ fontSize: "var(--fs-12)" }}>{note}</div>}
                   </td>
-                  {hasPrior && <td style={{ ...td, color: pc == null ? "var(--muted)" : tone(pc) }}>{pc == null ? "–" : pctS(pc)}</td>}
+                  {hasPrior && <td style={{ ...td, color: pc == null ? "var(--muted)" : tone(pc, pc) }}>{pc == null ? "–" : pctS(pc)}</td>}
                   {hasPrior && <td style={{ ...td, color: "var(--muted)" }}>{r.prior == null ? "–" : money0(r.prior / 12)}</td>}
                   <td style={{ ...td, fontWeight: 700 }}>{money0(mo(r.annual, r.part))}</td>
-                  {hasPrior && <td style={{ ...td, fontWeight: 700, color: c == null ? "var(--muted)" : tone(c) }}>{c == null ? "–" : signed(c)}</td>}
+                  {hasPrior && <td style={{ ...td, fontWeight: 700, color: c == null ? "var(--muted)" : tone(c, pctOf(c, r.prior == null ? null : r.prior / 12)) }}>{c == null ? "–" : signed(c)}</td>}
                 </tr>
               );
             })}
@@ -342,7 +348,7 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
               {hasPrior && <td style={{ ...td, borderTop: DIVIDE }} />}
               {hasPrior && <td style={{ ...td, borderTop: DIVIDE }}>{money0(totPrior)}</td>}
               <td style={{ ...td, borderTop: DIVIDE }}>{money0(totNow)}</td>
-              {hasPrior && <td style={{ ...td, borderTop: DIVIDE, color: tone(totNow - totPrior) }}>{signed(totNow - totPrior)}</td>}
+              {hasPrior && <td style={{ ...td, borderTop: DIVIDE, color: tone(totNow - totPrior, pctOf(totNow - totPrior, totPrior)) }}>{signed(totNow - totPrior)}</td>}
             </tr>
           </tbody>
         </table>
@@ -399,7 +405,7 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
           <div style={secLabel}>{year} monthly estimate</div>
           <div style={{ fontSize: 17, fontWeight: 800, marginTop: 2 }}>{e.tenant || "Spec tenant"} · <code style={SUITE}>{e.unitRef}</code></div>
           <div style={{ marginTop: 6, fontSize: "var(--fs-14)" }}>
-            <b style={{ color: tone(e.change) }}>{signed(e.change)} a month{e.changePct != null ? ` (${pctS(e.changePct)})` : ""}.</b> {why.map((w, i) => <span key={i}>{i ? " " : ""}<WhyText text={w} /></span>)}
+            <b style={{ color: tone(e.change, e.changePct) }}>{signed(e.change)} a month{e.changePct != null ? ` (${pctS(e.changePct)})` : ""}.</b> {why.map((w, i) => <span key={i}>{i ? " " : ""}<WhyText text={w} /></span>)}
           </div>
         </div>
         <div style={{ padding: "12px 18px", display: "grid", gap: 12 }}>
