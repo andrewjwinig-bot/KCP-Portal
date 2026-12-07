@@ -4709,9 +4709,17 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     · rounding = the 2027 estimate and the row's change (`Bridge` in
     `EstimatesByTenantCard.tsx`). And when that gap is most of the change
     ($25+/mo, same direction, half or more) the why LEADS with it
-    (`catchUpNote`: "The 2026 estimate ($1,962/mo) was $349 a month below what
-    2025 actually cost ($2,311/mo); 2027 starts from the actual."; the tenant's
-    PDF the same without figures). **Brookwood's is NOT new either** (owner, 12/2026): billed
+    (`catchUpNote`: "The 2026 estimate is $349 a month below what 2025
+    actually cost — 2027 starts from the actual."; the tenant's PDF the same
+    without figures). **THE WINDOW READS AT A GLANCE** (owner: "simplify this
+    even more … bolder and digestible at a glance"): the change big ("+$318 a
+    month", "$1,962 today → $2,280 in 2027"), THREE tiles — Billed now ·
+    2026, 2025 actual cost (± vs today), 2027 estimate (± vs 2025) — the why
+    as bullets, one table by CAM / INS / RET (Now · 2025 actual · 2027, a row
+    no one pays dropped; no Calculated column — "calculated $x" shows under a
+    typed-over figure), and the expense-by-expense table folded under
+    "Expense by expense". The reason box and Save appear only once a figure is
+    typed over (or it already was). The three tiles replaced the bridge. **Brookwood's is NOT new either** (owner, 12/2026): billed
     since 2021 INSIDE Parking Lot Maintenance (2024: $55,597.44 = $46,353.44 +
     $9,244.00 of repairs), 2025 skipped (`recoveredSince`, `missedYears`), so
     2025 NOT billed late — the term runs to 2031 instead of 2030 to add it on (owner); its why reads "billed since 2021 through 2031 … billed at year-end inside

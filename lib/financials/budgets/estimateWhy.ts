@@ -165,7 +165,7 @@ export function catchUpNote(e: EstimateRow, ry: number | null, opts?: { tenant?:
   const usd = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
   const dir = gap > 0 ? "below" : "above";
   if (opts?.tenant) return `Your ${ry + 1} estimate was ${dir} your actual ${ry} costs, so ${ry + 2} is set from what ${ry} actually cost.`;
-  return `The ${ry + 1} estimate (${usd(e.now.total)}/mo) was ${usd(gap)} a month ${dir} what ${ry} actually cost (${usd(e.recon.total)}/mo); ${ry + 2} starts from the actual.`;
+  return `The ${ry + 1} estimate is ${usd(gap)} a month ${dir} what ${ry} actually cost — ${ry + 2} starts from the actual.`;
 }
 
 /** A why sentence marks each expense name as **Name** so the page can draw
