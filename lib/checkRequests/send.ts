@@ -5,13 +5,14 @@
 
 import "server-only";
 import { deliverInvoicesToAvid } from "@/lib/invoicing/avidDelivery";
-import { buildCheckRequestPdf, checkRequestFileName } from "./pdf";
+import { checkRequestFileName } from "./pdf";
+import { checkRequestPdf } from "./withAttachments";
 import { requests } from "./store";
 import type { CheckRequest } from "./types";
 
 /** Send a request to AvidXchange; marks it sent once it is there. */
 export async function sendToAvid(r: CheckRequest, by: string | null) {
-  const pdf = Buffer.from(buildCheckRequestPdf(r));
+  const pdf = Buffer.from(await checkRequestPdf(r));
   const res = await deliverInvoicesToAvid({
     source: "check-request",
     label: "Sky Check Request",

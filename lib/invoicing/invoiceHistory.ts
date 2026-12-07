@@ -113,8 +113,9 @@ export async function invoicePdf(source: AvidSource, period: string, fileName: s
   if (source === "check-request") {
     const r = await checkRequestByNumber(period);
     if (!r) return null;
-    const { buildCheckRequestPdf, checkRequestFileName } = await import("@/lib/checkRequests/pdf");
-    return checkRequestFileName(r) === fileName ? buildCheckRequestPdf(r) : null;
+    const { checkRequestFileName } = await import("@/lib/checkRequests/pdf");
+    const { checkRequestPdf } = await import("@/lib/checkRequests/withAttachments");
+    return checkRequestFileName(r) === fileName ? checkRequestPdf(r) : null;
   }
   if (source === "credit-card" || source === "payroll") {
     const inv = (await getSentInvoiceArchive(source, period))?.invoices.find((i) => i.fileName === fileName);
