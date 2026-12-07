@@ -3987,8 +3987,8 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   liability its CAM line, office inside CAM) once each draft is rebuilt
   (CAM / RET Estimates' Refresh). A new year's allocation is one more policy
   year in that table. It replaced 9000's $10,000 underwriting placeholder.
-  The workbook asks whether The Office Works should carry 15% of Building 5's
-  — today it carries its contents only ($472).
+  The Office Works carries its contents only ($472) — Building 5's premium is
+  NOT shared with it (owner, 12/7/26).
 - **ALISON EDITS THE WHOLE DRAFT, AS DREW AND ADMIN DO** (owner's call;
   `isBudgetAuthor` in `contributors.ts` — behind `canEditLines`, `canEdit`
   and `lineEditScope: "all"`): every line, taxes / insurance / maintenance

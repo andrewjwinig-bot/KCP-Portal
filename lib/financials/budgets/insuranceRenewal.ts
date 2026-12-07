@@ -50,7 +50,7 @@ export const INSURANCE_PREMIUMS: Record<number, Record<string, InsurancePremium>
     "3640": { gl: 2439.69, excess: 2772.96, property: 6792.16, terrorism: 371.2, prior: 20849.41 },
     "4060": { gl: 5394.49, excess: 6131.39, property: 34683.52, terrorism: 1895.5, prior: 60900.3 },
     "4050": { gl: 2700.39, excess: 3069.27, property: 16842.89, terrorism: 920.49, prior: 29963.84 },
-    // Contents only — the workbook asks whether to allocate 15% of Building 5.
+    // Contents only — Building 5 is NOT shared with it (owner, 12/7/26).
     "4900": { gl: 0, excess: 0, property: 447.92, terrorism: 24.48, prior: 157.58 },
     "4070": { gl: 3075.38, excess: 3495.5, property: 19539.45, terrorism: 1067.86, prior: 34691.14 },
     "4080": { gl: 9982.92, excess: 11346.61, property: 40204.22, terrorism: 2197.21, prior: 71180.24 },
