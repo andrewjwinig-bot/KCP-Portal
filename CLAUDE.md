@@ -3973,6 +3973,22 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   (GL, Umbrella, Property, D&O — pill "+3% Nov", kept short so the line name fits) and to the
   un-itemized default; a policy with nothing in Nov/Dec (a lump elsewhere)
   still grows month by month.
+  **THE BOUND RENEWAL REPLACES THAT GUESS** (owner, 12/2026, the broker's
+  "26-27 LIK Management Allocation"; `insuranceRenewal.ts`,
+  `INSURANCE_PREMIUMS` by POLICY year, pinned by its test to the workbook's
+  $494,834). Where a property is on it, its Insurance line is seeded from it
+  (`renewalBuckets` in `lineItems.ts`): **Liability** = General Liability +
+  Excess (under last year's item names), **Property** = property +
+  terrorism, each Jan–Oct at the policy ÷ 12 and Nov–Dec at the next policy
+  (bound, else +3%); Other (D&O, 9000's flood) carries as before; typed
+  months still win. The premium is the property's WHOLE — on the
+  reimbursable Insurance line where a business park carries two, the other
+  at $0. The tenants' estimates follow (retail INS = the Property bucket,
+  liability its CAM line, office inside CAM) once each draft is rebuilt
+  (CAM / RET Estimates' Refresh). A new year's allocation is one more policy
+  year in that table. It replaced 9000's $10,000 underwriting placeholder.
+  The workbook asks whether The Office Works should carry 15% of Building 5's
+  — today it carries its contents only ($472).
 - **ALISON EDITS THE WHOLE DRAFT, AS DREW AND ADMIN DO** (owner's call;
   `isBudgetAuthor` in `contributors.ts` — behind `canEditLines`, `canEdit`
   and `lineEditScope: "all"`): every line, taxes / insurance / maintenance

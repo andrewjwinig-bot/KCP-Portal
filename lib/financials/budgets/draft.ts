@@ -41,6 +41,7 @@ import { ownerFor } from "./contributors";
 import { reviewGroupOf } from "./reviewGroups";
 import { bucketsFor } from "./lineBuckets";
 import { itemizedLines, type ResolvedBucket } from "./lineItems";
+import { insuranceRenewalFor } from "./insuranceRenewal";
 import { payrollBlocks, poolAnnual, allocatePool, type PoolBlock, type PoolEntries } from "./payrollPools";
 import { getPoolEntries } from "./payrollPoolStore";
 import { bookForProperty } from "./books";
@@ -1327,7 +1328,9 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     }
   }
   const priorProperty = await priorBudgetProperty(meta.propertyCode, basisYear);
-  const itemized = itemizedLines(priorProperty, sections, typedDoc);
+  // INSURANCE: the bound renewal (insuranceRenewal.ts) seeds the Insurance
+  // line where the broker's allocation carries the property.
+  const itemized = itemizedLines(priorProperty, sections, typedDoc, insuranceRenewalFor(budgetYear, meta.propertyCode));
   applyTyped(sections, typedDoc, itemized);
   // THE JV III CONDO (condoFees.ts). The association's expenses — Greg's, typed
   // on its own draft — set the year's assessments; each building's quarterly
