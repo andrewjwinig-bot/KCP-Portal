@@ -3725,7 +3725,11 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     next)` in `assessedTaxes.ts` (the 2026 value as prior, the decision named
     on the parcel); the county's records lag the decision. Buildings 4, 5, 7
     and Kor Center keep the 2026 schedule's values. Court appeal deadline
-    1/4/2027.
+    1/4/2027. **The 2027 reassessments ARE the source** on those properties
+    (`reassessed2027` on the parcel): the tax line's pill reads "2027
+    reassessment", its title cites the decisions, and a tax stored for one of
+    them before they were keyed (`REASSESSED_2027_SINCE`) gives way to the new
+    figure (`isDeliberateOverride(stored, seed)`); one typed after stands.
   - **A parcel NOT in CAM** (`recoverable: false`) is taken out of the RET
     recovery pool in draft.ts (`nonRecoverable`, budget AND this year's
     basis) — ALWAYS, even after the taxes are typed over. **4500 Gray's Ferry:
