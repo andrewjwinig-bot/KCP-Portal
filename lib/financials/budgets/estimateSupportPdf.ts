@@ -83,7 +83,7 @@ export function tenantWhy(s: string): string {
   // 12/2026: "to prevent large sums due at the annual reconciliation").
   if (snow.test(t)) return t.replace(snow, (_m, _a, _b, avg) =>
     avg && avg !== "the 3-year average"
-      ? "a portion now spread across your monthly estimate, so less is due at year-end"
+      ? "a portion now included in the monthly estimate"
       : `now included in the monthly estimate${avg ? ` at ${avg}` : ""}`);
   // A budget note is an allowance, not a promise (owner: "say budgeted or
   // planned … so that we arent like promising these things to tenants"):
@@ -111,22 +111,19 @@ function snowText(e: EstimateRow, year: number, rows: ReturnType<typeof breakdow
     ?? (snowEstimateShare(year) < 0.99 && avg ? rows.find((r) => r.key === "cam:all" && r.annual > 0) : undefined);
   if (!snow) return undefined;
   const m = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+  // The years behind the average, compact: "(2024 $47,514 · 2025 $47,294 ·
+  // 2026 $92,650 projected)".
   const yrs = avg?.years?.length
-    ? ` — ${avg.years.map((y) => `${y.year} ${m(y.total)}${y.from === "reprojection" ? " (projected)" : ""}`).join(" · ")}, an average of ${m(avg.average)} a year for the property`
+    ? ` (${avg.years.map((y) => `${y.year} ${m(y.total)}${y.from === "reprojection" ? " projected" : ""}`).join(" · ")})`
     : "";
   // Never "was not included" (owner: it reads as if we forgot it).
-  // Eased in (`snowEstimateShare`, owner 12/2026: "to not burden the tenants
-  // so much this year"): the estimate carries part of the average, and says so.
-  const share = snowEstimateShare(year);
-  if (share < 0.99) {
-    // Owner, 12/2026: "to prevent large sums due at the annual reconciliation
-    // we will put some snow expenses in the cam estimates to reduce that
-    // potential burden for you". A portion, not "half".
-    const basis = avg?.years?.length ? ` (based on the property's trailing three-year average${yrs})` : "";
-    // Spun as the benefit it is (owner: "almost spin it as a positive").
-    return `To make year-end easier for you: snow removal has always been part of your CAM and settled at the annual reconciliation. Starting in ${year}, we are spreading a portion of the expected snow cost across your monthly CAM estimate${basis}, so less is left to settle at reconciliation. As with every expense, it is reconciled to actual cost at year-end.`;
+  // Eased in (`snowEstimateShare`, owner 12/2026: "to prevent large sums due
+  // at the annual reconciliation"): a PORTION, never "half", said matter of
+  // fact (owner: "more matter a fact … but cant hurt for you to know").
+  if (snowEstimateShare(year) < 0.99) {
+    return `Snow removal has always been part of CAM and settled at reconciliation. Starting in ${year}, a portion of the expected cost is included in your monthly estimate, based on the property's three-year average${yrs}, to reduce the balance due at year-end.`;
   }
-  return `Starting in ${year}, snow removal is included in your monthly CAM estimate, budgeted at the property's trailing three-year average${yrs}, so one heavy or light winter does not swing your estimate.`;
+  return `Starting in ${year}, snow removal is included in your monthly CAM estimate, based on the property's three-year average${yrs}, so one heavy or light winter does not swing your estimate.`;
 }
 
 const PAGE_W = 612, PAGE_H = 792;
@@ -139,6 +136,13 @@ const LINE: [number, number, number] = [205, 210, 216];
 const ZEBRA: [number, number, number] = [248, 250, 252];
 
 const usd = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
+
+/** The boxed "About these estimates" note. */
+const ESTIMATES_NOTE = (year: number) =>
+  `These replace your current estimates starting with your January ${year} statement. They estimate your share of `
+  + `the property's ${year} expenses under your lease and are not final charges. After year-end they are reconciled to `
+  + `actual costs as usual — any overpayment is credited and any shortfall billed — so you only ever pay your share of `
+  + `actual costs. Items noted above are budget allowances, not commitments.`;
 
 /** Draw one tenant's support, starting on the current page. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -155,14 +159,15 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
     doc.text(`${d.tenant}  ·  ${d.unitRef}`, R, 766, { align: "right" });
   };
   const letterhead = (small = false) => {
-    fill(NAVY); doc.rect(0, 0, PAGE_W, small ? 56 : 84, "F");
-    ink([255, 255, 255]); font("bold", small ? 18 : 24); doc.text("KORMAN", L, small ? 36 : 46);
+    // A slim band (owner: "keep these as 1 page pdfs … we can tighten the header").
+    fill(NAVY); doc.rect(0, 0, PAGE_W, small ? 50 : 60, "F");
+    ink([255, 255, 255]); font("bold", small ? 18 : 21); doc.text("KORMAN", L, small ? 32 : 38);
     stroke([255, 255, 255]); doc.setLineWidth(0.7);
-    const bx = small ? 145 : 170;
-    doc.line(bx, small ? 20 : 26, bx, small ? 40 : 50);
-    font("normal", small ? 6.5 : 7.5); doc.text("COMMERCIAL", bx + 10, small ? 28 : 34); doc.text("PROPERTIES", bx + 10, small ? 37 : 45);
-    font("bold", small ? 12 : 15); doc.text(`${d.year} CAM Estimate`, R, small ? 32 : 38, { align: "right" });
-    font("normal", 9.5); doc.text(small ? "continued" : dateLabel, R, small ? 45 : 54, { align: "right" });
+    const bx = small ? 145 : 158;
+    doc.line(bx, small ? 18 : 21, bx, small ? 36 : 42);
+    font("normal", small ? 6.5 : 7); doc.text("COMMERCIAL", bx + 9, small ? 26 : 30); doc.text("PROPERTIES", bx + 9, small ? 34 : 39);
+    font("bold", small ? 12 : 14); doc.text(`${d.year} CAM Estimate`, R, small ? 28 : 31, { align: "right" });
+    font("normal", 9); doc.text(small ? "continued" : dateLabel, R, small ? 40 : 45, { align: "right" });
   };
   let y = 0;
   const room = (h: number) => {
@@ -172,11 +177,11 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
   };
 
   letterhead();
-  y = 116;
+  y = 88;
   ink(INK); font("bold", 16); doc.text(d.tenant, L, y);
-  y += 16; ink(MUTED); font("normal", 10);
+  y += 15; ink(MUTED); font("normal", 10);
   doc.text(`${d.propertyName}  ·  Suite ${d.unitRef}${d.sqft ? `  ·  ${Math.round(d.sqft).toLocaleString("en-US")} SF` : ""}`, L, y);
-  y += 24;
+  y += 18;
 
   // Three tiles: the reconciled actual, today's estimate, the budget year's.
   const total = d.history[d.history.length - 1];
@@ -188,12 +193,12 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
   const tw = (W - 2 * 12) / 3;
   tiles.forEach(([label, value, sub], i) => {
     const x = L + i * (tw + 12);
-    stroke(LINE); doc.setLineWidth(0.8); doc.roundedRect(x, y, tw, 56, 6, 6, "S");
-    ink(MUTED); font("bold", 8); doc.text(label.toUpperCase(), x + 12, y + 16);
-    ink(INK); font("bold", 16); doc.text(value, x + 12, y + 35);
-    ink(MUTED); font("normal", 8.5); doc.text(sub, x + 12, y + 48);
+    stroke(LINE); doc.setLineWidth(0.8); doc.roundedRect(x, y, tw, 50, 6, 6, "S");
+    ink(MUTED); font("bold", 8); doc.text(label.toUpperCase(), x + 12, y + 14);
+    ink(INK); font("bold", 16); doc.text(value, x + 12, y + 31);
+    ink(MUTED); font("normal", 8.5); doc.text(sub, x + 12, y + 43);
   });
-  y += 70;
+  y += 62;
 
   const bar = (title: string) => {
     room(60);
@@ -224,11 +229,23 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
   });
   y += 12;
 
+  // ONE PAGE, always (owner): measure what is left to draw, and give the
+  // chart only the room that leaves — shorter bars, else no chart at all.
+  const why = d.why.map(tenantWhy);
+  font("normal", 10);
+  const whyH = why.length ? 20 + 8 + why.reduce((a, w) => a + doc.splitTextToSize(w, W - 22).length * 13 + 4, 0) + 6 : 0;
+  font("normal", 9.5);
+  const snowH = d.snow ? 20 + doc.splitTextToSize(d.snow, W - 16).length * 12 + 12 : 0;
+  font("normal", 9);
+  const estH = 4 + 22 + doc.splitTextToSize(ESTIMATES_NOTE(d.year), W - 20).length * 11 + 6; // room(eh + 4)
+  const chartRoom = BOTTOM - y - whyH - snowH - estH - (20 + 36 + 26) - 6; // 6: a little give
+  const H = Math.min(62, chartRoom);
+
   // The same three years, drawn — a bar per year in each category.
   const cats = d.history.filter((h) => !h.bold);
-  if (cats.length) {
+  if (cats.length && H >= 28) {
     bar("At a glance · a month");
-    const H = 62, top = y + 36, base = top + H;
+    const top = y + 36, base = top + H;
     const series: { label: string; color: number[]; of: (h: SupportHistory) => number | null }[] = [
       { label: `${d.reconYear ?? "Last"} actual`, color: [190, 196, 204], of: (h) => h.recon },
       { label: `${d.year - 1} estimate`, color: [132, 166, 196], of: (h) => h.now },
@@ -262,11 +279,11 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
   }
 
   // Why it moved.
-  if (d.why.length) {
+  if (why.length) {
     bar(`Main changes in ${d.year}`);
     y += 8;
     ink(INK); font("normal", 10);
-    for (const w of d.why.map(tenantWhy)) {
+    for (const w of why) {
       const wrapped = doc.splitTextToSize(w, W - 22);
       room(wrapped.length * 13 + 4);
       fill(NAVY); doc.circle(L + 10, y + 3.5, 1.8, "F");
@@ -289,10 +306,7 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
 
   // These are estimates — the reconciliation decides what is owed (owner:
   // "they owe what they owe either way"). Said plainly, in its own box.
-  const est = `These replace your current estimates starting with your January ${d.year} statement. They estimate your share of `
-    + `the property's ${d.year} expenses under your lease and are not final charges. After year-end they are reconciled to `
-    + `actual costs as usual — any overpayment is credited and any shortfall billed — so you only ever pay your share of `
-    + `actual costs. Items noted above are budget allowances, not commitments.`;
+  const est = ESTIMATES_NOTE(d.year);
   font("normal", 9);
   const el = doc.splitTextToSize(est, W - 20);
   const eh = 22 + el.length * 11 + 6;

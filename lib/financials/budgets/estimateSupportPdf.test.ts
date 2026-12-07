@@ -33,11 +33,11 @@ describe("the Why, as a tenant reads it — increases downplayed", () => {
     expect(tenantWhy("Electric (Common) (+$14/mo).")).toBe("Electric (Common).");
     expect(tenantWhy("Snow Removal (+$179/mo) — left out of '26 estimate.")).toBe("Snow Removal — now included in the monthly estimate.");
     expect(tenantWhy("Snow Removal — not in the '26 estimate; now included at the 3-year average.")).toBe("Snow Removal — now included in the monthly estimate at the 3-year average.");
-    expect(tenantWhy("Snow Removal (+$90/mo) — left out of '26 estimate; now included at half the 3-year average.")).toBe("Snow Removal — a portion now spread across your monthly estimate, so less is due at year-end.");
+    expect(tenantWhy("Snow Removal (+$90/mo) — left out of '26 estimate; now included at half the 3-year average.")).toBe("Snow Removal — a portion now included in the monthly estimate.");
     expect(tenantWhy("Snow Removal (+$90/mo) — left out of '26 estimate; now included at half its budget."))
-      .toBe("Snow Removal — a portion now spread across your monthly estimate, so less is due at year-end.");
-    expect(tenantWhy("Snow Removal — a portion now spread across your monthly estimate, so less is due at year-end."))
-      .toBe("Snow Removal — a portion now spread across your monthly estimate, so less is due at year-end.");
+      .toBe("Snow Removal — a portion now included in the monthly estimate.");
+    expect(tenantWhy("Snow Removal — a portion now included in the monthly estimate."))
+      .toBe("Snow Removal — a portion now included in the monthly estimate.");
     const once = tenantWhy("Parking Lot Maintenance (+$377/mo) — $25,000 Big Projects in Jul: new parking lot expansion.");
     expect(tenantWhy(once)).toBe(once);
   });
@@ -70,7 +70,7 @@ describe("a tenant's CAM estimate backup", () => {
 
   it("explains snow once, with the years behind the average", () => {
     // 2027 eases snow in at half the average (`SNOW_ESTIMATE_SHARE`).
-    expect(d.snow).toBe("To make year-end easier for you: snow removal has always been part of your CAM and settled at the annual reconciliation. Starting in 2027, we are spreading a portion of the expected snow cost across your monthly CAM estimate (based on the property's trailing three-year average — 2024 $44,290 · 2025 $47,294 · 2026 $22,900 (projected), an average of $38,161 a year for the property), so less is left to settle at reconciliation. As with every expense, it is reconciled to actual cost at year-end.");
+    expect(d.snow).toBe("Snow removal has always been part of CAM and settled at reconciliation. Starting in 2027, a portion of the expected cost is included in your monthly estimate, based on the property's three-year average (2024 $44,290 · 2025 $47,294 · 2026 $22,900 projected), to reduce the balance due at year-end.");
   });
 
   it("renders, one tenant or several", async () => {
@@ -78,5 +78,18 @@ describe("a tenant's CAM estimate backup", () => {
     const two = await estimateSupportPdf([d, { ...d, tenant: "Second Tenant", snow: undefined }], "December 7, 2026");
     expect(one.size).toBeGreaterThan(2_000);
     expect(two.size).toBeGreaterThan(one.size);
+  });
+});
+
+describe("one page per tenant, always", () => {
+  it("fits a long why on one page, shrinking or dropping the chart", async () => {
+    const d = estimateSupportOf(row, { year: 2027, reconYear: 2025, propertyName: "Parkwood Commons", propertyCode: "1100", snowAverage });
+    const many = { ...d, why: [...d.why, ...Array.from({ length: 6 }, (_, i) =>
+      `Line ${i} — budgeted for a complete mill and overlay of the rear lot, re-striping and new ADA ramps at both entrances, with sealing to follow.`)] };
+    for (const s of [d, many]) {
+      const blob = await estimateSupportPdf([s], "December 7, 2026");
+      const text = Buffer.from(await blob.arrayBuffer()).toString("latin1");
+      expect((text.match(/\/Type \/Page\b/g) ?? []).length).toBe(1);
+    }
   });
 });

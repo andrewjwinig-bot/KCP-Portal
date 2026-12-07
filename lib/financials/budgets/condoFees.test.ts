@@ -101,3 +101,14 @@ describe("Building 3's quarterly invoice", () => {
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe("%PDF-");
   });
 });
+
+describe("the condo's snow inside each building's fee", () => {
+  it("is the building's share of the snow, grossed up for the 3% fee", async () => {
+    const { computeCondoFees, snowInFee } = await import("./condoFees");
+    const fees = { ...computeCondoFees(2027, 270_000), snow: 27_000 };
+    // 3620 holds 7 of 27 parts: 27,000 ÷ 0.97 × 7/27 = 7,216
+    expect(snowInFee(fees, "3620")).toBe(7216);
+    expect(snowInFee(fees, "3610")).toBe(6186);
+    expect(snowInFee({ ...fees, snow: undefined }, "3620")).toBe(0);
+  });
+});

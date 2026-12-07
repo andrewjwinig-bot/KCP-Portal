@@ -47,7 +47,7 @@ import { getPoolEntries } from "./payrollPoolStore";
 import { bookForProperty } from "./books";
 import { accountMatchesMask } from "@/lib/financials/operating-statements/mask";
 import { applyManagementFee, priorFeeRates } from "./managementFee";
-import { CONDO_KEY, computeCondoFees, condoUnitOf, isCondoAssociation, isCondoFeeLine, mgmtFeeMonths, quarterMonths, type CondoFees } from "./condoFees";
+import { CONDO_KEY, computeCondoFees, condoUnitOf, isCondoAssociation, isCondoFeeLine, mgmtFeeMonths, quarterMonths, snowInFee, type CondoFees } from "./condoFees";
 import { getCondoFees, getCondoSettings, saveCondoFees } from "./condoFeeStore";
 import { mixedCenterFor, splitLine } from "./mixedPools";
 import { availableStatements } from "@/lib/financials/operating-statements/mappingStore";
@@ -149,7 +149,10 @@ export type BudgetDraftLine = {
    *  to the properties each month (`sharedOffice.ts`). */
   sharedOffice?: { sharedSqft: number; officeSqft: number };
   /** A building's Other-Condo Fee: its share of the JV III condo budget. */
-  condo?: { code: string; name: string; pct: number; quarterly: number; annual: number; prior: number | null };
+  condo?: { code: string; name: string; pct: number; quarterly: number; annual: number; prior: number | null;
+    /** The building's share of the condo's snow inside the fee — eased into
+     *  the tenants' estimates like any snow line (`accountBudgetsOf`). */
+    snow?: number };
   /** Snow: the years averaged and the average (source `snow-avg`). */
   snowAverage?: Omit<SnowAverage, "months" | "accounts">;
 };
@@ -324,11 +327,14 @@ function accountBudgetsOf(sections: BudgetDraftSection[], snowShare = 1): Map<st
       // Snow eased into the estimates (`snowEstimateShare`): an office
       // tenant's snow line is figured on the share, not the full average.
       const f = /snow/i.test(l.label) ? snowShare : 1;
+      // JV III's snow is the CONDO'S (owner): it rides in the building's
+      // condo fee, so the fee's snow part is eased the same way.
+      const total = l.total * f - (l.condo?.snow ? l.condo.snow * (1 - snowShare) : 0);
       const subs = (l.subLines ?? []).filter((x) => /^\d{4}-\d{4}$/.test(x.account));
       if (subs.length) { for (const x of subs) add(x.account, x.total * f); continue; }
       const accts = (l.glAccounts ?? []).filter((a) => /^\d{4}-\d{4}$/.test(a));
-      if (accts.length === 1) add(accts[0], l.total * f);
-      else if (!accts.length && /^\d{4}-\d{4}$/.test(l.mask.trim())) add(l.mask.trim(), l.total * f);
+      if (accts.length === 1) add(accts[0], total);
+      else if (!accts.length && /^\d{4}-\d{4}$/.test(l.mask.trim())) add(l.mask.trim(), total);
     }
   }
   return out;
@@ -909,7 +915,8 @@ const OPEX_ROLES = new Set(["reimbursable-expense", "non-reimbursable-expense"])
 /** The condo's assessments, as its draft last computed them — else built now. */
 async function condoFeesFor(budgetYear: number, growthPct: number): Promise<CondoFees | null> {
   const kept = await getCondoFees(budgetYear).catch(() => null);
-  if (kept) return kept;
+  // Kept before the condo's snow was recorded → build it once more.
+  if (kept && kept.snow != null) return kept;
   const d = await buildBudgetDraft(CONDO_KEY, budgetYear, growthPct).catch(() => null);
   return d?.condoFees ?? null;
 }
@@ -926,7 +933,12 @@ async function applyCondo(sections: BudgetDraftSection[], key: string, propertyC
       for (const l of sec.lines) if (!/management\s+fee/i.test(l.label) && !isCondoFeeLine(l.label, l.mask)) expenses += l.total;
     }
     const settings = await getCondoSettings(budgetYear).catch(() => ({ reserve: 0 }));
-    const fees = computeCondoFees(budgetYear, expenses, settings.reserve);
+    const fees: CondoFees = { ...computeCondoFees(budgetYear, expenses, settings.reserve), snow: 0 };
+    for (const sec of sections) {
+      if (!OPEX_ROLES.has(sec.role)) continue;
+      for (const l of sec.lines) if (/snow/i.test(l.label)) fees.snow! += l.total;
+    }
+    fees.snow = r0(fees.snow!);
     const perQuarter = fees.total / 4;
     let feeSet = false;
     for (const sec of sections) {
@@ -961,7 +973,7 @@ async function applyCondo(sections: BudgetDraftSection[], key: string, propertyC
     const months = quarterMonths(mine.quarterly);
     sec.lines[idx] = {
       ...sec.lines[idx], months, total: r0(sum(months)), source: "condo", subLines: undefined, typed: undefined,
-      condo: { code: mine.code, name: mine.name, pct: mine.pct, quarterly: mine.quarterly, annual: mine.annual, prior: mine.prior },
+      condo: { code: mine.code, name: mine.name, pct: mine.pct, quarterly: mine.quarterly, annual: mine.annual, prior: mine.prior, snow: snowInFee(fees, mine.code) },
     };
     resum(sec);
     break;
