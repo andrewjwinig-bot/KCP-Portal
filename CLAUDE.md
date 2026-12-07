@@ -3892,8 +3892,12 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   snow cost across your monthly CAM estimate…, so less is left to settle at
   reconciliation", and its bullet "a portion now spread across your monthly
   estimate, so less is due at year-end".
-  Only the retail line-by-line path (a typed snow line, office tenants and
-  7010's ratio path are untouched).
+  EVERY snow line, however it was budgeted (the average, +3%, typed) —
+  owner: "it applies to parkwood too"; business parks "be consistent": the
+  retail line-by-line path (`eased` in the resolver), Parkwood's pool ratio
+  (the cut comes off the budget pool `poolRatios` reads, both pots), and
+  office tenants' line-by-line base-year math (`accountBudgetsOf(sections,
+  snowShare)` — snow figured at half against the base year).
 - **2010 GROWS OFF THE LAST TWELVE MONTHS OF ACTUALS, not the reprojection**
   (`T12_BASIS` / `t12Basis` in `draft.ts`; owner: "a lot of 2010 budget is
   just carrying over last years budget"). The reprojection is actual to date
@@ -4474,7 +4478,8 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   tenant's estimate ("budget 650", `liveDrift` in `keptDrift.ts`); **Unlock**
   sends it back to following the budget. No lock button. Pinned by
   `keptEstimates.test.ts` and `estimateImportCheck.test.ts`. A row's PDF is the
-  `.doc-chip` (icon + "PDF", as Bank Transfers' confirmation) — on both this
+  `.doc-chip` with the document ICON ONLY (owner: "the standard was just the
+  document icon"; the name on hover via `icon-tip`) — on both this
   page and the budget's CAM Estimates card. Export → the master import
   (`masterChargeImport.ts`): the team's workbook Upload layout — Tenant Name |
   Unit -CU | Seq 2/3/4 | Code | "<year> CAM Estimate" | M | 1/1 | blank |

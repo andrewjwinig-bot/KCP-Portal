@@ -34,6 +34,8 @@ describe("the Why, as a tenant reads it — increases downplayed", () => {
     expect(tenantWhy("Snow Removal (+$179/mo) — left out of '26 estimate.")).toBe("Snow Removal — now included in the monthly estimate.");
     expect(tenantWhy("Snow Removal — not in the '26 estimate; now included at the 3-year average.")).toBe("Snow Removal — now included in the monthly estimate at the 3-year average.");
     expect(tenantWhy("Snow Removal (+$90/mo) — left out of '26 estimate; now included at half the 3-year average.")).toBe("Snow Removal — a portion now spread across your monthly estimate, so less is due at year-end.");
+    expect(tenantWhy("Snow Removal (+$90/mo) — left out of '26 estimate; now included at half its budget."))
+      .toBe("Snow Removal — a portion now spread across your monthly estimate, so less is due at year-end.");
     expect(tenantWhy("Snow Removal — a portion now spread across your monthly estimate, so less is due at year-end."))
       .toBe("Snow Removal — a portion now spread across your monthly estimate, so less is due at year-end.");
     const once = tenantWhy("Parking Lot Maintenance (+$377/mo) — $25,000 Big Projects in Jul: new parking lot expansion.");

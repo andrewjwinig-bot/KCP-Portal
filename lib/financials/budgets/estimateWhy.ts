@@ -146,8 +146,13 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
     if (d.notInToday) {
       const line = m?.kind === "retail" ? m.basis?.cam?.lines?.find((l) => l.label === d.label) : undefined;
       const avg = line?.from === "snow-avg";
-      // Eased in (`snowEstimateShare`): "now included at half the 3-year average".
-      return `**${name}** (${mo(d.monthly)}) — left out of ${ry != null ? `${yy(ry + 1)} ` : "this year's "}estimate${avg ? `; now included at ${snowShareText(lineSnowShare(line!))}` : ""}${tail}.`;
+      const eased = line?.fullBudget != null;
+      // Eased in (`snowEstimateShare`): "now included at half the 3-year
+      // average" — or "at half its budget" where snow is not on the average.
+      const how = eased
+        ? `; now included at ${avg ? snowShareText(lineSnowShare(line!)) : snowShareText(lineSnowShare(line!)).replace("the 3-year average", "its budget")}`
+        : avg ? "; now included at the 3-year average" : "";
+      return `**${name}** (${mo(d.monthly)}) — left out of ${ry != null ? `${yy(ry + 1)} ` : "this year's "}estimate${how}${tail}.`;
     }
     // Dollars only, every line alike (owner: "either show all 'up XX%' or
     // none") — the dollars are what the tenant pays; a line's own % move is

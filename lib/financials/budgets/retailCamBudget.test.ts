@@ -78,8 +78,10 @@ describe("snow eased into the estimates", () => {
     expect(r({ glAccount: "6370-8502", label: "Snow Removal" })).toEqual({ budget: 24948, projected: 87165, from: "snow-avg", fullBudget: 49896 });
     expect(r({ glAccount: "6350-8502", label: "Security" })?.budget).toBe(119721);
   });
-  it("leaves a snow line not on the average (typed) alone", () => {
-    expect(camLineBudgetResolver(lines, { snowShare: 0.5 })({ glAccount: "6370-8502", label: "Snow Removal" })?.budget).toBe(49896);
+  it("eases a snow line however it was budgeted (not on the average too)", () => {
+    expect(camLineBudgetResolver(lines, { snowShare: 0.5 })({ glAccount: "6370-8502", label: "Snow Removal" }))
+      .toEqual({ budget: 24948, projected: 87165, from: "account", fullBudget: 49896 });
+    expect(camLineBudgetResolver(lines)({ glAccount: "6370-8502", label: "Snow Removal" })?.budget).toBe(49896);
   });
   it("lowers the tenant's CAM by its share of the half left out", () => {
     const t = { camSchedule, adminExcludedLabels: [], camPrs: 50, adminFeePct: 0 };

@@ -235,8 +235,8 @@ export default function CamEstimatesPage() {
                       </td>
                       <td style={{ ...td, paddingRight: 16, whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
                         {ts.some((t) => t.support) && (
-                          <button type="button" className="doc-chip" aria-label="PDF for every tenant" onClick={() => downloadSupport(ts, `${p.code} ${year} CAM Estimates - Tenant Backup.pdf`)}>
-                            <FileText size={16} strokeWidth={1.75} aria-hidden />PDF
+                          <button type="button" className="doc-chip icon-tip" data-tip="PDF for every tenant" aria-label="PDF for every tenant" onClick={() => downloadSupport(ts, `${p.code} ${year} CAM Estimates - Tenant Backup.pdf`)}>
+                            <FileText size={16} strokeWidth={1.75} aria-hidden />
                           </button>
                         )}
                       </td>
@@ -303,9 +303,9 @@ function TenantRow({ t, year, drift }: { t: KeptTenant; year: number; drift: num
       </td>
       <td style={{ ...td, paddingRight: 16 }}>
         {t.support && (
-          <button type="button" className="doc-chip" aria-label={`PDF for ${t.tenant || "the tenant"}`}
+          <button type="button" className="doc-chip icon-tip" data-tip="PDF for tenant" aria-label={`PDF for ${t.tenant || "the tenant"}`}
             onClick={() => downloadSupport([t], `${t.unitRef} ${t.tenant || "Tenant"} ${year} CAM estimate.pdf`)}>
-            <FileText size={16} strokeWidth={1.75} aria-hidden />PDF
+            <FileText size={16} strokeWidth={1.75} aria-hidden />
           </button>
         )}
       </td>

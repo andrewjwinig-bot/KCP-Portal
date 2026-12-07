@@ -52,7 +52,7 @@ import { getCondoFees, getCondoSettings, saveCondoFees } from "./condoFeeStore";
 import { mixedCenterFor, splitLine } from "./mixedPools";
 import { availableStatements } from "@/lib/financials/operating-statements/mappingStore";
 import { glKeysFor } from "@/lib/financials/cash-analysis/funds";
-import { averageSnow, isSnowLine, SNOW_YEARS, type SnowAverage, type SnowYear } from "./snowAverage";
+import { averageSnow, isSnowLine, snowEstimateShare, SNOW_YEARS, type SnowAverage, type SnowYear } from "./snowAverage";
 import { lineMonthly } from "@/lib/financials/operating-statements/lineSeries";
 import { groupOf } from "@/lib/reports/monthly";
 import { listBudgets } from "./storage";
@@ -314,17 +314,20 @@ const canonRef = (ref: string) => String(ref ?? "").trim().toUpperCase().replace
  *  spread over several accounts with no split is left out (no guessing) — an
  *  office tenant's line with no account budget falls back to the building
  *  rate. */
-function accountBudgetsOf(sections: BudgetDraftSection[]): Map<string, number> {
+function accountBudgetsOf(sections: BudgetDraftSection[], snowShare = 1): Map<string, number> {
   const out = new Map<string, number>();
   const add = (a: string, v: number) => out.set(a, (out.get(a) ?? 0) + (v || 0));
   for (const sec of sections) {
     if (!EXPENSE_ROLE_SET.has(sec.role) && sec.role !== "reimbursable-expense") continue;
     for (const l of sec.lines) {
+      // Snow eased into the estimates (`snowEstimateShare`): an office
+      // tenant's snow line is figured on the share, not the full average.
+      const f = /snow/i.test(l.label) ? snowShare : 1;
       const subs = (l.subLines ?? []).filter((x) => /^\d{4}-\d{4}$/.test(x.account));
-      if (subs.length) { for (const x of subs) add(x.account, x.total); continue; }
+      if (subs.length) { for (const x of subs) add(x.account, x.total * f); continue; }
       const accts = (l.glAccounts ?? []).filter((a) => /^\d{4}-\d{4}$/.test(a));
-      if (accts.length === 1) add(accts[0], l.total);
-      else if (!accts.length && /^\d{4}-\d{4}$/.test(l.mask.trim())) add(l.mask.trim(), l.total);
+      if (accts.length === 1) add(accts[0], l.total * f);
+      else if (!accts.length && /^\d{4}-\d{4}$/.test(l.mask.trim())) add(l.mask.trim(), l.total * f);
     }
   }
   return out;
@@ -1412,6 +1415,8 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   // reconciled on it, and the retail tenants on what is left (mixedPools.ts).
   const mixed = mixedCenterFor(meta.propertyCode);
   const officePool = { cam: [0, 0], ins: [0, 0], ret: [0, 0] };
+  const snowShare = snowEstimateShare(budgetYear);
+  const snowOut = { retail: 0, office: 0 };
   for (const sec of sections) {
     for (const l of sec.lines) {
       const k = expenseInputKindOf(sec.role, l.label);
@@ -1421,6 +1426,13 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         const sp = splitLine(mixed, kind, l);
         pool[kind][0] += sp.retail[0]; pool[kind][1] += sp.retail[1];
         officePool[kind][0] += sp.office[0]; officePool[kind][1] += sp.office[1];
+        // Snow eased into the estimates (`snowEstimateShare`): a mixed
+        // centre's tenants are estimated on a pool RATIO, not line by line,
+        // so the part left out comes off the budget pool the ratio reads.
+        if (kind === "cam" && /snow/i.test(l.label)) {
+          snowOut.retail += sp.retail[0] * (1 - snowShare);
+          snowOut.office += sp.office[0] * (1 - snowShare);
+        }
       } else {
         pool[kind][0] += l.total; pool[kind][1] += l.basisTotal;
       }
@@ -1438,15 +1450,16 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   const ratioOf = ([budget, basis]: number[]) => (basis > 0 ? budget / basis : 1);
   // An ALL-GROSS property (9000) recovers nothing — no estimate is run.
   reimbursementEstimate = isAllGross(meta.propertyCode) ? undefined : (await estimateReimbursements(meta.propertyCode, budgetYear, growthPct, {
-    poolRatios: { cam: ratioOf(pool.cam), ins: ratioOf(pool.ins), ret: ratioOf(pool.ret) },
-    officePoolRatios: mixed ? { cam: ratioOf(officePool.cam), ins: ratioOf(officePool.ins), ret: ratioOf(officePool.ret) } : undefined,
+    poolRatios: { cam: ratioOf([pool.cam[0] - snowOut.retail, pool.cam[1]]), ins: ratioOf(pool.ins), ret: ratioOf(pool.ret) },
+    officePoolRatios: mixed ? { cam: ratioOf([officePool.cam[0] - snowOut.office, officePool.cam[1]]), ins: ratioOf(officePool.ins), ret: ratioOf(officePool.ret) } : undefined,
     retBudgetPool: pool.ret[0],
     officeRetBudgetPool: mixed ? officePool.ret[0] : undefined,
     assumptions,
     // Recoveries start and stop where RENT does — the same leasing decisions.
     tenancy: lease.hasData ? lease.rows : undefined,
     statementBilling: stmtBilling,
-    accountBudgets: accountBudgetsOf(sections),
+    // Only the ESTIMATE reads these; the budget's lines stay the full figure.
+    accountBudgets: accountBudgetsOf(sections, snowShare),
     // Retail CAM line by line off the reimbursable lines — not at a mixed
     // centre, whose retail pool is an allocation of each line (mixedPools.ts).
     camLines: mixed ? null : sections.filter((sec) => sec.role === "reimbursable-expense").flatMap((sec) => sec.lines.map((l) => ({

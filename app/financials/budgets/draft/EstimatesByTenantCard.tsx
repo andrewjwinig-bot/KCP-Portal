@@ -276,8 +276,8 @@ function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why
         {why.map((w, i) => <div key={i}><WhyText text={w} /></div>)}
       </td>
       <td style={{ ...td, paddingRight: 16 }} onClick={(ev) => ev.stopPropagation()}>
-        <button type="button" className="doc-chip" aria-label={`PDF for ${e.tenant || "the tenant"}`} onClick={onPdf}>
-          <FileText size={16} strokeWidth={1.75} aria-hidden />PDF
+        <button type="button" className="doc-chip icon-tip" data-tip="PDF for tenant" aria-label={`PDF for ${e.tenant || "the tenant"}`} onClick={onPdf}>
+          <FileText size={16} strokeWidth={1.75} aria-hidden />
         </button>
       </td>
     </tr>
