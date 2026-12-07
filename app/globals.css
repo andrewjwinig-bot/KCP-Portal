@@ -510,7 +510,10 @@ select optgroup:where(:not(.kcs *)) {
    inherits the heading's styling onto every row beneath it. */
 select optgroup option:where(:not(.kcs *)) {
   font-weight: 400;
-  font-size: inherit;
+  /* NOT inherit: that took the heading's 11px, so every grouped list (the
+     Security Deposit tenant picker, 12/2026) opened in tiny type beside the
+     other dropdowns. The control's own size instead. */
+  font-size: 13px;
   letter-spacing: normal;
   text-transform: none;
   color: var(--text);
@@ -1332,6 +1335,10 @@ tr:hover .budget-note, .budget-note:focus-visible { opacity: 0.7; }
   padding-bottom: 9px;
 }
 [data-skin="studio"] select:where(:not(.kcs *)) { padding-left: 13px; padding-right: 36px; background-position: right 13px center; font-weight: 500; }
+/* A grouped dropdown's options read at the control's 15px, the group heading
+   just under them. */
+[data-skin="studio"] select optgroup option:where(:not(.kcs *)) { font-size: 15px; }
+[data-skin="studio"] select optgroup:where(:not(.kcs *)) { font-size: 13px; }
 [data-skin="studio"] select.select-brand { border-color: var(--brand); color: var(--brand); font-weight: 700; font-size: 17px; }
 [data-skin="studio"] select.select-sm,
 [data-skin="studio"] .select-sm { min-height: 36px; padding-top: 6px; padding-bottom: 6px; font-size: 14px; }

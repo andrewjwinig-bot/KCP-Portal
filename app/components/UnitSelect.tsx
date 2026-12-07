@@ -34,12 +34,21 @@ export function unitLabel(u: UnitChoice): string {
   return [suiteOf(u.unitRef), u.tenant, u.meta].filter(Boolean).join("  ·  ");
 }
 
+// An option is keyed by suite AND tenant: a suite can list two tenants (a
+// former one still on file beside the new one — 4900-5027, 12/2026), and a
+// value of the unit ref alone made the browser select the FIRST of them, so
+// picking the new tenant landed on the former one.
+const SEP = "\u0001";
+const keyOf = (u: { unitRef: string; tenant: string }) => `${u.unitRef}${SEP}${u.tenant}`;
+
 export function UnitSelect({
-  units, value, onChange, placeholder = "Select a tenant…", brand, style, ariaLabel = "Tenant", disabled,
+  units, value, tenant, onChange, placeholder = "Select a tenant…", brand, style, ariaLabel = "Tenant", disabled,
 }: {
   units: UnitChoice[];
   value: string;
-  onChange: (unitRef: string) => void;
+  /** The tenant picked in that suite — needed where one suite lists two. */
+  tenant?: string;
+  onChange: (unitRef: string, choice?: UnitChoice) => void;
   placeholder?: string;
   /** The page's driving control — the brand-outlined select. */
   brand?: boolean;
@@ -52,13 +61,21 @@ export function UnitSelect({
     for (const u of units) m.set(u.group, [...(m.get(u.group) ?? []), u]);
     return [...m.entries()].map(([g, rows]) => [g, [...rows].sort(bySuite)] as const);
   }, [units]);
+  const selected = !value ? "" : keyOf(
+    units.find((u) => u.unitRef === value && (tenant == null || u.tenant === tenant))
+      ?? units.find((u) => u.unitRef === value)
+      ?? { unitRef: value, tenant: tenant ?? "" });
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={ariaLabel} disabled={disabled}
+    <select value={selected} aria-label={ariaLabel} disabled={disabled}
+      onChange={(e) => {
+        const choice = units.find((u) => keyOf(u) === e.target.value);
+        onChange(choice?.unitRef ?? "", choice);
+      }}
       className={brand ? "select-brand select-lg" : undefined} style={{ width: "100%", ...style }}>
       <option value="">{placeholder}</option>
       {groups.map(([g, rows]) => (
         <optgroup key={g} label={g}>
-          {rows.map((u) => <option key={`${u.unitRef}|${u.tenant}`} value={u.unitRef}>{unitLabel(u)}</option>)}
+          {rows.map((u) => <option key={keyOf(u)} value={keyOf(u)}>{unitLabel(u)}</option>)}
         </optgroup>
       ))}
     </select>

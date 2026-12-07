@@ -104,6 +104,14 @@ export default function DepositForm({
   const [unitRef, setUnitRef] = useState(
     deposit?.unitRef ?? fixedUnitRef ?? unitOptions[0]?.unitRef ?? "",
   );
+  // WHICH tenant in that suite: a suite can list a former tenant beside the
+  // new one (4900-5027, 12/2026), and the unit ref alone resolved to whichever
+  // came first — Nancy picked the new tenant and the deposit went to the old.
+  const [unitTenant, setUnitTenant] = useState<string>(
+    deposit?.tenantCompany
+      ?? (fixedUnitRef ? unitOptions.find((u) => u.unitRef === fixedUnitRef)?.tenantCompany : unitOptions[0]?.tenantCompany)
+      ?? "",
+  );
   // The record currently being saved. Starts as the edited deposit (if any);
   // after "Save & add another check" it clears so the next check is a new record.
   const [editId, setEditId] = useState<string | undefined>(deposit?.id);
@@ -144,6 +152,7 @@ export default function DepositForm({
   // the new tenant's name on the next save.
   const norm = (s: string | undefined) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const unit: UnitOption | null =
+    (unitTenant ? unitOptions.find((u) => u.unitRef === unitRef && norm(u.tenantCompany) === norm(unitTenant)) : undefined) ??
     (deposit && deposit.unitRef === unitRef
       ? unitOptions.find((u) => u.unitRef === unitRef && norm(u.tenantCompany) === norm(deposit.tenantCompany))
       : undefined) ??
@@ -302,7 +311,7 @@ export default function DepositForm({
     saveTimer.current = setTimeout(() => { void autosave(); }, 500);
     return () => { if (saveTimer.current) clearTimeout(saveTimer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unitRef, checkNumber, amount, checkDate, notes, refunded, refundDate, tenantDefaulted, refunds]);
+  }, [unitRef, unitTenant, checkNumber, amount, checkDate, notes, refunded, refundDate, tenantDefaulted, refunds]);
 
   // Persist immediately when a field loses focus, so tabbing/clicking away saves
   // right then instead of waiting out the debounce.
@@ -402,7 +411,8 @@ export default function DepositForm({
             {unit ? unit.label : fixedUnitRef}
           </div>
         ) : (
-          <UnitSelect value={unitRef} onChange={setUnitRef}
+          <UnitSelect value={unitRef} tenant={unit?.tenantCompany ?? unitTenant}
+            onChange={(ref, choice) => { setUnitRef(ref); setUnitTenant(choice?.tenant ?? ""); }}
             units={unitOptions.map((u) => ({ unitRef: u.unitRef, tenant: u.tenantCompany, group: u.group ?? u.propertyCode, meta: u.former ? "Former tenant" : undefined }))} />
         )}
         {account && (
