@@ -77,9 +77,11 @@ const norm = (s: string) => String(s ?? "").toLowerCase()
 /** A lookup from a reconciliation CAM line to its budget-year line. */
 export function camLineBudgetResolver(lines: BudgetLineRef[], opts: { snowShare?: number } = {}) {
   const share = opts.snowShare ?? 1;
-  // A snow line on its 3-year average carries only the estimate's share.
-  const eased = (b: CamLineBudget): CamLineBudget =>
-    b.from === "snow-avg" && share < 0.999 ? { ...b, budget: r0(b.budget * share), fullBudget: b.budget } : b;
+  // A SNOW line carries only the estimate's share — however the budget
+  // figured it (the 3-year average, +3%, or typed): the point is to ease
+  // snow onto tenants, not how snow was budgeted.
+  const eased = (b: CamLineBudget, rl: { label: string }): CamLineBudget =>
+    share < 0.999 && /snow/i.test(rl.label) && b.budget > 0 ? { ...b, budget: r0(b.budget * share), fullBudget: b.budget } : b;
   const find = (rl: { glAccount: string; label: string }): CamLineBudget | null => {
     // Liability insurance sits inside the one Insurance line (6510-*) with the
     // property premium; its own figure is that line's Liability bucket.
@@ -113,7 +115,7 @@ export function camLineBudgetResolver(lines: BudgetLineRef[], opts: { snowShare?
   };
   return (rl: { glAccount: string; label: string }): CamLineBudget | null => {
     const b = find(rl);
-    return b ? eased(b) : null;
+    return b ? eased(b, rl) : null;
   };
 }
 

@@ -78,7 +78,7 @@ export function tenantWhy(s: string): string {
     .replace(/\$[\d,]+ [^:;—$]+?: /g, "");
   // Snow was never forgotten — it is now in the monthly estimate (owner: "it
   // makes it seem like we forgot it").
-  const snow = /(left out of|not in the) ('\d{2} |this year's )?estimate(?:; now included at ((?:half |\d+% of )?the 3-year average))?/;
+  const snow = /(left out of|not in the) ('\d{2} |this year's )?estimate(?:; now included at ((?:half |\d+% of )?(?:the 3-year average|its budget)))?/;
   // Eased in (half the average): framed as relief at reconciliation (owner,
   // 12/2026: "to prevent large sums due at the annual reconciliation").
   if (snow.test(t)) return t.replace(snow, (_m, _a, _b, avg) =>
@@ -105,7 +105,10 @@ export function tenantWhy(s: string): string {
  *  message so we dont need to redo it every time a tenant asks"). Only for a
  *  tenant whose estimate carries snow. */
 function snowText(e: EstimateRow, year: number, rows: ReturnType<typeof breakdownRows>, avg?: SnowInfo | null): string | undefined {
-  const snow = rows.find((r) => /snow/i.test(r.label) && !r.struck && Math.abs(r.annual) >= 0.5);
+  const snow = rows.find((r) => /snow/i.test(r.label) && !r.struck && Math.abs(r.annual) >= 0.5)
+    // A tenant estimated on the whole pool (Parkwood's mixed centre) has no
+    // snow row, yet its estimate carries the eased share all the same.
+    ?? (snowEstimateShare(year) < 0.99 && avg ? rows.find((r) => r.key === "cam:all" && r.annual > 0) : undefined);
   if (!snow) return undefined;
   const m = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
   const yrs = avg?.years?.length

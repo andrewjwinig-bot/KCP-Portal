@@ -368,8 +368,8 @@ export default function BankTransfersPage() {
                         Clicking the row opens the transfer to add or change it. */}
                     {t.pdfUrl ? (
                       <a href={blobSrc(t.pdfUrl)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-                        className="doc-chip" aria-label={`Open ${t.pdfName || "confirmation PDF"}`}>
-                        <FileText size={16} strokeWidth={1.75} aria-hidden />PDF
+                        className="doc-chip icon-tip" data-tip="Confirmation PDF" aria-label={`Open ${t.pdfName || "confirmation PDF"}`}>
+                        <FileText size={16} strokeWidth={1.75} aria-hidden />
                       </a>
                     ) : t.pdfSaved && shareFolderUrl ? (
                       <a href={shareFolderUrl} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="doc-chip">
