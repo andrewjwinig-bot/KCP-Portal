@@ -4429,9 +4429,23 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   tenant's estimate billed TODAY (the year before the budget — what the
   statements / rent roll bill) beside the budget year's, the change and the
   plain-English why. The figures are each budget draft's own, KEPT per property
-  (`keptEstimates.ts`, `budget-estimates/<year>`) whenever its draft is built
-  (the draft route, or the page's Build / Refresh — `POST
-  /api/cam-recon/estimates`, one property a call). Export → the master import
+  (`keptEstimates.ts`, ONE DOC PER PROPERTY `budget-estimate-props/<year>-<code>`
+  — the old shared `budget-estimates/<year>` is read beneath) whenever its
+  draft is built: the draft route, and THE PAGE ITSELF — it rebuilds every
+  property each time it opens (`POST /api/cam-recon/estimates`, three at a
+  time, "Updating from the budgets · n of m"), showing the kept figures at
+  once. No Build / Refresh button (owner: "why do i have to 'build' cam
+  estimates it should trickle down from budget"). **LOCKED ONCE IMPORTED**
+  (owner: "live track the budgets but once i import them they should lock"):
+  **Lock as Imported** (primary action, an inline confirm) freezes the
+  properties shown (`setLocked`, `POST … { action: "lock", codes }`, stamped
+  who / when); a later build keeps a locked property's tenants and records
+  only the budget's figure now (`mergeKept` → `live`), shown amber under the
+  tenant's estimate ("budget 650", `liveDrift` in `keptDrift.ts`) and counted
+  on the property's row ("budget changed for n"); **Unlock** sends it back to
+  following the budget. Pinned by `keptEstimates.test.ts`. A row's PDF is the
+  `.doc-chip` (icon + "PDF", as Bank Transfers' confirmation) — on both this
+  page and the budget's CAM Estimates card. Export → the master import
   (`masterChargeImport.ts`): the team's workbook Upload layout — Tenant Name |
   Unit -CU | Seq 2/3/4 | Code | "<year> CAM Estimate" | M | 1/1 | blank |
   amount — NO header, each property's CAM then INS then RET, $0 lines off; a
