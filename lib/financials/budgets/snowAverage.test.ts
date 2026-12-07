@@ -27,3 +27,14 @@ describe("snow at its trailing three-year average", () => {
     expect(isSnowLine("reimbursement", "Snow Removal")).toBe(false);
   });
 });
+
+describe("snow's share of the tenants' estimates", () => {
+  it("is half for 2027, carried forward until revisited, full before", async () => {
+    const { snowEstimateShare, snowShareText } = await import("./snowAverage");
+    expect(snowEstimateShare(2026)).toBe(1);
+    expect(snowEstimateShare(2027)).toBe(0.5);
+    expect(snowEstimateShare(2028)).toBe(0.5);
+    expect(snowShareText(0.5)).toBe("half the 3-year average");
+    expect(snowShareText(1)).toBe("the 3-year average");
+  });
+});

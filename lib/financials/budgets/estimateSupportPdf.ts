@@ -12,6 +12,7 @@
 // tenant statements'.
 
 import { breakdownRows } from "./estimateBreakdown";
+import { snowEstimateShare } from "./snowAverage";
 import { plainWhy, whyPlain, type budgetNoteIndex } from "./estimateWhy";
 import type { EstimateRow } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
@@ -77,8 +78,8 @@ export function tenantWhy(s: string): string {
     .replace(/\$[\d,]+ [^:;—$]+?: /g, "");
   // Snow was never forgotten — it is now in the monthly estimate (owner: "it
   // makes it seem like we forgot it").
-  const snow = /(left out of|not in the) ('\d{2} |this year's )?estimate(; now included at the 3-year average)?/;
-  if (snow.test(t)) return t.replace(snow, (_m, _a, _b, avg) => `now included in the monthly estimate${avg ? " at the 3-year average" : ""}`);
+  const snow = /(left out of|not in the) ('\d{2} |this year's )?estimate(?:; now included at ((?:half |\d+% of )?the 3-year average))?/;
+  if (snow.test(t)) return t.replace(snow, (_m, _a, _b, avg) => `now included in the monthly estimate${avg ? ` at ${avg}` : ""}`);
   // A budget note is an allowance, not a promise (owner: "say budgeted or
   // planned … so that we arent like promising these things to tenants"):
   // the last "— <note>" on an expense line reads "budgeted for <note>".
@@ -106,6 +107,12 @@ function snowText(e: EstimateRow, year: number, rows: ReturnType<typeof breakdow
     ? ` — ${avg.years.map((y) => `${y.year} ${m(y.total)}${y.from === "reprojection" ? " (projected)" : ""}`).join(" · ")}, an average of ${m(avg.average)} a year for the property`
     : "";
   // Never "was not included" (owner: it reads as if we forgot it).
+  // Eased in (`snowEstimateShare`, owner 12/2026: "to not burden the tenants
+  // so much this year"): the estimate carries part of the average, and says so.
+  const share = snowEstimateShare(year);
+  if (share < 0.99) {
+    return `Starting in ${year}, snow removal is included in your monthly CAM estimate. To ease it in, the estimate carries ${share === 0.5 ? "half" : `${Math.round(share * 100)}%`} of the property's trailing three-year average${yrs}; like every expense, it is reconciled to actual cost at year-end.`;
+  }
   return `Starting in ${year}, snow removal is included in your monthly CAM estimate, budgeted at the property's trailing three-year average${yrs}, so one heavy or light winter does not swing your estimate.`;
 }
 

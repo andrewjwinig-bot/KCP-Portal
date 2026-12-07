@@ -15,6 +15,31 @@ import type { SectionRole } from "@/lib/financials/operating-statements/types";
 
 export const SNOW_YEARS = 3;
 
+// SNOW IS EASED INTO THE TENANTS' ESTIMATES (owner, 12/2026: "lets just say
+// 50% of the 3-year avg to go into the estimates to not burden the tenants so
+// much this year … well revisit for 2028 estimates if 2027 methodology worked
+// or not"). The 2026 estimates carried no snow at all, so the full average was
+// a big monthly jump for many tenants. The BUDGET'S snow expense stays the full
+// average; only what tenants are billed monthly carries this share — the rest
+// is reconciled at year-end as always. A year with no entry takes the latest
+// earlier one (so 2028 stays at half until someone decides), and before any
+// entry the estimate carries the full average.
+export const SNOW_ESTIMATE_SHARE: Record<number, number> = { 2027: 0.5 };
+
+/** The share of the snow line's 3-year average a tenant's monthly estimate
+ *  carries in `year` (1 = all of it). */
+export function snowEstimateShare(year: number): number {
+  const ys = Object.keys(SNOW_ESTIMATE_SHARE).map(Number).filter((y) => y <= year).sort((a, b) => b - a);
+  return ys.length ? SNOW_ESTIMATE_SHARE[ys[0]] : 1;
+}
+
+/** "the 3-year average" / "half the 3-year average" / "75% of the 3-year average". */
+export function snowShareText(share: number): string {
+  if (share >= 0.99) return "the 3-year average";
+  if (Math.abs(share - 0.5) < 0.01) return "half the 3-year average";
+  return `${Math.round(share * 100)}% of the 3-year average`;
+}
+
 export type SnowYear = {
   year: number;
   /** "actual" = a complete year's GL; "reprojection" = actual to date + budget. */
@@ -62,4 +87,9 @@ export function averageSnow(years: SnowYear[]): SnowAverage | null {
 export function snowYearsText(s: Pick<SnowAverage, "years">): string {
   const m = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
   return s.years.map((y) => `${y.year} ${m(y.total)}${y.from === "reprojection" ? " (reproj.)" : ""}`).join(" · ");
+}
+
+/** The share a CAM line carries, read off it (`budget` ÷ `fullBudget`). */
+export function lineSnowShare(l: { budget: number; fullBudget?: number }): number {
+  return l.fullBudget && l.fullBudget > 0 ? l.budget / l.fullBudget : 1;
 }

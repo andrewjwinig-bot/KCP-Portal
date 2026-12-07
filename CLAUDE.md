@@ -3873,6 +3873,20 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   `snow-avg`, only while the line is untyped). The 2026 estimates were built
   on 2024's GL with snow zeroed out (the owner's workbooks), which is why
   snow reads as the big driver of 2027's increases.
+  **The TENANTS' ESTIMATES carry only PART of it — 50% in 2027** (owner,
+  12/2026: "50% of the 3-year avg to go into the estimates to not burden the
+  tenants so much this year … well revisit for 2028 estimates";
+  `SNOW_ESTIMATE_SHARE` / `snowEstimateShare` in `snowAverage.ts`). The
+  BUDGET'S snow expense stays the full average; `camLineBudgetResolver(lines,
+  { snowShare })` hands a `snow-avg` CAM line to the line-by-line estimate at
+  the share (`fullBudget` keeps the line's figure), so the monthly estimates,
+  the recovery lines, the Skyline import and the tenant PDF all carry half —
+  the rest lands at the 2027 reconciliation. A year with no entry takes the
+  latest earlier one, so 2028 stays at half until the owner decides; add a
+  2028 entry then. The Why reads "now included at half the 3-year average";
+  the PDF's snow paragraph "To ease it in, the estimate carries half of…".
+  Only the retail line-by-line path (a typed snow line, office tenants and
+  7010's ratio path are untouched).
 - **2010 GROWS OFF THE LAST TWELVE MONTHS OF ACTUALS, not the reprojection**
   (`T12_BASIS` / `t12Basis` in `draft.ts`; owner: "a lot of 2010 budget is
   just carrying over last years budget"). The reprojection is actual to date

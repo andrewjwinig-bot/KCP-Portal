@@ -32,7 +32,12 @@ export type BudgetLineRef = {
 };
 
 export type CamLineSource = "account" | "label" | "liability" | "ratio" | "capex" | "snow-avg";
-export type CamLineBudget = { budget: number; projected: number; from: CamLineSource };
+export type CamLineBudget = {
+  budget: number; projected: number; from: CamLineSource;
+  /** Snow eased into the estimates (`snowEstimateShare`): the budget line's
+   *  full figure, where `budget` carries only the estimate's share of it. */
+  fullBudget?: number;
+};
 
 export type RetailCamLineOut = {
   label: string;
@@ -43,6 +48,8 @@ export type RetailCamLineOut = {
   projected: number | null;
   budget: number;
   from: CamLineSource;
+  /** Snow eased in: the budget line's full figure (`budget` is the share). */
+  fullBudget?: number;
   /** False = the tenant is excluded from this line (struck on the worksheet). */
   billed: boolean;
   adminExcluded: boolean;
@@ -68,8 +75,12 @@ const norm = (s: string) => String(s ?? "").toLowerCase()
   .replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 
 /** A lookup from a reconciliation CAM line to its budget-year line. */
-export function camLineBudgetResolver(lines: BudgetLineRef[]) {
-  return (rl: { glAccount: string; label: string }): CamLineBudget | null => {
+export function camLineBudgetResolver(lines: BudgetLineRef[], opts: { snowShare?: number } = {}) {
+  const share = opts.snowShare ?? 1;
+  // A snow line on its 3-year average carries only the estimate's share.
+  const eased = (b: CamLineBudget): CamLineBudget =>
+    b.from === "snow-avg" && share < 0.999 ? { ...b, budget: r0(b.budget * share), fullBudget: b.budget } : b;
+  const find = (rl: { glAccount: string; label: string }): CamLineBudget | null => {
     // Liability insurance sits inside the one Insurance line (6510-*) with the
     // property premium; its own figure is that line's Liability bucket.
     if (/liab/i.test(rl.label)) {
@@ -100,6 +111,10 @@ export function camLineBudgetResolver(lines: BudgetLineRef[]) {
     if (byLabel) return { budget: r0(byLabel.total), projected: r0(byLabel.basisTotal), from: byLabel.snowAvg ? "snow-avg" : "label" };
     return null;
   };
+  return (rl: { glAccount: string; label: string }): CamLineBudget | null => {
+    const b = find(rl);
+    return b ? eased(b) : null;
+  };
 }
 
 /** One tenant's budget-year CAM, from the reconciliation's schedule (lines
@@ -126,6 +141,7 @@ export function retailCamBudget(
     return {
       label: l.label, glAccount: l.glAccount, actual: r0(l.amount),
       projected: b ? b.projected : null, budget, from: b ? b.from : "ratio",
+      ...(b?.fullBudget != null ? { fullBudget: b.fullBudget } : {}),
       billed: l.billed, adminExcluded: adminEx.has(l.label.trim().toLowerCase()),
     };
   });

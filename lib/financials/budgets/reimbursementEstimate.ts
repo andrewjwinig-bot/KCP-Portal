@@ -32,6 +32,7 @@ import {
   type PoolRatios, type TenantRecovery,
 } from "./recoveryMath";
 
+import { snowEstimateShare } from "./snowAverage";
 import { camLineBudgetResolver, retailCamBudget, insuranceBucketBudget, type BudgetLineRef, type RetailCamResult, type RetailCamLineOut } from "./retailCamBudget";
 
 const r0 = (n: number) => Math.round(n);
@@ -383,7 +384,7 @@ export async function estimateReimbursements(
       const direct = retRatio(opts.retBudgetPool, ts.find((t) => t.retPool > 0)?.retPool);
       if (direct != null) ratios.ret = direct;
     }
-    const resolveLine = opts.camLines?.length ? camLineBudgetResolver(opts.camLines) : null;
+    const resolveLine = opts.camLines?.length ? camLineBudgetResolver(opts.camLines, { snowShare: snowEstimateShare(budgetYear) }) : null;
     // An amortized capital project (capex.ts) is a FIXED amount in the budget
     // year — never grown, never read off a budget line.
     const resolveCam = resolveLine

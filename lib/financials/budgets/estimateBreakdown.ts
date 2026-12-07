@@ -3,6 +3,7 @@
 // from what the tenant is billed today (the WHY column). Pure; read by
 // `estimatesByTenant.ts` (the one-line why) and the set-by-hand modal.
 
+import { lineSnowShare, snowShareText } from "./snowAverage";
 import type { EstimateRow, WhyPart } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
 
@@ -45,7 +46,7 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
         sum += v; priorSum += pv;
         out.push({ key: `${p}:${l.label}`, label: `${l.label}${l.from === "ratio" ? " *" : ""}`, part: p,
           priorPool: l.actual, pool: l.budget, annual: v, prior: pv,
-          struck: !l.billed, note: !l.billed ? "Excluded by lease" : l.from === "snow-avg" ? "Budget is the trailing 3-year average" : undefined });
+          struck: !l.billed, note: !l.billed ? "Excluded by lease" : l.from === "snow-avg" ? (l.fullBudget != null ? `Estimate carries ${snowShareText(lineSnowShare(l))} (budget $${Math.round(l.fullBudget).toLocaleString("en-US")})` : "Budget is the trailing 3-year average") : undefined });
       }
       if (b.adminPct && (Math.abs(b.admin) >= 0.5)) {
         const priorBase = billed.filter((l) => !l.adminExcluded).reduce((a, l) => a + l.actual, 0);
