@@ -11,7 +11,7 @@
 
 import WhyText from "@/app/components/WhyText";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, FileDown, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/app/components/PageHeader";
 import { HeaderSelect } from "@/app/components/HeaderSelect";
 import { MetaLine } from "@/app/components/LastImported";
@@ -23,6 +23,7 @@ import LoadingState from "@/app/components/LoadingState";
 import { th, thL, td, tdL } from "@/app/components/tableStyles";
 import type { KeptProperty, KeptTenant } from "@/lib/financials/budgets/keptEstimates";
 import { masterCsv, masterRows, masterXlsx } from "@/lib/financials/budgets/masterChargeImport";
+import { estimateSupportPdf } from "@/lib/financials/budgets/estimateSupportPdf";
 
 type Prop = { code: string; name: string; book: string; kept: KeptProperty | null };
 
@@ -42,6 +43,14 @@ function save(data: BlobPart, name: string, type: string) {
 }
 
 const sum = (ts: KeptTenant[], k: "now" | "next" | "recon") => ts.reduce((a, t) => a + (t[k]?.total ?? 0), 0);
+const today = () => new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+/** A tenant's backup PDF — the same one the budget's CAM Estimates card
+ *  draws, from the data kept with the estimate. */
+async function downloadSupport(ts: KeptTenant[], name: string) {
+  const list = ts.map((t) => t.support).filter((x): x is NonNullable<KeptTenant["support"]> => !!x);
+  if (!list.length) return;
+  save(await estimateSupportPdf(list, today()), name, "application/pdf");
+}
 
 export default function CamEstimatesPage() {
   const year = new Date().getFullYear() + 1;
@@ -78,6 +87,9 @@ export default function CamEstimatesPage() {
   const missing = shown.filter((p) => !p.kept);
   const oldest = ready.map((p) => p.kept!.at).sort()[0];
   const now = sum(tenants, "now"), next = sum(tenants, "next");
+  const withSupport = tenants.filter((t) => t.support);
+  // Kept before the PDF data was — Refresh fills it.
+  const noSupport = ready.filter((p) => p.kept!.tenants.length && !p.kept!.tenants.some((t) => t.support));
 
   if (!props) return <main><LoadingState status="Loading estimates" /></main>;
 
@@ -98,6 +110,8 @@ export default function CamEstimatesPage() {
             <RefreshCw size={16} strokeWidth={1.75} /> {busy ? `Refreshing ${busy.on} (${busy.done + 1} of ${busy.total})` : missing.length ? `Build ${missing.length} Missing` : "Refresh"}
           </button>
           <DownloadMenu label="Export" disabled={!rows.length} items={[
+            { label: "Tenant backup (PDF)", description: noSupport.length ? `Refresh ${noSupport.length} ${noSupport.length === 1 ? "property" : "properties"} first to include them` : "Every tenant: 3-year history, why it changed, the expenses and notes",
+              onClick: () => downloadSupport(withSupport, `${scope} ${year} CAM Estimates - Tenant Backup.pdf`) },
             { label: "Master Skyline import (.xlsx)", description: `${rows.length} charges · ${ready.length} properties · effective 1/1/${year}`,
               onClick: async () => save(await masterXlsx(rows), `${scope} ${year} CAM Estimates - Skyline Import.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") },
             { label: "Master Skyline import (.csv)", description: "The same rows as CSV",
@@ -155,7 +169,16 @@ export default function CamEstimatesPage() {
                       <td style={{ ...td, fontWeight: 700 }}>{num(pn)}</td>
                       <td style={{ ...td, fontWeight: 700 }}>{num(px)}</td>
                       <td style={{ ...td, fontWeight: 700, color: tone(px - pn) }}>{signed(px - pn)}</td>
-                      <td style={{ ...tdL, paddingRight: 16 }} className="muted">Updated {when(p.kept.at)}</td>
+                      <td style={{ ...tdL, paddingRight: 16 }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                          <span className="muted">Updated {when(p.kept.at)}</span>
+                          {ts.some((t) => t.support)
+                            ? <button type="button" className="btn sm" onClick={(e) => { e.stopPropagation(); downloadSupport(ts, `${p.code} ${year} CAM Estimates - Tenant Backup.pdf`); }}>
+                                <FileDown size={16} strokeWidth={1.75} aria-hidden /> Tenant Backup PDF
+                              </button>
+                            : ts.length > 0 && <button type="button" className="btn sm" disabled={!!busy} onClick={(e) => { e.stopPropagation(); refresh([p.code]); }}>Refresh for PDFs</button>}
+                        </span>
+                      </td>
                     </> : (
                       <td colSpan={5} style={{ ...tdL, paddingRight: 16 }}>
                         <button type="button" className="btn sm" disabled={!!busy} onClick={(e) => { e.stopPropagation(); refresh([p.code]); }}>Build</button>
@@ -187,7 +210,15 @@ function TenantRow({ t, year }: { t: KeptTenant; year: number }) {
     <tr className="task-row">
       <td style={{ ...tdL, whiteSpace: "normal", minWidth: 200, paddingLeft: 38 }}>
         <div style={{ fontWeight: 600 }}>{t.tenant || "Spec tenant"}{t.overridden && <span style={{ color: "var(--brand)", fontWeight: 700, fontSize: "var(--fs-12)" }}> · set by hand</span>}</div>
-        <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code>{t.unitRef}</code>{t.skip ? ` · not imported — ${t.skip.toLowerCase()}` : ""}</div>
+        <div className="muted" style={{ fontSize: "var(--fs-12)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span><code>{t.unitRef}</code>{t.skip ? ` · not imported — ${t.skip.toLowerCase()}` : ""}</span>
+          {t.support && (
+            <button type="button" className="text-link" style={{ background: "none", border: 0, padding: 0, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-12)" }}
+              onClick={() => downloadSupport([t], `${t.unitRef} ${t.tenant || "Tenant"} ${year} CAM estimate.pdf`)}>
+              <FileDown size={16} strokeWidth={1.75} aria-hidden /> PDF for Tenant
+            </button>
+          )}
+        </div>
       </td>
       <td style={{ ...td, color: "var(--muted)" }}>{t.recon && t.recon.total >= 0.5 ? <HoverCard title={`${t.tenant} · ${year - 2} actual (reconciled)`} rows={split(t.recon)}>{num(t.recon.total)}</HoverCard> : "—"}</td>
       <td style={{ ...td, color: "var(--muted)" }}>{t.now ? <HoverCard title={`${t.tenant} · billed today`} rows={split(t.now)}>{num(t.now.total)}</HoverCard> : "—"}</td>

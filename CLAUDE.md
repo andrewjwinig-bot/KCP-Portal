@@ -4465,12 +4465,21 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   quickly showing the 3 year history and then the comments for the 2027
   budget if they ask … formatted and professional"; `estimateSupportPdf.ts`,
   pinned by its test): **Download PDF for Tenant** in a tenant's window, and
-  **Tenant backup (PDF)** in the card's Export menu for every tenant. The
-  NNN quote's letterhead: the recon year's actual / today's estimate / the
-  budget year's as tiles and a table by CAM / INS / RET, the Why bullets, the
-  expense-by-expense breakdown with each budget note, and the basis — built
-  from the card's OWN rows (`estimateSupportOf` over `breakdownRows` /
-  `plainWhy`), so it cannot disagree with the screen. **SNOW IS EXPLAINED
+  **Tenant backup (PDF)** in the card's Export menu for every tenant — and
+  on **CAM / RET Estimates** (`/cam-recon/estimates`): "PDF for Tenant" on
+  each row, "Tenant Backup PDF" on each property band, every tenant shown in
+  Export (the data is kept with the estimate as `support` on `KeptTenant`,
+  so a property kept before it reads "Refresh for PDFs"). ONE PAGE, the NNN
+  quote's letterhead: the recon year's actual / today's estimate / the budget
+  year's as tiles, a table and a BAR CHART by CAM / INS / RET, the Why bullets
+  (with the budget notes) and a boxed **About these estimates** — estimates,
+  not final; reconciled to actual as every year; a different estimate changes
+  when they pay, not what they owe (owner: "they owe what they owe either
+  way"). **NO EXPENSE-BY-EXPENSE BREAKDOWN** (owner: "thats effectively giving
+  away our budget") — it is not in `EstimateSupport` at all, so it is never
+  kept or drawn; never add it back. Built from the card's OWN rows
+  (`estimateSupportOf` over `plainWhy`), so it cannot disagree with the
+  screen. **SNOW IS EXPLAINED
   ONCE, FOR EVERY TENANT** (owner: "snow is now being added into 2027
   estimates and will be estimated on 3 year averages … help spread the
   message so we dont need to redo it every time a tenant asks"): the Why
