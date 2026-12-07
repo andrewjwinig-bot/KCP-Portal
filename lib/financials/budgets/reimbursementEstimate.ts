@@ -78,7 +78,10 @@ export type ReimbMethod =
     }
   | { kind: "leaseup"; sqft: number; startMonth: number }
   /** In place on the roll but on no reconciliation — a lease newer than it. */
-  | { kind: "new"; sqft: number; assumption: "nnn" | "base-year" | "gross" | "held" };
+  | { kind: "new"; sqft: number; assumption: "nnn" | "base-year" | "gross" | "held";
+      /** The rent roll's lease-from date (MM/DD/YYYY) — says whether the
+       *  tenant is NEW since the reconciliation or was simply not on it. */
+      leaseFrom?: string | null };
 
 /** One category's working for a retail tenant on a reconciliation:
  *  expense × PRS (= tenant SF ÷ applicable GLA, or stipulated) + admin fee
@@ -500,7 +503,7 @@ export async function estimateReimbursements(
           const rec = retailRecovery({ unitRef: row.unitRef, name: row.tenant || "Tenant", sqft: row.sqft, camDue: 0, insDue: 0, retDue: 0 }, ratios, months,
             "Gross lease (unit page) — no recoveries");
           recs.push(rec);
-          extra.set(rec, { assumed, method: { kind: "new", sqft: row.sqft, assumption: "gross" } });
+          extra.set(rec, { assumed, method: { kind: "new", sqft: row.sqft, assumption: "gross", leaseFrom: rollUnits.get(canon(row.unitRef))?.leaseFrom ?? null } });
           continue;
         }
         // AN EXISTING TENANT IS NEVER ASSUMED ONTO NEW CHARGES (owner: "we can
@@ -528,7 +531,7 @@ export async function estimateReimbursements(
           camYear: sum(cam), insYear: sum(ins), retYear: sum(ret), cam, ins, ret,
         };
         recs.push(rec);
-        extra.set(rec, { assumed, method: { kind: "new", sqft: row.sqft, assumption: "held" } });
+        extra.set(rec, { assumed, method: { kind: "new", sqft: row.sqft, assumption: "held", leaseFrom: rollUnits.get(canon(row.unitRef))?.leaseFrom ?? null } });
       }
     }
   } else {
@@ -599,7 +602,7 @@ export async function estimateReimbursements(
           note: `Base year ${budgetYear} — nothing to recover until ${budgetYear + 1}`,
         };
         recs.push(rec);
-        extra.set(rec, { assumed: row.assumed.slice(), method: { kind: "new", sqft: row.sqft, assumption: "base-year" } });
+        extra.set(rec, { assumed: row.assumed.slice(), method: { kind: "new", sqft: row.sqft, assumption: "base-year", leaseFrom: rollUnits.get(canon(row.unitRef))?.leaseFrom ?? null } });
       }
     }
   }

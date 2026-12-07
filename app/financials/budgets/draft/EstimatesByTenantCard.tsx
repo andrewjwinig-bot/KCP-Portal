@@ -21,7 +21,7 @@ import { HoverCard } from "@/app/components/HoverCard";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { breakdownRows, type BRow } from "@/lib/financials/budgets/estimateBreakdown";
 import { estimateSupportOf, estimateSupportPdf } from "@/lib/financials/budgets/estimateSupportPdf";
-import { budgetNoteIndex, plainWhy, speculative } from "@/lib/financials/budgets/estimateWhy";
+import { budgetNoteIndex, plainWhy, reconStanding, speculative } from "@/lib/financials/budgets/estimateWhy";
 import WhyText from "@/app/components/WhyText";
 import { InfoPopover } from "@/app/components/InfoPopover";
 import type { EstimatePart } from "@/lib/financials/budgets/estimateOverrides";
@@ -265,6 +265,7 @@ function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why
       <td style={{ ...td, textAlign: "left", whiteSpace: "normal", minWidth: 180, paddingLeft: 16 }}>
         <div style={{ fontWeight: 600 }}>{e.tenant || "Spec tenant"}{e.overridden && <span style={{ color: "var(--brand)", fontWeight: 700, fontSize: "var(--fs-12)" }}> · set by hand</span>}</div>
         <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code style={SUITE}>{e.unitRef}</code>{e.assumed ? " · assumed lease" : !e.now ? " · new" : ""}</div>
+        {(() => { const st = reconStanding(e, ry); return st ? <div style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: st.kind === "missing" ? "var(--c-b42318)" : "var(--c-b54708)" }}>{st.label}</div> : null; })()}
       </td>
       {showPrs && PARTS.map((p) => <td key={p} style={td} onClick={(ev) => ev.stopPropagation()}><PrsCell e={e} part={p} /></td>)}
       {ry != null && <td style={{ ...td, color: "var(--muted)" }}>{e.recon && e.recon.total >= 0.5

@@ -10,6 +10,7 @@ import { lineSnowShare, snowShareText } from "./snowAverage";
 import { expenseDrivers } from "./estimateBreakdown";
 import { capexByLabelAny } from "@/lib/cam/retail/capex";
 import type { EstimateRow } from "./estimatesByTenant";
+import type { EstimatePart } from "./estimateOverrides";
 
 type NoteSub = { account: string; label?: string; total?: number; months?: number[]; items?: NoteSub[] };
 type NoteLine = { label: string; glAccounts?: string[]; mask?: string; subLines?: NoteSub[] };
@@ -80,17 +81,75 @@ export function budgetNoteIndex(sections: NoteSection[] | undefined, notes: Reco
 }
 
 /** A tenant whose CURRENT estimate was set in error, keyed unit ref → the
- *  year of that estimate. Said first, so the jump from it is read as a
- *  correction, not an increase (owner, 12/2026). Wawa at Brookwood: the 2026
- *  estimate workbook's CAM EST BILLING row pointed at Wawa's 2025 recon
- *  BALANCE DUE ($771 RET, $1,394 INS) instead of its full-year share ($11,775,
- *  $3,206), so 2026 billed $64 and $116 a month against the $917 RET billed in 2025. */
-export const ESTIMATE_ERROR_NOTES: Record<string, { year: number; text: string }> = {
+ *  year of that estimate and the parts that were wrong. Said first, so the
+ *  jump from it is read as a correction, not an increase (owner, 12/2026).
+ *  Wawa at Brookwood: the 2026 estimate workbook's CAM EST BILLING row pointed
+ *  at Wawa's 2025 recon BALANCE DUE instead of its full-year share, so 2026
+ *  billed $64 RET and $116 INS a month. The sentence is built from the row's
+ *  own figures (`errorNoteText`) — today, the recon year's actual and the new
+ *  estimate, part by part — so it can never disagree with the table beside it
+ *  (owner: "make the comments more specific and detailed … thats like 600%"). */
+export const ESTIMATE_ERROR_NOTES: Record<string, { year: number; parts: EstimatePart[]; cause: string }> = {
   "2300-1883": {
     year: 2026,
-    text: "The 2026 RET and INS estimates were set too low in error ($64 and $116 a month — the 2025 reconciliation balance, not the full year's share; 2025 billed $917 a month for RET). The new estimate returns to the full share, and the 2026 reconciliation will bill the difference.",
+    parts: ["ret", "ins"],
+    cause: "were set in error at the balance due on the 2025 reconciliation, not your full share of the year's costs",
   },
 };
+
+const PART_NAME: Record<EstimatePart, string> = { cam: "common area maintenance", ins: "insurance", ret: "real estate taxes" };
+
+/** The correction note, in the tenant's own figures. */
+export function errorNoteText(e: EstimateRow, ry: number, err: { year: number; parts: EstimatePart[]; cause: string }): string {
+  const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+  const rows = err.parts.map((p) => ({ p, w: e.why.find((x) => x.part === p) })).filter((r) => r.w);
+  if (!rows.length) return "";
+  const list = (f: (w: NonNullable<(typeof rows)[number]["w"]>) => string) => {
+    const bits = rows.map((r) => `${f(r.w!)} for ${PART_NAME[r.p]}`);
+    return bits.length > 1 ? `${bits.slice(0, -1).join(", ")} and ${bits[bits.length - 1]}` : bits[0];
+  };
+  const out = [
+    `Your ${err.year} monthly estimates of ${list((w) => usd(w.now))} ${err.cause}.`,
+  ];
+  if (rows.every((r) => r.w!.recon != null)) {
+    out.push(`Your actual ${ry} share, per the ${ry} reconciliation, came to ${list((w) => `${usd(w.recon!)} a month`)}.`);
+  }
+  out.push(`The ${err.year + 1} estimates of ${list((w) => `${usd(w.next)} a month`)} return to your full share, in line with ${ry}.`);
+  out.push(`Because ${err.year} was billed at the lower amounts, the ${err.year} reconciliation will bill the difference between what was billed and your actual ${err.year} share.`);
+  return out.join(" ");
+}
+
+/** Where a tenant stands against the recon year (owner, 12/2026: "if a
+ *  tenant is new or not on the prior reconciliation please let me know like
+ *  Grays Eye Care"). A tenant on no reconciliation has no actual to measure
+ *  its estimate against, so the screen says so — and says WHICH case it is:
+ *  - `new`: its lease began after the recon year, so it could not be on it;
+ *  - `missing`: its lease began in or before the recon year, so it SHOULD have
+ *    been reconciled — check the recon roster before billing (staff only).
+ *  The `staff` sentence is for the card and the window; `tenant` (new only)
+ *  is the neutral line the tenant's PDF may carry. */
+export function reconStanding(e: EstimateRow, ry: number | null): { kind: "new" | "missing"; label: string; staff: string; tenant?: string } | null {
+  const m = e.method;
+  if (ry == null || m?.kind !== "new" || e.recon) return null;
+  const from = m.leaseFrom ? /^(\d{1,2})\/\d{1,2}\/(\d{4})$/.exec(m.leaseFrom.trim()) : null;
+  const began = from ? `${from[1].padStart(2, "0")}/${from[2]}` : null;
+  const yr = from ? Number(from[2]) : null;
+  const how = m.assumption === "gross" ? "a gross lease — no recoveries"
+    : m.assumption === "base-year" ? `its base year is ${ry + 2} — nothing to recover until ${ry + 3}`
+    : m.assumption === "held" ? "held at what it is billed today, no new charges assumed"
+    : "a pro-rata share of the pools";
+  if (yr != null && yr > ry) {
+    return {
+      kind: "new", label: `New tenant · lease ${began}`,
+      staff: `New tenant — lease began ${began}, after the ${ry} reconciliation, so there is no ${ry} actual to compare. The ${ry + 2} estimate is ${how}.`,
+      tenant: `Your lease began ${began}, after the ${ry} reconciliation, so ${ry + 2} is estimated from your lease terms and the ${ry + 2} budget.`,
+    };
+  }
+  return {
+    kind: "missing", label: `Not on ${ry} recon`,
+    staff: `Not on the ${ry} reconciliation${began ? `, though the lease began ${began}` : ""} — check the recon roster before billing. The ${ry + 2} estimate is ${how}.`,
+  };
+}
 
 /** A why sentence marks each expense name as **Name** so the page can draw
  *  it bold; this strips the marks for plain text. */
@@ -99,10 +158,18 @@ export function whyPlain(s: string): string {
 }
 
 /** The explanation, as short sentences. */
-export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budgetNoteIndex>): string[] {
+export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budgetNoteIndex>, opts?: { tenant?: boolean }): string[] {
   const err = ESTIMATE_ERROR_NOTES[e.unitRef];
-  const lead = err && ry != null && err.year === ry + 1 ? [err.text] : [];
-  return [...lead, ...whyOf(e, ry, notes)];
+  const note = err && ry != null && err.year === ry + 1 ? errorNoteText(e, ry, err) : "";
+  // A tenant on no reconciliation leads with WHY there is no actual — new
+  // since, or missing from it. The staff sentence carries the check; the
+  // tenant's PDF only ever says the neutral "new" line.
+  const standing = e.overridden ? null : reconStanding(e, ry);
+  const stand = standing ? (opts?.tenant ? standing.tenant : standing.staff) : undefined;
+  const lead = [...(note ? [note] : []), ...(stand ? [stand] : [])];
+  // The one-line reason for such a tenant only repeats the standing sentence.
+  const rest = whyOf(e, ry, notes).filter((w) => !(standing && w === e.reason));
+  return [...lead, ...rest];
 }
 
 function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budgetNoteIndex>): string[] {

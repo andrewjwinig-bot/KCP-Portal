@@ -59,7 +59,7 @@ export function estimateSupportOf(e: EstimateRow, o: {
     propertyName: o.propertyName, propertyCode: o.propertyCode,
     tenant: e.tenant || "Tenant", unitRef: e.unitRef, sqft: e.sqft, year: o.year, reconYear: ry,
     history,
-    why: e.overridden && e.overrideNote ? [tenantWhy(e.overrideNote)] : explainedOnly(plainWhy(e, ry, o.notes).map(whyPlain).map(tenantWhy)),
+    why: e.overridden && e.overrideNote ? [tenantWhy(e.overrideNote)] : explainedOnly(plainWhy(e, ry, o.notes, { tenant: true }).map(whyPlain).map(tenantWhy)),
     snow: snowText(e, o.year, rows, o.snowAverage),
   };
 }
