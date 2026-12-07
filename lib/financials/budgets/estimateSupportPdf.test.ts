@@ -33,6 +33,7 @@ describe("the Why, as a tenant reads it — increases downplayed", () => {
     expect(tenantWhy("Electric (Common) (+$14/mo).")).toBe("Electric (Common).");
     expect(tenantWhy("Snow Removal (+$179/mo) — left out of '26 estimate.")).toBe("Snow Removal — now included in the monthly estimate.");
     expect(tenantWhy("Snow Removal — not in the '26 estimate; now included at the 3-year average.")).toBe("Snow Removal — now included in the monthly estimate at the 3-year average.");
+    expect(tenantWhy("Snow Removal (+$90/mo) — left out of '26 estimate; now included at half the 3-year average.")).toBe("Snow Removal — now included in the monthly estimate at half the 3-year average.");
     const once = tenantWhy("Parking Lot Maintenance (+$377/mo) — $25,000 Big Projects in Jul: new parking lot expansion.");
     expect(tenantWhy(once)).toBe(once);
   });
@@ -64,7 +65,8 @@ describe("a tenant's CAM estimate backup", () => {
   });
 
   it("explains snow once, with the years behind the average", () => {
-    expect(d.snow).toBe("Starting in 2027, snow removal is included in your monthly CAM estimate, budgeted at the property's trailing three-year average — 2024 $44,290 · 2025 $47,294 · 2026 $22,900 (projected), an average of $38,161 a year for the property, so one heavy or light winter does not swing your estimate.");
+    // 2027 eases snow in at half the average (`SNOW_ESTIMATE_SHARE`).
+    expect(d.snow).toBe("Starting in 2027, snow removal is included in your monthly CAM estimate. To ease it in, the estimate carries half of the property's trailing three-year average — 2024 $44,290 · 2025 $47,294 · 2026 $22,900 (projected), an average of $38,161 a year for the property; like every expense, it is reconciled to actual cost at year-end.");
   });
 
   it("renders, one tenant or several", async () => {

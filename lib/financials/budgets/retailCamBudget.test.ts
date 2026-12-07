@@ -70,3 +70,22 @@ describe("retail CAM, line by line", () => {
     expect(r.pool).toBe(579 + 49896);
   });
 });
+
+describe("snow eased into the estimates", () => {
+  const snowAvg = lines.map((l) => (l.label === "Snow Removal" ? { ...l, snowAvg: true } : l));
+  it("carries only the share of a 3-year-average snow line, keeping the full figure", () => {
+    const r = camLineBudgetResolver(snowAvg, { snowShare: 0.5 });
+    expect(r({ glAccount: "6370-8502", label: "Snow Removal" })).toEqual({ budget: 24948, projected: 87165, from: "snow-avg", fullBudget: 49896 });
+    expect(r({ glAccount: "6350-8502", label: "Security" })?.budget).toBe(119721);
+  });
+  it("leaves a snow line not on the average (typed) alone", () => {
+    expect(camLineBudgetResolver(lines, { snowShare: 0.5 })({ glAccount: "6370-8502", label: "Snow Removal" })?.budget).toBe(49896);
+  });
+  it("lowers the tenant's CAM by its share of the half left out", () => {
+    const t = { camSchedule, adminExcludedLabels: [], camPrs: 50, adminFeePct: 0 };
+    const full = retailCamBudget(t, camLineBudgetResolver(snowAvg), { cam: 1, ins: 1 }, 2);
+    const half = retailCamBudget(t, camLineBudgetResolver(snowAvg, { snowShare: 0.5 }), { cam: 1, ins: 1 }, 2);
+    expect(full.share - half.share).toBe(12474);
+    expect(half.lines.find((l) => l.label === "Snow Removal")?.fullBudget).toBe(49896);
+  });
+});

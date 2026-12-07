@@ -6,6 +6,7 @@
 // was left ("Parking Lot Maintenance is up 180% — new parking lot expansion"),
 // else the engine's one-line reason. Pure.
 
+import { lineSnowShare, snowShareText } from "./snowAverage";
 import { expenseDrivers } from "./estimateBreakdown";
 import { capexByLabelAny } from "@/lib/cam/retail/capex";
 import type { EstimateRow } from "./estimatesByTenant";
@@ -143,8 +144,10 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
     // "just help spread the message so we dont need to redo it every time a
     // tenant asks").
     if (d.notInToday) {
-      const avg = m?.kind === "retail" && m.basis?.cam?.lines?.find((l) => l.label === d.label)?.from === "snow-avg";
-      return `**${name}** (${mo(d.monthly)}) — left out of ${ry != null ? `${yy(ry + 1)} ` : "this year's "}estimate${avg ? "; now included at the 3-year average" : ""}${tail}.`;
+      const line = m?.kind === "retail" ? m.basis?.cam?.lines?.find((l) => l.label === d.label) : undefined;
+      const avg = line?.from === "snow-avg";
+      // Eased in (`snowEstimateShare`): "now included at half the 3-year average".
+      return `**${name}** (${mo(d.monthly)}) — left out of ${ry != null ? `${yy(ry + 1)} ` : "this year's "}estimate${avg ? `; now included at ${snowShareText(lineSnowShare(line!))}` : ""}${tail}.`;
     }
     // Dollars only, every line alike (owner: "either show all 'up XX%' or
     // none") — the dollars are what the tenant pays; a line's own % move is
