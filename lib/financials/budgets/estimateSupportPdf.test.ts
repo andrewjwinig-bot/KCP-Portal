@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { estimateSupportOf, estimateSupportPdf, tenantWhy } from "./estimateSupportPdf";
+import { estimateSupportOf, estimateSupportPdf, explainedOnly, tenantWhy } from "./estimateSupportPdf";
 import { budgetNoteIndex } from "./estimateWhy";
 import type { EstimateRow } from "./estimatesByTenant";
 
@@ -91,5 +91,12 @@ describe("one page per tenant, always", () => {
       const text = Buffer.from(await blob.arrayBuffer()).toString("latin1");
       expect((text.match(/\/Type \/Page\b/g) ?? []).length).toBe(1);
     }
+  });
+});
+
+describe("only explained changes reach the tenant", () => {
+  it("drops a bare line name, keeps a reason", () => {
+    expect(explainedOnly(["Snow Removal — a portion now included in the monthly estimate.", "Parking Lot Cleaning.", "Parking Lot Maintenance — budgeted for new parking lot expansion."]))
+      .toEqual(["Snow Removal — a portion now included in the monthly estimate.", "Parking Lot Maintenance — budgeted for new parking lot expansion."]);
   });
 });

@@ -59,9 +59,19 @@ export function estimateSupportOf(e: EstimateRow, o: {
     propertyName: o.propertyName, propertyCode: o.propertyCode,
     tenant: e.tenant || "Tenant", unitRef: e.unitRef, sqft: e.sqft, year: o.year, reconYear: ry,
     history,
-    why: (e.overridden && e.overrideNote ? [e.overrideNote] : plainWhy(e, ry, o.notes).map(whyPlain)).map(tenantWhy),
+    why: e.overridden && e.overrideNote ? [tenantWhy(e.overrideNote)] : explainedOnly(plainWhy(e, ry, o.notes).map(whyPlain).map(tenantWhy)),
     snow: snowText(e, o.year, rows, o.snowAverage),
   };
+}
+
+/** A tenant is told only the changes that carry a REASON (snow, a capital
+ *  project, a budget note). A bare line name ("Parking Lot Cleaning.") says
+ *  nothing, and can be no more than a coding move between two lines (owner,
+ *  12/2026: 2300's 2025 cleaning was coded to Parking Lot Maintenance, so
+ *  2027's cleaning read as a jump against a low 2025) — the staff screen keeps
+ *  every line with its dollars. */
+export function explainedOnly(why: string[]): string[] {
+  return why.filter((w) => / — |: /.test(w) || w.length > 80);
 }
 
 /** The Why, as a TENANT reads it (owner, 12/2026: "we want to downplay any
@@ -231,7 +241,7 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
 
   // ONE PAGE, always (owner): measure what is left to draw, and give the
   // chart only the room that leaves — shorter bars, else no chart at all.
-  const why = d.why.map(tenantWhy);
+  const why = explainedOnly(d.why.map(tenantWhy)); // a kept support too
   font("normal", 10);
   const whyH = why.length ? 20 + 8 + why.reduce((a, w) => a + doc.splitTextToSize(w, W - 22).length * 13 + 4, 0) + 6 : 0;
   font("normal", 9.5);
