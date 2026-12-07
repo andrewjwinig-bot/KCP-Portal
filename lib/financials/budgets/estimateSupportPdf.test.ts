@@ -42,7 +42,7 @@ describe("the Why, as a tenant reads it — increases downplayed", () => {
     expect(tenantWhy(once)).toBe(once);
   });
   it("leaves an explanation's own figures alone", () => {
-    const wawa = "The 2026 RET and INS estimates were set too low in error ($64 and $116 a month — the 2025 reconciliation balance, not the full year's share; 2025 was $917 a month for RET). The new estimate returns to the full share, and the 2026 reconciliation will bill the difference.";
+    const wawa = "The 2026 RET and INS estimates were set too low in error ($64 and $116 a month — the 2025 reconciliation balance, not the full year's share; 2025 billed $917 a month for RET). The new estimate returns to the full share, and the 2026 reconciliation will bill the difference.";
     expect(tenantWhy(wawa)).toBe(wawa);
   });
 });

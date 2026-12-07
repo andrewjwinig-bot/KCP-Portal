@@ -84,11 +84,11 @@ export function budgetNoteIndex(sections: NoteSection[] | undefined, notes: Reco
  *  correction, not an increase (owner, 12/2026). Wawa at Brookwood: the 2026
  *  estimate workbook's CAM EST BILLING row pointed at Wawa's 2025 recon
  *  BALANCE DUE ($771 RET, $1,394 INS) instead of its full-year share ($11,775,
- *  $3,206), so 2026 billed $64 and $116 a month against 2025's $917 RET. */
+ *  $3,206), so 2026 billed $64 and $116 a month against the $917 RET billed in 2025. */
 export const ESTIMATE_ERROR_NOTES: Record<string, { year: number; text: string }> = {
   "2300-1883": {
     year: 2026,
-    text: "The 2026 RET and INS estimates were set too low in error ($64 and $116 a month — the 2025 reconciliation balance, not the full year's share; 2025 was $917 a month for RET). The new estimate returns to the full share, and the 2026 reconciliation will bill the difference.",
+    text: "The 2026 RET and INS estimates were set too low in error ($64 and $116 a month — the 2025 reconciliation balance, not the full year's share; 2025 billed $917 a month for RET). The new estimate returns to the full share, and the 2026 reconciliation will bill the difference.",
   },
 };
 
