@@ -27,6 +27,7 @@
 import type { BudgetLine, PropertyBudget } from "./types";
 import { bucketsFor, type BucketSet } from "./lineBuckets";
 import { renewalMonths } from "./expenseInputs";
+import { renewalSpread, type RenewalSeed } from "./insuranceRenewal";
 import { lineKey, mergeMonths, type LineOverrides } from "./lineOverrides";
 import type { SectionRole } from "@/lib/financials/operating-statements/types";
 
@@ -149,19 +150,79 @@ export function resolveBuckets(section: string, label: string, seeds: SeedBucket
   });
 }
 
+const isInsurance = (set: BucketSet) => set.buckets.includes("Liability");
+const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+
+/**
+ * An Insurance line seeded from the BOUND RENEWAL (`insuranceRenewal.ts`)
+ * rather than last year's plan: Liability = General Liability + Excess,
+ * Property = property + terrorism, each Jan – Oct at the policy's ÷ 12 and
+ * Nov – Dec at the next renewal. Last year's policies stay beside them as the
+ * reference (matched by name — General Liability, Umbrella / Excess); Other
+ * (D&O, flood) carries forward as before. `whole: false` is a second
+ * Insurance line on the same property — the premium is already on the first,
+ * so this one seeds at $0 rather than counting it twice.
+ */
+export function renewalBuckets(set: BucketSet, prior: BudgetLine | null | undefined, r: RenewalSeed, whole = true): SeedBucket[] {
+  const fromPrior = seedBuckets(set, prior);
+  const was = (name: string) => fromPrior?.find((b) => b.name === name);
+  const liabPrior = was("Liability")?.items ?? [];
+  const pick = (re: RegExp) => liabPrior.find((it) => re.test(it.name));
+  const glPrior = pick(/gen|general|\bgl\b/i);
+  const exPrior = pick(/umbrella|excess/i);
+  const next = r.next;
+  const label = `${r.policyYear}-${String((r.policyYear + 1) % 100).padStart(2, "0")} renewal`;
+  const nov = next ? `Nov ${r.policyYear + 1} renewal bound` : `Nov ${r.policyYear + 1} +3%`;
+  const items: SeedItem[] = [];
+  if (r.premium.gl || glPrior) items.push({
+    name: glPrior?.name ?? "General Liability", prior: glPrior?.prior ?? zero(),
+    seed: whole ? renewalSpread(r.premium.gl, next?.gl ?? null) : zero(),
+    note: whole ? `${label} ${usd(r.premium.gl)} · ${nov}` : undefined,
+  });
+  if (r.premium.excess || exPrior) items.push({
+    name: exPrior?.name ?? "Excess Liability", prior: exPrior?.prior ?? zero(),
+    seed: whole ? renewalSpread(r.premium.excess, next?.excess ?? null) : zero(),
+    note: whole ? `${label} ${usd(r.premium.excess)} · ${nov}` : undefined,
+  });
+  // Any other liability policy on last year's plan is inside the renewal now.
+  for (const it of liabPrior) if (it !== glPrior && it !== exPrior) items.push({ ...it, seed: zero() });
+  const liability: SeedBucket = { name: "Liability", prior: was("Liability")?.prior ?? zero(), items };
+  const property: SeedBucket = {
+    name: "Property", prior: was("Property")?.prior ?? zero(), items: [],
+    seed: whole ? renewalSpread(r.property, next ? next.property + next.terrorism : null) : zero(),
+    note: whole && r.property ? `${label} · property ${usd(r.premium.property)} + terrorism ${usd(r.premium.terrorism)} · ${nov}` : undefined,
+  };
+  const other: SeedBucket = was("Other") ?? { name: "Other", prior: zero(), items: [], seed: zero() };
+  if (!whole) {
+    other.items = other.items.map((it) => ({ ...it, seed: zero() }));
+    if (!other.items.length) other.seed = zero();
+  }
+  const out = new Map([liability, property, other].map((b) => [b.name, b]));
+  return set.buckets.map((b) => out.get(b) ?? { name: b, prior: zero(), items: [], seed: zero() });
+}
+
 /** Every itemized line of a property: the prior budget's bucketed lines that
- *  carry a breakdown, resolved against the typed months. `roleOf` names each
- *  section's role (the draft's statement mapping). */
+ *  carry a breakdown, resolved against the typed months. With a bound
+ *  insurance RENEWAL the property's Insurance line is seeded from it — the
+ *  reimbursable one where there are two; any other seeds at $0. */
 export function itemizedLines(
   prior: PropertyBudget | null | undefined,
   sections: { name: string; role: SectionRole; lines: { label: string }[] }[],
   doc: LineOverrides,
+  renewal?: RenewalSeed | null,
 ): Map<string, ResolvedBucket[]> {
   const out = new Map<string, ResolvedBucket[]>();
+  const insLines = sections.flatMap((sec) => sec.lines
+    .filter((l) => { const set = bucketsFor(sec.role, l.label); return !!set && isInsurance(set); })
+    .map((l) => ({ sec, l })));
+  const premiumOn = insLines.find((x) => x.sec.role === "reimbursable-expense") ?? insLines[0];
   for (const sec of sections) for (const l of sec.lines) {
     const set = bucketsFor(sec.role, l.label);
     if (!set) continue;
-    const seeds = seedBuckets(set, priorLineFor(prior, sec.name, l.label));
+    const priorLine = priorLineFor(prior, sec.name, l.label);
+    const seeds = renewal && isInsurance(set)
+      ? renewalBuckets(set, priorLine, renewal, premiumOn?.sec === sec && premiumOn.l === l)
+      : seedBuckets(set, priorLine);
     if (!seeds) continue;
     out.set(lineKey(sec.name, l.label), resolveBuckets(sec.name, l.label, seeds, doc));
   }
