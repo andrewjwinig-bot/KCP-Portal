@@ -3898,7 +3898,11 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   Starting in 2027, a portion of the expected cost is included in your monthly
   estimate, based on the property's three-year average (2024 $x · 2025 $y ·
   2026 $z projected), to reduce the balance due at year-end", and its bullet
-  "a portion now included in the monthly estimate". **The PDF is ONE PAGE,
+  "a portion now included in the monthly estimate". **Only EXPLAINED changes
+  reach the tenant** (`explainedOnly`; owner: "just saying parking lot cleaning
+  doesnt really explain any changes" — 2300's 2025 cleaning was coded to
+  Parking Lot Maintenance, so its 2027 line read as a jump): a bare line name
+  is left off the PDF; the staff Why keeps every line. **The PDF is ONE PAGE,
   always** (owner): a slim letterhead, and the chart takes only the room the
   rest leaves (shorter bars, else none) — pinned by `estimateSupportPdf.test.ts`.
   **JV III's snow is the CONDO'S** (owner): it rides in each building's condo
