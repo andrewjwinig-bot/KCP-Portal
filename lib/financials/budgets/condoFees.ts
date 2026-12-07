@@ -77,6 +77,9 @@ export type CondoFees = {
   units: CondoUnitFee[];
   /** Assessments less everything they fund — a few dollars of rounding. */
   surplus: number;
+  /** The association's budgeted SNOW, within `expenses` — the part of each
+   *  building's fee the tenant estimates ease in (`snowEstimateShare`). */
+  snow?: number;
   /** When the condo's draft computed this (stamped by the store). */
   at?: string;
 };
@@ -141,3 +144,11 @@ export const isCondoAssociation = (keyOrCode: string) => {
 /** The Other-Condo Fee line a building pays its assessment on (6990-8502). */
 export const isCondoFeeLine = (label: string, mask: string) =>
   /condo\s*fee/i.test(label) || /6990-8502/.test(mask || "");
+
+/** A building's share of the condo's snow, as it rides in its fee (grossed up
+ *  for the 3% management fee, like every assessment). */
+export function snowInFee(fees: CondoFees, unitCode: string): number {
+  const u = fees.units.find((x) => x.code === unitCode);
+  if (!u || !(fees.snow && fees.snow > 0)) return 0;
+  return Math.round(((fees.snow / (1 - fees.mgmtPct / 100)) * u.share));
+}

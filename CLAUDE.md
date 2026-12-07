@@ -3892,14 +3892,19 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   the rest lands at the 2027 reconciliation. A year with no entry takes the
   latest earlier one, so 2028 stays at half until the owner decides; add a
   2028 entry then. The Why reads "now included at half the 3-year average";
-  the TENANT PDF spins it as a benefit, never "half" (owner: "to prevent large
-  sums due at the annual reconciliation we will put some snow expenses in the
-  cam estimates … almost spin it as a positive"): "To make year-end easier for
-  you: snow removal has always been part of your CAM and settled at the annual
-  reconciliation. Starting in 2027, we are spreading a portion of the expected
-  snow cost across your monthly CAM estimate…, so less is left to settle at
-  reconciliation", and its bullet "a portion now spread across your monthly
-  estimate, so less is due at year-end".
+  the TENANT PDF says "a portion", never "half", matter of fact (owner: "to
+  prevent large sums due at the annual reconciliation … more matter a fact"):
+  "Snow removal has always been part of CAM and settled at reconciliation.
+  Starting in 2027, a portion of the expected cost is included in your monthly
+  estimate, based on the property's three-year average (2024 $x · 2025 $y ·
+  2026 $z projected), to reduce the balance due at year-end", and its bullet
+  "a portion now included in the monthly estimate". **The PDF is ONE PAGE,
+  always** (owner): a slim letterhead, and the chart takes only the room the
+  rest leaves (shorter bars, else none) — pinned by `estimateSupportPdf.test.ts`.
+  **JV III's snow is the CONDO'S** (owner): it rides in each building's condo
+  fee (6990-8502), so `snowInFee` (the condo's snow on `CondoFees.snow`, the
+  building's share grossed up for the 3%) is eased off that line in the
+  estimate's `accountBudgetsOf` too.
   EVERY snow line, however it was budgeted (the average, +3%, typed) —
   owner: "it applies to parkwood too"; business parks "be consistent": the
   retail line-by-line path (`eased` in the resolver), Parkwood's pool ratio
