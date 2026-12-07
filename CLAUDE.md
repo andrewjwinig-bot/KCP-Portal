@@ -5928,6 +5928,14 @@ Oct, due the 15th; `drew-q-vendors`), ticked by the import itself
   the app can carry, and the platform rejected it before the route ran, with no
   message (Nancy, SEOM 3640-300, 10/2026). Up to 25 MB, PDF or image. The old
   multipart path still works for small files.
+- **A SUITE CAN LIST TWO TENANTS, AND THE PICKER KEEPS THEM APART** (Nancy,
+  12/2026: 4900-5027 lists the former tenant beside the new one; picking the
+  new one saved the deposit to the former). `UnitSelect` keys each option by
+  suite AND tenant (its value was the unit ref alone, so the browser chose the
+  first match) and hands back the choice; `DepositForm` keeps `unitTenant` and
+  resolves its unit by both. A grouped dropdown's options read at the
+  control's size (`select optgroup option` in globals.css — they had inherited
+  the group heading's 11px).
 - **An existing deposit keeps ITS OWN tenant** (`DepositForm`'s `unit`): a
   departed tenant's suite may be re-leased, and taking the first option on the
   suite handed the deposit the NEW tenant's name on the next save. It matches
