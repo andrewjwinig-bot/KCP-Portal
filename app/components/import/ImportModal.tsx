@@ -215,6 +215,9 @@ function ReportState({ run, done, failed, total, onClose, onDismissAutoExplain }
                     {u.subtitle && <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{u.subtitle}</div>}
                   </div>
                   {u.href && <a href={u.href} className="btn sm" style={{ textDecoration: "none", flexShrink: 0 }}>{u.cta ?? "Open"}</a>}
+                  {!u.href && u.onClick && (
+                    <button type="button" className="btn sm" style={{ flexShrink: 0 }} onClick={() => { onClose(); u.onClick!(); }}>{u.cta ?? "Open"}</button>
+                  )}
                 </div>
               );
             })}

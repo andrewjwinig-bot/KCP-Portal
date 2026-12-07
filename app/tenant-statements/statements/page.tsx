@@ -190,7 +190,7 @@ export default function TenantStatementsPage() {
 
   const row = periods?.find((p) => p.period === period) ?? null;
 
-  const importLaser = useLaserStatementImport(async () => { await loadPeriods(); setPeriod(""); });
+  const { importLaser, changesModal: laserChanges } = useLaserStatementImport(async () => { await loadPeriods(); setPeriod(""); });
   async function processFiles(files: File[]) {
     if (!files.length) return;
     setError(null);
@@ -549,6 +549,7 @@ export default function TenantStatementsPage() {
           </div>
         </>
       )}
+      {laserChanges}
     </main>
   );
 }

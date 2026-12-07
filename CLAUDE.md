@@ -2071,6 +2071,28 @@ how-to-pay instructions. Sources of truth:
   in full). Pinned by `parseLaserPdf.test.ts` (synthetic pages — the real PDFs
   carry tenant contacts). NEXT: read the folder itself once the SharePoint app
   registration exists.
+- **AN IMPORT CHECKS FOR ERRORS AND DUPLICATES, THEN SAYS WHAT CHANGED**
+  (owner, 12/2026: "do the same for the laser statement import … this is just
+  to help catch potential errors and duplicates"; `lib/statements/importDiff.ts`,
+  pinned by its test; `LaserStatementChangesModal`). Every tenant in the file
+  is checked, and the checks LEAD: a possible DUPLICATE (the same kind of charge
+  for the same amount twice in one month, or a suite printed twice in the
+  file), DOESN'T TIE, NOT ON THE RENT ROLL (billed this month on a suite the
+  roll — `rollAsOf` the period — shows vacant or someone else's; never a `-FO`)
+  and OVER THE RENT ROLL (this month's rent / CAM / RET / INS / U&O, year-end
+  adjustments aside, $100+ and 10% over the suite's monthly charges — only
+  over, since paid charges drop off an open-items report). Then each tenant
+  against their statement on file before (this month's earlier import, else
+  the latest month before): balance before → now, the lines that came on and
+  went, and tenants of a whole-export property who dropped off (paid in full).
+  The route computes it from the store as it stood BEFORE the merge (best-effort
+  — never fails an import), folds the files of one import together
+  (`sameImport`: same person and month within 15 minutes) and keeps it
+  (`laser-statement-import-changes/latest`, `GET /api/tenant-statements?lastChanges=1`).
+  The import report carries a line ("n tenants to check" / "No duplicates or
+  errors found") whose button opens it (`ImportUnlock.onClick`); Receivables'
+  meta line reopens it. A check, never a block — the month still publishes on
+  its tie-out.
 - **Unit refs are stored in the app's canonical form** — Skyline's `-CU` charge
   suffix stripped (`2300-1817-CU` → `2300-1817`), matching the rent roll, the
   recon rosters and the portal token. `skylineUnitRef` keeps the raw value. If a

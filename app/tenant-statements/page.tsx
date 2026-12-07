@@ -40,6 +40,8 @@ import { ImportInstructions } from "@/app/components/ImportInstructions";
 import { useCreditBalanceImport } from "./useCreditBalanceImport";
 import { useLaserStatementImport } from "./useLaserStatementImport";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
+import { MetaLine } from "@/app/components/LastImported";
+import { changesHeadline } from "./LaserStatementChangesModal";
 import { SentEmailModal } from "./SentEmailModal";
 import { ago, srcOf, CorrespondencePanel, ReminderModal } from "./Correspondence";
 import { KIND_LABEL, type CorrespondenceEntry } from "@/lib/statements/correspondence";
@@ -154,7 +156,8 @@ export default function ReceiptReconciliationPage() {
   const importCredits = useCreditBalanceImport(useCallback(async () => { await loadList(period); setReloadKey((k) => k + 1); }, [loadList, period]));
   // The Laser Statement — the month every figure here reads — imports here too.
   const laserFileRef = useRef<HTMLInputElement>(null);
-  const importLaser = useLaserStatementImport(useCallback(async () => { await loadList(null); setReloadKey((k) => k + 1); }, [loadList]));
+  const { importLaser, changesModal: laserChanges, lastChanges: laserLast, showChanges: showLaserChanges } =
+    useLaserStatementImport(useCallback(async () => { await loadList(null); setReloadKey((k) => k + 1); }, [loadList]));
 
   // ?period=&unit= (from the Receivables dashboard) opens straight on a tenant.
   useEffect(() => {
@@ -330,7 +333,19 @@ export default function ReceiptReconciliationPage() {
             { label: "Statements & Tenant Portal", description: "Every tenant's statement, A/R aging, portal links, payment instructions", href: "/tenant-statements/statements" },
             { label: "Open Credits", description: "Itemized credits from the Credit Balance Report", href: "/tenant-statements/credits" },
           ]} />
-        </>} />
+        </>}
+        meta={laserLast ? (() => {
+          const head = changesHeadline(laserLast);
+          return (
+            <MetaLine at={laserLast.at} by={laserLast.by} label="Laser Statement imported">
+              <span style={{ color: head.tone === "warning" ? "var(--c-b54708)" : "var(--c-067647)", fontWeight: 600 }}>· {head.title}</span>
+              <button type="button" className="text-link" onClick={showLaserChanges}
+                style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 2 }}>
+                What changed in the last import <ChevronRight size={16} strokeWidth={1.75} aria-hidden />
+              </button>
+            </MetaLine>
+          );
+        })() : undefined} />
 
       <div className="pills" style={{ margin: 0 }}>
         <StatPill label="Ready to apply" value={counts.apply} accent={counts.apply ? "var(--c-15803d)" : undefined} onClick={counts.apply ? () => showStatus("apply") : undefined} hint="Show who was emailed and what" />
@@ -747,6 +762,7 @@ export default function ReceiptReconciliationPage() {
         <ConfirmSend to={to} subject={subject} tenant={detail.tenant.tenantName} amount={amount} plan={plan} respondBy={detail.respondBy} busy={busy}
           onCancel={() => setConfirming(false)} onSend={() => save("send")} />
       )}
+      {laserChanges}
     </main>
   );
 }

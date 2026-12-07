@@ -6,6 +6,14 @@ import { markTaskComplete } from "@/lib/tracker/completionStore";
 import { allRuns, mergeIntoPeriod, PERIOD_RE, setPublished, shouldAutoPublish } from "@/lib/statements/store";
 import { summarize } from "@/lib/statements/summary";
 import { logAudit, auditIp } from "@/lib/audit";
+import { combineStatementChanges, diffStatements, sameImport, type StatementChanges } from "@/lib/statements/importDiff";
+import { rollAsOf } from "@/lib/rentroll/current";
+import { getJSON, listJSON, storeJSON } from "@/lib/storage";
+
+// The latest import's checks and changes (lib/statements/importDiff.ts) — the
+// popup after an import, and "What changed" on Receivables.
+const CHANGES_PREFIX = "laser-statement-import-changes";
+const CHANGES_ID = "latest";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +21,11 @@ export const revalidate = 0;
 
 /** GET — every statement period, newest first, with the roster-level totals the
  *  Monthly Statements page shows before you open one. */
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (req.nextUrl.searchParams.get("lastChanges")) {
+    const changes = await getJSON(CHANGES_PREFIX, CHANGES_ID).catch(() => null);
+    return NextResponse.json({ changes: changes ?? null });
+  }
   const runs = await allRuns();
   return NextResponse.json({
     ok: true,
@@ -84,9 +96,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "No charge dates in the file — pick the statement month and try again." }, { status: 400 });
   }
 
+  // The statements on file BEFORE this import, for the checks and the "what
+  // changed" popup. Best-effort: a failed read must never stop an import.
+  const runsBefore = await allRuns().catch(() => null);
+  const importedAt = new Date().toISOString();
+
   const merge = await mergeIntoPeriod(period, parsed.statements, {
     filename: file.name,
-    importedAt: new Date().toISOString(),
+    importedAt,
     exportedAt: parsed.exportedAt,
     importedBy: uploadedBy,
     tenantCount: parsed.statements.length,
@@ -110,6 +127,26 @@ export async function POST(req: NextRequest) {
     const [py, pm] = period.split("-").map(Number);
     await markTaskComplete(py, pm - 1, "m-stmts", { at: new Date().toISOString(), by: uploadedBy ?? undefined, source: "laser-statement" });
   } catch { /* best-effort */ }
+
+  let statementChanges: StatementChanges | null = null;
+  if (runsBefore) {
+    try {
+      const snapshots = await listJSON("rentroll-history", { fresh: true }).catch(() => []);
+      const roll = snapshots.length ? rollAsOf(snapshots, period) : null;
+      const now = diffStatements({
+        incoming: parsed.statements, runs: runsBefore, period,
+        wholeProperties: wholeExportProperties(parsed.statements), roll,
+        meta: { at: importedAt, by: uploadedBy, file: file.name },
+      });
+      // Several building PDFs are one import: fold this file into the last if it
+      // is the same person, month and moment.
+      const prev = (await getJSON(CHANGES_PREFIX, CHANGES_ID).catch(() => null)) as StatementChanges | null;
+      statementChanges = sameImport(prev, now) ? combineStatementChanges(prev, now) : now;
+      await storeJSON(CHANGES_PREFIX, CHANGES_ID, statementChanges);
+    } catch (e) {
+      console.warn("[tenant-statements] import checks failed:", e);
+    }
+  }
 
   const openBalance = parsed.statements.reduce((a, s) => a + s.chargeTotal, 0);
   await logAudit({
@@ -137,5 +174,8 @@ export async function POST(req: NextRequest) {
     mismatched: parsed.mismatched,
     /** What this upload did to the month — replaced / added / left alone. */
     merge: merge.stats,
+    /** The checks (possible duplicates, untied, off / over the rent roll) and
+     *  what moved — this file folded into the rest of the same import. */
+    statementChanges,
   });
 }

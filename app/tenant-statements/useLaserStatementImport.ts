@@ -2,7 +2,9 @@
 // Importing Skyline's Laser Statement — ONE flow, used by Receivables and the
 // Statements & Tenant Portal page, through the shared import modal.
 
-import { useCallback } from "react";
+import { createElement, useCallback, useEffect, useState, type ReactNode } from "react";
+import type { StatementChanges } from "@/lib/statements/importDiff";
+import { changesHeadline, LaserStatementChangesModal } from "./LaserStatementChangesModal";
 import { useImport } from "@/app/components/import/ImportProvider";
 import { useUser } from "@/app/components/UserProvider";
 
@@ -12,10 +14,23 @@ const periodLabel = (p: string) => {
   return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 };
 
-export function useLaserStatementImport(onDone: () => void | Promise<void>) {
+/** The import, plus its checks: the popup (render `changesModal`), the last
+ *  import's checks (`lastChanges`) and a way to reopen them. */
+export function useLaserStatementImport(onDone: () => void | Promise<void>): {
+  importLaser: (files: File[]) => Promise<void>;
+  changesModal: ReactNode;
+  lastChanges: StatementChanges | null;
+  showChanges: () => void;
+} {
   const { user } = useUser();
   const { startImport } = useImport();
-  return useCallback(async (files: File[]) => {
+  const [lastChanges, setLastChanges] = useState<StatementChanges | null>(null);
+  const [shown, setShown] = useState<StatementChanges | null>(null);
+  useEffect(() => {
+    fetch("/api/tenant-statements?lastChanges=1").then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j?.changes) setLastChanges(j.changes); }).catch(() => { /* nothing to show */ });
+  }, []);
+  const importLaser = useCallback(async (files: File[]) => {
     if (!files.length) return;
     await startImport({
       kind: "tenant-statements",
@@ -63,6 +78,11 @@ export function useLaserStatementImport(onDone: () => void | Promise<void>) {
         const untied = last?.untied?.length ?? ok.reduce((a, r) => a + r.mismatched.length, 0);
         const live = !!last?.published;
         const m = last?.merge;
+        // The checks (possible duplicates, untied, off / over the rent roll),
+        // folded across every file of this import by the server.
+        const changes = (rows.filter((r) => r.status === "done").map((r) => (r.raw as { statementChanges?: StatementChanges | null }).statementChanges).filter(Boolean).pop()) ?? null;
+        if (changes) setLastChanges(changes);
+        const head = changes ? changesHeadline(changes) : null;
         return {
           stats: [
             { value: String(last?.totalTenants ?? 0), label: "tenants on the month" },
@@ -78,7 +98,12 @@ export function useLaserStatementImport(onDone: () => void | Promise<void>) {
               : [{ value: money0(open), label: "open balance imported" }]),
             { value: untied ? String(untied) : "All", label: untied ? (untied === 1 ? "tenant to review" : "tenants to review") : "tie out to Skyline" },
           ],
-          unlocks: p ? [live
+          unlocks: [
+            ...(changes && head ? [{
+              id: "checks", title: head.title, subtitle: head.subtitle, tone: head.tone,
+              cta: head.tone === "warning" ? "Review" : "What changed", onClick: () => setShown(changes),
+            }] : []),
+            ...(p ? [live
             ? {
                 id: "live", title: `${periodLabel(p)} is live for tenants`,
                 subtitle: untied
@@ -92,10 +117,14 @@ export function useLaserStatementImport(onDone: () => void | Promise<void>) {
                   ? `${untied} tenant${untied === 1 ? " doesn't" : "s don't"} reconcile to Skyline's balance. Fix the export and re-import — the month publishes itself once they all tie.`
                   : "Auto-publish is off, so the month stays hidden until you publish it.",
                 href: "/tenant-statements/statements", cta: "Review",
-              }] : [],
+              }] : []),
+          ],
         };
       },
     });
     await onDone();
   }, [startImport, user?.label, onDone]);
+  const changesModal = shown ? createElement(LaserStatementChangesModal, { changes: shown, onClose: () => setShown(null) }) : null;
+  const showChanges = useCallback(() => { if (lastChanges) setShown(lastChanges); }, [lastChanges]);
+  return { importLaser, changesModal, lastChanges, showChanges };
 }
