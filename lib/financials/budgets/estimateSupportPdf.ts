@@ -269,12 +269,10 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
 
   // These are estimates — the reconciliation decides what is owed (owner:
   // "they owe what they owe either way"). Said plainly, in its own box.
-  const est = `These replace your current estimates starting with your January ${d.year} statement. They are estimates, not `
-    + `final charges: your monthly payments estimate your share of the property's ${d.year} `
-    + `recoverable expenses under your lease, billed in whole $5 amounts. After the year ends they are reconciled to the actual `
-    + `expenses as usual — a credit if your payments came to more than your share, a bill for the difference if less. A higher or `
-    + `lower estimate changes when you pay, not what you owe: you always owe your share of the actual costs. Items noted above `
-    + `are budget allowances, not commitments to perform any work.`;
+  const est = `These replace your current estimates starting with your January ${d.year} statement. They estimate your share of `
+    + `the property's ${d.year} expenses under your lease and are not final charges. After year-end they are reconciled to `
+    + `actual costs as usual — any overpayment is credited and any shortfall billed — so you only ever pay your share of `
+    + `actual costs. Items noted above are budget allowances, not commitments.`;
   font("normal", 9);
   const el = doc.splitTextToSize(est, W - 20);
   const eh = 22 + el.length * 11 + 6;

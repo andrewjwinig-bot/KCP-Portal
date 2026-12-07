@@ -4498,10 +4498,11 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   (with the budget notes) and a boxed **About these estimates** — estimates,
   not final; reconciled to actual as every year; a different estimate changes
   when they pay, not what they owe (owner: "they owe what they owe either
-  way"), opening "These replace your current estimates starting with your
-  January <year> statement" (the 2027 tile says "Starts with your January
-  statement" too) and closing "Items noted above are budget allowances, not
-  commitments to perform any work". **IT DOWNPLAYS INCREASES** (owner: "we
+  way"), FOUR SENTENCES (owner: "tighten this up"): replaces your current
+  estimates from the January <year> statement (the 2027 tile says "Starts
+  with your January statement" too); your share of the year's expenses, not
+  final charges; reconciled to actual as usual, so you only ever pay your
+  share; "Items noted above are budget allowances, not commitments". **IT DOWNPLAYS INCREASES** (owner: "we
   want to downplay any increases"): no Change column, no "+$x a month" tile,
   the three years drawn alike (no highlighted 2027), "Main changes in 2027"
   (owner: a lot more goes into an estimate than its bullets), and the Why
