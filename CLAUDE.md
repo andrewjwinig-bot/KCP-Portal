@@ -4435,15 +4435,24 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   property each time it opens (`POST /api/cam-recon/estimates`, three at a
   time, "Updating from the budgets · n of m"), showing the kept figures at
   once. No Build / Refresh button (owner: "why do i have to 'build' cam
-  estimates it should trickle down from budget"). **LOCKED ONCE IMPORTED**
-  (owner: "live track the budgets but once i import them they should lock"):
-  **Lock as Imported** (primary action, an inline confirm) freezes the
-  properties shown (`setLocked`, `POST … { action: "lock", codes }`, stamped
-  who / when); a later build keeps a locked property's tenants and records
-  only the budget's figure now (`mergeKept` → `live`), shown amber under the
-  tenant's estimate ("budget 650", `liveDrift` in `keptDrift.ts`) and counted
-  on the property's row ("budget changed for n"); **Unlock** sends it back to
-  following the budget. Pinned by `keptEstimates.test.ts`. A row's PDF is the
+  estimates it should trickle down from budget"). **LOCKED ONCE IMPORTED INTO
+  SKYLINE — AUTOMATICALLY** (owner: "it should lock once i import it into
+  skyline"). The portal can't see Skyline, but it sees what Skyline bills:
+  downloading the master import records what it carried per property
+  (`markExported`, `POST … { action: "exported", codes }` → `exported`, kept
+  through rebuilds by `mergeKept`), and every GET checks each exported,
+  unlocked property against its newest rent roll dated in the budget year
+  (`lockImported` / `rollShowsImport`, `estimateImportCheck.ts`): when 80% of
+  the tenants whose CAM (seq 2 → Operating Expense) or RET (seq 4 → Real
+  Estate Tax) MOVED are billed what was exported, the property LOCKS at the
+  EXPORTED figures ("Imported to Skyline · seen on the Jan 2027 rent roll"). A
+  roll still billing last year's estimates never matches. An exported,
+  unlocked property whose budget has moved since reads "budget changed for n
+  since — export again". A later build keeps a locked property's tenants and
+  records only the budget's figure now (`live`), shown amber under the
+  tenant's estimate ("budget 650", `liveDrift` in `keptDrift.ts`); **Unlock**
+  sends it back to following the budget. No lock button. Pinned by
+  `keptEstimates.test.ts` and `estimateImportCheck.test.ts`. A row's PDF is the
   `.doc-chip` (icon + "PDF", as Bank Transfers' confirmation) — on both this
   page and the budget's CAM Estimates card. Export → the master import
   (`masterChargeImport.ts`): the team's workbook Upload layout — Tenant Name |
@@ -4489,12 +4498,20 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   (with the budget notes) and a boxed **About these estimates** — estimates,
   not final; reconciled to actual as every year; a different estimate changes
   when they pay, not what they owe (owner: "they owe what they owe either
-  way"). **IT DOWNPLAYS INCREASES** (owner: "we want to downplay any
-  increases"): no Change column, no "+$x a month" tile, the three years drawn
-  alike (no highlighted 2027), "What goes into the 2027 estimate" (not "why it
-  changed"), and the Why through `tenantWhy` — no "(+$x/mo)", no figure off
-  our budget ("$25,000 Big Projects in Jul: new parking lot expansion" →
-  "new parking lot expansion"), "not in the '26 estimate" for "left out of".
+  way"), opening "These replace your current estimates starting with your
+  January <year> statement" (the 2027 tile says "Starts with your January
+  statement" too) and closing "Items noted above are budget allowances, not
+  commitments to perform any work". **IT DOWNPLAYS INCREASES** (owner: "we
+  want to downplay any increases"): no Change column, no "+$x a month" tile,
+  the three years drawn alike (no highlighted 2027), "Main changes in 2027"
+  (owner: a lot more goes into an estimate than its bullets), and the Why
+  through `tenantWhy` — no "(+$x/mo)", no figure off our budget, every note
+  "budgeted for …" ("Parking Lot Maintenance — budgeted for new parking lot
+  expansion"; owner: "so that we arent like promising these things"), and
+  snow "now included in the monthly estimate at the 3-year average" — NEVER
+  "left out" / "not included" (owner: "it makes it seem like we forgot it");
+  the snow paragraph opens "Starting in 2027, snow removal is included in your
+  monthly CAM estimate".
   The staff screens keep the dollars. Anything new written for a tenant
   about their estimate follows the same rule. **NO EXPENSE-BY-EXPENSE BREAKDOWN** (owner: "thats effectively giving
   away our budget") — it is not in `EstimateSupport` at all, so it is never

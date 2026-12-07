@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { buildBudgetDraft } from "@/lib/financials/budgets/draft";
 import { budgetBooks } from "@/lib/financials/budgets/books";
 import { getLineNotes } from "@/lib/financials/budgets/lineNoteStore";
-import { getKeptEstimates, keepEstimates, setLocked } from "@/lib/financials/budgets/keptEstimates";
+import { getKeptEstimates, keepEstimates, lockImported, markExported, setLocked } from "@/lib/financials/budgets/keptEstimates";
+import { listJSON } from "@/lib/storage";
+import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
+import type { RentRollData } from "@/lib/rentroll/parseRentRollExcel";
 import { budgetUser } from "@/lib/financials/budgets/currentUser";
 import { USERS } from "@/lib/users";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
@@ -17,8 +20,10 @@ export const maxDuration = 300;
 // year's — kept per property by keptEstimates.ts.
 //   GET  ?year=          → the properties, each with its kept estimates (or none yet)
 //   POST { year, code }  → build that property's budget draft and keep its estimates
-//   POST { year, action: "lock" | "unlock", codes } → mark properties imported to
-//        Skyline (their figures freeze) or reopen them to follow the budget
+//   POST { year, action: "exported", codes } → the master import was downloaded;
+//        keep what it carried. A later rent roll for the budget year that bills
+//        it LOCKS the property (checked on every GET — `lockImported`).
+//   POST { year, action: "unlock", codes } → back to following the budget
 
 const BOOKS = ["shopping-centers", "jv3", "ni-llc"] as const;
 
@@ -28,9 +33,27 @@ function properties() {
     .flatMap((b) => b.properties.map((code) => ({ code, name: name.get(code) ?? code, book: b.name })));
 }
 
+/** Each property's newest rent roll dated in the budget year, if any yet. */
+async function budgetYearRolls(year: number) {
+  const snaps = ((await listJSON("rentroll-history", { fresh: true }).catch(() => [])) as RentRollData[])
+    .map((s) => ({ s, month: snapshotMonthKey(s) }))
+    .filter((x) => x.month >= `${year}-01`)
+    .sort((a, b) => b.month.localeCompare(a.month));
+  return (code: string) => {
+    for (const { s, month } of snaps) {
+      const p = (s.properties ?? []).find((q) => q.propertyCode?.toUpperCase() === code.toUpperCase());
+      if (p) return { month, units: p.units ?? [] };
+    }
+    return null;
+  };
+}
+
 export async function GET(req: Request) {
   const year = Number(new URL(req.url).searchParams.get("year")) || new Date().getFullYear() + 1;
-  const kept = await getKeptEstimates(year).catch(() => ({}));
+  const kept = await getKeptEstimates(year).catch(() => ({} as Awaited<ReturnType<typeof getKeptEstimates>>));
+  // Imported into Skyline? The budget-year rent roll says so — lock it.
+  const waiting = Object.values(kept).some((r) => r.exported && !r.locked);
+  if (waiting) Object.assign(kept, await lockImported(year, kept, await budgetYearRolls(year)).catch(() => ({})));
   return NextResponse.json({
     year,
     properties: properties().map((p) => ({ ...p, kept: (kept as Record<string, unknown>)[p.code.toUpperCase()] ?? null })),
@@ -40,15 +63,15 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const b = await req.json().catch(() => null);
   const year = Number(b?.year), code = String(b?.code ?? "");
-  if (year && (b?.action === "lock" || b?.action === "unlock")) {
+  if (year && (b?.action === "exported" || b?.action === "unlock")) {
     const user = await budgetUser();
     if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
     const known = new Set(properties().map((p) => p.code));
     const codes: string[] = Array.isArray(b?.codes) ? b.codes.map(String).filter((c: string) => known.has(c)) : [];
     if (!codes.length) return NextResponse.json({ error: "No properties to " + b.action + "." }, { status: 400 });
-    const stamp = b.action === "lock" ? { at: new Date().toISOString(), by: USERS[user]?.label ?? user } : null;
+    const by = USERS[user]?.label ?? user;
     const kept: Record<string, unknown> = {};
-    for (const c of codes) kept[c] = await setLocked(year, c, stamp);
+    for (const c of codes) kept[c] = b.action === "exported" ? await markExported(year, c, by) : await setLocked(year, c, null);
     return NextResponse.json({ kept });
   }
   if (!year || !properties().some((p) => p.code === code)) return NextResponse.json({ error: "year and a property code are required" }, { status: 400 });

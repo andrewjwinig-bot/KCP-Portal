@@ -25,6 +25,7 @@ import { budgetNoteIndex, plainWhy, speculative } from "./estimateWhy";
 import type { LineNotes } from "./lineNoteStore";
 import type { SkylineChargeRow } from "@/lib/cam/office/exports";
 import { tenantKey } from "./keptDrift";
+import { rollShowsImport } from "./estimateImportCheck";
 import { estimateSupportOf, type EstimateSupport } from "./estimateSupportPdf";
 
 type Money = { cam: number; ins: number; ret: number; total: number };
@@ -45,8 +46,13 @@ export type KeptTenant = {
 };
 export type KeptProperty = {
   code: string; name: string; year: number; reconYear?: number | null; at: string; tenants: KeptTenant[];
-  /** Imported to Skyline — the figures are frozen at these. */
-  locked?: { at: string; by: string };
+  /** Imported to Skyline — the figures are frozen at these. `seen` is the
+   *  rent roll that showed the import ("Jan 2027 rent roll"); a lock made by
+   *  hand has none. */
+  locked?: { at: string; by: string; seen?: string };
+  /** The master Skyline import as last downloaded for this property — what
+   *  the rent roll is checked against, and what a lock freezes. */
+  exported?: { at: string; by: string; tenants: KeptTenant[] };
   /** On a locked property: what the budget says NOW, each tenant's monthly
    *  total by unit, and when it was read. */
   live?: { at: string; next: Record<string, number> };
@@ -103,7 +109,7 @@ async function keptOne(year: number, code: string): Promise<KeptProperty | null>
  *  the fresh figures; a locked one keeps its own and records the budget's
  *  current monthly totals beside them. Pure. */
 export function mergeKept(prior: KeptProperty | null, fresh: KeptProperty): KeptProperty {
-  if (!prior?.locked) return fresh;
+  if (!prior?.locked) return prior?.exported ? { ...fresh, exported: prior.exported } : fresh;
   return {
     ...prior,
     live: { at: fresh.at, next: Object.fromEntries(fresh.tenants.map((t) => [tenantKey(t), t.next.total])) },
@@ -119,6 +125,38 @@ export async function keepEstimates(draft: BudgetDraft, notes?: LineNotes): Prom
   const row = mergeKept(await keptOne(draft.budgetYear, draft.propertyCode), fresh);
   await storeJSON(PROP_PREFIX, propId(draft.budgetYear, draft.propertyCode), row);
   return row;
+}
+
+/** The master import was downloaded: keep what it carried for each property. */
+export async function markExported(year: number, code: string, by: string): Promise<KeptProperty | null> {
+  const row = await keptOne(year, code);
+  if (!row || row.locked) return row;
+  const next: KeptProperty = { ...row, exported: { at: new Date().toISOString(), by, tenants: row.tenants } };
+  await storeJSON(PROP_PREFIX, propId(year, code), next);
+  return next;
+}
+
+/** Lock every exported property whose budget-year rent roll now bills what
+ *  was exported — the import has been loaded into Skyline. It locks at the
+ *  EXPORTED figures (what Skyline has), not at whatever the budget says now. */
+export async function lockImported(year: number, rows: Record<string, KeptProperty>,
+  rollFor: (code: string) => { month: string; units: { unitRef: string; opexMonth?: number; reTaxMonth?: number }[] } | null,
+): Promise<Record<string, KeptProperty>> {
+  const out: Record<string, KeptProperty> = {};
+  for (const [code, row] of Object.entries(rows)) {
+    if (row.locked || !row.exported?.tenants?.length) continue;
+    const roll = rollFor(code);
+    if (!roll) continue;
+    const exported = row.exported.tenants.map((t) => ({ unitRef: t.unitRef, charges: t.charges, now: t.now ? { cam: t.now.cam, ret: t.now.ret } : null }));
+    if (!rollShowsImport(exported, roll.units)) continue;
+    const [y, m] = roll.month.split("-").map(Number);
+    const seen = `${new Date(y, m - 1, 1).toLocaleString("en-US", { month: "short" })} ${y} rent roll`;
+    const next: KeptProperty = { ...row, tenants: row.exported.tenants, locked: { at: new Date().toISOString(), by: row.exported.by, seen } };
+    delete next.live;
+    await storeJSON(PROP_PREFIX, propId(year, row.code), next);
+    out[code] = next;
+  }
+  return out;
 }
 
 /** Lock (imported to Skyline) or unlock a property's kept estimates. */
