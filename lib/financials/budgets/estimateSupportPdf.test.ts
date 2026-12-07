@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { estimateSupportOf, estimateSupportPdf } from "./estimateSupportPdf";
+import { estimateSupportOf, estimateSupportPdf, tenantWhy } from "./estimateSupportPdf";
 import { budgetNoteIndex } from "./estimateWhy";
 import type { EstimateRow } from "./estimatesByTenant";
 
@@ -23,6 +23,23 @@ const sections = [{ name: "Reimbursable Expenses", lines: [
 ] }];
 const snowAverage = { years: [{ year: 2024, total: 44_290 }, { year: 2025, total: 47_294 }, { year: 2026, from: "reprojection", total: 22_900 }], average: 38_161 };
 
+describe("the Why, as a tenant reads it — increases downplayed", () => {
+  it("drops the monthly increase and our budget's figures, keeps the note", () => {
+    expect(tenantWhy("Parking Lot Maintenance (+$377/mo) — $25,000 Big Projects in Jul: new parking lot expansion."))
+      .toBe("Parking Lot Maintenance — new parking lot expansion.");
+    expect(tenantWhy("Parking Lot Maintenance (+$377/mo) — includes $25,000 Big Projects in Jul.")).toBe("Parking Lot Maintenance.");
+    expect(tenantWhy("Landscaping (+$40/mo) — new contract; includes $5,000 Big Projects in Apr.")).toBe("Landscaping — new contract.");
+    expect(tenantWhy("Electric (Common) (+$14/mo).")).toBe("Electric (Common).");
+    expect(tenantWhy("Snow Removal (+$179/mo) — left out of '26 estimate.")).toBe("Snow Removal — not in the '26 estimate.");
+    const once = tenantWhy("Parking Lot Maintenance (+$377/mo) — $25,000 Big Projects in Jul: new parking lot expansion.");
+    expect(tenantWhy(once)).toBe(once);
+  });
+  it("leaves an explanation's own figures alone", () => {
+    const wawa = "The 2026 RET and INS estimates were set too low in error ($64 and $116 a month — the 2025 reconciliation balance, not the full year's share; 2025 was $917 a month for RET). The new estimate returns to the full share, and the 2026 reconciliation will bill the difference.";
+    expect(tenantWhy(wawa)).toBe(wawa);
+  });
+});
+
 describe("a tenant's CAM estimate backup", () => {
   const d = estimateSupportOf(row, {
     year: 2027, reconYear: 2025, propertyName: "Parkwood Commons", propertyCode: "1100",
@@ -38,8 +55,8 @@ describe("a tenant's CAM estimate backup", () => {
   });
 
   it("says why, in the card's own words — and gives away no budget line by line", () => {
-    expect(d.why[0]).toBe("Snow Removal (+$100/mo) — left out of '26 estimate; now included at the 3-year average.");
-    expect(d.why.some((w) => /New parking lot expansion/.test(w))).toBe(true);
+    expect(d.why[0]).toBe("Snow Removal — not in the '26 estimate; now included at the 3-year average.");
+    expect(d.why.some((w) => /New parking lot expansion/i.test(w))).toBe(true);
     expect(Object.keys(d)).not.toContain("lines");
     expect(JSON.stringify(d)).not.toContain("56000");
   });
