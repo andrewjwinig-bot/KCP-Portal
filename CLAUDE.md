@@ -4719,7 +4719,14 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     no one pays dropped; no Calculated column — "calculated $x" shows under a
     typed-over figure), and the expense-by-expense table folded under
     "Expense by expense". The reason box and Save appear only once a figure is
-    typed over (or it already was). The three tiles replaced the bridge. **Brookwood's is NOT new either** (owner, 12/2026): billed
+    typed over (or it already was). The three tiles replaced the bridge.
+    **"What makes up" carries 2026 TOO** (owner: "should also have 2026 not
+    just 2025 and 2027"): Expense · 2026 now · 2025 actual · 2027 · vs 2025,
+    GROUPED by CAM / INS / RET. Today's estimate is one figure per category,
+    so a category of one row shows it on that row; a category of several
+    (retail CAM line by line) gets a bold subtotal row carrying it, its lines
+    indented under it with no "now" of their own. An expense's own % move sits
+    under its name ("expense +12%") — the Expense change column went. **Brookwood's is NOT new either** (owner, 12/2026): billed
     since 2021 INSIDE Parking Lot Maintenance (2024: $55,597.44 = $46,353.44 +
     $9,244.00 of repairs), 2025 skipped (`recoveredSince`, `missedYears`), so
     2025 NOT billed late — the term runs to 2031 instead of 2030 to add it on (owner); its why reads "billed since 2021 through 2031 … billed at year-end inside
