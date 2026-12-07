@@ -16,6 +16,7 @@ import { STEP_LABEL } from "./stepStyles";
 import { HoverCard } from "@/app/components/HoverCard";
 import { ImportInstructions } from "@/app/components/ImportInstructions";
 import type { InPlaceRevenueRecord } from "@/lib/financials/budgets/inPlaceStore";
+import { RentScheduleChangesModal } from "./RentScheduleChangesModal";
 
 const secLabel: React.CSSProperties = { fontSize: "var(--fs-11)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted)" };
 
@@ -33,6 +34,9 @@ export function InPlaceRevenueCard({ year, category, propertyCode, editorLabel, 
   const [msg, setMsg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
+  // What the import changed against the run it replaced — opens on a
+  // re-import, and again from "What changed" (inPlaceDiff.ts).
+  const [showChanges, setShowChanges] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback(() => {
@@ -56,6 +60,7 @@ export function InPlaceRevenueCard({ year, category, propertyCode, editorLabel, 
       if (j.error) { setMsg(j.error); setFailed(true); return; }
       setRec(j.record); setExpected(j.expected ?? []);
       setMsg(null);
+      if (j.record?.lastChange) setShowChanges(true);
     } catch {
       setMsg("The import failed."); setFailed(true);
     } finally {
@@ -122,12 +127,21 @@ export function InPlaceRevenueCard({ year, category, propertyCode, editorLabel, 
                 <span className="muted small">
                   Rent schedule imported {new Date(rec.importedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}{rec.importedBy && rec.importedBy !== "Unknown" ? ` by ${rec.importedBy}` : ""}
                 </span>
+                {rec.lastChange && (
+                  <button type="button" className="text-link small" onClick={() => setShowChanges(true)}
+                    style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }}>
+                    What changed ({rec.lastChange.suites.length})
+                  </button>
+                )}
               </div>
             )}
           </div>
         )}
         {children}
       </div>
+      {showChanges && rec?.lastChange && (
+        <RentScheduleChangesModal changes={rec.lastChange} year={year} propertyCode={propertyCode} importedAt={rec.importedAt} onClose={() => setShowChanges(false)} />
+      )}
     </>
   );
 }

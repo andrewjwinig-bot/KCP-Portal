@@ -9,6 +9,7 @@
 import "server-only";
 import { getJSON, storeJSON, deleteJSON } from "@/lib/storage";
 import type { InPlaceCharge } from "./inPlaceRevenue";
+import type { InPlaceChanges } from "./inPlaceDiff";
 export { monthlyForProperty, unitsNeedingAssumption } from "./inPlaceDerive";
 
 const PREFIX = "financials-budgets-inplace";
@@ -27,6 +28,9 @@ export type InPlaceRevenueRecord = {
   importedAt: string;
   importedBy: string;
   fileName: string;
+  /** What this import changed against the run it replaced (inPlaceDiff.ts) —
+   *  shown when it lands and on "What changed" after. Absent on a first import. */
+  lastChange?: InPlaceChanges;
 };
 
 const idFor = (year: number, category: string) =>
