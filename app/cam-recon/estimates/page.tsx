@@ -35,7 +35,11 @@ const money0 = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toL
 const num = (n: number | null | undefined) => (n == null || Math.abs(n) < 0.5 ? "—" : Math.round(n).toLocaleString("en-US"));
 const signed = (n: number) => (Math.abs(n) < 0.5 ? "—" : `${n > 0 ? "+" : "−"}${Math.abs(Math.round(n)).toLocaleString("en-US")}`);
 const pctS = (n: number | null) => (n == null ? "new" : `${n > 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}%`);
-const tone = (n: number) => (n > 0.5 ? "var(--c-b45309)" : n < -0.5 ? "var(--c-067647)" : "var(--muted)");
+// An increase is coloured only past 10% (owner, 12/2026); a smaller one reads
+// in plain ink. `pct` null = new from nothing, which counts as over.
+const pctOf = (change: number, base: number) => (base > 0.5 ? (change / base) * 100 : null);
+const tone = (n: number, pct: number | null) =>
+  (n > 0.5 ? (pct == null || pct > 10 ? "var(--c-b45309)" : "var(--text)") : n < -0.5 ? "var(--c-067647)" : "var(--muted)");
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const LABEL = { cam: "CAM", ins: "INS", ret: "RET" } as const;
 
@@ -169,7 +173,7 @@ export default function CamEstimatesPage() {
         <div className="pills" style={{ justifyContent: "flex-start" }}>
           <StatPill label={`${year - 1} · billed today`} value={`${money0(now)}/mo`} sub={`${tenants.filter((t) => t.now).length} tenants`} />
           <StatPill label={`${year} estimates`} value={`${money0(next)}/mo`} sub={`${ready.length} of ${shown.length} properties`} />
-          <StatPill label="Change" value={`${next - now >= 0 ? "+" : "−"}${money0(Math.abs(next - now))}`} sub={now ? pctS(((next - now) / now) * 100) + " a month" : ""} accent={tone(next - now)} />
+          <StatPill label="Change" value={`${next - now >= 0 ? "+" : "−"}${money0(Math.abs(next - now))}`} sub={now ? pctS(((next - now) / now) * 100) + " a month" : ""} accent={tone(next - now, pctOf(next - now, now))} />
           <StatPill label="Charges to import" value={String(rows.length)} sub="current tenants only" />
         </div>
       </PageHeader>
@@ -215,7 +219,7 @@ export default function CamEstimatesPage() {
                       <td style={{ ...td, fontWeight: 700, color: "var(--muted)" }}>{num(pr)}</td>
                       <td style={{ ...td, fontWeight: 700 }}>{num(pn)}</td>
                       <td style={{ ...td, fontWeight: 700 }}>{num(px)}</td>
-                      <td style={{ ...td, fontWeight: 700, color: tone(px - pn) }}>{signed(px - pn)}</td>
+                      <td style={{ ...td, fontWeight: 700, color: tone(px - pn, pctOf(px - pn, pn)) }}>{signed(px - pn)}</td>
                       <td style={tdL} className="muted" onClick={(e) => p.kept!.locked && e.stopPropagation()}>
                         {p.kept.locked
                           ? <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -255,7 +259,7 @@ export default function CamEstimatesPage() {
               <td style={{ ...td, borderTop: "2px solid var(--border)", color: "var(--muted)" }}>${num(sum(tenants, "recon"))}</td>
               <td style={{ ...td, borderTop: "2px solid var(--border)" }}>${num(now)}</td>
               <td style={{ ...td, borderTop: "2px solid var(--border)" }}>${num(next)}</td>
-              <td style={{ ...td, borderTop: "2px solid var(--border)", color: tone(next - now) }}>{signed(next - now)}</td>
+              <td style={{ ...td, borderTop: "2px solid var(--border)", color: tone(next - now, pctOf(next - now, now)) }}>{signed(next - now)}</td>
               <td style={{ ...tdL, borderTop: "2px solid var(--border)" }} />
               <td style={{ ...tdL, borderTop: "2px solid var(--border)" }} />
             </tr>
@@ -295,7 +299,7 @@ function TenantRow({ t, year, drift }: { t: KeptTenant; year: number; drift: num
           </HoverCard>
         )}
       </td>
-      <td style={{ ...td, fontWeight: 700, color: tone(t.change) }}>
+      <td style={{ ...td, fontWeight: 700, color: tone(t.change, t.changePct) }}>
         {signed(t.change)}{t.changePct != null && Math.abs(t.change) >= 0.5 && <div style={{ fontSize: "var(--fs-12)", fontWeight: 600 }}>{pctS(t.changePct)}</div>}
       </td>
       <td style={{ ...tdL, whiteSpace: "normal", minWidth: 260, fontSize: "var(--fs-13-5)", lineHeight: 1.4 }}>
