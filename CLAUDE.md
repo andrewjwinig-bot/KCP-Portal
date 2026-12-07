@@ -4461,6 +4461,23 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   new parking lot expansion"), and with no note a Big Project of $2,500+
   (`LARGE_ONE_OFF`) is still named ("— includes $25,000 Big Projects in
   Jul"). The CAM / RET Estimates page's kept why follows on Refresh.
+  **A TENANT'S ESTIMATE BACKUP IS ONE PDF** (owner, 12/2026: "pull a pdf
+  quickly showing the 3 year history and then the comments for the 2027
+  budget if they ask … formatted and professional"; `estimateSupportPdf.ts`,
+  pinned by its test): **Download PDF for Tenant** in a tenant's window, and
+  **Tenant backup (PDF)** in the card's Export menu for every tenant. The
+  NNN quote's letterhead: the recon year's actual / today's estimate / the
+  budget year's as tiles and a table by CAM / INS / RET, the Why bullets, the
+  expense-by-expense breakdown with each budget note, and the basis — built
+  from the card's OWN rows (`estimateSupportOf` over `breakdownRows` /
+  `plainWhy`), so it cannot disagree with the screen. **SNOW IS EXPLAINED
+  ONCE, FOR EVERY TENANT** (owner: "snow is now being added into 2027
+  estimates and will be estimated on 3 year averages … help spread the
+  message so we dont need to redo it every time a tenant asks"): the Why
+  reads "Snow Removal (+$x/mo) — left out of '26 estimate; now included at
+  the 3-year average" wherever the line is budgeted on the average, and the
+  PDF carries an "About Snow Removal" paragraph with the property's three
+  years and the average (the draft line's `snowAverage`).
   **The columns are <recon year> Actual / mo ·
   <year−1> Est. / mo · <year> Est. / mo** (owner: the reconciled actual beside
   the estimates shows the catch-up, so the why no longer says "this year's

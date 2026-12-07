@@ -138,7 +138,14 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
       const term = c?.firstYear && c?.lastYear ? `, billed ${yy(c.firstYear)}–${yy(c.lastYear)}` : "";
       return `**${name}** (${mo(d.monthly)}) — new capital amortization${term}${tail}.`;
     }
-    if (d.notInToday) return `**${name}** (${mo(d.monthly)}) — left out of ${ry != null ? `${yy(ry + 1)} ` : "this year's "}estimate${tail}.`;
+    // Snow is now IN, budgeted at the trailing 3-year average — said every
+    // time, so it never has to be explained tenant by tenant (owner, 12/2026:
+    // "just help spread the message so we dont need to redo it every time a
+    // tenant asks").
+    if (d.notInToday) {
+      const avg = m?.kind === "retail" && m.basis?.cam?.lines?.find((l) => l.label === d.label)?.from === "snow-avg";
+      return `**${name}** (${mo(d.monthly)}) — left out of ${ry != null ? `${yy(ry + 1)} ` : "this year's "}estimate${avg ? "; now included at the 3-year average" : ""}${tail}.`;
+    }
     // Dollars only, every line alike (owner: "either show all 'up XX%' or
     // none") — the dollars are what the tenant pays; a line's own % move is
     // in the breakdown.

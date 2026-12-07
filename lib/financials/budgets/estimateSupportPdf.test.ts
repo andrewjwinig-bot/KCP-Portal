@@ -1,0 +1,57 @@
+import { describe, it, expect } from "vitest";
+import { estimateSupportOf, estimateSupportPdf } from "./estimateSupportPdf";
+import { budgetNoteIndex } from "./estimateWhy";
+import type { EstimateRow } from "./estimatesByTenant";
+
+// A synthetic retail tenant — the same shape the CAM Estimates card holds.
+const line = (label: string, glAccount: string, actual: number, budget: number, from = "account") =>
+  ({ label, glAccount, actual, projected: null, budget, from, billed: true, adminExcluded: false });
+const method = {
+  kind: "retail",
+  basis: { cam: { expense: 128_000, gla: 10_000, sf: 1_000, prs: 10, share: 12_800, admin: 0, adminPct: 0, discountPct: 0, year: 12_800,
+    lines: [line("Parking Lot Maintenance", "6420-8502", 20_000, 56_000), line("Landscaping", "6380-8502", 60_000, 60_000),
+      line("Snow Removal", "6370-8502", 12_000, 12_000, "snow-avg")] } },
+} as unknown as EstimateRow["method"];
+const row = {
+  unitRef: "1100-34", tenant: "Shear Sensation", sqft: 1_000, method, reason: "engine reason",
+  now: { cam: 667, ins: 0, ret: 0, total: 667 }, recon: { cam: 767, ins: 0, ret: 0, total: 767 }, next: { cam: 1_065, ins: 0, ret: 0, total: 1_065 },
+  change: 398, changePct: 60,
+  why: [{ part: "cam", now: 667, recon: 767, next: 1_065, catchUp: 100, budgetChange: 300, poolPct: null, overridden: false, year: 12_800, months: 12 }],
+} as unknown as EstimateRow;
+const sections = [{ name: "Reimbursable Expenses", lines: [
+  { label: "Parking Lot Maintenance", mask: "6420-8502", glAccounts: ["6420-8502"] },
+] }];
+const snowAverage = { years: [{ year: 2024, total: 44_290 }, { year: 2025, total: 47_294 }, { year: 2026, from: "reprojection", total: 22_900 }], average: 38_161 };
+
+describe("a tenant's CAM estimate backup", () => {
+  const d = estimateSupportOf(row, {
+    year: 2027, reconYear: 2025, propertyName: "Parkwood Commons", propertyCode: "1100",
+    notes: budgetNoteIndex(sections, { "Reimbursable Expenses::Parking Lot Maintenance": { text: "New parking lot expansion." } }),
+    snowAverage,
+  });
+
+  it("carries the three years, a month, with a total", () => {
+    expect(d.history.map((h) => [h.label, h.recon, h.now, h.next])).toEqual([
+      ["Common Area Maintenance", 767, 667, 1_065],
+      ["Total a month", 767, 667, 1_065],
+    ]);
+  });
+
+  it("says why, in the card's own words, and lists every expense with its note", () => {
+    expect(d.why[0]).toBe("Snow Removal (+$100/mo) — left out of '26 estimate; now included at the 3-year average.");
+    const plm = d.lines.find((l) => l.label === "Parking Lot Maintenance")!;
+    expect(plm).toMatchObject({ prior: 2_000 / 12, next: 5_600 / 12, note: "New parking lot expansion" });
+    expect(Math.round(plm.pct!)).toBe(180);
+  });
+
+  it("explains snow once, with the years behind the average", () => {
+    expect(d.snow).toBe("Snow removal was not included in the 2026 estimates. Starting in 2027 it is part of your monthly estimate, budgeted at the property's trailing three-year average — 2024 $44,290 · 2025 $47,294 · 2026 $22,900 (projected), an average of $38,161 a year for the property, so one heavy or light winter does not swing your estimate. Like every expense, it is reconciled to the actual cost after the year ends.");
+  });
+
+  it("renders, one tenant or several", async () => {
+    const one = await estimateSupportPdf([d], "December 7, 2026");
+    const two = await estimateSupportPdf([d, { ...d, tenant: "Second Tenant", snow: undefined }], "December 7, 2026");
+    expect(one.size).toBeGreaterThan(2_000);
+    expect(two.size).toBeGreaterThan(one.size);
+  });
+});
