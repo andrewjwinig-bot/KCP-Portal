@@ -6,15 +6,18 @@
 // Each tenant's estimate billed today (2026) beside the budget year's, the
 // change and why in plain words, grouped by property — and ONE master Skyline
 // charge import for all of them. The figures are each property's budget
-// draft's own (keptEstimates.ts), kept when its draft is built; "Refresh"
-// rebuilds them.
+// draft's own (keptEstimates.ts), kept when its draft is built — and the page
+// rebuilds every property itself each time it opens (owner: "why do i have to
+// 'build' cam estimates it should trickle down from budget and existing cam
+// methodology"), showing the kept figures at once and replacing them as each
+// property's budget comes back. No Build / Refresh button.
 
 import WhyText from "@/app/components/WhyText";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Download, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText, Lock } from "lucide-react";
 import { PageHeader } from "@/app/components/PageHeader";
 import { HeaderSelect } from "@/app/components/HeaderSelect";
-import { MetaLine } from "@/app/components/LastImported";
+import { MetaLine, titleName } from "@/app/components/LastImported";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { StatPill } from "@/app/components/Pill";
 import { StatusBanner } from "@/app/components/StatusBanner";
@@ -22,6 +25,7 @@ import { HoverCard } from "@/app/components/HoverCard";
 import LoadingState from "@/app/components/LoadingState";
 import { th, thL, td, tdL } from "@/app/components/tableStyles";
 import type { KeptProperty, KeptTenant } from "@/lib/financials/budgets/keptEstimates";
+import { liveDrift } from "@/lib/financials/budgets/keptDrift";
 import { masterCsv, masterRows, masterXlsx } from "@/lib/financials/budgets/masterChargeImport";
 import { estimateSupportPdf } from "@/lib/financials/budgets/estimateSupportPdf";
 
@@ -57,26 +61,59 @@ export default function CamEstimatesPage() {
   const [props, setProps] = useState<Prop[] | null>(null);
   const [book, setBook] = useState("all");
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const [busy, setBusy] = useState<{ done: number; total: number; on: string } | null>(null);
+  // Properties still being rebuilt from their budgets, and how many are done.
+  const [pending, setPending] = useState<Set<string>>(new Set());
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
 
-  const load = useCallback(() => {
-    fetch(`/api/cam-recon/estimates?year=${year}`).then((r) => r.json()).then((j) => setProps(j.properties ?? [])).catch(() => setProps([]));
-  }, [year]);
-  useEffect(() => { load(); }, [load]);
-
-  const refresh = async (codes: string[]) => {
+  /** Rebuild each property from its budget draft — three at a time — and lay
+   *  each result in as it lands. */
+  const refresh = useCallback(async (codes: string[]) => {
     setErrors([]);
+    setPending(new Set(codes));
+    setProgress({ done: 0, total: codes.length });
     const errs: string[] = [];
-    for (let i = 0; i < codes.length; i++) {
-      setBusy({ done: i, total: codes.length, on: codes[i] });
-      const r = await fetch("/api/cam-recon/estimates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ year, code: codes[i] }) })
-        .then(async (x) => ({ ok: x.ok, j: await x.json().catch(() => ({})) })).catch(() => ({ ok: false, j: { error: "Couldn't reach the server." } }));
-      if (!r.ok) errs.push(`${codes[i]}: ${r.j?.error ?? "failed"}`);
-      else setProps((ps) => ps?.map((p) => (p.code === codes[i] ? { ...p, kept: r.j.kept ?? p.kept } : p)) ?? ps);
-    }
-    setBusy(null);
+    const queue = [...codes];
+    let done = 0;
+    const worker = async () => {
+      for (let code = queue.shift(); code; code = queue.shift()) {
+        const r = await fetch("/api/cam-recon/estimates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ year, code }) })
+          .then(async (x) => ({ ok: x.ok, j: await x.json().catch(() => ({})) })).catch(() => ({ ok: false, j: { error: "Couldn't reach the server." } }));
+        if (!r.ok) errs.push(`${code}: ${r.j?.error ?? "failed"}`);
+        else setProps((ps) => ps?.map((p) => (p.code === code ? { ...p, kept: r.j.kept ?? p.kept } : p)) ?? ps);
+        done++;
+        setProgress({ done, total: codes.length });
+        setPending((s) => { const n = new Set(s); n.delete(code!); return n; });
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    setProgress(null);
     setErrors(errs);
+  }, [year]);
+
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/cam-recon/estimates?year=${year}`).then((r) => r.json()).then((j) => {
+      if (!live) return;
+      const ps: Prop[] = j.properties ?? [];
+      setProps(ps);
+      // Always current with the budgets: rebuild every property on open.
+      if (ps.length) refresh(ps.map((p) => p.code));
+    }).catch(() => live && setProps([]));
+    return () => { live = false; };
+  }, [year, refresh]);
+  const updating = !!progress;
+  const [confirmLock, setConfirmLock] = useState(false);
+  const [lockBusy, setLockBusy] = useState(false);
+  /** Mark properties imported to Skyline (their figures freeze), or reopen one. */
+  const setLock = async (codes: string[], action: "lock" | "unlock") => {
+    setLockBusy(true);
+    const r = await fetch("/api/cam-recon/estimates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ year, action, codes }) })
+      .then(async (x) => ({ ok: x.ok, j: await x.json().catch(() => ({})) })).catch(() => ({ ok: false, j: { error: "Couldn't reach the server." } }));
+    setLockBusy(false);
+    setConfirmLock(false);
+    if (!r.ok) { setErrors([r.j?.error ?? "Couldn't save."]); return; }
+    setProps((ps) => ps?.map((p) => (r.j.kept?.[p.code] ? { ...p, kept: r.j.kept[p.code] } : p)) ?? ps);
   };
 
   const books = useMemo(() => [...new Set((props ?? []).map((p) => p.book))], [props]);
@@ -88,8 +125,8 @@ export default function CamEstimatesPage() {
   const oldest = ready.map((p) => p.kept!.at).sort()[0];
   const now = sum(tenants, "now"), next = sum(tenants, "next");
   const withSupport = tenants.filter((t) => t.support);
-  // Kept before the PDF data was — Refresh fills it.
-  const noSupport = ready.filter((p) => p.kept!.tenants.length && !p.kept!.tenants.some((t) => t.support));
+  const toLock = ready.filter((p) => !p.kept!.locked);
+  const lockedCount = ready.length - toLock.length;
 
   if (!props) return <main><LoadingState status="Loading estimates" /></main>;
 
@@ -98,7 +135,7 @@ export default function CamEstimatesPage() {
     <main style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <PageHeader
         title="CAM / RET Estimates"
-        info={<>Every office building and shopping centre&rsquo;s monthly CAM, insurance and tax estimate per tenant: {year - 1} is what each tenant is billed today, {year} is its budget&rsquo;s. Export builds ONE Skyline charge import for every property shown — no header row, vacant suites, assumed lease-ups and $0 lines left off, effective 1/1/{year}. Figures come from each property&rsquo;s budget draft; Refresh rebuilds them after the budgets change.</>}
+        info={<>Every office building and shopping centre&rsquo;s monthly CAM, insurance and tax estimate per tenant: {year - 1} is what each tenant is billed today, {year} is its budget&rsquo;s. Export builds ONE Skyline charge import for every property shown — no header row, vacant suites, assumed lease-ups and $0 lines left off, effective 1/1/{year}. Figures follow each property&rsquo;s budget draft (rebuilt every time this page opens) until you lock them as imported to Skyline; a locked property keeps the figures it was imported at and shows any change in the budget since.</>}
         pickers={
           <HeaderSelect value={book} onChange={setBook} displayLabel={book === "all" ? "All Properties" : book} ariaLabel="Properties">
             <option value="all">All Properties</option>
@@ -106,19 +143,28 @@ export default function CamEstimatesPage() {
           </HeaderSelect>
         }
         actions={<>
-          <button type="button" className="btn" disabled={!!busy} onClick={() => refresh(shown.map((p) => p.code))}>
-            <RefreshCw size={16} strokeWidth={1.75} /> {busy ? `Refreshing ${busy.on} (${busy.done + 1} of ${busy.total})` : missing.length ? `Build ${missing.length} Missing` : "Refresh"}
-          </button>
-          <DownloadMenu label="Export" disabled={!rows.length} items={[
-            { label: "Tenant backup (PDF)", description: noSupport.length ? `Refresh ${noSupport.length} ${noSupport.length === 1 ? "property" : "properties"} first to include them` : "Every tenant: 3-year history, why it changed, the expenses and notes",
+          <DownloadMenu label="Export" disabled={!rows.length || updating} items={[
+            { label: "Tenant backup (PDF)", description: "Every tenant: 3-year history, what goes into the estimate, the notes",
               onClick: () => downloadSupport(withSupport, `${scope} ${year} CAM Estimates - Tenant Backup.pdf`) },
             { label: "Master Skyline import (.xlsx)", description: `${rows.length} charges · ${ready.length} properties · effective 1/1/${year}`,
               onClick: async () => save(await masterXlsx(rows), `${scope} ${year} CAM Estimates - Skyline Import.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") },
             { label: "Master Skyline import (.csv)", description: "The same rows as CSV",
               onClick: () => save(masterCsv(rows), `${scope} ${year} CAM Estimates - Skyline Import.csv`, "text/csv;charset=utf-8") },
           ]} />
+          {toLock.length > 0 && (
+            <button type="button" className="btn primary" disabled={updating || lockBusy} onClick={() => setConfirmLock(true)}>
+              <Lock size={16} strokeWidth={1.75} aria-hidden /> Lock as Imported
+            </button>
+          )}
         </>}
-        meta={<MetaLine at={oldest ?? null} label="Built from the budgets">{missing.length ? <> · {missing.length} not built yet</> : null}</MetaLine>}
+        meta={updating
+          ? <span className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span className="spin-dot" aria-hidden /> Updating from the budgets · {progress!.done} of {progress!.total}
+            </span>
+          : <MetaLine at={oldest ?? null} label="From the budgets">
+              {lockedCount > 0 && <> · {lockedCount} of {ready.length} locked as imported</>}
+              {missing.length ? <> · {missing.length} without a budget</> : null}
+            </MetaLine>}
       >
         <div className="pills" style={{ justifyContent: "flex-start" }}>
           <StatPill label={`${year - 1} · billed today`} value={`${money0(now)}/mo`} sub={`${tenants.filter((t) => t.now).length} tenants`} />
@@ -131,6 +177,18 @@ export default function CamEstimatesPage() {
       <StatusBanner tone="warning" icon="clock" title={`Before importing: stop each tenant's ${year - 1} CAM, INS and RET charges in Skyline`}>
         End them 12/31/{year - 1}, then import the master file — otherwise {year} bills on top of {year - 1}.
       </StatusBanner>
+
+      {confirmLock && (
+        <StatusBanner tone="warning" icon="info" title={`Lock ${toLock.length} ${toLock.length === 1 ? "property" : "properties"} as imported to Skyline?`}
+          actions={<>
+            <button type="button" className="btn" disabled={lockBusy} onClick={() => setConfirmLock(false)}>Cancel</button>
+            <button type="button" className="btn primary" disabled={lockBusy} onClick={() => setLock(toLock.map((p) => p.code), "lock")}>
+              {lockBusy ? "Locking…" : `Lock ${toLock.length}`}
+            </button>
+          </>}>
+          {toLock.map((p) => p.code).join(", ")} — their {year} estimates stop following the budget and stay at today&rsquo;s figures. Any later budget change shows beside them.
+        </StatusBanner>
+      )}
 
       {errors.length > 0 && (
         <StatusBanner tone="danger" title="Some properties couldn't be built">{errors.join(" · ")}</StatusBanner>
@@ -162,7 +220,7 @@ export default function CamEstimatesPage() {
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                         {p.kept ? (isOpen ? <ChevronDown size={16} strokeWidth={1.75} /> : <ChevronRight size={16} strokeWidth={1.75} />) : <span style={{ width: 16 }} />}
                         <code>{p.code}</code> {p.name}
-                        <span className="muted" style={{ fontWeight: 500, fontSize: "var(--fs-13)" }}>· {p.kept ? `${ts.length} tenants` : "not built yet"}</span>
+                        <span className="muted" style={{ fontWeight: 500, fontSize: "var(--fs-13)" }}>· {p.kept ? `${ts.length} tenants` : pending.has(p.code) ? "updating" : "no budget"}</span>
                       </span>
                     </td>
                     {p.kept ? <>
@@ -170,21 +228,32 @@ export default function CamEstimatesPage() {
                       <td style={{ ...td, fontWeight: 700 }}>{num(pn)}</td>
                       <td style={{ ...td, fontWeight: 700 }}>{num(px)}</td>
                       <td style={{ ...td, fontWeight: 700, color: tone(px - pn) }}>{signed(px - pn)}</td>
-                      <td style={tdL} className="muted">Updated {when(p.kept.at)}</td>
+                      <td style={tdL} className="muted" onClick={(e) => p.kept!.locked && e.stopPropagation()}>
+                        {p.kept.locked
+                          ? <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "var(--text)", fontWeight: 600 }}>
+                                <Lock size={16} strokeWidth={1.75} aria-hidden /> Imported {when(p.kept.locked.at)} by {titleName(p.kept.locked.by)}
+                              </span>
+                              {(() => { const n = ts.filter((t) => liveDrift(p.kept!, t) != null).length;
+                                return n ? <span style={{ color: "var(--c-b45309)" }}>· budget changed for {n}</span> : null; })()}
+                              <button type="button" className="text-link" disabled={lockBusy} onClick={() => setLock([p.code], "unlock")}>Unlock</button>
+                            </span>
+                          : pending.has(p.code) ? "Updating…" : `Following the budget · ${when(p.kept.at)}`}
+                      </td>
                       <td style={{ ...td, paddingRight: 16, whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
-                        {ts.some((t) => t.support)
-                          ? <button type="button" className="btn sm icon-tip" aria-label="Download PDF for every tenant" data-tip="Download PDF for every tenant" onClick={() => downloadSupport(ts, `${p.code} ${year} CAM Estimates - Tenant Backup.pdf`)}>
-                              <Download size={16} strokeWidth={1.75} aria-hidden />
-                            </button>
-                          : ts.length > 0 && <button type="button" className="btn sm" disabled={!!busy} onClick={() => refresh([p.code])}>Refresh for PDFs</button>}
+                        {ts.some((t) => t.support) && (
+                          <button type="button" className="doc-chip" aria-label="PDF for every tenant" onClick={() => downloadSupport(ts, `${p.code} ${year} CAM Estimates - Tenant Backup.pdf`)}>
+                            <FileText size={16} strokeWidth={1.75} aria-hidden />PDF
+                          </button>
+                        )}
                       </td>
                     </> : (
-                      <td colSpan={6} style={{ ...tdL, paddingRight: 16 }}>
-                        <button type="button" className="btn sm" disabled={!!busy} onClick={(e) => { e.stopPropagation(); refresh([p.code]); }}>Build</button>
+                      <td colSpan={6} style={{ ...tdL, paddingRight: 16 }} className="muted">
+                        {pending.has(p.code) ? "Updating from the budget…" : "No budget to build estimates from"}
                       </td>
                     )}
                   </tr>
-                  {isOpen && ts.map((t) => <TenantRow key={t.unitRef + t.tenant} t={t} year={year} />)}
+                  {isOpen && ts.map((t) => <TenantRow key={t.unitRef + t.tenant} t={t} year={year} drift={p.kept ? liveDrift(p.kept, t) : null} />)}
                 </Fragment>
               );
             })}
@@ -207,7 +276,7 @@ export default function CamEstimatesPage() {
   );
 }
 
-function TenantRow({ t, year }: { t: KeptTenant; year: number }) {
+function TenantRow({ t, year, drift }: { t: KeptTenant; year: number; drift: number | null }) {
   const split = (x: KeptTenant["next"] | null) => (x ? (["cam", "ins", "ret"] as const).filter((k) => Math.abs(x[k]) >= 0.5).map((k) => ({ label: LABEL[k], value: money0(x[k]) })) : []);
   return (
     <tr className="task-row">
@@ -217,7 +286,15 @@ function TenantRow({ t, year }: { t: KeptTenant; year: number }) {
       </td>
       <td style={{ ...td, color: "var(--muted)" }}>{t.recon && t.recon.total >= 0.5 ? <HoverCard title={`${t.tenant} · ${year - 2} actual (reconciled)`} rows={split(t.recon)}>{num(t.recon.total)}</HoverCard> : "—"}</td>
       <td style={{ ...td, color: "var(--muted)" }}>{t.now ? <HoverCard title={`${t.tenant} · billed today`} rows={split(t.now)}>{num(t.now.total)}</HoverCard> : "—"}</td>
-      <td style={{ ...td, fontWeight: 700 }}><HoverCard title={`${t.tenant} · ${year}`} rows={split(t.next)}>{num(t.next.total)}</HoverCard></td>
+      <td style={{ ...td, fontWeight: 700 }}>
+        <HoverCard title={`${t.tenant} · ${year}`} rows={split(t.next)}>{num(t.next.total)}</HoverCard>
+        {drift != null && (
+          <HoverCard title="Budget changed since import" rows={[{ label: "Imported", value: money0(t.next.total) }, { label: "Budget now", value: money0(drift) }]}
+            footer={{ label: "Difference", value: signed(drift - t.next.total) }}>
+            <div style={{ fontSize: "var(--fs-12)", fontWeight: 600, color: "var(--c-b45309)" }}>budget {num(drift)}</div>
+          </HoverCard>
+        )}
+      </td>
       <td style={{ ...td, fontWeight: 700, color: tone(t.change) }}>
         {signed(t.change)}{t.changePct != null && Math.abs(t.change) >= 0.5 && <div style={{ fontSize: "var(--fs-12)", fontWeight: 600 }}>{pctS(t.changePct)}</div>}
       </td>
@@ -226,9 +303,9 @@ function TenantRow({ t, year }: { t: KeptTenant; year: number }) {
       </td>
       <td style={{ ...td, paddingRight: 16 }}>
         {t.support && (
-          <button type="button" className="btn sm icon-tip" aria-label="Download PDF" data-tip="Download PDF"
+          <button type="button" className="doc-chip" aria-label={`PDF for ${t.tenant || "the tenant"}`}
             onClick={() => downloadSupport([t], `${t.unitRef} ${t.tenant || "Tenant"} ${year} CAM estimate.pdf`)}>
-            <Download size={16} strokeWidth={1.75} aria-hidden />
+            <FileText size={16} strokeWidth={1.75} aria-hidden />PDF
           </button>
         )}
       </td>

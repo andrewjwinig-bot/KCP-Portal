@@ -6,15 +6,25 @@
 // row is written each time its budget draft is built — opening it on the
 // draft page, or "Refresh" on the Estimates page — from the SAME
 // `estimateRows` the draft's CAM Estimates card reads, so the two never
-// differ. `budget-estimates/<year>`, one row per property.
+// differ. ONE DOCUMENT PER PROPERTY (`budget-estimate-props/<year>-<code>`) —
+// the page rebuilds three properties at once, and one shared document written
+// read-modify-write would keep only the last; the old shared
+// `budget-estimates/<year>` doc is still read beneath them.
+//
+// LOCKED ONCE IMPORTED (owner: "they should all automatically be built and
+// live track the budgets but once i import them they should lock"): a property
+// marked imported to Skyline keeps the figures it was imported at. A later
+// build leaves its tenants alone and records only what the budget says now
+// (`live`), so the page can show any drift without moving what Skyline bills.
 
 import "server-only";
-import { getJSON, storeJSON } from "@/lib/storage";
+import { getJSON, listJSON, storeJSON } from "@/lib/storage";
 import type { BudgetDraft } from "./draft";
 import { estimateRows, skylineEstimateRows } from "./estimatesByTenant";
 import { budgetNoteIndex, plainWhy, speculative } from "./estimateWhy";
 import type { LineNotes } from "./lineNoteStore";
 import type { SkylineChargeRow } from "@/lib/cam/office/exports";
+import { tenantKey } from "./keptDrift";
 import { estimateSupportOf, type EstimateSupport } from "./estimateSupportPdf";
 
 type Money = { cam: number; ins: number; ret: number; total: number };
@@ -33,10 +43,20 @@ export type KeptTenant = {
    *  property kept before it existed (Refresh fills it). */
   support?: EstimateSupport;
 };
-export type KeptProperty = { code: string; name: string; year: number; reconYear?: number | null; at: string; tenants: KeptTenant[] };
+export type KeptProperty = {
+  code: string; name: string; year: number; reconYear?: number | null; at: string; tenants: KeptTenant[];
+  /** Imported to Skyline — the figures are frozen at these. */
+  locked?: { at: string; by: string };
+  /** On a locked property: what the budget says NOW, each tenant's monthly
+   *  total by unit, and when it was read. */
+  live?: { at: string; next: Record<string, number> };
+};
 
 const PREFIX = "budget-estimates";
+const PROP_PREFIX = "budget-estimate-props";
 type Doc = { rows: Record<string, KeptProperty> };
+const propId = (year: number, code: string) => `${year}-${code.toUpperCase()}`;
+
 
 export function keepRowsOf(draft: Pick<BudgetDraft, "tenantRevenue" | "reimbursementEstimate" | "sections" | "budgetYear"> & Partial<Pick<BudgetDraft, "propertyCode" | "propertyName">>, notes?: LineNotes): KeptTenant[] {
   const rows = estimateRows(draft.tenantRevenue ?? [], draft.reimbursementEstimate);
@@ -65,17 +85,49 @@ export function keepRowsOf(draft: Pick<BudgetDraft, "tenantRevenue" | "reimburse
 
 export async function getKeptEstimates(year: number): Promise<Record<string, KeptProperty>> {
   const doc = (await getJSON(PREFIX, String(year))) as Doc | null;
-  return doc?.rows ?? {};
+  const out: Record<string, KeptProperty> = { ...(doc?.rows ?? {}) };
+  const own = ((await listJSON(PROP_PREFIX, { fresh: true }).catch(() => [])) as KeptProperty[])
+    .filter((r) => r && r.year === year && r.code);
+  for (const r of own) out[r.code.toUpperCase()] = r;
+  return out;
+}
+
+async function keptOne(year: number, code: string): Promise<KeptProperty | null> {
+  const own = (await getJSON(PROP_PREFIX, propId(year, code), { retryOnMiss: true }).catch(() => null)) as KeptProperty | null;
+  if (own) return own;
+  const doc = (await getJSON(PREFIX, String(year)).catch(() => null)) as Doc | null;
+  return doc?.rows?.[code.toUpperCase()] ?? null;
+}
+
+/** What a later build does to a property already kept: an unlocked one takes
+ *  the fresh figures; a locked one keeps its own and records the budget's
+ *  current monthly totals beside them. Pure. */
+export function mergeKept(prior: KeptProperty | null, fresh: KeptProperty): KeptProperty {
+  if (!prior?.locked) return fresh;
+  return {
+    ...prior,
+    live: { at: fresh.at, next: Object.fromEntries(fresh.tenants.map((t) => [tenantKey(t), t.next.total])) },
+  };
 }
 
 export async function keepEstimates(draft: BudgetDraft, notes?: LineNotes): Promise<KeptProperty | null> {
   if (!draft.tenantRevenue?.length || !draft.reimbursementEstimate) return null;
-  const row: KeptProperty = {
+  const fresh: KeptProperty = {
     code: draft.propertyCode, name: draft.propertyName, year: draft.budgetYear, reconYear: draft.reimbursementEstimate?.reconYear ?? null,
     at: new Date().toISOString(), tenants: keepRowsOf(draft, notes),
   };
-  const doc = ((await getJSON(PREFIX, String(draft.budgetYear))) as Doc | null) ?? { rows: {} };
-  doc.rows = { ...(doc.rows ?? {}), [draft.propertyCode.toUpperCase()]: row };
-  await storeJSON(PREFIX, String(draft.budgetYear), doc);
+  const row = mergeKept(await keptOne(draft.budgetYear, draft.propertyCode), fresh);
+  await storeJSON(PROP_PREFIX, propId(draft.budgetYear, draft.propertyCode), row);
   return row;
+}
+
+/** Lock (imported to Skyline) or unlock a property's kept estimates. */
+export async function setLocked(year: number, code: string, lock: { at: string; by: string } | null): Promise<KeptProperty | null> {
+  const row = await keptOne(year, code);
+  if (!row) return null;
+  const next: KeptProperty = { ...row };
+  if (lock) next.locked = lock;
+  else { delete next.locked; delete next.live; }
+  await storeJSON(PROP_PREFIX, propId(year, code), next);
+  return next;
 }

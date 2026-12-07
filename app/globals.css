@@ -1411,6 +1411,9 @@ tr:hover .budget-note, .budget-note:focus-visible { opacity: 0.7; }
 /* A text link with a chevron (e.g. "Tracker ›"). */
 .text-link { display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-13); font-weight: 700; color: var(--brand); text-decoration: none; }
 .text-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* The same two, drawn on a <button> (an action rather than a link). */
+button.text-link { background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; }
+button.doc-chip { cursor: pointer; font-family: inherit; }
 /* Last row of a hairline list has no rule under it. */
 .task-row:last-child, .outbox-row:last-child { border-bottom: 0 !important; }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { FileText } from "lucide-react";
 import { CapexInfo } from "@/app/cam-recon/CapexInfo";
 
 // CAM ESTIMATES BY TENANT — the review before the estimates go into Skyline as
@@ -276,8 +276,8 @@ function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why
         {why.map((w, i) => <div key={i}><WhyText text={w} /></div>)}
       </td>
       <td style={{ ...td, paddingRight: 16 }} onClick={(ev) => ev.stopPropagation()}>
-        <button type="button" className="btn sm icon-tip" aria-label="Download PDF" data-tip="Download PDF" onClick={onPdf}>
-          <Download size={16} strokeWidth={1.75} aria-hidden />
+        <button type="button" className="doc-chip" aria-label={`PDF for ${e.tenant || "the tenant"}`} onClick={onPdf}>
+          <FileText size={16} strokeWidth={1.75} aria-hidden />PDF
         </button>
       </td>
     </tr>
@@ -436,7 +436,7 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
           {err && <div className="small" style={{ color: "var(--c-b91c1c)" }}>{err}</div>}
         </div>
         <div style={{ padding: "12px 18px", borderTop: "1px solid var(--border)", display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button type="button" className="btn sm" onClick={onDownload}><Download size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0 }} /> Download PDF for Tenant</button>
+          <button type="button" className="btn sm" onClick={onDownload}><FileText size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0 }} /> PDF for Tenant</button>
           {canOverride && e.overridden && <button type="button" className="btn sm" disabled={busy} onClick={() => submit(true)}>Back to computed</button>}
           <span style={{ flex: 1 }} />
           <button type="button" className="btn sm" onClick={onClose}>{canOverride ? "Cancel" : "Close"}</button>
