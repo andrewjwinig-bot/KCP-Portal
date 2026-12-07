@@ -4487,10 +4487,13 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   the 3-year average" wherever the line is budgeted on the average, and the
   PDF carries an "About Snow Removal" paragraph with the property's three
   years and the average (the draft line's `snowAverage`).
-  **The columns are <recon year> Actual / mo ·
-  <year−1> Est. / mo · <year> Est. / mo** (owner: the reconciled actual beside
-  the estimates shows the catch-up, so the why no longer says "this year's
-  estimate was below what 2025 cost"); the same three on the Estimates page. A row opens the tenant (everyone): the sentence, today / recon / the
+  **The columns are just "25*" · "26" · "27"** (owner: "we know thats its
+  monthly"), a footnote under the table — "A month. * 2025 is the reconciled
+  actual; 2026 and 2027 are estimates." — and a PDF icon in the LAST column of
+  every row (the property band too, on the Estimates page). The reconciled
+  actual beside the estimates shows the catch-up, so the why no longer says
+  "this year's estimate was below what 2025 cost"; the same three on the
+  Estimates page. A row opens the tenant (everyone): the sentence, today / recon / the
   year by CAM-INS-RET, and the expense-by-expense breakdown with each line's
   note; Drew / Alison / admin set an estimate by hand there. The recovery
   review banner stays, one line per group. Pinned by `estimateWhy.test.ts`.

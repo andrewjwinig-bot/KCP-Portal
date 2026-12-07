@@ -155,16 +155,17 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
             <tr>
               <th style={{ ...th, textAlign: "left", paddingLeft: 16 }}>Tenant</th>
               {showPrs && PARTS.map((p) => <th key={p} style={th}>{LABEL[p]} PRS</th>)}
-              {ry != null && <th style={th}>{ry} Actual / mo</th>}
-              <th style={th}>{year - 1} Est. / mo</th>
-              <th style={th}>{year} Est. / mo</th>
+              {ry != null && <th style={th}>{String(ry).slice(2)}*</th>}
+              <th style={th}>{String(year - 1).slice(2)}</th>
+              <th style={th}>{String(year).slice(2)}</th>
               <th style={th}>Change</th>
-              <th style={{ ...th, textAlign: "left", paddingRight: 16 }}>Why</th>
+              <th style={{ ...th, textAlign: "left" }}>Why</th>
+              <th style={{ ...th, width: 1, paddingRight: 16 }} aria-label="PDF" />
             </tr>
           </thead>
           <tbody>
             {listed.map((e) => (
-              <Row key={e.unitRef + e.tenant} e={e} why={why(e)} year={year} ry={ry} showPrs={showPrs} onOpen={() => setOpen(e)} />
+              <Row key={e.unitRef + e.tenant} e={e} why={why(e)} year={year} ry={ry} showPrs={showPrs} onOpen={() => setOpen(e)} onPdf={() => downloadSupport([e])} />
             ))}
             <tr style={{ fontWeight: 800 }}>
               <td style={{ ...td, textAlign: "left", paddingLeft: 16, borderTop: DIVIDE }}>Total</td>
@@ -174,10 +175,16 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
               <td style={{ ...td, borderTop: DIVIDE }}>{money0(tot.next.total)}</td>
               <td style={{ ...td, borderTop: DIVIDE, color: tone(tot.change) }}>{signed(tot.change)}</td>
               <td style={{ ...td, borderTop: DIVIDE }} />
+              <td style={{ ...td, borderTop: DIVIDE }} />
             </tr>
           </tbody>
         </table>
       </div>
+      {ry != null && (
+        <div className="muted" style={{ padding: "8px 16px 12px", fontSize: "var(--fs-12)" }}>
+          A month. * {ry} is the reconciled actual; {year - 1} and {year} are estimates.
+        </div>
+      )}
 
       {open && (
         <OverrideModal e={open} why={why(open)} year={year} ry={ry} propertyCode={propertyCode} queued={queued} canOverride={canOverride} notes={noteIndex}
@@ -243,7 +250,7 @@ function PrsTotal({ rows, part }: { rows: EstimateRow[]; part: EstimatePart }) {
   );
 }
 
-function Row({ e, why, year, ry, showPrs, onOpen }: { e: EstimateRow; why: string[]; year: number; ry: number | null; showPrs?: boolean; onOpen: () => void }) {
+function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why: string[]; year: number; ry: number | null; showPrs?: boolean; onOpen: () => void; onPdf: () => void }) {
   const split = (x: EstimateRow["next"] | null) => x ? (["cam", "ins", "ret"] as const).filter((p) => Math.abs(x[p]) >= 0.5)
     .map((p) => ({ label: LABEL[p], value: money0(x[p]) })) : [];
   const atRecon = (["cam", "ins", "ret"] as const).filter((p) => e.annual?.[p]);
@@ -265,8 +272,13 @@ function Row({ e, why, year, ry, showPrs, onOpen }: { e: EstimateRow; why: strin
       <td style={{ ...td, fontWeight: 700, color: tone(e.change) }}>
         {signed(e.change)}{e.changePct != null && Math.abs(e.change) >= 0.5 && <div style={{ fontSize: "var(--fs-12)", fontWeight: 600 }}>{pctS(e.changePct)}</div>}
       </td>
-      <td style={{ ...td, textAlign: "left", whiteSpace: "normal", minWidth: 260, paddingRight: 16, fontSize: "var(--fs-13-5)", lineHeight: 1.4 }}>
+      <td style={{ ...td, textAlign: "left", whiteSpace: "normal", minWidth: 260, fontSize: "var(--fs-13-5)", lineHeight: 1.4 }}>
         {why.map((w, i) => <div key={i}><WhyText text={w} /></div>)}
+      </td>
+      <td style={{ ...td, paddingRight: 16 }} onClick={(ev) => ev.stopPropagation()}>
+        <button type="button" className="btn sm icon-tip" aria-label="PDF for tenant" data-tip="PDF for tenant" onClick={onPdf}>
+          <FileDown size={16} strokeWidth={1.75} aria-hidden />
+        </button>
       </td>
     </tr>
   );
