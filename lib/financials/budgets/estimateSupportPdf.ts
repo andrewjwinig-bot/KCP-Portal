@@ -71,12 +71,27 @@ export function estimateSupportOf(e: EstimateRow, o: {
  *  expansion" → "— new parking lot expansion"; a bare "includes $25,000 Big
  *  Projects in Jul" goes. Idempotent, so it also cleans a kept support. */
 export function tenantWhy(s: string): string {
-  return s
+  let t = s
     .replace(/\s*\([+−-]?\$[\d,]+\/mo\)/g, "")
     .replace(/(?:;\s*|\s*—\s*)includes \$.*?(?=\.?$)/, "")
-    .replace(/\$[\d,]+ [^:;—$]+?: /g, "")
-    .replace(/left out of ('\d{2}|this year's) estimate/, "not in the $1 estimate")
-    .replace(/not in the this year's estimate/, "not in this year's estimate");
+    .replace(/\$[\d,]+ [^:;—$]+?: /g, "");
+  // Snow was never forgotten — it is now in the monthly estimate (owner: "it
+  // makes it seem like we forgot it").
+  const snow = /(left out of|not in the) ('\d{2} |this year's )?estimate(; now included at the 3-year average)?/;
+  if (snow.test(t)) return t.replace(snow, (_m, _a, _b, avg) => `now included in the monthly estimate${avg ? " at the 3-year average" : ""}`);
+  // A budget note is an allowance, not a promise (owner: "say budgeted or
+  // planned … so that we arent like promising these things to tenants"):
+  // the last "— <note>" on an expense line reads "budgeted for <note>".
+  const head = t.split(" — ")[0];
+  const at = t.lastIndexOf(" — ");
+  if (at > 0 && !/\$/.test(head) && head.length <= 60) {
+    const note = t.slice(at + 3);
+    if (!/^(now included|new capital amortization|billed|was in|budgeted for)/i.test(note)) {
+      const lower = /^[A-Z][a-z]/.test(note) ? note[0].toLowerCase() + note.slice(1) : note;
+      t = `${t.slice(0, at)} — budgeted for ${lower}`;
+    }
+  }
+  return t;
 }
 
 /** The standing word on snow (owner, 12/2026: "snow is now being added into
@@ -90,8 +105,8 @@ function snowText(e: EstimateRow, year: number, rows: ReturnType<typeof breakdow
   const yrs = avg?.years?.length
     ? ` — ${avg.years.map((y) => `${y.year} ${m(y.total)}${y.from === "reprojection" ? " (projected)" : ""}`).join(" · ")}, an average of ${m(avg.average)} a year for the property`
     : "";
-  const leftOut = e.method?.kind === "retail" ? `Snow removal was not included in the ${year - 1} estimates. ` : "";
-  return `${leftOut}Starting in ${year} it is part of your monthly estimate, budgeted at the property's trailing three-year average${yrs}, so one heavy or light winter does not swing your estimate.`;
+  // Never "was not included" (owner: it reads as if we forgot it).
+  return `Starting in ${year}, snow removal is included in your monthly CAM estimate, budgeted at the property's trailing three-year average${yrs}, so one heavy or light winter does not swing your estimate.`;
 }
 
 const PAGE_W = 612, PAGE_H = 792;
@@ -148,7 +163,7 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
   const tiles: [string, string, string][] = [
     [`${d.reconYear ?? "Last"} actual`, total.recon != null ? `${usd(total.recon)}/mo` : "–", d.reconYear ? `${d.reconYear} reconciliation` : "No reconciliation on file"],
     [`${d.year - 1} estimate`, total.now != null ? `${usd(total.now)}/mo` : "–", "Billed today"],
-    [`${d.year} estimate`, `${usd(total.next)}/mo`, "Billed monthly from January"],
+    [`${d.year} estimate`, `${usd(total.next)}/mo`, "Starts with your January statement"],
   ];
   const tw = (W - 2 * 12) / 3;
   tiles.forEach(([label, value, sub], i) => {
@@ -193,7 +208,7 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
   const cats = d.history.filter((h) => !h.bold);
   if (cats.length) {
     bar("At a glance · a month");
-    const H = 72, top = y + 38, base = top + H;
+    const H = 62, top = y + 36, base = top + H;
     const series: { label: string; color: number[]; of: (h: SupportHistory) => number | null }[] = [
       { label: `${d.reconYear ?? "Last"} actual`, color: [190, 196, 204], of: (h) => h.recon },
       { label: `${d.year - 1} estimate`, color: [132, 166, 196], of: (h) => h.now },
@@ -228,7 +243,7 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
 
   // Why it moved.
   if (d.why.length) {
-    bar(`What goes into the ${d.year} estimate`);
+    bar(`Main changes in ${d.year}`);
     y += 8;
     ink(INK); font("normal", 10);
     for (const w of d.why.map(tenantWhy)) {
@@ -254,10 +269,12 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
 
   // These are estimates — the reconciliation decides what is owed (owner:
   // "they owe what they owe either way"). Said plainly, in its own box.
-  const est = `These are estimates, not final charges. Your monthly payments estimate your share of the property's ${d.year} `
+  const est = `These replace your current estimates starting with your January ${d.year} statement. They are estimates, not `
+    + `final charges: your monthly payments estimate your share of the property's ${d.year} `
     + `recoverable expenses under your lease, billed in whole $5 amounts. After the year ends they are reconciled to the actual `
     + `expenses as usual — a credit if your payments came to more than your share, a bill for the difference if less. A higher or `
-    + `lower estimate changes when you pay, not what you owe: you always owe your share of the actual costs.`;
+    + `lower estimate changes when you pay, not what you owe: you always owe your share of the actual costs. Items noted above `
+    + `are budget allowances, not commitments to perform any work.`;
   font("normal", 9);
   const el = doc.splitTextToSize(est, W - 20);
   const eh = 22 + el.length * 11 + 6;

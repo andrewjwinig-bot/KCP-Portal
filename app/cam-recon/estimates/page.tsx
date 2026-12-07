@@ -103,15 +103,15 @@ export default function CamEstimatesPage() {
     return () => { live = false; };
   }, [year, refresh]);
   const updating = !!progress;
-  const [confirmLock, setConfirmLock] = useState(false);
   const [lockBusy, setLockBusy] = useState(false);
-  /** Mark properties imported to Skyline (their figures freeze), or reopen one. */
-  const setLock = async (codes: string[], action: "lock" | "unlock") => {
+  /** Record what a master import carried ("exported" — the rent roll that
+   *  bills it locks the property), or reopen a locked one ("unlock"). */
+  const setLock = async (codes: string[], action: "exported" | "unlock") => {
+    if (!codes.length) return;
     setLockBusy(true);
     const r = await fetch("/api/cam-recon/estimates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ year, action, codes }) })
       .then(async (x) => ({ ok: x.ok, j: await x.json().catch(() => ({})) })).catch(() => ({ ok: false, j: { error: "Couldn't reach the server." } }));
     setLockBusy(false);
-    setConfirmLock(false);
     if (!r.ok) { setErrors([r.j?.error ?? "Couldn't save."]); return; }
     setProps((ps) => ps?.map((p) => (r.j.kept?.[p.code] ? { ...p, kept: r.j.kept[p.code] } : p)) ?? ps);
   };
@@ -125,8 +125,13 @@ export default function CamEstimatesPage() {
   const oldest = ready.map((p) => p.kept!.at).sort()[0];
   const now = sum(tenants, "now"), next = sum(tenants, "next");
   const withSupport = tenants.filter((t) => t.support);
-  const toLock = ready.filter((p) => !p.kept!.locked);
-  const lockedCount = ready.length - toLock.length;
+  const unlocked = ready.filter((p) => !p.kept!.locked);
+  const lockedCount = ready.length - unlocked.length;
+  /** Download the master import and remember what it carried. */
+  const exportImport = async (file: () => Promise<BlobPart> | BlobPart, name: string, type: string) => {
+    save(await file(), name, type);
+    await setLock(unlocked.map((p) => p.code), "exported");
+  };
 
   if (!props) return <main><LoadingState status="Loading estimates" /></main>;
 
@@ -135,7 +140,7 @@ export default function CamEstimatesPage() {
     <main style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <PageHeader
         title="CAM / RET Estimates"
-        info={<>Every office building and shopping centre&rsquo;s monthly CAM, insurance and tax estimate per tenant: {year - 1} is what each tenant is billed today, {year} is its budget&rsquo;s. Export builds ONE Skyline charge import for every property shown — no header row, vacant suites, assumed lease-ups and $0 lines left off, effective 1/1/{year}. Figures follow each property&rsquo;s budget draft (rebuilt every time this page opens) until you lock them as imported to Skyline; a locked property keeps the figures it was imported at and shows any change in the budget since.</>}
+        info={<>Every office building and shopping centre&rsquo;s monthly CAM, insurance and tax estimate per tenant: {year - 1} is what each tenant is billed today, {year} is its budget&rsquo;s. Export builds ONE Skyline charge import for every property shown — no header row, vacant suites, assumed lease-ups and $0 lines left off, effective 1/1/{year}. Figures follow each property&rsquo;s budget draft (rebuilt every time this page opens) until they are imported: once a {year} rent roll bills the CAM and RET the master import carried, that property LOCKS at the imported figures, and any later budget change shows beside them.</>}
         pickers={
           <HeaderSelect value={book} onChange={setBook} displayLabel={book === "all" ? "All Properties" : book} ariaLabel="Properties">
             <option value="all">All Properties</option>
@@ -144,25 +149,20 @@ export default function CamEstimatesPage() {
         }
         actions={<>
           <DownloadMenu label="Export" disabled={!rows.length || updating} items={[
-            { label: "Tenant backup (PDF)", description: "Every tenant: 3-year history, what goes into the estimate, the notes",
+            { label: "Tenant backup (PDF)", description: "Every tenant: 3-year history and the main changes",
               onClick: () => downloadSupport(withSupport, `${scope} ${year} CAM Estimates - Tenant Backup.pdf`) },
             { label: "Master Skyline import (.xlsx)", description: `${rows.length} charges · ${ready.length} properties · effective 1/1/${year}`,
-              onClick: async () => save(await masterXlsx(rows), `${scope} ${year} CAM Estimates - Skyline Import.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") },
+              onClick: () => exportImport(() => masterXlsx(rows), `${scope} ${year} CAM Estimates - Skyline Import.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") },
             { label: "Master Skyline import (.csv)", description: "The same rows as CSV",
-              onClick: () => save(masterCsv(rows), `${scope} ${year} CAM Estimates - Skyline Import.csv`, "text/csv;charset=utf-8") },
+              onClick: () => exportImport(() => masterCsv(rows), `${scope} ${year} CAM Estimates - Skyline Import.csv`, "text/csv;charset=utf-8") },
           ]} />
-          {toLock.length > 0 && (
-            <button type="button" className="btn primary" disabled={updating || lockBusy} onClick={() => setConfirmLock(true)}>
-              <Lock size={16} strokeWidth={1.75} aria-hidden /> Lock as Imported
-            </button>
-          )}
         </>}
         meta={updating
           ? <span className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
               <span className="spin-dot" aria-hidden /> Updating from the budgets · {progress!.done} of {progress!.total}
             </span>
           : <MetaLine at={oldest ?? null} label="From the budgets">
-              {lockedCount > 0 && <> · {lockedCount} of {ready.length} locked as imported</>}
+              {lockedCount > 0 && <> · {lockedCount} of {ready.length} imported to Skyline</>}
               {missing.length ? <> · {missing.length} without a budget</> : null}
             </MetaLine>}
       >
@@ -177,18 +177,6 @@ export default function CamEstimatesPage() {
       <StatusBanner tone="warning" icon="clock" title={`Before importing: stop each tenant's ${year - 1} CAM, INS and RET charges in Skyline`}>
         End them 12/31/{year - 1}, then import the master file — otherwise {year} bills on top of {year - 1}.
       </StatusBanner>
-
-      {confirmLock && (
-        <StatusBanner tone="warning" icon="info" title={`Lock ${toLock.length} ${toLock.length === 1 ? "property" : "properties"} as imported to Skyline?`}
-          actions={<>
-            <button type="button" className="btn" disabled={lockBusy} onClick={() => setConfirmLock(false)}>Cancel</button>
-            <button type="button" className="btn primary" disabled={lockBusy} onClick={() => setLock(toLock.map((p) => p.code), "lock")}>
-              {lockBusy ? "Locking…" : `Lock ${toLock.length}`}
-            </button>
-          </>}>
-          {toLock.map((p) => p.code).join(", ")} — their {year} estimates stop following the budget and stay at today&rsquo;s figures. Any later budget change shows beside them.
-        </StatusBanner>
-      )}
 
       {errors.length > 0 && (
         <StatusBanner tone="danger" title="Some properties couldn't be built">{errors.join(" · ")}</StatusBanner>
@@ -232,13 +220,18 @@ export default function CamEstimatesPage() {
                         {p.kept.locked
                           ? <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                               <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "var(--text)", fontWeight: 600 }}>
-                                <Lock size={16} strokeWidth={1.75} aria-hidden /> Imported {when(p.kept.locked.at)} by {titleName(p.kept.locked.by)}
+                                <Lock size={16} strokeWidth={1.75} aria-hidden /> Imported to Skyline{p.kept.locked.seen ? ` · seen on the ${p.kept.locked.seen}` : ""}
                               </span>
                               {(() => { const n = ts.filter((t) => liveDrift(p.kept!, t) != null).length;
                                 return n ? <span style={{ color: "var(--c-b45309)" }}>· budget changed for {n}</span> : null; })()}
                               <button type="button" className="text-link" disabled={lockBusy} onClick={() => setLock([p.code], "unlock")}>Unlock</button>
                             </span>
-                          : pending.has(p.code) ? "Updating…" : `Following the budget · ${when(p.kept.at)}`}
+                          : pending.has(p.code) ? "Updating…"
+                          : p.kept.exported
+                            ? (() => { const moved = changedSinceExport(p.kept!);
+                                return <span>Exported {when(p.kept.exported.at)} by {titleName(p.kept.exported.by)} · locks when the {year} rent roll bills it
+                                  {moved > 0 && <span style={{ color: "var(--c-b45309)" }}> · budget changed for {moved} since — export again</span>}</span>; })()
+                            : `Following the budget · ${when(p.kept.at)}`}
                       </td>
                       <td style={{ ...td, paddingRight: 16, whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
                         {ts.some((t) => t.support) && (
@@ -274,6 +267,13 @@ export default function CamEstimatesPage() {
       </section>
     </main>
   );
+}
+
+/** Tenants whose estimate the budget has moved since the master import was
+ *  downloaded — that file no longer matches, so it should be exported again. */
+function changedSinceExport(p: KeptProperty): number {
+  const was = new Map((p.exported?.tenants ?? []).map((t) => [`${t.unitRef}|${t.tenant}`, t.next.total]));
+  return p.tenants.filter((t) => { const w = was.get(`${t.unitRef}|${t.tenant}`); return w == null || Math.abs(w - t.next.total) >= 1; }).length;
 }
 
 function TenantRow({ t, year, drift }: { t: KeptTenant; year: number; drift: number | null }) {

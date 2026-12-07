@@ -26,11 +26,13 @@ const snowAverage = { years: [{ year: 2024, total: 44_290 }, { year: 2025, total
 describe("the Why, as a tenant reads it — increases downplayed", () => {
   it("drops the monthly increase and our budget's figures, keeps the note", () => {
     expect(tenantWhy("Parking Lot Maintenance (+$377/mo) — $25,000 Big Projects in Jul: new parking lot expansion."))
-      .toBe("Parking Lot Maintenance — new parking lot expansion.");
+      .toBe("Parking Lot Maintenance — budgeted for new parking lot expansion.");
     expect(tenantWhy("Parking Lot Maintenance (+$377/mo) — includes $25,000 Big Projects in Jul.")).toBe("Parking Lot Maintenance.");
-    expect(tenantWhy("Landscaping (+$40/mo) — new contract; includes $5,000 Big Projects in Apr.")).toBe("Landscaping — new contract.");
+    expect(tenantWhy("Landscaping (+$40/mo) — new contract; includes $5,000 Big Projects in Apr.")).toBe("Landscaping — budgeted for new contract.");
+    expect(tenantWhy("Cap Ex Amortization (2021 Project) (+$300/mo) — new capital amortization, billed '21–'31.")).toBe("Cap Ex Amortization (2021 Project) — new capital amortization, billed '21–'31.");
     expect(tenantWhy("Electric (Common) (+$14/mo).")).toBe("Electric (Common).");
-    expect(tenantWhy("Snow Removal (+$179/mo) — left out of '26 estimate.")).toBe("Snow Removal — not in the '26 estimate.");
+    expect(tenantWhy("Snow Removal (+$179/mo) — left out of '26 estimate.")).toBe("Snow Removal — now included in the monthly estimate.");
+    expect(tenantWhy("Snow Removal — not in the '26 estimate; now included at the 3-year average.")).toBe("Snow Removal — now included in the monthly estimate at the 3-year average.");
     const once = tenantWhy("Parking Lot Maintenance (+$377/mo) — $25,000 Big Projects in Jul: new parking lot expansion.");
     expect(tenantWhy(once)).toBe(once);
   });
@@ -55,14 +57,14 @@ describe("a tenant's CAM estimate backup", () => {
   });
 
   it("says why, in the card's own words — and gives away no budget line by line", () => {
-    expect(d.why[0]).toBe("Snow Removal — not in the '26 estimate; now included at the 3-year average.");
-    expect(d.why.some((w) => /New parking lot expansion/i.test(w))).toBe(true);
+    expect(d.why[0]).toBe("Snow Removal — now included in the monthly estimate at the 3-year average.");
+    expect(d.why).toContain("Parking Lot Maintenance — budgeted for new parking lot expansion.");
     expect(Object.keys(d)).not.toContain("lines");
     expect(JSON.stringify(d)).not.toContain("56000");
   });
 
   it("explains snow once, with the years behind the average", () => {
-    expect(d.snow).toBe("Snow removal was not included in the 2026 estimates. Starting in 2027 it is part of your monthly estimate, budgeted at the property's trailing three-year average — 2024 $44,290 · 2025 $47,294 · 2026 $22,900 (projected), an average of $38,161 a year for the property, so one heavy or light winter does not swing your estimate.");
+    expect(d.snow).toBe("Starting in 2027, snow removal is included in your monthly CAM estimate, budgeted at the property's trailing three-year average — 2024 $44,290 · 2025 $47,294 · 2026 $22,900 (projected), an average of $38,161 a year for the property, so one heavy or light winter does not swing your estimate.");
   });
 
   it("renders, one tenant or several", async () => {
