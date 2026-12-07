@@ -34,7 +34,7 @@ export async function getExpenseInputs(budgetYear: number, propertyCode: string)
   const seed = assessedTaxInput(budgetYear, propertyCode);
   if (seed) {
     const stored = doc.ret;
-    doc.ret = stored && isDeliberateOverride(stored) ? withSeedComparison(stored, seed) : seed;
+    doc.ret = stored && isDeliberateOverride(stored, seed) ? withSeedComparison(stored, seed) : seed;
   }
   return doc;
 }

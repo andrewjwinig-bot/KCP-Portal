@@ -136,13 +136,28 @@ describe("the 2027 appeal decisions (Bucks Board of Assessment Appeals, 12/2/26)
     for (const [code, [was, now]] of Object.entries(APPEALS)) {
       const p = input(code).source!.parcels![0];
       expect([p.prior, p.assessed]).toEqual([was, now]);
-      expect(p.from).toMatch(/Reduced on appeal/);
+      expect(p.from).toMatch(/^2027 reassessment — reduced on appeal/);
     }
+  });
+  it("cites the 2027 reassessments as the source", () => {
+    for (const code of ["3610", "3620", "4060", "4080", "0900"]) {
+      const src = input(code).source!;
+      expect(src.pill).toBe("2027 reassessment");
+      expect(src.title).toMatch(/2027 reassessments/);
+    }
+    expect(input("3640").source!.pill).toBe("Per county");
+  });
+  it("a tax stored before the reassessments gives way to them; one typed after stands", () => {
+    const seed = input("3610");
+    expect(isDeliberateOverride({ annual: 40_598, at: "2026-11-15T12:00:00Z" }, seed)).toBe(false);
+    expect(isDeliberateOverride({ annual: 39_000, at: "2026-12-08T12:00:00Z" }, seed)).toBe(true);
+    // A property they did not decide keeps the old cutoff.
+    expect(isDeliberateOverride({ annual: 50_000, at: "2026-11-15T12:00:00Z" }, input("3640"))).toBe(true);
   });
   it("Building 8: the building reduced, its lot denied and unchanged", () => {
     const ps = input("4080").source!.parcels!;
     expect(ps.map((p) => [p.prior, p.assessed])).toEqual([[649_000, 616_000], [45_080, 45_080]]);
-    expect(ps[1].from).toMatch(/Appeal denied/);
+    expect(ps[1].from).toMatch(/^2027 reassessment — appeal denied/);
   });
 });
 

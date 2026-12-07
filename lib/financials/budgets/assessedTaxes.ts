@@ -173,6 +173,9 @@ export type Parcel = {
   /** Reassessed after the city's certified value — on appeal. Overrides the
    *  open data, which still carries the old value; says what it came from. */
   reassessed?: string;
+  /** Decided by the 2027 reassessments (the Bucks appeal decisions of
+   *  12/2/26) — that, not the county's parcel record, is the source. */
+  reassessed2027?: boolean;
 };
 
 export type AssessedTax = { code: string; year: number; jurisdiction: Jurisdiction; parcels: Parcel[] };
@@ -183,9 +186,11 @@ const same = (n: number) => ({ assessed: n, prior: n });
  *  decisions of 12/2/26, effective 1/1/2027 (owner sent the notices 12/7/26).
  *  The county's parcel records will catch up; the decision is the value. */
 const appeal = (present: number, next: number) => ({
-  assessed: next, prior: present,
-  reassessed: `Reduced on appeal (Board of Assessment Appeals, 12/2/26) — ${present.toLocaleString("en-US")} → ${next.toLocaleString("en-US")}, effective 1/1/2027`,
+  assessed: next, prior: present, reassessed2027: true,
+  reassessed: `2027 reassessment — reduced on appeal, ${present.toLocaleString("en-US")} → ${next.toLocaleString("en-US")}, effective 1/1/2027 (Board of Assessment Appeals, 12/2/26)`,
 });
+/** The 2027 reassessments: the source named on a property they decided. */
+const REASSESSMENTS_2027 = "Bucks County Board of Assessment Appeals — 2027 reassessments (decisions of 12/2/26, effective 1/1/2027); rates per the 2026 RET reassessment schedule";
 
 export const ASSESSED_TAXES: AssessedTax[] = [
   // ── Philadelphia ──
@@ -226,7 +231,7 @@ export const ASSESSED_TAXES: AssessedTax[] = [
   // Building 8 is two parcels — the 2026 budget carried both.
   T("4080", BENSALEM, [
     { number: "02-001-002", label: "Building 8", address: "8 Neshaminy Interplex Cir", ...appeal(649_000, 616_000), recoverable: true },
-    { number: "02-001-002-015", label: "Building 8 lot", address: "Interplex Dr", ...same(45_080), recoverable: true, reassessed: "Appeal denied (Board of Assessment Appeals, 12/2/26) — unchanged at $45,080 for 2027" },
+    { number: "02-001-002-015", label: "Building 8 lot", address: "Interplex Dr", ...same(45_080), recoverable: true, reassessed2027: true, reassessed: "2027 reassessment — appeal denied, unchanged at 45,080 (Board of Assessment Appeals, 12/2/26)" },
   ]),
   // Kor Center A, B and C are ONE parcel; the 2026 budget split it 33/28/39.
   T("40A0", BENSALEM, [{ number: "02-001-002-005", label: "Kor Center (33%)", address: "2 Interplex Dr", ...same(269_560), share: 0.33, recoverable: true, schedule: true }]),
@@ -328,6 +333,10 @@ export function assessedTaxInput(year: number, code: string): ExpenseInput | nul
   const total = months.reduce((s, v) => s + v, 0);
   const many = a.parcels.length > 1;
   const off = a.parcels.filter((p) => !p.recoverable);
+  // A property the 2027 reassessments decided cites them, not the county's
+  // parcel record (which lags the decision).
+  const r27 = a.parcels.some((p) => p.reassessed2027);
+  const sourceTitle = r27 ? REASSESSMENTS_2027 : j.source;
   const offBudget = off.reduce((s, p) => s + parcelTax(p, j), 0);
   const offBasis = off.reduce((s, p) => s + parcelTaxNow(p, j), 0);
   const assumed = j.bills.some((b) => b.levies.some((l) => !l.adopted));
@@ -389,12 +398,12 @@ export function assessedTaxInput(year: number, code: string): ExpenseInput | nul
     : [];
   return {
     months,
-    note: `${a.parcels.map((p) => `${many ? `${p.label} ` : ""}${p.assessed != null ? usd(p.assessed * (p.share ?? 1)) : "no value"}`).join("; ")} — ${j.bills.map((b) => `${b.label} ${usd(months[b.dueMonth - 1])} (${MONTHS[b.dueMonth - 1]})`).join(", ")}${off.length ? `; ${off.map((p) => p.label).join(", ")} not in CAM` : ""}${assumed ? `; rates not yet adopted for ${a.year} carried +${RET_DEFAULT_GROWTH_PCT}%` : ""} (${j.source})`,
-    by: j.county === "Philadelphia" ? "City assessment" : "County assessment",
+    note: `${a.parcels.map((p) => `${many ? `${p.label} ` : ""}${p.assessed != null ? usd(p.assessed * (p.share ?? 1)) : "no value"}`).join("; ")} — ${j.bills.map((b) => `${b.label} ${usd(months[b.dueMonth - 1])} (${MONTHS[b.dueMonth - 1]})`).join(", ")}${off.length ? `; ${off.map((p) => p.label).join(", ")} not in CAM` : ""}${assumed ? `; rates not yet adopted for ${a.year} carried +${RET_DEFAULT_GROWTH_PCT}%` : ""} (${sourceTitle})`,
+    by: r27 ? "2027 reassessment" : j.county === "Philadelphia" ? "City assessment" : "County assessment",
     ...(off.length ? { nonRecoverable: { budget: offBudget, basis: offBasis, label: off.map((p) => p.label).join(", ") } } : {}),
     source: {
-      pill: j.pill,
-      title: j.source,
+      pill: r27 ? "2027 reassessment" : j.pill,
+      title: sourceTitle,
       rows,
       total: { label: `${a.year} real estate tax${many ? `, ${a.parcels.length} parcels` : ""}`, value: usd(total) },
       method,
@@ -417,14 +426,21 @@ export function assessedTaxInput(year: number, code: string): ExpenseInput | nul
  *  "this year + 3%" and is superseded; one stored after is a deliberate
  *  override of the computed figure. */
 export const COMPUTED_TAX_SINCE = "2026-09-28T19:00:00Z";
+/** When the 2027 reassessments (Bucks appeal decisions of 12/2/26) were keyed.
+ *  On a property they decided, a figure stored before this is superseded. */
+export const REASSESSED_2027_SINCE = "2026-12-07T17:30:00Z";
 
 const sumOf = (m: number[]) => m.reduce((a, b) => a + (b || 0), 0);
 
 /** A stored tax that should stand over the computed one: typed after the
  *  computation shipped, and not $0 (no taxed property owes nothing). */
-export function isDeliberateOverride(stored: ExpenseInput): boolean {
+export function isDeliberateOverride(stored: ExpenseInput, seed?: ExpenseInput | null): boolean {
   const total = stored.months?.length === 12 ? sumOf(stored.months) : stored.annual ?? 0;
-  return !!stored.at && stored.at >= COMPUTED_TAX_SINCE && Math.abs(total) >= 1;
+  // A figure typed (or accepted) before the 2027 reassessments was keyed
+  // against the OLD value — the reassessment supersedes it, as the computed
+  // tax superseded "this year + 3%".
+  const since = seed?.source?.pill === "2027 reassessment" ? REASSESSED_2027_SINCE : COMPUTED_TAX_SINCE;
+  return !!stored.at && stored.at >= since && Math.abs(total) >= 1;
 }
 
 /** A deliberate override, labelled. If it IS the computed figure (typed to
