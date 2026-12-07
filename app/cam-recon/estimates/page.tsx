@@ -11,7 +11,7 @@
 
 import WhyText from "@/app/components/WhyText";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, FileDown, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/app/components/PageHeader";
 import { HeaderSelect } from "@/app/components/HeaderSelect";
 import { MetaLine } from "@/app/components/LastImported";
@@ -173,8 +173,8 @@ export default function CamEstimatesPage() {
                       <td style={tdL} className="muted">Updated {when(p.kept.at)}</td>
                       <td style={{ ...td, paddingRight: 16, whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
                         {ts.some((t) => t.support)
-                          ? <button type="button" className="btn sm icon-tip" aria-label="PDF for every tenant" data-tip="PDF for every tenant" onClick={() => downloadSupport(ts, `${p.code} ${year} CAM Estimates - Tenant Backup.pdf`)}>
-                              <FileDown size={16} strokeWidth={1.75} aria-hidden />
+                          ? <button type="button" className="btn sm icon-tip" aria-label="Download PDF for every tenant" data-tip="Download PDF for every tenant" onClick={() => downloadSupport(ts, `${p.code} ${year} CAM Estimates - Tenant Backup.pdf`)}>
+                              <Download size={16} strokeWidth={1.75} aria-hidden />
                             </button>
                           : ts.length > 0 && <button type="button" className="btn sm" disabled={!!busy} onClick={() => refresh([p.code])}>Refresh for PDFs</button>}
                       </td>
@@ -226,9 +226,9 @@ function TenantRow({ t, year }: { t: KeptTenant; year: number }) {
       </td>
       <td style={{ ...td, paddingRight: 16 }}>
         {t.support && (
-          <button type="button" className="btn sm icon-tip" aria-label="PDF for tenant" data-tip="PDF for tenant"
+          <button type="button" className="btn sm icon-tip" aria-label="Download PDF" data-tip="Download PDF"
             onClick={() => downloadSupport([t], `${t.unitRef} ${t.tenant || "Tenant"} ${year} CAM estimate.pdf`)}>
-            <FileDown size={16} strokeWidth={1.75} aria-hidden />
+            <Download size={16} strokeWidth={1.75} aria-hidden />
           </button>
         )}
       </td>
