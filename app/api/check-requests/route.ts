@@ -3,7 +3,7 @@
 // Requests page (SENSITIVE_API_PREFIXES).
 
 import { NextResponse } from "next/server";
-import { budgetUser } from "@/lib/financials/budgets/currentUser";
+import { budgetUser, actingAsUser } from "@/lib/financials/budgets/currentUser";
 import { titleCase } from "@/lib/email/portalEmail";
 import { USERS, READ_ONLY_USERS } from "@/lib/users";
 import { submitterFullName } from "@/lib/checkRequests/initials";
@@ -45,13 +45,18 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const myId = await budgetUser().catch(() => null);
-  const me = myId ? submitterFullName(titleCase(USERS[myId]?.label ?? myId)) : null;
+  // Stamped as the profile being viewed: Drew switched to Randy submits as
+  // Randy ("RL", Randy Lee). What is ALLOWED stays the signed-in user's.
+  const asId = (await actingAsUser().catch(() => null)) ?? myId;
+  const nameOf = (id: string) => submitterFullName(titleCase(USERS[id as keyof typeof USERS]?.label ?? id));
+  const me = asId ? nameOf(asId) : null;
+  const signedInName = myId ? nameOf(myId) : null;
   const prior = typeof body.id === "string" && body.id ? await requests.get(body.id) : null;
 
   // A request goes to AvidXchange when it is saved; approval happens in Avid.
   // `action: "send"` retries one that did not get there.
   // A read-only login (Randy) submits his own requests — never someone else's.
-  if (prior && myId && READ_ONLY_USERS.has(myId) && prior.preparedBy !== me) {
+  if (prior && myId && READ_ONLY_USERS.has(myId) && prior.preparedBy !== signedInName) {
     return NextResponse.json({ error: "You can change and send only the check requests you submitted." }, { status: 403 });
   }
   if (prior && statusOf(prior) !== "pending") {
@@ -113,7 +118,7 @@ export async function POST(req: Request) {
   const sent = await sendToAvid(r, me);
   const res = sent.res;
   // Randy's requests are copied to Marie (owner, 12/2026), once each.
-  const request = myId && NOTIFY_MARIE_FOR.has(myId) && me
+  const request = asId && NOTIFY_MARIE_FOR.has(asId) && me
     ? await notifyMarie(sent.request, me, statusOf(sent.request) === "sent").catch(() => sent.request)
     : sent.request;
   return NextResponse.json({ request, avid: { sent: statusOf(request) === "sent", mailConfigured: res.mailConfigured, inProgress: !!res.inProgress } });

@@ -22,5 +22,21 @@ describe("submitterFullName", () => {
     expect(submitterFullName("MARIE")).toBe("Marie Jaster");
     expect(submitterFullName("M. Jaster")).toBe("M. Jaster");
     expect(submitterInitials(submitterFullName("Drew"))).toBe("DW");
+    expect(submitterFullName("Randy")).toBe("Randy Lee");
+    expect(submitterInitials(submitterFullName("Randy"))).toBe("RL");
+  });
+});
+
+import { actingUser } from "@/lib/users";
+
+describe("actingUser — who a request is stamped as", () => {
+  it("is the profile Drew / admin switched to, else the signed-in user", () => {
+    expect(actingUser("drew", "randy")).toBe("randy");
+    expect(actingUser("admin", "randy")).toBe("randy");
+    expect(actingUser("drew", null)).toBe("drew");
+    expect(actingUser("drew", "nobody")).toBe("drew");
+    // Nobody else can switch, so their own cookie never re-stamps them.
+    expect(actingUser("randy", "drew")).toBe("randy");
+    expect(actingUser("harry", "drew")).toBe("harry");
   });
 });
