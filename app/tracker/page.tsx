@@ -26,7 +26,7 @@ import {
 } from "../../lib/tracker/taskDefs";
 import { Pill, TONE_BLUE } from "@/app/components/Pill";
 
-type OwnerFilter = "drew" | "harry" | "nancy" | "marie" | "both";
+type OwnerFilter = "drew" | "harry" | "nancy" | "randy" | "marie" | "both";
 
 // Each person opens on their OWN list (owner: Harry doesn't need Drew's). The
 // credit-card statement, payroll and SC commissions are Harry's, BP commissions
@@ -35,6 +35,7 @@ const OWNER_FILTERS: { id: OwnerFilter; label: string }[] = [
   { id: "drew",   label: "Drew" },
   { id: "harry",  label: "Harry" },
   { id: "nancy",  label: "Nancy" },
+  { id: "randy",  label: "Randy" },
   { id: "marie", label: "Marie" },
   { id: "both",   label: "All" },
 ];

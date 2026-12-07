@@ -57,8 +57,8 @@ function TaskRow({ item, now }: { item: Item; now: Date }) {
  *  place. Dated to-dos merge into the weekly list; undated ones ("ongoing")
  *  fall to an Open Tasks list below. */
 export default function DrewTasksThisWeek({ owner = "drew" }: { owner?: TaskOwner } = {}) {
-  // Nancy has no Task Tracker page — her card carries no link to it.
-  const trackerLink = owner !== "nancy";
+  // Nancy and Randy have no Task Tracker page — their card carries no link to it.
+  const trackerLink = owner !== "nancy" && owner !== "randy";
   const { occ, imports } = useMemo<{ occ: TaskOccurrence[]; imports: ImportReminder[] }>(() => {
     const now = new Date();
     const sinceMon = (now.getDay() + 6) % 7; // 0=Sun → start week on Monday

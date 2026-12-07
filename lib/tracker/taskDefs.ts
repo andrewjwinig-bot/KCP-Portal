@@ -129,7 +129,7 @@ export interface TaskDef {
   owner?: TaskOwner;
 }
 
-export type TaskOwner = "drew" | "harry" | "nancy";
+export type TaskOwner = "drew" | "harry" | "nancy" | "randy";
 export const ownerOf = (t: { owner?: TaskOwner }): TaskOwner => t.owner ?? "drew";
 
 export const TASK_DEFS: TaskDef[] = [
@@ -811,6 +811,18 @@ export const TASK_DEFS: TaskDef[] = [
   },
 
   // December
+  // Randy's (owner, 12/7/26: "add a task due december 6th or next business
+  // day to process management fees on interest … dont want to lose track of
+  // that task"). Steps to come from Drew — add them as `instructions` then.
+  {
+    id: "dec-mgmt-fee-interest",
+    label: "Process Management Fees on Interest",
+    category: "seasonal",
+    dueDay: 6,
+    months: [12],
+    owner: "randy",
+    notes: "Management fees on the year's interest income. Steps to follow from Drew.",
+  },
   {
     id: "dec-1099",
     link: "/financials/ten99",
