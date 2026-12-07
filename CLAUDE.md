@@ -4587,7 +4587,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   actual beside the estimates shows the catch-up, so the why no longer says
   "this year's estimate was below what 2025 cost"; the same three on the
   Estimates page. A row opens the tenant (everyone): the sentence, today / recon / the
-  year by CAM-INS-RET, and the expense-by-expense breakdown with each line's
+  year by CAM-INS-RET (its columns say the year and what each is — "2026 Estimate · Billed now", "2025 Actual · Reconciled", "2027 Calculated · From the budget", "2027 Estimate · What bills in Jan"; owner: "i dont follow"), and the expense-by-expense breakdown with each line's
   note; Drew / Alison / admin set an estimate by hand there. The recovery
   review banner stays, one line per group. Pinned by `estimateWhy.test.ts`.
 - **CAM ESTIMATES BY TENANT** (`estimatesByTenant.ts`,

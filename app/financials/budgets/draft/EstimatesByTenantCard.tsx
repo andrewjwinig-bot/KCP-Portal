@@ -411,7 +411,11 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
         <div style={{ padding: "12px 18px", display: "grid", gap: 12 }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr>
-              <th style={{ ...th, textAlign: "left" }} /><th style={th}>Today</th>{ry != null && <th style={th}>{ry} actual</th>}{canOverride && <th style={th}>Computed</th>}<th style={th}>{year} estimate</th>
+              <th style={{ ...th, textAlign: "left" }} />
+              <ColHead title={`${year - 1} Estimate`} sub="Billed now" />
+              {ry != null && <ColHead title={`${ry} Actual`} sub="Reconciled" />}
+              {canOverride && <ColHead title={`${year} Calculated`} sub="From the budget" />}
+              <ColHead title={`${year} Estimate`} sub={canOverride ? "What bills in Jan" : "Bills in Jan"} />
             </tr></thead>
             <tbody>
               {parts.map((p) => {
@@ -433,6 +437,9 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
               })}
             </tbody>
           </table>
+          {canOverride && <div style={{ fontSize: "var(--fs-13)", color: "var(--muted)", marginTop: -4 }}>
+            A month. The {year} Estimate starts at the calculated figure; type over it only to set it by hand.
+          </div>}
           <EstimateBreakdown e={e} year={year} ry={ry} notes={notes} />
           {canOverride && <label style={{ display: "grid", gap: 4 }}>
             <span style={secLabel}>Why — what the tenant will be told (required)</span>
@@ -452,4 +459,14 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
     </div>
   );
   return typeof document !== "undefined" ? createPortal(body, document.body) : null;
+}
+
+/** A column heading that says which year it is and what it is. */
+function ColHead({ title, sub }: { title: string; sub: string }) {
+  return (
+    <th style={th}>
+      <div>{title}</div>
+      <div style={{ fontSize: "var(--fs-12)", fontWeight: 500, textTransform: "none", letterSpacing: 0, color: "var(--muted)" }}>{sub}</div>
+    </th>
+  );
 }
