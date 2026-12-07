@@ -4,6 +4,7 @@ import { USERS } from "@/lib/users";
 import { parseInPlaceRevenue, missingProperties } from "@/lib/financials/budgets/inPlaceRevenue";
 import { saveInPlaceRevenue, getInPlaceRevenue, deleteInPlaceRevenue } from "@/lib/financials/budgets/inPlaceStore";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
+import { diffInPlace } from "@/lib/financials/budgets/inPlaceDiff";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -72,8 +73,15 @@ export async function POST(req: Request) {
       importedBy: signedIn ? (USERS[signedIn]?.label ?? signedIn) : typeof importedByRaw === "string" && importedByRaw.trim() && importedByRaw.trim() !== "Unknown" ? importedByRaw.trim() : "Unknown",
       fileName: file.name,
     };
-    await saveInPlaceRevenue(rec);
-    return NextResponse.json({ ok: true, record: rec, expected });
+    // WHAT CHANGED against the run this replaces — the only moment both are
+    // in hand, since a re-import replaces the year (owner: "i wish it had
+    // popped up and told me what changed").
+    const previous = await getInPlaceRevenue(year, category).catch(() => null);
+    const withChange = previous?.charges?.length
+      ? { ...rec, lastChange: diffInPlace(previous, { charges: rec.charges }) }
+      : rec;
+    await saveInPlaceRevenue(withChange);
+    return NextResponse.json({ ok: true, record: withChange, expected });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Import failed" }, { status: 500 });
   }

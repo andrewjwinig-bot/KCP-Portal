@@ -4693,6 +4693,17 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   carry NOTHING until someone decides (the schedule has no rent for them); a
   renew/hold then fills from the month after the term. Before an import it
   falls back to today's rent roll held flat.
+  **A RE-IMPORT SAYS WHAT CHANGED** (owner, 12/2026: "i wish it had popped up
+  and told me what changed"; `inPlaceDiff.ts`, pinned by its test). A
+  re-import replaces the year, so the route compares the run it replaces with
+  the new one AT the import — suite by suite, every charge code summed per
+  month, under $1 ignored — and keeps it on the record (`lastChange`). The card
+  opens `RentScheduleChangesModal` the moment it lands (tiles before / now /
+  change / suites; a band per property, the one being worked on first; each
+  suite "Jun–Dec $2,000 → $2,100/mo", "New — $1,500/mo Jul–Dec", "Now ends
+  after Sep (was through Dec)", "No longer in the schedule", a renamed
+  tenant; a property the new export dropped in red), and again from "What
+  changed (n)" beside the import line. A first import has nothing to compare.
 - **"Revenue by tenant" is ONE table for every suite's income**
   (`RevenueByTenantCard`, rows from `combineTenantRevenue` → `draft.tenantRevenue`).
   A row per suite in the rent side's order — vacancies and gross leases
