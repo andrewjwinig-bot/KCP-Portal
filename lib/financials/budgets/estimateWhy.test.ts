@@ -116,3 +116,17 @@ describe("a tenant on no reconciliation says which case it is", async () => {
     expect(reconStanding({ ...base, recon: { cam: 1, ins: 0, ret: 0, total: 1 }, method: { kind: "retail" } } as never, 2025)).toBeNull();
   });
 });
+
+describe("today's estimate below the recon year's actual is said first", async () => {
+  const { catchUpNote } = await import("./estimateWhy");
+  // Dunkin Donuts 7010-12375: billed $1,962 today, 2025 cost $2,311, 2027 $2,280.
+  const e = { unitRef: "7010-12375", overridden: false, now: { cam: 1467, ins: 0, ret: 495, total: 1962 },
+    recon: { cam: 1794, ins: 0, ret: 517, total: 2311 }, next: { cam: 1705, ins: 0, ret: 575, total: 2280 }, change: 318, why: [] } as never;
+  it("names the gap in dollars for staff, without figures for the tenant", () => {
+    expect(catchUpNote(e, 2025)).toBe("The 2026 estimate ($1,962/mo) was $349 a month below what 2025 actually cost ($2,311/mo); 2027 starts from the actual.");
+    expect(catchUpNote(e, 2025, { tenant: true })).toBe("Your 2026 estimate was below your actual 2025 costs, so 2027 is set from what 2025 actually cost.");
+  });
+  it("stays quiet when the gap is not most of the change", () => {
+    expect(catchUpNote({ ...(e as object), recon: { cam: 1467, ins: 0, ret: 515, total: 1982 } } as never, 2025)).toBeNull();
+  });
+});

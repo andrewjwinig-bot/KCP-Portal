@@ -4699,7 +4699,19 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     { tenant: true })`); one begun in or before it is "Not on <year> recon"
     (red, staff only — "check the recon roster before billing"), because it
     SHOULD have been reconciled. Shown under the tenant on the card and leading
-    the why. Pinned by `estimateWhy.test.ts`. **Brookwood's is NOT new either** (owner, 12/2026): billed
+    the why. Pinned by `estimateWhy.test.ts`.
+    **THE WINDOW TIES TODAY'S BILL TO THE NEW ESTIMATE** (owner, 12/2026:
+    Dunkin read "+$318 a month" on the row and "−$32" as the breakdown's
+    total — "it feels off sync"). The breakdown measures each expense against
+    the recon year's ACTUAL ("vs 2025"); the row against what is billed TODAY.
+    A **From today's bill to 2027** bridge under it adds up: billed now · the
+    2026 estimate below / above the 2025 actual · expense changes (the table)
+    · rounding = the 2027 estimate and the row's change (`Bridge` in
+    `EstimatesByTenantCard.tsx`). And when that gap is most of the change
+    ($25+/mo, same direction, half or more) the why LEADS with it
+    (`catchUpNote`: "The 2026 estimate ($1,962/mo) was $349 a month below what
+    2025 actually cost ($2,311/mo); 2027 starts from the actual."; the tenant's
+    PDF the same without figures). **Brookwood's is NOT new either** (owner, 12/2026): billed
     since 2021 INSIDE Parking Lot Maintenance (2024: $55,597.44 = $46,353.44 +
     $9,244.00 of repairs), 2025 skipped (`recoveredSince`, `missedYears`), so
     2025 NOT billed late — the term runs to 2031 instead of 2030 to add it on (owner); its why reads "billed since 2021 through 2031 … billed at year-end inside
