@@ -354,48 +354,8 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
           </tbody>
         </table>
       </div>
-      {hasPrior && e.now && e.recon && <Bridge e={e} year={year} ry={ry!} expenseChange={totNow - totPrior} />}
       {struck.length > 0 && <div className="muted" style={{ fontSize: "var(--fs-12)" }}>Not charged under this lease: {struck.map((r) => r.label.replace(/ \*$/, "")).join(", ")}.</div>}
       {hasPrior && <div className="muted" style={{ fontSize: "var(--fs-12)" }}>{ry} = this tenant&rsquo;s share of what each expense actually cost in the {ry} reconciliation.</div>}
-    </div>
-  );
-}
-
-/** Today's bill → the new estimate, in steps that add up (owner, 12/2026:
- *  the row said +$318 and the breakdown's total said −$32 — "it feels off
- *  sync"). The breakdown measures each expense against the recon year's
- *  ACTUAL; the row measures against what the tenant is billed TODAY. This
- *  ties the two: today, the gap between today's estimate and the recon
- *  year's actual, the expense changes in the table, rounding — = the row. */
-function Bridge({ e, year, ry, expenseChange }: { e: EstimateRow; year: number; ry: number; expenseChange: number }) {
-  const now = e.now!.total, recon = e.recon!.total, next = e.next.total;
-  const catchUp = recon - now;
-  const rest = next - now - catchUp - expenseChange;
-  const rows: [string, string, number | null][] = [
-    [`Billed now · ${year - 1} estimate`, money0(now), null],
-    [`${year - 1} estimate ${catchUp >= 0 ? "below" : "above"} the ${ry} actual`, signed(catchUp), catchUp],
-    [`Expense changes, ${ry} to ${year} (above)`, signed(expenseChange), expenseChange],
-    ...(Math.abs(rest) >= 1 ? [[Math.abs(rest) < 5 ? "Rounded to the nearest $5" : "Rounding & cap / occupancy", signed(rest), rest] as [string, string, number]] : []),
-  ];
-  return (
-    <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
-      <span style={secLabel}>From today&rsquo;s bill to {year} · a month</span>
-      <div style={{ border: "1px solid var(--border)", borderRadius: 8 }}>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <tbody>
-            {rows.map(([label, v, n]) => (
-              <tr key={label}>
-                <td style={{ ...td, textAlign: "left" }}>{label}</td>
-                <td style={{ ...td, fontWeight: 700, color: n == null ? "var(--text)" : tone(n, null) }}>{v}</td>
-              </tr>
-            ))}
-            <tr style={{ fontWeight: 800 }}>
-              <td style={{ ...td, textAlign: "left", borderTop: DIVIDE }}>{year} estimate · {signed(e.change)} from today</td>
-              <td style={{ ...td, borderTop: DIVIDE }}>{money0(next)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }
@@ -410,6 +370,17 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
   const parts = (["cam", "ins", "ret"] as const);
   const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(parts.map((p) => [p, String(e.next[p] || "")])));
   const [note, setNote] = useState(e.overrideNote ?? "");
+  // A category nobody pays in any column is left off the window.
+  const shownParts = parts.filter((p) => {
+    const w = e.why.find((x) => x.part === p);
+    return !!w && (Math.abs(w.now) >= 0.5 || Math.abs(w.recon ?? 0) >= 0.5 || Math.abs(w.next) >= 0.5 || Math.abs(w.computed ?? 0) >= 0.5);
+  });
+  // Typing over a figure is what asks for a reason and a Save.
+  const changed = parts.some((p) => {
+    const w = e.why.find((x) => x.part === p);
+    const n = Number((vals[p] || "0").replace(/[$,\s]/g, "")) || 0;
+    return Math.round(n) !== Math.round(w?.computed ?? w?.next ?? 0);
+  });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const post = (body: object) => queued(async () => {
@@ -442,49 +413,76 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(15,23,42,0.45)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 16px", overflowY: "auto" }}>
       <div onClick={(ev) => ev.stopPropagation()} role="dialog" aria-label="Set estimate"
         style={{ background: "var(--card)", borderRadius: 12, width: "100%", maxWidth: 900, boxShadow: "0 20px 60px rgba(0,0,0,0.35)" }}>
-        <div style={{ padding: "14px 18px", borderBottom: "1px solid var(--border)" }}>
-          <div style={secLabel}>{year} monthly estimate</div>
-          <div style={{ fontSize: 17, fontWeight: 800, marginTop: 2 }}>{e.tenant || "Spec tenant"} · <code style={SUITE}>{e.unitRef}</code></div>
-          <div style={{ marginTop: 6, fontSize: "var(--fs-14)" }}>
-            <b style={{ color: tone(e.change, e.changePct) }}>{signed(e.change)} a month{e.changePct != null ? ` (${pctS(e.changePct)})` : ""} from today&rsquo;s bill.</b> {why.map((w, i) => <span key={i}>{i ? " " : ""}<WhyText text={w} /></span>)}
+        <div style={{ padding: "16px 20px", borderBottom: "1px solid var(--border)" }}>
+          <div style={{ fontSize: 17, fontWeight: 800 }}>{e.tenant || "Spec tenant"} · <code style={SUITE}>{e.unitRef}</code></div>
+          <div style={{ marginTop: 6, display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 28, fontWeight: 800, color: tone(e.change, e.changePct) }}>{signed(e.change)} a month</span>
+            <span className="muted" style={{ fontSize: "var(--fs-14)", fontWeight: 600 }}>
+              {e.changePct != null ? `${pctS(e.changePct)} · ` : ""}{money0(e.now?.total ?? 0)} today → {money0(e.next.total)} in {year}
+            </span>
           </div>
         </div>
-        <div style={{ padding: "12px 18px", display: "grid", gap: 12 }}>
+        <div style={{ padding: "16px 20px", display: "grid", gap: 16 }}>
+          {/* The whole story in three figures (owner, 12/2026: "simplify this
+              even more … bolder and digestible at a glance"): what they pay
+              now, what the recon year actually cost, what they pay next year. */}
+          <div className="pills" style={{ margin: 0 }}>
+            <StatPill label={`Billed now · ${year - 1}`} value={money0(e.now?.total ?? 0)} sub="a month" />
+            {ry != null && e.recon && (
+              <StatPill label={`${ry} actual cost`} value={money0(e.recon.total)}
+                sub={e.now && Math.abs(e.recon.total - e.now.total) >= 1 ? `${signed(e.recon.total - e.now.total)} vs today` : "a month"} />
+            )}
+            <StatPill total label={`${year} estimate`} value={money0(e.next.total)}
+              sub={ry != null && e.recon ? `${signed(e.next.total - e.recon.total)} vs ${ry}` : `${signed(e.change)} vs today`} />
+          </div>
+
+          {why.length > 0 && (
+            <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6, fontSize: 15, lineHeight: 1.45 }}>
+              {why.map((w, i) => <li key={i}><WhyText text={w} /></li>)}
+            </ul>
+          )}
+
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr>
-              <th style={{ ...th, textAlign: "left" }} />
-              <ColHead title={`${year - 1} Estimate`} sub="Billed now" />
-              {ry != null && <ColHead title={`${ry} Actual`} sub="Reconciled" />}
-              {canOverride && <ColHead title={`${year} Calculated`} sub="From the budget" />}
-              <ColHead title={`${year} Estimate`} sub={canOverride ? "What bills in Jan" : "Bills in Jan"} />
+              <th style={{ ...th, textAlign: "left" }}>A month</th>
+              <th style={th}>Now</th>
+              {ry != null && <th style={th}>{ry} actual</th>}
+              <th style={th}>{year}</th>
             </tr></thead>
             <tbody>
-              {parts.map((p) => {
+              {shownParts.map((p) => {
                 const w = e.why.find((x) => x.part === p);
+                const computed = w?.computed ?? w?.next ?? 0;
+                const typed = Number((vals[p] || "0").replace(/[$,\s]/g, "")) || 0;
                 return (
                   <tr key={p}>
-                    <td style={{ ...td, textAlign: "left", fontWeight: 700 }}>{LABEL[p]}</td>
-                    <td style={td}>{money0(w?.now ?? 0)}</td>
-                    {ry != null && <td style={td}>{w?.recon != null ? money0(w.recon) : "–"}</td>}
-                    {canOverride && <td style={{ ...td, color: "var(--muted)" }}>{money0(w?.computed ?? w?.next ?? 0)}</td>}
+                    <td style={{ ...td, textAlign: "left", fontWeight: 700, fontSize: 15 }}>{LABEL[p]}</td>
+                    <td style={{ ...td, fontSize: 15 }}>{money0(w?.now ?? 0)}</td>
+                    {ry != null && <td style={{ ...td, fontSize: 15 }}>{w?.recon != null ? money0(w.recon) : "–"}</td>}
                     {canOverride ? (
                       <td style={{ ...td, background: "var(--input-cell)" }}>
-                        <input value={vals[p]} inputMode="decimal" aria-label={`${LABEL[p]} monthly estimate`}
-                          onChange={(ev) => setVals((s) => ({ ...s, [p]: ev.target.value }))} style={{ width: 100, textAlign: "right" }} />
+                        <input value={vals[p]} inputMode="decimal" aria-label={`${LABEL[p]} ${year} monthly estimate`}
+                          onChange={(ev) => setVals((s) => ({ ...s, [p]: ev.target.value }))}
+                          style={{ width: 100, textAlign: "right", fontWeight: 800 }} />
+                        {Math.round(typed) !== Math.round(computed) && (
+                          <div className="muted" style={{ fontSize: "var(--fs-12)" }}>calculated {money0(computed)}</div>
+                        )}
                       </td>
-                    ) : <td style={{ ...td, fontWeight: 700 }}>{money0(w?.next ?? 0)}</td>}
+                    ) : <td style={{ ...td, fontWeight: 800, fontSize: 15 }}>{money0(w?.next ?? 0)}</td>}
                   </tr>
                 );
               })}
             </tbody>
           </table>
-          {canOverride && <div style={{ fontSize: "var(--fs-13)", color: "var(--muted)", marginTop: -4 }}>
-            A month. The {year} Estimate starts at the calculated figure; type over it only to set it by hand.
-          </div>}
-          <EstimateBreakdown e={e} year={year} ry={ry} notes={notes} />
-          {canOverride && <label style={{ display: "grid", gap: 4 }}>
-            <span style={secLabel}>Why — what the tenant will be told (required)</span>
-            <textarea value={note} onChange={(ev) => setNote(ev.target.value)} rows={3}
+
+          <details>
+            <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: "var(--fs-14)" }}>Expense by expense · vs {ry ?? "last year"}</summary>
+            <div style={{ marginTop: 8 }}><EstimateBreakdown e={e} year={year} ry={ry} notes={notes} /></div>
+          </details>
+
+          {canOverride && (changed || e.overridden) && <label style={{ display: "grid", gap: 4 }}>
+            <span style={secLabel}>Reason for setting it by hand — the tenant will be told (required)</span>
+            <textarea value={note} onChange={(ev) => setNote(ev.target.value)} rows={2}
               placeholder="e.g. Taxes reassessed on appeal; phase the increase in over two years" />
           </label>}
           {err && <div className="small" style={{ color: "var(--c-b91c1c)" }}>{err}</div>}
@@ -493,8 +491,8 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
           <button type="button" className="btn sm" onClick={onDownload}><FileText size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0 }} /> PDF for Tenant</button>
           {canOverride && e.overridden && <button type="button" className="btn sm" disabled={busy} onClick={() => submit(true)}>Back to computed</button>}
           <span style={{ flex: 1 }} />
-          <button type="button" className="btn sm" onClick={onClose}>{canOverride ? "Cancel" : "Close"}</button>
-          {canOverride && <button type="button" className="btn sm primary" disabled={busy || !note.trim()} onClick={() => submit()}>{busy ? "Saving…" : "Save estimate"}</button>}
+          <button type="button" className="btn sm" onClick={onClose}>{canOverride && changed ? "Cancel" : "Close"}</button>
+          {canOverride && (changed || e.overridden) && <button type="button" className="btn sm primary" disabled={busy || !note.trim()} onClick={() => submit()}>{busy ? "Saving…" : "Save estimate"}</button>}
         </div>
       </div>
     </div>
@@ -502,12 +500,3 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
   return typeof document !== "undefined" ? createPortal(body, document.body) : null;
 }
 
-/** A column heading that says which year it is and what it is. */
-function ColHead({ title, sub }: { title: string; sub: string }) {
-  return (
-    <th style={th}>
-      <div>{title}</div>
-      <div style={{ fontSize: "var(--fs-12)", fontWeight: 500, textTransform: "none", letterSpacing: 0, color: "var(--muted)" }}>{sub}</div>
-    </th>
-  );
-}
