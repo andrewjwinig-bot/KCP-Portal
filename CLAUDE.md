@@ -3884,7 +3884,14 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   the rest lands at the 2027 reconciliation. A year with no entry takes the
   latest earlier one, so 2028 stays at half until the owner decides; add a
   2028 entry then. The Why reads "now included at half the 3-year average";
-  the PDF's snow paragraph "To ease it in, the estimate carries half of…".
+  the TENANT PDF spins it as a benefit, never "half" (owner: "to prevent large
+  sums due at the annual reconciliation we will put some snow expenses in the
+  cam estimates … almost spin it as a positive"): "To make year-end easier for
+  you: snow removal has always been part of your CAM and settled at the annual
+  reconciliation. Starting in 2027, we are spreading a portion of the expected
+  snow cost across your monthly CAM estimate…, so less is left to settle at
+  reconciliation", and its bullet "a portion now spread across your monthly
+  estimate, so less is due at year-end".
   Only the retail line-by-line path (a typed snow line, office tenants and
   7010's ratio path are untouched).
 - **2010 GROWS OFF THE LAST TWELVE MONTHS OF ACTUALS, not the reprojection**
