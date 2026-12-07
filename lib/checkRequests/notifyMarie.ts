@@ -9,7 +9,8 @@
 import "server-only";
 import { portalEmail } from "@/lib/email/portalEmail";
 import { sendMailDetailed, VERIFIED_FROM } from "@/lib/mail";
-import { buildCheckRequestPdf, checkRequestFileName } from "./pdf";
+import { checkRequestFileName } from "./pdf";
+import { checkRequestPdf } from "./withAttachments";
 import { vendorDisplayName } from "./vendorName";
 import { requests } from "./store";
 import type { CheckRequest } from "./types";
@@ -50,7 +51,7 @@ export async function notifyMarie(r: CheckRequest, submitter: string, sentToAvid
     link: { label: "Open Check Requests", path: "/check-requests" },
     footer: "The request is attached as it went to AvidXchange.",
   });
-  const pdf = Buffer.from(buildCheckRequestPdf(r));
+  const pdf = Buffer.from(await checkRequestPdf(r));
   const res = await sendMailDetailed({
     from: VERIFIED_FROM, to: TO, subject: mail.subject, htmlBody: mail.html, textBody: mail.text,
     attachments: [{ name: checkRequestFileName(r), content: pdf, contentType: "application/pdf" }],

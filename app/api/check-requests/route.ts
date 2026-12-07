@@ -9,10 +9,11 @@ import { USERS, READ_ONLY_USERS } from "@/lib/users";
 import { submitterFullName } from "@/lib/checkRequests/initials";
 import { withPortalEntityName } from "@/lib/checkRequests/entityName";
 import { requests, learnVendor } from "@/lib/checkRequests/store";
-import { buildCheckRequestPdf, checkRequestFileName } from "@/lib/checkRequests/pdf";
+import { checkRequestFileName } from "@/lib/checkRequests/pdf";
+import { checkRequestPdf } from "@/lib/checkRequests/withAttachments";
 import { sendToAvid } from "@/lib/checkRequests/send";
 import { notifyMarie, NOTIFY_MARIE_FOR } from "@/lib/checkRequests/notifyMarie";
-import { cents, nextRequestNumber, requestTotal, statusOf, withKnownNumber, type CheckRequest, type CheckRequestLine } from "@/lib/checkRequests/types";
+import { ATTACHMENT_TYPES, cents, nextRequestNumber, requestTotal, statusOf, withKnownNumber, type CheckRequest, type CheckRequestAttachment, type CheckRequestLine } from "@/lib/checkRequests/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,7 +32,7 @@ export async function GET(req: Request) {
     const r = withPortalEntityName(withKnownNumber(stored));
     if (u.searchParams.get("pdf")) {
       const disp = u.searchParams.get("download") ? "attachment" : "inline";
-      return new NextResponse(Buffer.from(buildCheckRequestPdf(r)), { headers: {
+      return new NextResponse(Buffer.from(await checkRequestPdf(r)), { headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `${disp}; filename="${checkRequestFileName(r)}"`,
       } });
@@ -88,6 +89,17 @@ export async function POST(req: Request) {
   if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return NextResponse.json({ error: "Due date must be YYYY-MM-DD." }, { status: 400 });
 
   const now = new Date().toISOString();
+  // Backup uploaded straight to Blob by the page — only our own upload folder,
+  // PDFs and images, at most 20; one already on the request keeps its stamp.
+  const kept = new Map((prior?.attachments ?? []).map((a) => [a.url, a]));
+  const attachments: CheckRequestAttachment[] = (Array.isArray(body.attachments) ? body.attachments : [])
+    .filter((a: Record<string, unknown>) => /^https:\/\/[a-z0-9.-]+\.blob\.vercel-storage\.com\/check-requests\//i.test(String(a?.url ?? "")))
+    .filter((a: Record<string, unknown>) => ATTACHMENT_TYPES.includes(String(a?.contentType ?? "").toLowerCase()) || /\.pdf$/i.test(String(a?.name ?? "")))
+    .slice(0, 20)
+    .map((a: Record<string, unknown>) => kept.get(String(a.url)) ?? {
+      url: String(a.url), name: str(a.name, 200) || "attachment", contentType: str(a.contentType, 80) || "application/pdf",
+      size: Number(a.size) || 0, uploadedAt: now, uploadedBy: me,
+    });
   let number = prior?.number ?? "";
   if (!prior || prior.entity !== entity) {
     const existing = Object.values(await requests.all()).map((r) => r.number);
@@ -106,6 +118,7 @@ export async function POST(req: Request) {
     purpose: str(body.purpose, 1000),
     lines,
     total: requestTotal(lines),
+    attachments,
     preparedBy: prior?.preparedBy ?? me,
     status: "pending",
     sentAt: null,

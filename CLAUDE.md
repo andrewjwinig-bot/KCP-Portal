@@ -5918,6 +5918,17 @@ crowded") — only the
 search box stays on the row. Pinned by `legacy.test.ts` (synthetic sheets in
 both layouts).
 
+**A REQUEST CARRIES ITS BACKUP** (owner, 12/2026: "allow user to attach
+files to check request submissions"): **Attach files** on the form (PDF, JPEG,
+PNG, up to 25 MB, several) uploads straight to Blob (`check-requests/`,
+`/api/check-requests/blob-upload`, read through `/api/blob` behind the Check
+Requests page — `BLOB_FOLDERS`), the request saves them as `attachments`, and
+`checkRequestPdf` (`lib/checkRequests/withAttachments.ts`) APPENDS them to the
+request's PDF — PDFs page by page, images on their own page, an unreadable one
+as a page saying so — so AvidXchange, Marie's copy, the page's PDF and Invoice
+History all get ONE PDF with its backup (Avid takes one PDF per email). Randy
+may upload (`READ_ONLY_EXTRA_WRITES`). Send waits while a file is uploading.
+
 **The vendor list is re-imported EVERY QUARTER** (owner) — "Vendor List
 Import", a quarterly task on Drew's tracker (`q-vendors`, Jan / Apr / Jul /
 Oct, due the 15th; `drew-q-vendors`), ticked by the import itself

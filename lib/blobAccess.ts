@@ -18,6 +18,7 @@ export const BLOB_FOLDERS: Record<string, string[] | null> = {
   "cam-attachments/": ["/cam-recon"],
   "deposits/": ["/deposits"],
   "bank-transfers/": ["/bank-transfers"],
+  "check-requests/": ["/check-requests"], // a check request's backup (invoice, quote)
   "backups/": ["/backups"],
 };
 

@@ -9,7 +9,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CircleCheck, Download, FolderOpen, FileText, Plus, Search, Send, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { CircleCheck, Download, FolderOpen, FileText, Paperclip, Plus, Search, Send, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { upload as blobUpload } from "@vercel/blob/client";
 import { PageHeader } from "@/app/components/PageHeader";
 import { DisplayMenu, MenuSection } from "@/app/components/DisplayMenu";
 import { SortTh, type Sort } from "@/app/components/SortTh";
@@ -27,7 +28,7 @@ import { READ_ONLY_USERS } from "@/lib/users";
 import { duplicatePlan, possibleDuplicates } from "@/lib/checkRequests/duplicates";
 import { vendorDisplayName } from "@/lib/checkRequests/vendorName";
 import { submitterFullName, submitterInitials } from "@/lib/checkRequests/initials";
-import { nextRequestNumber, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestLine, type Vendor } from "@/lib/checkRequests/types";
+import { nextRequestNumber, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestAttachment, type CheckRequestLine, type Vendor, ATTACHMENT_TYPES } from "@/lib/checkRequests/types";
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -491,6 +492,8 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
   // No PO # on the form (owner); one on a past request is kept and still prints.
   const poNumber = item?.poNumber ?? "";
   const [purpose, setPurpose] = useState(item?.purpose ?? "");
+  const [attachments, setAttachments] = useState<CheckRequestAttachment[]>(item?.attachments ?? []);
+  const [uploading, setUploading] = useState(0);
   const status = item ? statusOf(item) : "pending";
   // The invoice # is the request's own number — the one AvidXchange books it
   // under (owner: "why is Invoice # still an entry and not hardcoded?"). A new
@@ -548,7 +551,7 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: item?.id, entity, entityName: entityName(entity) || item?.entityName || "",
-          vendorCode, vendorName, vendorAddress, dueDate, poNumber, purpose,
+          vendorCode, vendorName, vendorAddress, dueDate, poNumber, purpose, attachments,
           lines: lines.map((l) => ({ ...l, entity: entity.trim().toUpperCase(), amount: Number(l.amount.replace(/[$,]/g, "")) || 0 })),
         }),
       });
@@ -679,6 +682,10 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
           </Field>
           </fieldset>
 
+          <Attachments files={attachments} locked={locked}
+            onChange={(f) => { dirty.current = true; setAttachments(f); }}
+            onBusy={(n) => setUploading((u) => u + n)} onError={setErr} />
+
           {err && <StatusBanner compact tone="danger" title="Couldn&apos;t save">{err}</StatusBanner>}
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -696,14 +703,14 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
               <button type="button" className="btn" onClick={onClose}>Close</button>
               {!locked && (confirmSend ? (
                 <>
-                  <button type="button" className="btn primary" disabled={saving} onClick={save}>
+                  <button type="button" className="btn primary" disabled={saving || uploading > 0} onClick={save}>
                     <Send {...ICON} aria-hidden /> {saving ? "Sending…" : `Yes — send ${usd(total)} to AvidXchange`}
                   </button>
                   <button type="button" className="btn" disabled={saving} onClick={() => setConfirmSend(false)}>Not yet</button>
                 </>
               ) : (
-                <button type="button" className="btn primary" onClick={() => setConfirmSend(true)}>
-                  <Send {...ICON} aria-hidden /> {`Send ${usd(total)} to AvidXchange`}
+                <button type="button" className="btn primary" disabled={uploading > 0} onClick={() => setConfirmSend(true)}>
+                  <Send {...ICON} aria-hidden /> {uploading > 0 ? "Uploading…" : `Send ${usd(total)} to AvidXchange`}
                 </button>
               ))}
             </div>
@@ -711,6 +718,65 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
         </div>
       </div>
     </div>
+  );
+}
+
+/** The request's backup — the invoice, a quote — uploaded straight to Blob
+ *  (a scan is often over the 4.5 MB a request can carry) and appended to the
+ *  PDF AvidXchange receives (owner, 12/2026: "allow user to attach files to
+ *  check request submissions"). PDFs and images only. */
+function Attachments({ files, locked, onChange, onBusy, onError }: {
+  files: CheckRequestAttachment[]; locked: boolean;
+  onChange: (f: CheckRequestAttachment[]) => void; onBusy: (delta: number) => void; onError: (msg: string) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const cur = useRef(files);
+  cur.current = files;
+  const seg = (v: string) => v.replace(/[^\w.\-]+/g, "_").slice(0, 80) || "attachment";
+  async function add(list: FileList | null) {
+    const picked = Array.from(list ?? []);
+    if (ref.current) ref.current.value = "";
+    const ok = picked.filter((f) => ATTACHMENT_TYPES.includes(f.type) || /\.pdf$/i.test(f.name));
+    if (ok.length < picked.length) onError("Only PDFs, JPEGs and PNGs can be attached — they ride inside the PDF sent to AvidXchange.");
+    for (const f of ok) {
+      onBusy(1);
+      try {
+        const b = await blobUpload(`check-requests/${seg(f.name)}`, f, {
+          access: "private", handleUploadUrl: "/api/check-requests/blob-upload",
+          contentType: f.type || "application/pdf", multipart: f.size > 8 * 1024 * 1024,
+        });
+        onChange([...cur.current, { url: b.url, name: f.name, contentType: f.type || "application/pdf", size: f.size, uploadedAt: new Date().toISOString(), uploadedBy: null }]);
+      } catch (e) {
+        onError(`${f.name} didn't upload: ${e instanceof Error ? e.message : "upload failed"}`);
+      } finally { onBusy(-1); }
+    }
+  }
+  if (locked && !files.length) return null;
+  const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  return (
+    <Field label="Attachments">
+      <div style={{ display: "grid", gap: 4 }}>
+        {files.map((f) => (
+          <div key={f.url} className="task-row" style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 2px", borderBottom: "1px solid var(--hairline)" }}>
+            <Paperclip {...ICON} aria-hidden />
+            <a className="text-link" href={`/api/blob?url=${encodeURIComponent(f.url)}`} target="_blank" rel="noreferrer" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</a>
+            <span className="muted" style={{ fontSize: "var(--fs-12)" }}>{kb(f.size)}</span>
+            {!locked && (
+              <button type="button" className="btn sm icon-tip" data-tip="Remove" aria-label={`Remove ${f.name}`}
+                onClick={() => onChange(cur.current.filter((x) => x.url !== f.url))}><X {...ICON} aria-hidden /></button>
+            )}
+          </div>
+        ))}
+        {!locked && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <button type="button" className="btn sm" onClick={() => ref.current?.click()}><Paperclip {...ICON} aria-hidden /> Attach files</button>
+            <span className="muted" style={{ fontSize: "var(--fs-12)" }}>PDF or image · added to the PDF AvidXchange receives</span>
+            <input ref={ref} type="file" multiple hidden accept="application/pdf,.pdf,image/jpeg,image/png"
+              onChange={(e) => void add(e.target.files)} />
+          </div>
+        )}
+      </div>
+    </Field>
   );
 }
 

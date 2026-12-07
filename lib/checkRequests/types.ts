@@ -16,6 +16,22 @@ export type CheckRequestLine = {
   amount: number;
 };
 
+/** A file attached to a request — the invoice, a quote, a W-9 — uploaded
+ *  straight to Blob (`check-requests/`) and appended to the request's PDF, so
+ *  AvidXchange gets ONE PDF with its backup (owner, 12/2026: "allow user to
+ *  attach files to check request submissions"). PDFs and images only — the
+ *  two kinds that can ride inside a PDF. */
+export type CheckRequestAttachment = {
+  url: string;
+  name: string;
+  contentType: string;
+  size: number;
+  uploadedAt: string;
+  uploadedBy: string | null;
+};
+
+export const ATTACHMENT_TYPES = ["application/pdf", "image/jpeg", "image/png"];
+
 export type CheckRequest = {
   id: string;
   /** CR + entity + MMYY + sequence, like the other invoice numbers (PR / AE /
@@ -32,6 +48,8 @@ export type CheckRequest = {
   purpose: string;
   lines: CheckRequestLine[];
   total: number;
+  /** Backup appended to the request's PDF (`withAttachments.ts`). */
+  attachments?: CheckRequestAttachment[];
   preparedBy: string | null;
   /** pending (saved, not yet at AvidXchange) → sent. Absent = pending.
    *  Approval happens IN AvidXchange (owner: "send them right to avid to
