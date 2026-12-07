@@ -46,6 +46,7 @@ const UP = "var(--c-b45309)", DOWN = "var(--c-15803d)";
 // its over 10% increase"); a smaller one reads in plain ink. `pct` null = new
 // from nothing, which counts as over.
 const UP_FLOOR_PCT = 10;
+const PART_NAME: Record<EstimatePart, string> = { cam: "Common Area Maintenance", ins: "Insurance", ret: "Real Estate Taxes" };
 const pctOf = (change: number, base: number | null | undefined) => (base && base > 0.5 ? (change / base) * 100 : null);
 const tone = (n: number, pct: number | null) =>
   (n > 0.5 ? (pct == null || pct > UP_FLOOR_PCT ? UP : "var(--text)") : n < -0.5 ? DOWN : "var(--muted)");
@@ -311,6 +312,13 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
   const pct = (r: BRow) => (r.priorPool && r.pool != null && r.priorPool > 0 ? ((r.pool - r.priorPool) / r.priorPool) * 100 : null);
   const totNow = live.reduce((a, r) => a + mo(r.annual, r.part), 0);
   const totPrior = live.reduce((a, r) => a + (r.prior ?? 0) / 12, 0);
+  // Grouped by category (CAM, INS, RET) so today's bill — one figure per
+  // category — sits beside the expenses it covers (owner, 12/2026: "should
+  // also have 2026 not just 2025 and 2027").
+  const groups = (["cam", "ins", "ret"] as const)
+    .map((part) => ({ part, rows: live.filter((r) => r.part === part) }))
+    .filter((g) => g.rows.length);
+  const totToday = groups.reduce((a, g) => a + (e.why.find((x) => x.part === g.part)?.now ?? 0), 0);
   return (
     <div style={{ display: "grid", gap: 6 }}>
       <span style={secLabel}>What makes up the {year} estimate · a month</span>
@@ -319,34 +327,58 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
           <thead style={{ position: "sticky", top: 0, background: "var(--card)", zIndex: 1 }}>
             <tr>
               <th style={{ ...th, textAlign: "left" }}>Expense</th>
-              {hasPrior && <th style={th}>Expense change</th>}
-              {hasPrior && <th style={th}>{ry}</th>}
+              <th style={th}>{year - 1} now</th>
+              {hasPrior && <th style={th}>{ry} actual</th>}
               <th style={th}>{year}</th>
               {hasPrior && <th style={th}>vs {ry}</th>}
             </tr>
           </thead>
           <tbody>
-            {live.map((r) => {
-              const c = r.prior == null ? null : mo(r.annual, r.part) - r.prior / 12;
-              const pc = pct(r);
-              const note = noteOf(r) ?? r.note;
-              return (
-                <tr key={r.key}>
-                  <td style={{ ...td, textAlign: "left", whiteSpace: "normal" }}>
-                    {r.label.replace(/ \*$/, "")}
-                    {r.part === "cam" && <span style={{ marginLeft: 6, verticalAlign: "middle" }}><CapexInfo label={r.label.replace(/ \*$/, "")} year={year} /></span>}
-                    {note && <div className="muted" style={{ fontSize: "var(--fs-12)" }}>{note}</div>}
-                  </td>
-                  {hasPrior && <td style={{ ...td, color: pc == null ? "var(--muted)" : tone(pc, pc) }}>{pc == null ? "–" : pctS(pc)}</td>}
-                  {hasPrior && <td style={{ ...td, color: "var(--muted)" }}>{r.prior == null ? "–" : money0(r.prior / 12)}</td>}
-                  <td style={{ ...td, fontWeight: 700 }}>{money0(mo(r.annual, r.part))}</td>
-                  {hasPrior && <td style={{ ...td, fontWeight: 700, color: c == null ? "var(--muted)" : tone(c, pctOf(c, r.prior == null ? null : r.prior / 12)) }}>{c == null ? "–" : signed(c)}</td>}
-                </tr>
-              );
+            {groups.map((g) => {
+              const nowOf = e.why.find((x) => x.part === g.part)?.now ?? 0;
+              const line = (r: BRow, indent: boolean, nowCell: number | null) => {
+                const c = r.prior == null ? null : mo(r.annual, r.part) - r.prior / 12;
+                const pc = pct(r);
+                const note = noteOf(r) ?? r.note;
+                return (
+                  <tr key={r.key}>
+                    <td style={{ ...td, textAlign: "left", whiteSpace: "normal", paddingLeft: indent ? 22 : td.paddingLeft }}>
+                      {r.label.replace(/ \*$/, "")}
+                      {r.part === "cam" && <span style={{ marginLeft: 6, verticalAlign: "middle" }}><CapexInfo label={r.label.replace(/ \*$/, "")} year={year} /></span>}
+                      {(pc != null || note) && (
+                        <div className="muted" style={{ fontSize: "var(--fs-12)" }}>
+                          {pc != null && <span style={{ color: tone(pc, pc) }}>expense {pctS(pc)}</span>}{pc != null && note ? " · " : ""}{note}
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ ...td, color: "var(--muted)" }}>{nowCell == null ? "" : money0(nowCell)}</td>
+                    {hasPrior && <td style={{ ...td, color: "var(--muted)" }}>{r.prior == null ? "–" : money0(r.prior / 12)}</td>}
+                    <td style={{ ...td, fontWeight: 700 }}>{money0(mo(r.annual, r.part))}</td>
+                    {hasPrior && <td style={{ ...td, fontWeight: 700, color: c == null ? "var(--muted)" : tone(c, pctOf(c, r.prior == null ? null : r.prior / 12)) }}>{c == null ? "–" : signed(c)}</td>}
+                  </tr>
+                );
+              };
+              // One row: the category's line carries what is billed now. Several
+              // (retail CAM line by line): a subtotal with today's bill, its
+              // lines under it — today's estimate is one figure per category,
+              // so a line has no "now" of its own.
+              if (g.rows.length === 1) return line(g.rows[0], false, nowOf);
+              const prior = g.rows.reduce((a, r) => a + (r.prior ?? 0) / 12, 0);
+              const next = g.rows.reduce((a, r) => a + mo(r.annual, r.part), 0);
+              return [
+                <tr key={`${g.part}-sub`} style={{ fontWeight: 800, background: "var(--c-f8fafc)" }}>
+                  <td style={{ ...td, textAlign: "left" }}>{PART_NAME[g.part]}</td>
+                  <td style={td}>{money0(nowOf)}</td>
+                  {hasPrior && <td style={td}>{money0(prior)}</td>}
+                  <td style={td}>{money0(next)}</td>
+                  {hasPrior && <td style={{ ...td, color: tone(next - prior, pctOf(next - prior, prior)) }}>{signed(next - prior)}</td>}
+                </tr>,
+                ...g.rows.map((r) => line(r, true, null)),
+              ];
             })}
             <tr style={{ fontWeight: 800 }}>
               <td style={{ ...td, textAlign: "left", borderTop: DIVIDE }}>Total</td>
-              {hasPrior && <td style={{ ...td, borderTop: DIVIDE }} />}
+              <td style={{ ...td, borderTop: DIVIDE }}>{money0(totToday)}</td>
               {hasPrior && <td style={{ ...td, borderTop: DIVIDE }}>{money0(totPrior)}</td>}
               <td style={{ ...td, borderTop: DIVIDE }}>{money0(totNow)}</td>
               {hasPrior && <td style={{ ...td, borderTop: DIVIDE, color: tone(totNow - totPrior, pctOf(totNow - totPrior, totPrior)) }}>{signed(totNow - totPrior)}</td>}
