@@ -15,6 +15,7 @@ import { estimateRows, skylineEstimateRows } from "./estimatesByTenant";
 import { budgetNoteIndex, plainWhy, speculative } from "./estimateWhy";
 import type { LineNotes } from "./lineNoteStore";
 import type { SkylineChargeRow } from "@/lib/cam/office/exports";
+import { estimateSupportOf, type EstimateSupport } from "./estimateSupportPdf";
 
 type Money = { cam: number; ins: number; ret: number; total: number };
 export type KeptTenant = {
@@ -26,16 +27,24 @@ export type KeptTenant = {
   /** Why it is NOT in the Skyline import (a vacant suite on a lease-up). */
   skip?: string;
   charges: SkylineChargeRow[];
+  /** The tenant's backup PDF, as data — the 3-year history, the why, the
+   *  expenses with their budget notes and the snow note — so the Estimates
+   *  page draws the SAME PDF the budget's CAM Estimates card does. Absent on a
+   *  property kept before it existed (Refresh fills it). */
+  support?: EstimateSupport;
 };
 export type KeptProperty = { code: string; name: string; year: number; reconYear?: number | null; at: string; tenants: KeptTenant[] };
 
 const PREFIX = "budget-estimates";
 type Doc = { rows: Record<string, KeptProperty> };
 
-export function keepRowsOf(draft: Pick<BudgetDraft, "tenantRevenue" | "reimbursementEstimate" | "sections" | "budgetYear">, notes?: LineNotes): KeptTenant[] {
+export function keepRowsOf(draft: Pick<BudgetDraft, "tenantRevenue" | "reimbursementEstimate" | "sections" | "budgetYear"> & Partial<Pick<BudgetDraft, "propertyCode" | "propertyName">>, notes?: LineNotes): KeptTenant[] {
   const rows = estimateRows(draft.tenantRevenue ?? [], draft.reimbursementEstimate);
   const idx = budgetNoteIndex(draft.sections, notes);
   const ry = draft.reimbursementEstimate?.reconYear ?? null;
+  // The property's snow line's 3-year average, for the PDF's standing note.
+  const snowAverage = (draft.sections ?? []).flatMap((sec) => (sec.lines ?? []) as { snowAverage?: Parameters<typeof estimateSupportOf>[1]["snowAverage"] }[])
+    .find((l) => l.snowAverage)?.snowAverage ?? null;
   // Vacant suites and assumed lease-ups carry no estimate today — they are
   // speculative, so they are neither shown nor imported (owner).
   return rows.filter((e) => !speculative(e)).map((e) => {
@@ -46,6 +55,10 @@ export function keepRowsOf(draft: Pick<BudgetDraft, "tenantRevenue" | "reimburse
       why: plainWhy(e, ry, idx), overridden: e.overridden,
       ...(skip ? { skip } : {}),
       charges: skip ? [] : skylineEstimateRows([e], draft.budgetYear).filter((c) => c.amount !== 0),
+      support: estimateSupportOf(e, {
+        year: draft.budgetYear, reconYear: ry, propertyName: draft.propertyName ?? "", propertyCode: draft.propertyCode ?? "",
+        notes: idx, snowAverage,
+      }),
     };
   });
 }

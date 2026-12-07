@@ -2,11 +2,13 @@
 // quickly showing the 3 year history and then the comments for the 2027
 // budget if they ask … formatted and professional for them to reference to
 // help back up our numbers"). The reconciled actual, today's estimate and the
-// budget year's, by CAM / insurance / taxes; why it moved, in the same words
-// as the Why column; and the expense-by-expense breakdown with each budget
-// line's note. Built from the SAME rows the CAM Estimates card shows
-// (`breakdownRows`, `plainWhy`), so the document cannot disagree with the
-// screen. The letterhead, tinted bars and footer are the NNN quote's and the
+// budget year's, by CAM / insurance / taxes, as a table and a bar chart; and
+// why it moved, in the same words as the Why column (with the budget's notes).
+// NO expense-by-expense breakdown (owner: "thats effectively giving away our
+// budget which is more than we need") — and it is not carried in the data
+// either, so it is never kept anywhere tenant-facing. Built from the SAME rows
+// the CAM Estimates card shows (`plainWhy`), so the document cannot disagree
+// with the screen. The letterhead, tinted bars and footer are the NNN quote's and the
 // tenant statements'.
 
 import { breakdownRows } from "./estimateBreakdown";
@@ -15,7 +17,6 @@ import type { EstimateRow } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
 
 export type SupportHistory = { label: string; recon: number | null; now: number | null; next: number; bold?: boolean };
-export type SupportLine = { label: string; pct: number | null; prior: number | null; next: number; note?: string };
 
 export type EstimateSupport = {
   propertyName: string;
@@ -27,8 +28,6 @@ export type EstimateSupport = {
   reconYear: number | null;
   history: SupportHistory[];
   why: string[];
-  lines: SupportLine[];
-  notCharged: string[];
   /** Snow Removal is in this estimate at the trailing 3-year average — the
    *  standing explanation, with the years behind it. */
   snow?: string;
@@ -55,31 +54,11 @@ export function estimateSupportOf(e: EstimateRow, o: {
   }];
 
   const rows = breakdownRows(e.method, e.why);
-  const months = (p: EstimatePart) => e.why.find((x) => x.part === p)?.months || 12;
-  const acct = (label: string) => (e.method?.kind === "retail" ? e.method.basis?.cam?.lines?.find((l) => l.label === label)?.glAccount : undefined);
-  const lines: SupportLine[] = rows
-    .filter((r) => !r.struck && (Math.abs(r.annual / months(r.part)) >= 1 || Math.abs((r.prior ?? 0) / 12) >= 1))
-    .map((r) => {
-      const label = r.label.replace(/ \*$/, "");
-      const note = o.notes?.find(r.part === "ins" ? "Insurance" : r.part === "ret" ? "Real Estate Taxes" : label, r.part === "cam" ? acct(label) : undefined) ?? r.note;
-      const pct = r.priorPool && r.pool != null && r.priorPool > 0 ? ((r.pool - r.priorPool) / r.priorPool) * 100 : null;
-      return {
-        // The internal reconciling rows read plainly to a tenant.
-        label: /recovery-ratio check/.test(label) ? "Adjustment to the property's recoverable total"
-          : /cap, occupancy & rounding/.test(label) ? `Lease cap, occupancy & rounding (${ry ?? "last"} reconciliation)` : label,
-        pct, prior: r.prior == null ? null : r.prior / 12, next: r.annual / months(r.part),
-        note: note ?? undefined,
-      };
-    })
-    .sort((a, b) => Math.abs(b.next - (b.prior ?? 0)) - Math.abs(a.next - (a.prior ?? 0)));
-
   return {
     propertyName: o.propertyName, propertyCode: o.propertyCode,
     tenant: e.tenant || "Tenant", unitRef: e.unitRef, sqft: e.sqft, year: o.year, reconYear: ry,
     history,
     why: e.overridden && e.overrideNote ? [e.overrideNote] : plainWhy(e, ry, o.notes).map(whyPlain),
-    lines,
-    notCharged: rows.filter((r) => r.struck).map((r) => r.label.replace(/ \*$/, "")),
     snow: snowText(e, o.year, rows, o.snowAverage),
   };
 }
@@ -96,7 +75,7 @@ function snowText(e: EstimateRow, year: number, rows: ReturnType<typeof breakdow
     ? ` — ${avg.years.map((y) => `${y.year} ${m(y.total)}${y.from === "reprojection" ? " (projected)" : ""}`).join(" · ")}, an average of ${m(avg.average)} a year for the property`
     : "";
   const leftOut = e.method?.kind === "retail" ? `Snow removal was not included in the ${year - 1} estimates. ` : "";
-  return `${leftOut}Starting in ${year} it is part of your monthly estimate, budgeted at the property's trailing three-year average${yrs}, so one heavy or light winter does not swing your estimate. Like every expense, it is reconciled to the actual cost after the year ends.`;
+  return `${leftOut}Starting in ${year} it is part of your monthly estimate, budgeted at the property's trailing three-year average${yrs}, so one heavy or light winter does not swing your estimate.`;
 }
 
 const PAGE_W = 612, PAGE_H = 792;
@@ -110,7 +89,6 @@ const ZEBRA: [number, number, number] = [248, 250, 252];
 
 const usd = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
 const signed = (n: number) => (Math.abs(n) < 0.5 ? "–" : `${n > 0 ? "+" : "-"}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`);
-const pctS = (n: number | null) => (n == null ? "–" : `${n >= 0 ? "+" : "-"}${Math.abs(n).toFixed(0)}%`);
 
 /** Draw one tenant's support, starting on the current page. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -160,12 +138,12 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
   const tw = (W - 2 * 12) / 3;
   tiles.forEach(([label, value, sub], i) => {
     const x = L + i * (tw + 12);
-    stroke(i === 2 ? NAVY : LINE); doc.setLineWidth(i === 2 ? 1.2 : 0.8); doc.roundedRect(x, y, tw, 62, 6, 6, "S");
-    ink(i === 2 ? NAVY : MUTED); font("bold", 8); doc.text(label.toUpperCase(), x + 12, y + 17);
-    ink(INK); font("bold", 16); doc.text(value, x + 12, y + 38);
-    ink(MUTED); font("normal", 8.5); doc.text(sub, x + 12, y + 52);
+    stroke(i === 2 ? NAVY : LINE); doc.setLineWidth(i === 2 ? 1.2 : 0.8); doc.roundedRect(x, y, tw, 56, 6, 6, "S");
+    ink(i === 2 ? NAVY : MUTED); font("bold", 8); doc.text(label.toUpperCase(), x + 12, y + 16);
+    ink(INK); font("bold", 16); doc.text(value, x + 12, y + 35);
+    ink(MUTED); font("normal", 8.5); doc.text(sub, x + 12, y + 48);
   });
-  y += 84;
+  y += 70;
 
   const bar = (title: string) => {
     room(60);
@@ -184,18 +162,55 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
   };
   hHead();
   d.history.forEach((h, i) => {
-    room(20);
+    room(18);
     if (h.bold) { stroke(INK); doc.setLineWidth(1.2); doc.line(L, y, R, y); }
-    else if (i % 2 === 1) { fill(ZEBRA); doc.rect(L, y, W, 20, "F"); }
+    else if (i % 2 === 1) { fill(ZEBRA); doc.rect(L, y, W, 18, "F"); }
     ink(INK); font(h.bold ? "bold" : "normal", 10);
-    doc.text(h.label, hc[0], y + 14);
-    doc.text(h.recon != null ? usd(h.recon) : "–", hc[1], y + 14, { align: "right" });
-    doc.text(h.now != null ? usd(h.now) : "–", hc[2], y + 14, { align: "right" });
-    font("bold", 10); doc.text(usd(h.next), hc[3], y + 14, { align: "right" });
-    doc.text(h.now != null ? signed(h.next - h.now) : "–", hc[4], y + 14, { align: "right" });
-    y += 20;
+    doc.text(h.label, hc[0], y + 13);
+    doc.text(h.recon != null ? usd(h.recon) : "–", hc[1], y + 13, { align: "right" });
+    doc.text(h.now != null ? usd(h.now) : "–", hc[2], y + 13, { align: "right" });
+    font("bold", 10); doc.text(usd(h.next), hc[3], y + 13, { align: "right" });
+    doc.text(h.now != null ? signed(h.next - h.now) : "–", hc[4], y + 13, { align: "right" });
+    y += 18;
   });
-  y += 16;
+  y += 12;
+
+  // The same three years, drawn — a bar per year in each category.
+  const cats = d.history.filter((h) => !h.bold);
+  if (cats.length) {
+    bar("At a glance · a month");
+    const H = 72, top = y + 38, base = top + H;
+    const series: { label: string; color: number[]; of: (h: SupportHistory) => number | null }[] = [
+      { label: `${d.reconYear ?? "Last"} actual`, color: [190, 196, 204], of: (h) => h.recon },
+      { label: `${d.year - 1} estimate`, color: [132, 166, 196], of: (h) => h.now },
+      { label: `${d.year} estimate`, color: NAVY, of: (h) => h.next },
+    ];
+    // Legend.
+    let lx = L + 8;
+    font("normal", 8.5);
+    for (const sr of series) {
+      fill(sr.color); doc.rect(lx, y + 9, 9, 9, "F");
+      ink(INK); doc.text(sr.label, lx + 13, y + 16.5);
+      lx += 13 + doc.getTextWidth(sr.label) + 18;
+    }
+    const max = Math.max(1, ...cats.flatMap((h) => series.map((sr) => sr.of(h) ?? 0)));
+    const gw = W / cats.length, bw = Math.min(46, (gw - 40) / 3), gap = 6;
+    stroke(LINE); doc.setLineWidth(0.6); doc.line(L, base, R, base);
+    cats.forEach((h, gi) => {
+      const x0 = L + gi * gw + (gw - (3 * bw + 2 * gap)) / 2;
+      series.forEach((sr, si) => {
+        const v = sr.of(h);
+        if (v == null || v < 0.5) return;
+        const bh = (v / max) * H, x = x0 + si * (bw + gap);
+        fill(sr.color); doc.rect(x, base - bh, bw, bh, "F");
+        ink(si === 2 ? NAVY : MUTED); font(si === 2 ? "bold" : "normal", 8);
+        doc.text(usd(v), x + bw / 2, base - bh - 4, { align: "center" });
+      });
+      ink(INK); font("bold", 9);
+      doc.text(h.label === "Common Area Maintenance" ? "CAM" : h.label === "Real Estate Taxes" ? "Real Estate Taxes" : h.label, L + gi * gw + gw / 2, base + 14, { align: "center" });
+    });
+    y = base + 26;
+  }
 
   // Why it moved.
   if (d.why.length) {
@@ -209,75 +224,35 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
       doc.text(wrapped, L + 20, y + 7);
       y += wrapped.length * 13 + 4;
     }
-    y += 12;
-  }
-
-  // Expense by expense, with the budget's notes.
-  if (d.lines.length) {
-    bar(`What makes up the ${d.year} estimate · a month`);
-    const lc = [L + 8, R - 250, R - 170, R - 90, R - 8];
-    const lHead = () => {
-      ink(MUTED); font("bold", 8);
-      ["Expense", "Expense change", `${d.reconYear ?? "Last"}`, `${d.year}`, "Change"].forEach((t, i) =>
-        doc.text(t.toUpperCase(), lc[i], y + 14, i === 0 ? undefined : { align: "right" }));
-      y += 20; stroke(LINE); doc.setLineWidth(0.6); doc.line(L, y, R, y);
-    };
-    lHead();
-    let totPrior = 0, totNext = 0, anyPrior = false;
-    d.lines.forEach((l, i) => {
-      const labelLines = doc.splitTextToSize(l.label, lc[1] - lc[0] - 70);
-      font("italic", 8.5);
-      const noteLines = l.note ? doc.splitTextToSize(l.note, lc[1] - lc[0] - 70 + 120) : [];
-      const h = 8 + labelLines.length * 12 + noteLines.length * 11 + 4;
-      if (y + h > BOTTOM) { footer(); doc.addPage(); letterhead(true); y = 80; lHead(); }
-      if (i % 2 === 1) { fill(ZEBRA); doc.rect(L, y, W, h, "F"); }
-      ink(INK); font("normal", 10);
-      doc.text(labelLines, lc[0], y + 14);
-      doc.text(pctS(l.pct), lc[1], y + 14, { align: "right" });
-      doc.text(l.prior != null ? usd(l.prior) : "–", lc[2], y + 14, { align: "right" });
-      font("bold", 10); doc.text(usd(l.next), lc[3], y + 14, { align: "right" });
-      doc.text(l.prior != null ? signed(l.next - l.prior) : "–", lc[4], y + 14, { align: "right" });
-      if (noteLines.length) { ink(MUTED); font("italic", 8.5); doc.text(noteLines, lc[0] + 10, y + 14 + labelLines.length * 12); }
-      y += h;
-      totNext += l.next;
-      if (l.prior != null) { totPrior += l.prior; anyPrior = true; }
-    });
-    room(22);
-    stroke(INK); doc.setLineWidth(1.2); doc.line(L, y, R, y);
-    ink(INK); font("bold", 10);
-    doc.text("Total", lc[0], y + 14);
-    doc.text(anyPrior ? usd(totPrior) : "–", lc[2], y + 14, { align: "right" });
-    doc.text(usd(totNext), lc[3], y + 14, { align: "right" });
-    doc.text(anyPrior ? signed(totNext - totPrior) : "–", lc[4], y + 14, { align: "right" });
-    y += 26;
-    if (d.notCharged.length) {
-      font("normal", 8.5);
-      const t = doc.splitTextToSize(`Not charged under your lease: ${d.notCharged.join(", ")}.`, W);
-      room(t.length * 11 + 6); ink(MUTED); font("normal", 8.5); doc.text(t, L, y); y += t.length * 11 + 6;
-    }
+    y += 6;
   }
 
   // Snow — the standing explanation.
   if (d.snow) {
     bar("About Snow Removal");
-    font("normal", 10);
+    font("normal", 9.5);
     const sl = doc.splitTextToSize(d.snow, W - 16);
     room(sl.length * 12 + 12);
-    ink(INK); font("normal", 10);
+    ink(INK); font("normal", 9.5);
     doc.text(sl, L + 8, y + 14);
     y += sl.length * 12 + 12;
   }
 
-  // The basis.
-  font("normal", 8.5);
-  const basis = `${d.reconYear ? `The ${d.reconYear} actual is your share of what each expense cost in the ${d.reconYear} reconciliation. ` : ""}`
-    + `The ${d.year} estimate is your share of the property's ${d.year} budgeted recoverable expenses under the terms of your lease, `
-    + `billed monthly in whole $5 amounts and reconciled to actual expenses after the year ends; "Expense change" is the property's expense against ${d.reconYear ?? "the last reconciliation"}. `
-    + `Line amounts may differ from the monthly estimate by rounding.`;
-  const bl = doc.splitTextToSize(basis, W);
-  room(bl.length * 10 + 6);
-  ink(MUTED); font("normal", 8.5);
-  doc.text(bl, L, y + 6);
+  // These are estimates — the reconciliation decides what is owed (owner:
+  // "they owe what they owe either way"). Said plainly, in its own box.
+  const est = `These are estimates, not final charges. Your monthly payments estimate your share of the property's ${d.year} `
+    + `recoverable expenses under your lease, billed in whole $5 amounts. After the year ends they are reconciled to the actual `
+    + `expenses as usual — a credit if your payments came to more than your share, a bill for the difference if less. A higher or `
+    + `lower estimate changes when you pay, not what you owe: you always owe your share of the actual costs.`;
+  font("normal", 9);
+  const el = doc.splitTextToSize(est, W - 20);
+  const eh = 22 + el.length * 11 + 6;
+  room(eh + 4);
+  y += 2;
+  stroke(LINE); doc.setLineWidth(0.8); doc.roundedRect(L, y, W, eh, 5, 5, "S");
+  ink(NAVY); font("bold", 9.5); doc.text("About these estimates", L + 10, y + 16);
+  ink(INK); font("normal", 9); doc.text(el, L + 10, y + 29);
+  y += eh;
   footer();
 }
 
