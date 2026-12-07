@@ -1,5 +1,6 @@
 "use client";
 
+import { FileDown } from "lucide-react";
 import { CapexInfo } from "@/app/cam-recon/CapexInfo";
 
 // CAM ESTIMATES BY TENANT — the review before the estimates go into Skyline as
@@ -19,6 +20,7 @@ import { StatPill } from "@/app/components/Pill";
 import { HoverCard } from "@/app/components/HoverCard";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { breakdownRows, type BRow } from "@/lib/financials/budgets/estimateBreakdown";
+import { estimateSupportOf, estimateSupportPdf } from "@/lib/financials/budgets/estimateSupportPdf";
 import { budgetNoteIndex, plainWhy, speculative } from "@/lib/financials/budgets/estimateWhy";
 import WhyText from "@/app/components/WhyText";
 import { InfoPopover } from "@/app/components/InfoPopover";
@@ -78,6 +80,18 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
     URL.revokeObjectURL(url);
   };
   const why = (e: EstimateRow) => plainWhy(e, ry, noteIndex);
+  // The property's snow line's 3-year average, for the PDF's standing note.
+  const snowAverage = (sections ?? []).flatMap((sec) => sec.lines as { snowAverage?: { years: { year: number; from?: string; total: number }[]; average: number } }[])
+    .find((l) => l.snowAverage)?.snowAverage ?? null;
+  const supportOf = (e: EstimateRow) => estimateSupportOf(e, { year, reconYear: ry, propertyName, propertyCode, notes: noteIndex, snowAverage });
+  const today = () => new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  /** One tenant's backup, or every tenant a section each — what to hand a
+   *  tenant who asks why their estimate moved. */
+  const downloadSupport = async (list: EstimateRow[]) => {
+    const blob = await estimateSupportPdf(list.map(supportOf), today());
+    const one = list.length === 1 ? list[0] : null;
+    save(blob, one ? `${one.unitRef} ${one.tenant || "Tenant"} ${year} CAM estimate.pdf` : `${propertyCode} ${year} CAM estimates - tenant backup.pdf`);
+  };
   const up = all.filter((e) => e.jump).length;
 
   return (
@@ -93,6 +107,8 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
         <DownloadMenu items={[
           { label: "Skyline import (.csv)", description: `Monthly CAM / INS / RET charges, effective 1/1/${year}`,
             onClick: () => save(new Blob([chargeRowsToCSV(skylineEstimateRows(all, year))], { type: "text/csv;charset=utf-8" }), `${propertyCode}_${year}_Estimates_Skyline.csv`) },
+          { label: "Tenant backup (PDF)", description: `Every tenant: 3-year history, why it changed, the expenses and notes`,
+            onClick: () => downloadSupport(all) },
           { label: "Review workbook (.xlsx)", description: "Every tenant, with the why",
             onClick: async () => save(new Blob([await buildEstimatesXlsx({ propertyName, propertyCode, year, reconYear: ry, rows: all })]), `${propertyCode} ${year} CAM estimates review.xlsx`) },
         ]} />
@@ -165,6 +181,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
 
       {open && (
         <OverrideModal e={open} why={why(open)} year={year} ry={ry} propertyCode={propertyCode} queued={queued} canOverride={canOverride} notes={noteIndex}
+          onDownload={() => downloadSupport([open])}
           onClose={() => setOpen(null)} onSaved={() => { setOpen(null); onSaved(); }} />
       )}
     </div>
@@ -325,8 +342,10 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
 }
 
 /** Set a tenant's monthly estimate by hand — with the reason the tenant will be given. */
-function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, notes, onClose, onSaved }: {
+function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, notes, onDownload, onClose, onSaved }: {
   e: EstimateRow; why: string[]; year: number; ry: number | null; propertyCode: string; canOverride: boolean; notes: ReturnType<typeof budgetNoteIndex>;
+  /** The tenant's backup PDF — the 3-year history, the why and the breakdown. */
+  onDownload: () => void;
   queued: <T>(fn: () => Promise<T>) => Promise<T>; onClose: () => void; onSaved: () => void;
 }) {
   const parts = (["cam", "ins", "ret"] as const);
@@ -405,6 +424,7 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
           {err && <div className="small" style={{ color: "var(--c-b91c1c)" }}>{err}</div>}
         </div>
         <div style={{ padding: "12px 18px", borderTop: "1px solid var(--border)", display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <button type="button" className="btn sm" onClick={onDownload}><FileDown size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0 }} /> Download PDF for Tenant</button>
           {canOverride && e.overridden && <button type="button" className="btn sm" disabled={busy} onClick={() => submit(true)}>Back to computed</button>}
           <span style={{ flex: 1 }} />
           <button type="button" className="btn sm" onClick={onClose}>{canOverride ? "Cancel" : "Close"}</button>

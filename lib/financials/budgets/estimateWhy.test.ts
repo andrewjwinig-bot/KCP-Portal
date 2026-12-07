@@ -51,6 +51,14 @@ describe("why an estimate moved, for the tenant", () => {
     expect(w[1]).toMatch(/^Parking Lot Maintenance \(\+\$\d+\/mo\)/);
   });
 
+  it("new snow budgeted on the 3-year average says so", () => {
+    const snowLine = { ...line("Snow Removal", "6370-8502", 12_000, 12_000), from: "snow-avg" };
+    const withSnow = { ...row, method: { ...row.method, basis: { cam: { ...(row.method as any).basis.cam,
+      lines: [...(row.method as any).basis.cam.lines, snowLine] } } } } as unknown as EstimateRow;
+    expect(plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain)[0])
+      .toBe("Snow Removal (+$91/mo) — left out of '26 estimate; now included at the 3-year average.");
+  });
+
   it("a hand-set estimate gives its reason", () => {
     expect(plainWhy({ ...row, overridden: true, overrideNote: "Phased in" } as EstimateRow, 2025)).toEqual(["Set by hand: Phased in"]);
   });
