@@ -151,6 +151,23 @@ export function reconStanding(e: EstimateRow, ry: number | null): { kind: "new" 
   };
 }
 
+/** When most of the move from today's bill is the gap between today's
+ *  estimate and what the recon year ACTUALLY cost, say so first (owner,
+ *  12/2026: Dunkin read "+$318 a month" beside "Real Estate Taxes (+$58/mo)",
+ *  which explains a fifth of it — "it feels off sync"). Only when that gap is
+ *  $25+ a month, moves the same way as the change, and is at least half of
+ *  it; the expense lines then say the rest. The tenant's PDF gets it without
+ *  figures. */
+export function catchUpNote(e: EstimateRow, ry: number | null, opts?: { tenant?: boolean }): string | null {
+  if (ry == null || e.overridden || !e.recon || !e.now || e.now.total < 0.5) return null;
+  const gap = e.recon.total - e.now.total;
+  if (Math.abs(gap) < 25 || Math.sign(gap) !== Math.sign(e.change) || Math.abs(gap) < Math.abs(e.change) / 2) return null;
+  const usd = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
+  const dir = gap > 0 ? "below" : "above";
+  if (opts?.tenant) return `Your ${ry + 1} estimate was ${dir} your actual ${ry} costs, so ${ry + 2} is set from what ${ry} actually cost.`;
+  return `The ${ry + 1} estimate (${usd(e.now.total)}/mo) was ${usd(gap)} a month ${dir} what ${ry} actually cost (${usd(e.recon.total)}/mo); ${ry + 2} starts from the actual.`;
+}
+
 /** A why sentence marks each expense name as **Name** so the page can draw
  *  it bold; this strips the marks for plain text. */
 export function whyPlain(s: string): string {
@@ -166,7 +183,8 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   // tenant's PDF only ever says the neutral "new" line.
   const standing = e.overridden ? null : reconStanding(e, ry);
   const stand = standing ? (opts?.tenant ? standing.tenant : standing.staff) : undefined;
-  const lead = [...(note ? [note] : []), ...(stand ? [stand] : [])];
+  const gap = note || standing ? null : catchUpNote(e, ry, opts);
+  const lead = [...(note ? [note] : []), ...(stand ? [stand] : []), ...(gap ? [gap] : [])];
   // The one-line reason for such a tenant only repeats the standing sentence.
   const rest = whyOf(e, ry, notes).filter((w) => !(standing && w === e.reason));
   return [...lead, ...rest];

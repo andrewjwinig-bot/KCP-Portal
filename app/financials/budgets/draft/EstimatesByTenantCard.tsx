@@ -322,7 +322,7 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
               {hasPrior && <th style={th}>Expense change</th>}
               {hasPrior && <th style={th}>{ry}</th>}
               <th style={th}>{year}</th>
-              {hasPrior && <th style={th}>Change</th>}
+              {hasPrior && <th style={th}>vs {ry}</th>}
             </tr>
           </thead>
           <tbody>
@@ -354,8 +354,48 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
           </tbody>
         </table>
       </div>
+      {hasPrior && e.now && e.recon && <Bridge e={e} year={year} ry={ry!} expenseChange={totNow - totPrior} />}
       {struck.length > 0 && <div className="muted" style={{ fontSize: "var(--fs-12)" }}>Not charged under this lease: {struck.map((r) => r.label.replace(/ \*$/, "")).join(", ")}.</div>}
       {hasPrior && <div className="muted" style={{ fontSize: "var(--fs-12)" }}>{ry} = this tenant&rsquo;s share of what each expense actually cost in the {ry} reconciliation.</div>}
+    </div>
+  );
+}
+
+/** Today's bill → the new estimate, in steps that add up (owner, 12/2026:
+ *  the row said +$318 and the breakdown's total said −$32 — "it feels off
+ *  sync"). The breakdown measures each expense against the recon year's
+ *  ACTUAL; the row measures against what the tenant is billed TODAY. This
+ *  ties the two: today, the gap between today's estimate and the recon
+ *  year's actual, the expense changes in the table, rounding — = the row. */
+function Bridge({ e, year, ry, expenseChange }: { e: EstimateRow; year: number; ry: number; expenseChange: number }) {
+  const now = e.now!.total, recon = e.recon!.total, next = e.next.total;
+  const catchUp = recon - now;
+  const rest = next - now - catchUp - expenseChange;
+  const rows: [string, string, number | null][] = [
+    [`Billed now · ${year - 1} estimate`, money0(now), null],
+    [`${year - 1} estimate ${catchUp >= 0 ? "below" : "above"} the ${ry} actual`, signed(catchUp), catchUp],
+    [`Expense changes, ${ry} to ${year} (above)`, signed(expenseChange), expenseChange],
+    ...(Math.abs(rest) >= 1 ? [[Math.abs(rest) < 5 ? "Rounded to the nearest $5" : "Rounding & cap / occupancy", signed(rest), rest] as [string, string, number]] : []),
+  ];
+  return (
+    <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
+      <span style={secLabel}>From today&rsquo;s bill to {year} · a month</span>
+      <div style={{ border: "1px solid var(--border)", borderRadius: 8 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <tbody>
+            {rows.map(([label, v, n]) => (
+              <tr key={label}>
+                <td style={{ ...td, textAlign: "left" }}>{label}</td>
+                <td style={{ ...td, fontWeight: 700, color: n == null ? "var(--text)" : tone(n, null) }}>{v}</td>
+              </tr>
+            ))}
+            <tr style={{ fontWeight: 800 }}>
+              <td style={{ ...td, textAlign: "left", borderTop: DIVIDE }}>{year} estimate · {signed(e.change)} from today</td>
+              <td style={{ ...td, borderTop: DIVIDE }}>{money0(next)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -406,7 +446,7 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
           <div style={secLabel}>{year} monthly estimate</div>
           <div style={{ fontSize: 17, fontWeight: 800, marginTop: 2 }}>{e.tenant || "Spec tenant"} · <code style={SUITE}>{e.unitRef}</code></div>
           <div style={{ marginTop: 6, fontSize: "var(--fs-14)" }}>
-            <b style={{ color: tone(e.change, e.changePct) }}>{signed(e.change)} a month{e.changePct != null ? ` (${pctS(e.changePct)})` : ""}.</b> {why.map((w, i) => <span key={i}>{i ? " " : ""}<WhyText text={w} /></span>)}
+            <b style={{ color: tone(e.change, e.changePct) }}>{signed(e.change)} a month{e.changePct != null ? ` (${pctS(e.changePct)})` : ""} from today&rsquo;s bill.</b> {why.map((w, i) => <span key={i}>{i ? " " : ""}<WhyText text={w} /></span>)}
           </div>
         </div>
         <div style={{ padding: "12px 18px", display: "grid", gap: 12 }}>
