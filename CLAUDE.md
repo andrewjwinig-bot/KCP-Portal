@@ -4453,7 +4453,15 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   expenses moving the bill, each with the BUDGET LINE'S NOTE where one was
   left ("Parking Lot Maintenance is up 180% — new parking lot expansion";
   `budgetNoteIndex` finds it by GL account, then name) — new snow first, then
-  up to three expenses in all. **The columns are <recon year> Actual / mo ·
+  up to three expenses in all. **It says SPECIFICALLY WHY, not just the
+  line** (owner, 12/2026: "it would just be nice to see specifically why not
+  just the line item"; `rowsDetail` in `estimateWhy.ts`): a note left on a
+  line's bucket, item or account ROW is read too, named with its size and
+  month ("Parking Lot Maintenance (+$377/mo) — $25,000 Big Projects in Jul:
+  new parking lot expansion"), and with no note a Big Project of $2,500+
+  (`LARGE_ONE_OFF`) is still named ("— includes $25,000 Big Projects in
+  Jul"). The CAM / RET Estimates page's kept why follows on Refresh.
+  **The columns are <recon year> Actual / mo ·
   <year−1> Est. / mo · <year> Est. / mo** (owner: the reconciled actual beside
   the estimates shows the catch-up, so the why no longer says "this year's
   estimate was below what 2025 cost"); the same three on the Estimates page. A row opens the tenant (everyone): the sentence, today / recon / the
