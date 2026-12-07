@@ -438,6 +438,16 @@ export function canSwitchUsers(userId: UserId): boolean {
   return userId === "admin" || userId === "drew";
 }
 
+/** The profile a request is MADE AS: the one admin / Drew have switched to
+ *  (the `kcp_active_user` cookie the switcher writes), else whoever signed in.
+ *  For stamping who did something — a check request submitted while viewing
+ *  as Randy is Randy's (owner, 12/2026) — never for deciding what is ALLOWED,
+ *  which stays the signed-in user's. */
+export function actingUser(signedIn: UserId, active: string | null | undefined): UserId {
+  if (!canSwitchUsers(signedIn) || !active) return signedIn;
+  return (ALL_USERS as readonly string[]).includes(active) ? (active as UserId) : signedIn;
+}
+
 /** Who may EDIT the Cash Sheet. Others with access (e.g. Alison) are view-only.
  *  Enforced both in the page (inputs disabled) and the save API. */
 export function canEditCashSheet(userId: UserId): boolean {

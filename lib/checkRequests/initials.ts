@@ -10,6 +10,7 @@
  *  person (owner: "should it say submitted by USER not just initials"). */
 export const STAFF_NAMES: Record<string, string> = {
   drew: "Drew Winig", marie: "Marie Jaster", harry: "Harry Feldman", greg: "Greg Masciantonio",
+  randy: "Randy Lee", alison: "Alison Feldman",
 };
 
 /** The submitter as a full name: a lone staff first name becomes the person;
