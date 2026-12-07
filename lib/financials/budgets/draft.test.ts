@@ -369,6 +369,23 @@ describe("2010's Business Taxes are its four filings", () => {
   });
 });
 
+describe("2010's Legal & Accounting carries Rockwood Wealth Management", () => {
+  it("$5,000 a quarter (Jan / Apr / Jul / Oct) as its own typeable row, added to the line", async () => {
+    const r = fakeReproj();
+    r.reprojection.propertyCode = "2010"; r.meta.propertyCode = "2010";
+    r.reprojection.sections = [section("Expenses", "non-reimbursable-expense", [line("Legal & Accounting", "8310-*", 100)])] as any;
+    loadReprojection.mockResolvedValue(r);
+    projectLeaseRevenue.mockResolvedValue(noLeases);
+    const d = (await buildBudgetDraft("2010", 2027, 3))!;
+    const l = d.sections[0].lines[0];
+    const rw = l.subLines!.find((x) => x.account === "Rockwood Wealth Management")!;
+    expect(rw.months).toEqual([5000, 0, 0, 5000, 0, 0, 5000, 0, 0, 5000, 0, 0]);
+    expect(rw.typeable).toBe(true);
+    const rest = l.subLines!.filter((x) => x !== rw).reduce((a, x) => a + x.total, 0);
+    expect(l.total).toBe(rest + 20_000);
+  });
+});
+
 describe("2010 budgets no capital and no debt", () => {
   it("drops the Capital section from 2010's draft", async () => {
     const r = fakeReproj();
