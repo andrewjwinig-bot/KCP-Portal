@@ -141,11 +141,12 @@ export default function CamEstimatesPage() {
           <thead>
             <tr>
               <th style={{ ...thL, paddingLeft: 16 }}>Tenant</th>
-              <th style={th}>{year - 2} Actual / mo</th>
-              <th style={th}>{year - 1} Est. / mo</th>
-              <th style={th}>{year} Est. / mo</th>
+              <th style={th}>{String(year - 2).slice(2)}*</th>
+              <th style={th}>{String(year - 1).slice(2)}</th>
+              <th style={th}>{String(year).slice(2)}</th>
               <th style={th}>Change</th>
-              <th style={{ ...thL, paddingRight: 16 }}>Why</th>
+              <th style={thL}>Why</th>
+              <th style={{ ...th, width: 1, paddingRight: 16 }} aria-label="PDF" />
             </tr>
           </thead>
           <tbody>
@@ -169,18 +170,16 @@ export default function CamEstimatesPage() {
                       <td style={{ ...td, fontWeight: 700 }}>{num(pn)}</td>
                       <td style={{ ...td, fontWeight: 700 }}>{num(px)}</td>
                       <td style={{ ...td, fontWeight: 700, color: tone(px - pn) }}>{signed(px - pn)}</td>
-                      <td style={{ ...tdL, paddingRight: 16 }}>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                          <span className="muted">Updated {when(p.kept.at)}</span>
-                          {ts.some((t) => t.support)
-                            ? <button type="button" className="btn sm" onClick={(e) => { e.stopPropagation(); downloadSupport(ts, `${p.code} ${year} CAM Estimates - Tenant Backup.pdf`); }}>
-                                <FileDown size={16} strokeWidth={1.75} aria-hidden /> Tenant Backup PDF
-                              </button>
-                            : ts.length > 0 && <button type="button" className="btn sm" disabled={!!busy} onClick={(e) => { e.stopPropagation(); refresh([p.code]); }}>Refresh for PDFs</button>}
-                        </span>
+                      <td style={tdL} className="muted">Updated {when(p.kept.at)}</td>
+                      <td style={{ ...td, paddingRight: 16, whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
+                        {ts.some((t) => t.support)
+                          ? <button type="button" className="btn sm icon-tip" aria-label="PDF for every tenant" data-tip="PDF for every tenant" onClick={() => downloadSupport(ts, `${p.code} ${year} CAM Estimates - Tenant Backup.pdf`)}>
+                              <FileDown size={16} strokeWidth={1.75} aria-hidden />
+                            </button>
+                          : ts.length > 0 && <button type="button" className="btn sm" disabled={!!busy} onClick={() => refresh([p.code])}>Refresh for PDFs</button>}
                       </td>
                     </> : (
-                      <td colSpan={5} style={{ ...tdL, paddingRight: 16 }}>
+                      <td colSpan={6} style={{ ...tdL, paddingRight: 16 }}>
                         <button type="button" className="btn sm" disabled={!!busy} onClick={(e) => { e.stopPropagation(); refresh([p.code]); }}>Build</button>
                       </td>
                     )}
@@ -196,9 +195,13 @@ export default function CamEstimatesPage() {
               <td style={{ ...td, borderTop: "2px solid var(--border)" }}>${num(next)}</td>
               <td style={{ ...td, borderTop: "2px solid var(--border)", color: tone(next - now) }}>{signed(next - now)}</td>
               <td style={{ ...tdL, borderTop: "2px solid var(--border)" }} />
+              <td style={{ ...tdL, borderTop: "2px solid var(--border)" }} />
             </tr>
           </tbody>
         </table>
+        <div className="muted" style={{ padding: "8px 16px 12px", fontSize: "var(--fs-12)" }}>
+          A month. * {year - 2} is the reconciled actual; {year - 1} and {year} are estimates.
+        </div>
       </section>
     </main>
   );
@@ -210,15 +213,7 @@ function TenantRow({ t, year }: { t: KeptTenant; year: number }) {
     <tr className="task-row">
       <td style={{ ...tdL, whiteSpace: "normal", minWidth: 200, paddingLeft: 38 }}>
         <div style={{ fontWeight: 600 }}>{t.tenant || "Spec tenant"}{t.overridden && <span style={{ color: "var(--brand)", fontWeight: 700, fontSize: "var(--fs-12)" }}> · set by hand</span>}</div>
-        <div className="muted" style={{ fontSize: "var(--fs-12)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <span><code>{t.unitRef}</code>{t.skip ? ` · not imported — ${t.skip.toLowerCase()}` : ""}</span>
-          {t.support && (
-            <button type="button" className="text-link" style={{ background: "none", border: 0, padding: 0, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4, fontSize: "var(--fs-12)" }}
-              onClick={() => downloadSupport([t], `${t.unitRef} ${t.tenant || "Tenant"} ${year} CAM estimate.pdf`)}>
-              <FileDown size={16} strokeWidth={1.75} aria-hidden /> PDF for Tenant
-            </button>
-          )}
-        </div>
+        <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code>{t.unitRef}</code>{t.skip ? ` · not imported — ${t.skip.toLowerCase()}` : ""}</div>
       </td>
       <td style={{ ...td, color: "var(--muted)" }}>{t.recon && t.recon.total >= 0.5 ? <HoverCard title={`${t.tenant} · ${year - 2} actual (reconciled)`} rows={split(t.recon)}>{num(t.recon.total)}</HoverCard> : "—"}</td>
       <td style={{ ...td, color: "var(--muted)" }}>{t.now ? <HoverCard title={`${t.tenant} · billed today`} rows={split(t.now)}>{num(t.now.total)}</HoverCard> : "—"}</td>
@@ -226,8 +221,16 @@ function TenantRow({ t, year }: { t: KeptTenant; year: number }) {
       <td style={{ ...td, fontWeight: 700, color: tone(t.change) }}>
         {signed(t.change)}{t.changePct != null && Math.abs(t.change) >= 0.5 && <div style={{ fontSize: "var(--fs-12)", fontWeight: 600 }}>{pctS(t.changePct)}</div>}
       </td>
-      <td style={{ ...tdL, whiteSpace: "normal", minWidth: 260, paddingRight: 16, fontSize: "var(--fs-13-5)", lineHeight: 1.4 }}>
+      <td style={{ ...tdL, whiteSpace: "normal", minWidth: 260, fontSize: "var(--fs-13-5)", lineHeight: 1.4 }}>
         {t.why.map((w, i) => <div key={i}><WhyText text={w} /></div>)}
+      </td>
+      <td style={{ ...td, paddingRight: 16 }}>
+        {t.support && (
+          <button type="button" className="btn sm icon-tip" aria-label="PDF for tenant" data-tip="PDF for tenant"
+            onClick={() => downloadSupport([t], `${t.unitRef} ${t.tenant || "Tenant"} ${year} CAM estimate.pdf`)}>
+            <FileDown size={16} strokeWidth={1.75} aria-hidden />
+          </button>
+        )}
       </td>
     </tr>
   );
