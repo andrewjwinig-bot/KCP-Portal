@@ -42,8 +42,10 @@ export function snowShareText(share: number): string {
 
 export type SnowYear = {
   year: number;
-  /** "actual" = a complete year's GL; "reprojection" = actual to date + budget. */
-  from: "actual" | "reprojection";
+  /** "actual" = a complete year's GL; "reprojection" = actual to date +
+   *  budget; "reconciliation" = no GL in the portal, the year's reconciled
+   *  snow cost laid on the season (`spreadAnnualSnow`). */
+  from: "actual" | "reprojection" | "reconciliation";
   months: number[];
   total: number;
   /** Per GL account, where the line has several. */
@@ -86,10 +88,26 @@ export function averageSnow(years: SnowYear[]): SnowAverage | null {
 /** "2024 $44,290 · 2025 $47,294 · 2026 $38,000 (reproj.)" */
 export function snowYearsText(s: Pick<SnowAverage, "years">): string {
   const m = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
-  return s.years.map((y) => `${y.year} ${m(y.total)}${y.from === "reprojection" ? " (reproj.)" : ""}`).join(" · ");
+  return s.years.map((y) => `${y.year} ${m(y.total)}${y.from === "reprojection" ? " (reproj.)" : y.from === "reconciliation" ? " (recon)" : ""}`).join(" · ");
 }
 
 /** The share a CAM line carries, read off it (`budget` ÷ `fullBudget`). */
 export function lineSnowShare(l: { budget: number; fullBudget?: number }): number {
   return l.fullBudget && l.fullBudget > 0 ? l.budget / l.fullBudget : 1;
+}
+
+/** A winter with nothing to copy: Dec, Jan, Feb, Mar alike. */
+const WINTER = [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+
+/** An annual snow figure laid month by month in the shape of the months
+ *  given (the other years' snow, summed); with no shape, evenly over
+ *  Dec – Mar. Whole dollars that add back to the annual. Pure. */
+export function spreadAnnualSnow(annual: number, shape: number[]): number[] {
+  const w = shape.map((v) => Math.max(0, v || 0));
+  const base = w.reduce((a, v) => a + v, 0) > 0 ? w : WINTER;
+  const tot = base.reduce((a, v) => a + v, 0);
+  const out = base.map((v) => Math.round((annual * v) / tot));
+  const diff = Math.round(annual) - out.reduce((a, v) => a + v, 0);
+  if (diff) { const i = out.indexOf(Math.max(...out)); out[i] += diff; }
+  return out;
 }

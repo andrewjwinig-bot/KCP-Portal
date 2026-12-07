@@ -38,3 +38,25 @@ describe("snow's share of the tenants' estimates", () => {
     expect(snowShareText(1)).toBe("the 3-year average");
   });
 });
+
+describe("a reconciled year laid on the season", () => {
+  it("follows the other years' months and adds back to the annual", async () => {
+    const { spreadAnnualSnow } = await import("./snowAverage");
+    const m = spreadAnnualSnow(10_001, [3000, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000]);
+    expect(m.reduce((a, v) => a + v, 0)).toBe(10_001);
+    expect(m.slice(0, 2)).toEqual([6001, 2000]);
+    expect(m[11]).toBe(2000);
+  });
+  it("with no shape, Dec – Mar evenly", async () => {
+    const { spreadAnnualSnow } = await import("./snowAverage");
+    expect(spreadAnnualSnow(4000, new Array(12).fill(0))).toEqual([1000, 1000, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 1000]);
+  });
+  it("averages a reconciled year like any other", () => {
+    const a = averageSnow([
+      { year: 2025, from: "reconciliation", months: [6000, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2000], total: 10_000 },
+      { year: 2026, from: "reprojection", months: [3000, 1000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1000], total: 5_000 },
+    ]);
+    expect(a?.average).toBe(7_500);
+    expect(snowYearsText(a!)).toBe("2025 $10,000 (recon) · 2026 $5,000 (reproj.)");
+  });
+});
