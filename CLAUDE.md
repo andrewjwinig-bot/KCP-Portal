@@ -4687,7 +4687,19 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     (`ESTIMATE_ERROR_NOTES` in `estimateWhy.ts`, keyed unit ref → that
     estimate's year): Wawa at Brookwood's 2026 RET / INS were the 2025 recon
     BALANCE ($64 / $116 a month), not the full share — so 2027's ~$1,000 RET
-    reads as a correction. **Brookwood's is NOT new either** (owner, 12/2026): billed
+    reads as a correction. The note is BUILT FROM THE ROW'S OWN FIGURES
+    (`errorNoteText`: today, the recon year's actual a month and the new
+    estimate, part by part), so it can never disagree with the table beside it
+    (owner: "more specific and detailed … thats like 600%").
+    **A TENANT ON NO RECONCILIATION SAYS WHICH CASE IT IS** (`reconStanding`,
+    owner: "if a tenant is new or not on the prior reconciliation please let me
+    know like Grays Eye Care"; the rent roll's lease-from rides on the `new`
+    method as `leaseFrom`): a lease begun AFTER the recon year is "New tenant ·
+    lease MM/YYYY" (amber; the tenant's PDF gets one neutral line, `plainWhy(…,
+    { tenant: true })`); one begun in or before it is "Not on <year> recon"
+    (red, staff only — "check the recon roster before billing"), because it
+    SHOULD have been reconciled. Shown under the tenant on the card and leading
+    the why. Pinned by `estimateWhy.test.ts`. **Brookwood's is NOT new either** (owner, 12/2026): billed
     since 2021 INSIDE Parking Lot Maintenance (2024: $55,597.44 = $46,353.44 +
     $9,244.00 of repairs), 2025 skipped (`recoveredSince`, `missedYears`), so
     2025 NOT billed late — the term runs to 2031 instead of 2030 to add it on (owner); its why reads "billed since 2021 through 2031 … billed at year-end inside

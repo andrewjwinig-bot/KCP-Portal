@@ -42,7 +42,7 @@ describe("the Why, as a tenant reads it — increases downplayed", () => {
     expect(tenantWhy(once)).toBe(once);
   });
   it("leaves an explanation's own figures alone", () => {
-    const wawa = "The 2026 RET and INS estimates were set too low in error ($64 and $116 a month — the 2025 reconciliation balance, not the full year's share; 2025 billed $917 a month for RET). The new estimate returns to the full share, and the 2026 reconciliation will bill the difference.";
+    const wawa = "Your 2026 monthly estimates of $64 for real estate taxes and $116 for insurance were set in error at the balance due on the 2025 reconciliation, not your full share of the year's costs. Your actual 2025 share, per the 2025 reconciliation, came to $1,012 a month for real estate taxes and $272 a month for insurance.";
     expect(tenantWhy(wawa)).toBe(wawa);
   });
 });

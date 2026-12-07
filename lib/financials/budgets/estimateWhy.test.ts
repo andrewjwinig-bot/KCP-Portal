@@ -83,8 +83,36 @@ describe("why an estimate moved, for the tenant", () => {
 describe("estimate error notes", () => {
   it("leads Wawa at Brookwood's why with the 2026 correction, only against the 2025 recon", async () => {
     const { plainWhy } = await import("./estimateWhy");
-    const e = { unitRef: "2300-1883", tenant: "Wawa", overridden: true, overrideNote: "x" } as never;
-    expect(plainWhy(e, 2025)[0]).toMatch(/2026 RET and INS estimates were set too low in error/);
-    expect(plainWhy(e, 2026)[0]).not.toMatch(/set too low/);
+    const w = (part: string, now: number, recon: number, next: number) => ({ part, now, recon, next });
+    const e = { unitRef: "2300-1883", tenant: "Wawa", overridden: true, overrideNote: "x",
+      why: [w("cam", 0, 0, 0), w("ins", 116, 272, 240), w("ret", 64, 1012, 1020)] } as never;
+    expect(plainWhy(e, 2025)[0]).toBe(
+      "Your 2026 monthly estimates of $64 for real estate taxes and $116 for insurance were set in error at the balance due on the 2025 reconciliation, not your full share of the year's costs. "
+      + "Your actual 2025 share, per the 2025 reconciliation, came to $1,012 a month for real estate taxes and $272 a month for insurance. "
+      + "The 2027 estimates of $1,020 a month for real estate taxes and $240 a month for insurance return to your full share, in line with 2025. "
+      + "Because 2026 was billed at the lower amounts, the 2026 reconciliation will bill the difference between what was billed and your actual 2026 share.");
+    expect(plainWhy(e, 2026)[0]).not.toMatch(/in error/);
+  });
+});
+
+describe("a tenant on no reconciliation says which case it is", async () => {
+  const { plainWhy, reconStanding } = await import("./estimateWhy");
+  const base = { unitRef: "4500-3011", tenant: "Grays Eye Care", overridden: false, recon: null, reason: "Not on a reconciliation — held at what it is billed today, no new charges",
+    now: { cam: 100, ins: 0, ret: 50, total: 150 }, next: { cam: 100, ins: 0, ret: 50, total: 150 }, change: 0, changePct: 0, why: [] };
+  it("a lease begun after the recon year is NEW, and the tenant's PDF gets the neutral line", () => {
+    const e = { ...base, method: { kind: "new", sqft: 1200, assumption: "held", leaseFrom: "03/01/2026" } } as never;
+    expect(reconStanding(e, 2025)).toMatchObject({ kind: "new", label: "New tenant · lease 03/2026" });
+    expect(plainWhy(e, 2025)[0]).toMatch(/^New tenant — lease began 03\/2026, after the 2025 reconciliation/);
+    expect(plainWhy(e, 2025, undefined, { tenant: true })[0]).toBe("Your lease began 03/2026, after the 2025 reconciliation, so 2027 is estimated from your lease terms and the 2027 budget.");
+    expect(plainWhy(e, 2025)).not.toContain(base.reason);
+  });
+  it("a lease begun in or before the recon year is MISSING from it — staff only", () => {
+    const e = { ...base, method: { kind: "new", sqft: 1200, assumption: "held", leaseFrom: "06/01/2019" } } as never;
+    expect(reconStanding(e, 2025)).toMatchObject({ kind: "missing", label: "Not on 2025 recon" });
+    expect(plainWhy(e, 2025)[0]).toMatch(/check the recon roster before billing/);
+    expect(plainWhy(e, 2025, undefined, { tenant: true }).join(" ")).not.toMatch(/recon roster/);
+  });
+  it("a tenant on the reconciliation says nothing", () => {
+    expect(reconStanding({ ...base, recon: { cam: 1, ins: 0, ret: 0, total: 1 }, method: { kind: "retail" } } as never, 2025)).toBeNull();
   });
 });
