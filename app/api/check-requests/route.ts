@@ -5,12 +5,13 @@
 import { NextResponse } from "next/server";
 import { budgetUser } from "@/lib/financials/budgets/currentUser";
 import { titleCase } from "@/lib/email/portalEmail";
-import { USERS } from "@/lib/users";
+import { USERS, READ_ONLY_USERS } from "@/lib/users";
 import { submitterFullName } from "@/lib/checkRequests/initials";
 import { withPortalEntityName } from "@/lib/checkRequests/entityName";
 import { requests, learnVendor } from "@/lib/checkRequests/store";
 import { buildCheckRequestPdf, checkRequestFileName } from "@/lib/checkRequests/pdf";
 import { sendToAvid } from "@/lib/checkRequests/send";
+import { notifyMarie, NOTIFY_MARIE_FOR } from "@/lib/checkRequests/notifyMarie";
 import { cents, nextRequestNumber, requestTotal, statusOf, withKnownNumber, type CheckRequest, type CheckRequestLine } from "@/lib/checkRequests/types";
 
 export const runtime = "nodejs";
@@ -49,6 +50,10 @@ export async function POST(req: Request) {
 
   // A request goes to AvidXchange when it is saved; approval happens in Avid.
   // `action: "send"` retries one that did not get there.
+  // A read-only login (Randy) submits his own requests — never someone else's.
+  if (prior && myId && READ_ONLY_USERS.has(myId) && prior.preparedBy !== me) {
+    return NextResponse.json({ error: "You can change and send only the check requests you submitted." }, { status: 403 });
+  }
   if (prior && statusOf(prior) !== "pending") {
     return NextResponse.json({ error: statusOf(prior) === "past" ? "A past request is kept as it was — it can't be changed." : "This request went to AvidXchange — it can no longer be changed." }, { status: 409 });
   }
@@ -105,7 +110,12 @@ export async function POST(req: Request) {
   await requests.set(r.id, r);
   await learnVendor(r).catch(() => {});
   // Straight to AvidXchange (owner: "follow that workflow of approvals in avid").
-  const { request, res } = await sendToAvid(r, me);
+  const sent = await sendToAvid(r, me);
+  const res = sent.res;
+  // Randy's requests are copied to Marie (owner, 12/2026), once each.
+  const request = myId && NOTIFY_MARIE_FOR.has(myId) && me
+    ? await notifyMarie(sent.request, me, statusOf(sent.request) === "sent").catch(() => sent.request)
+    : sent.request;
   return NextResponse.json({ request, avid: { sent: statusOf(request) === "sent", mailConfigured: res.mailConfigured, inProgress: !!res.inProgress } });
 }
 

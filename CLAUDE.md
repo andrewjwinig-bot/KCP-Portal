@@ -256,6 +256,15 @@ would also fire the Allocated Expenses send to AvidXchange. No Debt Tracker
 (its PUT is open to anyone with the page), bank recs, investors, payroll or
 invoicers. To give him real work: widen his profile and take him out of
 `READ_ONLY_USERS`. Pinned by `authz.test.ts`.
+**HE SUBMITS CHECK REQUESTS, AND MARIE IS EMAILED EACH ONE** (owner,
+12/2026). `/check-requests` is on his profile, and `READ_ONLY_EXTRA_WRITES`
+lets him POST `/api/check-requests` EXACTLY — submit (straight to
+AvidXchange, like anyone's) and resend — never the imports, the vendor list,
+the duplicate clean-up or a delete (the page hides them). He can change or
+resend only requests he submitted (403 otherwise). Each one he submits is
+emailed to Marie (`notifyMarie.ts`, `CHECK_REQUEST_NOTIFY_TO` overrides):
+the request, its coding, whether it reached Avid, the PDF attached — once per
+request (`notifiedMarieAt`).
 
 **TAMI PROCESSES THE TENANT RECEIPTS — A NARROW VIEW** (owner, 11/2026:
 "she really just needs a constrained narrow view into this process"; "do not
@@ -1870,6 +1879,21 @@ FRESH** (`listJSON(…, { fresh: true })`) and the import composes "current" fro
 the month it just WROTE, not a re-read: the CDN serves a snapshot's old body
 for a minute, and composing from it wrote the pre-import roll back over
 "current". Pinned by `composeCurrentRoll.test.ts`.
+
+**AN IMPORT POPS UP WHAT IT CHANGED** (owner, 12/2026: "do the same for the
+rent roll import", after the Rent Schedule's; `lib/rentroll/importDiff.ts`,
+pinned by its test; `RentRollChangesModal`). Each property IN THE FILE
+against the roll that was current for it just before (the snapshots as they
+stood, the month's earlier body included — so a re-run and next month's roll
+both compare with what the page showed), suite by suite: new tenant, vacated,
+a tenant swap, a tenant who only moved suites (said so), base rent / CAM / RE
+tax / other, SF, Lease To (later = "Renewed") and Lease From; `sameTenant`
+name drift is no change; under $1/mo ignored. The route returns it
+(`rollChanges`) and keeps the latest (`rentroll-import-changes/latest`,
+`GET /api/rentroll?lastChanges=1`); the page opens it after the reload and
+from "What changed in the last import" on the meta line. The older "Changes vs
+last roll" panel (new / vacated vs the PRIOR MONTH, with its Log commissions /
+Close out links) stays.
 
 **An import MERGES into its month, never overwrites it** (`mergeSameMonth` in
 `current.ts`, used by `/api/rentroll` and `/api/rentroll/history`). Snapshots

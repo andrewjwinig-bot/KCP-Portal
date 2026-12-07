@@ -312,10 +312,12 @@ export const USERS: Record<UserId, UserDef> = {
   randy: {
     id: "randy",
     label: "RANDY",
-    navKeys: new Set([...universalNav, "onboarding", "financials-statements", "financials-budgets", "bank-balances", "tenant-statements"]),
+    navKeys: new Set([...universalNav, "onboarding", "financials-statements", "financials-budgets", "bank-balances", "tenant-statements", "check-requests"]),
     // /onboarding: his orientation (modules built from the New Accountant
     // Handbook, the 90-day checklist, the handbook itself).
-    allowedPathPrefixes: ["/dashboard", "/onboarding", "/properties", "/rentroll", "/units", "/financials", "/tenant-statements", "/reports"],
+    // CHECK_REQUESTS_PAGE: he SUBMITS check requests (owner, 12/2026) — his
+    // one write (READ_ONLY_EXTRA_WRITES), each copied to Marie.
+    allowedPathPrefixes: ["/dashboard", "/onboarding", "/properties", "/rentroll", "/units", "/financials", "/tenant-statements", "/reports", CHECK_REQUESTS_PAGE],
     defaultRentRollCategory: "All",
     defaultPropertyType: "all",
     dashboardScope: "groups",
@@ -392,6 +394,10 @@ export const WRITE_SCOPE: Partial<Record<UserId, string[]>> = {
 export const READ_ONLY_USERS: ReadonlySet<UserId> = new Set<UserId>(["randy"]);
 // /api/onboarding: a read-only learner still records his own orientation progress.
 // The Flags page's "marked fixed" tick: Randy, read-only, works that list.
+/** A read-only user's own exceptions — EXACT paths and POST only, so Randy
+ *  can submit a check request (owner, 12/2026) but not import past requests,
+ *  replace the vendor list, remove duplicates or delete one. */
+const READ_ONLY_EXTRA_WRITES: Partial<Record<UserId, string[]>> = { randy: ["/api/check-requests"] };
 const READ_ONLY_WRITES_ALLOWED = ["/api/site", "/api/2fa", "/api/search/agent", "/api/search/ask", "/api/onboarding", "/api/financials/operating-statements/review/fix"];
 
 // Access groups — users who share a role / access tier belong to one group, so
@@ -659,7 +665,8 @@ export function authorizeRequest(userId: UserId, pathname: string, method = "GET
   if (canSwitchUsers(userId)) return true;
   if (NO_PAYROLL_USERS.has(userId) && (isPayrollApi(pathname) || pathname === "/" || underPrefix(pathname, "/history"))) return false;
   if (READ_ONLY_USERS.has(userId) && pathname.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase())
-      && !READ_ONLY_WRITES_ALLOWED.some((p) => underPrefix(pathname, p))) return false;
+      && !READ_ONLY_WRITES_ALLOWED.some((p) => underPrefix(pathname, p))
+      && !(method.toUpperCase() === "POST" && (READ_ONLY_EXTRA_WRITES[userId] ?? []).includes(pathname.replace(/\/+$/, "")))) return false;
   const scope = WRITE_SCOPE[userId];
   if (scope && pathname.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase())
       && ![...scope, ...READ_ONLY_WRITES_ALLOWED].some((p) => underPrefix(pathname, p))) return false;
