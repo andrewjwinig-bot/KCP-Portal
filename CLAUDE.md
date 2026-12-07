@@ -206,6 +206,12 @@ and Commissions batch sent to AvidXchange ("visible so i can see if they went
 out … just not on Drew to be the one to do it"). Drew's saved-status card is
 Allocated Expenses only; Harry's is Payroll + Credit Card.
 
+**RANDY OWNS TASKS TOO** (`owner: "randy"`; owner, 12/7/26): **Process
+Management Fees on Interest** (`dec-mgmt-fee-interest`), every December 6th or
+the next work day — steps to come from Drew (add them as `instructions`). Randy
+has no Task Tracker page, so his tasks show on his dashboard's Tasks This Week
+(ticked in the browser, no server write); the tracker has a Randy view for Drew.
+
 **A TASK DUE ON A WEEKEND IS DUE THE NEXT WORK DAY** (`workday` in
 `taskDefs.ts`, applied by `effDay`; owner: "push it to the next work day
 usually Monday" — Liberty Bank Report and LHSC Cushman on the 15th). One that

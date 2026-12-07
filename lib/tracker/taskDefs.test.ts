@@ -53,3 +53,18 @@ describe("Post PM and AP names the month it posts", () => {
     expect(tasksForMonth(2026, 10).find((t) => t.id === "m-close")?.label).toBe("Close Oct");
   });
 });
+
+describe("Randy — Process Management Fees on Interest", () => {
+  it("is Randy's, due December 6th or the next work day", () => {
+    // 12/6/2026 is a Sunday → Monday the 7th.
+    const dec = taskOccurrencesBetween(new Date(2026, 11, 1), new Date(2026, 11, 31, 23, 59))
+      .filter((o) => o.id === "dec-mgmt-fee-interest");
+    expect(dec).toHaveLength(1);
+    expect(dec[0].owner).toBe("randy");
+    expect(dec[0].date.getDate()).toBe(7);
+    // A weekday 6th stays the 6th (12/6/2027 is a Monday).
+    const d27 = taskOccurrencesBetween(new Date(2027, 11, 1), new Date(2027, 11, 31, 23, 59))
+      .find((o) => o.id === "dec-mgmt-fee-interest");
+    expect(d27?.date.getDate()).toBe(6);
+  });
+});

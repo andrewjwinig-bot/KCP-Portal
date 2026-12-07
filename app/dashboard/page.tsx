@@ -1017,7 +1017,7 @@ function DashboardInner() {
         {/* ── Each person's own tasks, saved-status and imports ── */}
         {/* Each sees their OWN tasks (owner: Harry doesn't need Drew's) — the
             credit-card statement, payroll and the commissions are Harry's. */}
-        {!queueOn && (user.id === "drew" || user.id === "harry" || user.id === "nancy") && <DrewTasksThisWeek owner={user.id === "harry" ? "harry" : user.id === "nancy" ? "nancy" : "drew"} />}
+        {!queueOn && (user.id === "drew" || user.id === "harry" || user.id === "nancy" || user.id === "randy") && <DrewTasksThisWeek owner={user.id === "harry" ? "harry" : user.id === "nancy" ? "nancy" : user.id === "randy" ? "randy" : "drew"} />}
         {(user.id === "drew" || user.id === "harry") && <DailyDigestModal userId={user.id} owner={user.id === "harry" ? "harry" : "drew"} />}
         {/* No Allocated Expenses card for Drew (owner): the AP Outbox shows the
             batch once it reaches AvidXchange, and flags it if it was generated
