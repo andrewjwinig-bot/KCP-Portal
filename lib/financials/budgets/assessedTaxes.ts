@@ -179,6 +179,13 @@ export type AssessedTax = { code: string; year: number; jurisdiction: Jurisdicti
 
 const T = (code: string, jurisdiction: Jurisdiction, parcels: Parcel[]): AssessedTax => ({ code, year: 2027, jurisdiction, parcels });
 const same = (n: number) => ({ assessed: n, prior: n });
+/** Reduced on appeal for 2027 — the Bucks County Board of Assessment Appeals'
+ *  decisions of 12/2/26, effective 1/1/2027 (owner sent the notices 12/7/26).
+ *  The county's parcel records will catch up; the decision is the value. */
+const appeal = (present: number, next: number) => ({
+  assessed: next, prior: present,
+  reassessed: `Reduced on appeal (Board of Assessment Appeals, 12/2/26) — ${present.toLocaleString("en-US")} → ${next.toLocaleString("en-US")}, effective 1/1/2027`,
+});
 
 export const ASSESSED_TAXES: AssessedTax[] = [
   // ── Philadelphia ──
@@ -209,23 +216,23 @@ export const ASSESSED_TAXES: AssessedTax[] = [
   ]),
 
   // ── Bucks: Neshaminy Interplex, Bensalem ──
-  T("3610", BENSALEM, [{ number: "02-001-002-004-001", label: "Building 1", address: "1 Interplex Dr", ...same(178_730), recoverable: true, schedule: true }]),
-  T("3620", BENSALEM, [{ number: "02-001-002-004-002", label: "Building 2", address: "2 Interplex Dr", ...same(187_520), recoverable: true, schedule: true }]),
+  T("3610", BENSALEM, [{ number: "02-001-002-004-001", label: "Building 1", address: "1 Interplex Dr", ...appeal(178_730, 168_000), recoverable: true }]),
+  T("3620", BENSALEM, [{ number: "02-001-002-004-002", label: "Building 2", address: "2 Interplex Dr", ...appeal(187_520, 179_200), recoverable: true }]),
   T("3640", BENSALEM, [{ number: "02-001-002-004-004", label: "Building 4", address: "4 Interplex Dr", ...same(237_330), recoverable: true, schedule: true }]),
   T("PIIICO", BENSALEM_SEP, [{ number: "02-001-002-016", label: "JV III Condo (common)", address: "Interplex Dr", ...same(21_330), recoverable: true }]),
   T("4050", BENSALEM, [{ number: "02-001-002-002", label: "Building 5", address: "5 Neshaminy Interplex Cir", ...same(199_240), recoverable: true, schedule: true }]),
-  T("4060", BENSALEM, [{ number: "02-001-001", label: "Building 6", address: "6 Neshaminy Interplex Cir", ...same(483_450), recoverable: true, schedule: true }]),
+  T("4060", BENSALEM, [{ number: "02-001-001", label: "Building 6", address: "6 Neshaminy Interplex Cir", ...appeal(483_450, 462_000), recoverable: true }]),
   T("4070", BENSALEM, [{ number: "02-001-001-001", label: "Building 7", address: "7 Interplex Cir", ...same(332_560), recoverable: true, schedule: true }]),
   // Building 8 is two parcels — the 2026 budget carried both.
   T("4080", BENSALEM, [
-    { number: "02-001-002", label: "Building 8", address: "8 Neshaminy Interplex Cir", ...same(649_000), recoverable: true, schedule: true },
-    { number: "02-001-002-015", label: "Building 8 lot", address: "Interplex Dr", ...same(45_080), recoverable: true, schedule: true },
+    { number: "02-001-002", label: "Building 8", address: "8 Neshaminy Interplex Cir", ...appeal(649_000, 616_000), recoverable: true },
+    { number: "02-001-002-015", label: "Building 8 lot", address: "Interplex Dr", ...same(45_080), recoverable: true, reassessed: "Appeal denied (Board of Assessment Appeals, 12/2/26) — unchanged at $45,080 for 2027" },
   ]),
   // Kor Center A, B and C are ONE parcel; the 2026 budget split it 33/28/39.
   T("40A0", BENSALEM, [{ number: "02-001-002-005", label: "Kor Center (33%)", address: "2 Interplex Dr", ...same(269_560), share: 0.33, recoverable: true, schedule: true }]),
   T("40B0", BENSALEM, [{ number: "02-001-002-005", label: "Kor Center (28%)", address: "2 Interplex Dr", ...same(269_560), share: 0.28, recoverable: true, schedule: true }]),
   T("40C0", BENSALEM, [{ number: "02-001-002-005", label: "Kor Center (39%)", address: "2 Interplex Dr", ...same(269_560), share: 0.39, recoverable: true, schedule: true }]),
-  T("0900", BENSALEM_SEP, [{ number: "02-001-002-013", label: "2-Acre Lot", address: "Interplex Dr", ...same(45_520), recoverable: true }]),
+  T("0900", BENSALEM_SEP, [{ number: "02-001-002-013", label: "2-Acre Lot", address: "Interplex Dr", ...appeal(45_520, 27_700), recoverable: true }]),
   // Brookwood: the centre and its Street Rd parcel.
   T("2300", BENSALEM, [
     { number: "02-043-301", label: "Shopping Center", address: "1861 Street Rd", ...same(528_320), recoverable: true },

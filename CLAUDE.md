@@ -3717,6 +3717,15 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     01-00-02581-00-1 14-22 N Main, 01-00-02587-00-4 10 N Main — $592,530
     assessed; bought 9/3/2026), all `recoverable: false` since its tenants are
     gross; the county's 2026 estimate ($25,105) is reproduced within $1.
+  - **2027 APPEAL DECISIONS** (Bucks Board of Assessment Appeals, 12/2/26,
+    effective 1/1/2027; the owner sent the notices 12/7/26): Building 1
+    178,730 → 168,000, Building 2 187,520 → 179,200, Building 6 483,450 →
+    462,000, Building 8 649,000 → 616,000 (its lot 02-001-002-015 DENIED,
+    45,080), 0900's 2-acre lot 45,520 → 27,700. Keyed with `appeal(present,
+    next)` in `assessedTaxes.ts` (the 2026 value as prior, the decision named
+    on the parcel); the county's records lag the decision. Buildings 4, 5, 7
+    and Kor Center keep the 2026 schedule's values. Court appeal deadline
+    1/4/2027.
   - **A parcel NOT in CAM** (`recoverable: false`) is taken out of the RET
     recovery pool in draft.ts (`nonRecoverable`, budget AND this year's
     basis) — ALWAYS, even after the taxes are typed over. **4500 Gray's Ferry:

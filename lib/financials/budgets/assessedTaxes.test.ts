@@ -61,11 +61,13 @@ describe("Bucks and Montgomery — assessment × each body's millage, on its own
   it("Bensalem: county + township in April, school in August — the 2026 schedule's 231.7815 mills, flat, less the 2% discount", () => {
     const b = ASSESSED_TAXES.find((a) => a.code === "4060")!.jurisdiction.bills;
     expect(b.reduce((s, x) => s + x.levies.reduce((t, l) => t + l.mills, 0), 0)).toBeCloseTo(231.7815, 4);
-    expect(month("4060", 4)).toBe(Math.round(483_450 * (27.45 + 23) * 0.98 / 1000));
-    expect(month("4060", 8)).toBe(Math.round(483_450 * 181.3315 * 0.98 / 1000));
+    expect(month("4060", 4)).toBe(Math.round(462_000 * (27.45 + 23) * 0.98 / 1000));
+    expect(month("4060", 8)).toBe(Math.round(462_000 * 181.3315 * 0.98 / 1000));
   });
-  it("Buildings 1 / 2 / 4 budget the owner's figures: $40,598 / $42,594 / $53,909", () => {
-    expect([total("3610"), total("3620"), total("3640")]).toEqual([40_598, 42_594, 53_909]);
+  // 2026 schedule: $40,598 / $42,594 / $53,909. Buildings 1 and 2 were reduced
+  // again on appeal for 2027 (168,000 / 179,200); Building 4 was not appealed.
+  it("Buildings 1 / 2 / 4 budget $38,160 / $40,705 / $53,909 after the 2027 appeals", () => {
+    expect([total("3610"), total("3620"), total("3640")]).toEqual([38_160, 40_705, 53_909]);
   });
   it("Kor Center A/B/C split their one parcel 33/28/39 — the whole bill, once", () => {
     const whole = Math.round(269_560 * 231.7815 * 0.98 / 1000);
@@ -126,12 +128,30 @@ describe("a stored tax against the computed one", () => {
   });
 });
 
+describe("the 2027 appeal decisions (Bucks Board of Assessment Appeals, 12/2/26)", () => {
+  const APPEALS: Record<string, [number, number]> = {
+    "3610": [178_730, 168_000], "3620": [187_520, 179_200], "4060": [483_450, 462_000], "0900": [45_520, 27_700],
+  };
+  it("each reduced parcel carries its new value, the 2026 value as prior", () => {
+    for (const [code, [was, now]] of Object.entries(APPEALS)) {
+      const p = input(code).source!.parcels![0];
+      expect([p.prior, p.assessed]).toEqual([was, now]);
+      expect(p.from).toMatch(/Reduced on appeal/);
+    }
+  });
+  it("Building 8: the building reduced, its lot denied and unchanged", () => {
+    const ps = input("4080").source!.parcels!;
+    expect(ps.map((p) => [p.prior, p.assessed])).toEqual([[649_000, 616_000], [45_080, 45_080]]);
+    expect(ps[1].from).toMatch(/Appeal denied/);
+  });
+});
+
 describe("the business parks' 2026 reassessment schedule", () => {
   // The owner's schedule: New Assessment, effective 1/1/2026.
-  const SCHEDULE: Record<string, number> = { "3610": 178_730, "3620": 187_520, "3640": 237_330, "4050": 199_240, "4060": 483_450, "4070": 332_560 };
-  it("every building carries the schedule's new assessment", () => {
+  // Buildings 1, 2, 6 and 8 were reduced again on appeal for 2027 (below).
+  const SCHEDULE: Record<string, number> = { "3640": 237_330, "4050": 199_240, "4070": 332_560 };
+  it("every building not appealed again carries the schedule's new assessment", () => {
     for (const [code, v] of Object.entries(SCHEDULE)) expect(input(code).source!.formula!.assessed).toBe(v);
-    expect(input("4080").source!.parcels!.map((p) => p.assessed)).toEqual([649_000, 45_080]);
     const kor = ["40A0", "40B0", "40C0"].reduce((s, c) => s + input(c).source!.formula!.assessed, 0);
     expect(Math.abs(kor - 269_560)).toBeLessThanOrEqual(1);
   });
