@@ -528,7 +528,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
       rows={[{ label: "× Total Revenue, by month", value: `${l.feePct ?? "–"}%` }]}
       footer={{ label: "Year", value: money0(l.total), color: COLOR_BRAND }} />;
     if (l.source === "snow-avg" && l.snowAverage) return <SourceIcon title={`Snow · Trailing ${l.snowAverage.years.length}-Year Average`} label="How snow is budgeted"
-      rows={[...l.snowAverage.years.map((y) => ({ label: `${y.year}${y.from === "reprojection" ? " reprojection" : " actual"}`, value: money0(y.total) })),
+      rows={[...l.snowAverage.years.map((y) => ({ label: `${y.year}${y.from === "reprojection" ? " reprojection" : y.from === "reconciliation" ? " reconciled" : " actual"}`, value: money0(y.total) })),
         { label: "Averaged month by month", value: "no growth" }]}
       footer={{ label: `${yy(draft.budgetYear)} budget`, value: money0(l.snowAverage.average), color: COLOR_BRAND }} />;
     if (l.source === "condo" && l.condo) return <SourceIcon title={`${l.condo.name}'s Condo Fee`} label="How the condo fee is figured"

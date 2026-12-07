@@ -3873,6 +3873,14 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   `snow-avg`, only while the line is untyped). The 2026 estimates were built
   on 2024's GL with snow zeroed out (the owner's workbooks), which is why
   snow reads as the big driver of 2027's increases.
+  **A year whose GL is not in the portal takes its RECONCILED snow**
+  (`reconSnowAnnual`, `snowHistory.ts`; owner: "shouldnt it be 3 year average
+  … for all properties"): the retail recon year as finalized (7010 = retail +
+  office pots), else the retail expense history, else the office buildings'
+  expense history — laid on the season the other years show
+  (`spreadAnnualSnow`), labelled "(recon)" / "reconciled". A complete GL year
+  always wins. 1100 had no GL before 2026, so its snow was +3%; it is now 2025
+  reconciled ($21,696) + 2026 reprojection.
   **The TENANTS' ESTIMATES carry only PART of it — 50% in 2027** (owner,
   12/2026: "50% of the 3-year avg to go into the estimates to not burden the
   tenants so much this year … well revisit for 2028 estimates";

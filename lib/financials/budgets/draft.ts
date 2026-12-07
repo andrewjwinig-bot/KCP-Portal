@@ -52,7 +52,8 @@ import { getCondoFees, getCondoSettings, saveCondoFees } from "./condoFeeStore";
 import { mixedCenterFor, splitLine } from "./mixedPools";
 import { availableStatements } from "@/lib/financials/operating-statements/mappingStore";
 import { glKeysFor } from "@/lib/financials/cash-analysis/funds";
-import { averageSnow, isSnowLine, snowEstimateShare, SNOW_YEARS, type SnowAverage, type SnowYear } from "./snowAverage";
+import { averageSnow, isSnowLine, snowEstimateShare, spreadAnnualSnow, SNOW_YEARS, type SnowAverage, type SnowYear } from "./snowAverage";
+import { reconSnowAnnual } from "./snowHistory";
 import { lineMonthly } from "@/lib/financials/operating-statements/lineSeries";
 import { groupOf } from "@/lib/reports/monthly";
 import { listBudgets } from "./storage";
@@ -1068,19 +1069,45 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
       Array.from({ length: SNOW_YEARS - 1 }, (_, i) => basisYear - (SNOW_YEARS - 1) + i)
         .map(async (y) => ({ y, gl: await assembledGlConsolidated(key, y).catch(() => null) })),
     );
+    // One snow line per property in practice; its reconciled years are read once.
+    const reconYears = new Map<number, number | null>();
+    for (const { y, gl } of priorGls) {
+      if (!gl || (gl.maxPeriodInFile ?? 0) < 12) reconYears.set(y, await reconSnowAnnual(meta.propertyCode, y).catch(() => null));
+    }
+    const onlyLine = snowLines.length === 1;
     for (const { sec, l } of snowLines) {
       const accts = (l.accounts ?? []).map((a) => a.account);
       const years: SnowYear[] = [];
+      const reproj: SnowYear = {
+        year: basisYear, from: "reprojection", months: l.blended.map((v) => v || 0), total: sum(l.blended),
+        accounts: Object.fromEntries((l.accounts ?? []).map((a) => [a.account, a.blended])),
+      };
+      const missing: number[] = [];
       for (const { y, gl } of priorGls) {
-        if (!gl || (gl.maxPeriodInFile ?? 0) < 12) continue;
+        if (!gl || (gl.maxPeriodInFile ?? 0) < 12) { missing.push(y); continue; }
         const months = lineMonthly(gl.monthly, l.mask, 1, 12);
         const accounts = Object.fromEntries(accts.map((a) => [a, lineMonthly(gl.monthly, a, 1, 12)]));
         years.push({ year: y, from: "actual", months, total: sum(months), accounts });
       }
-      years.push({
-        year: basisYear, from: "reprojection", months: l.blended.map((v) => v || 0), total: sum(l.blended),
-        accounts: Object.fromEntries((l.accounts ?? []).map((a) => [a.account, a.blended])),
-      });
+      // A year with no GL here takes its RECONCILED snow (`snowHistory.ts`),
+      // on the season the other years show — so every property's snow is a
+      // 3-year average (owner: "3 year average and 50% for all properties").
+      if (onlyLine) {
+        const shape = Array.from({ length: 12 }, (_, i) => [...years, reproj].reduce((a, yr) => a + (yr.months[i] || 0), 0));
+        const acctTot = accts.reduce((a, k) => a + sum(reproj.accounts?.[k] ?? []), 0);
+        for (const y of missing) {
+          const annual = reconYears.get(y);
+          if (annual == null) continue;
+          const months = spreadAnnualSnow(annual, shape);
+          // Split across the line's accounts as this year splits them.
+          const accounts = Object.fromEntries(accts.map((a, i) => {
+            const f = acctTot > 0 ? sum(reproj.accounts?.[a] ?? []) / acctTot : i === 0 ? 1 : 0;
+            return [a, months.map((v) => v * f)];
+          }));
+          years.push({ year: y, from: "reconciliation", months, total: sum(months), accounts });
+        }
+      }
+      years.push(reproj);
       const avg = averageSnow(years);
       if (avg) snowAvg.set(`${sec.name}::${l.label}`, avg);
     }
