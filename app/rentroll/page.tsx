@@ -15,6 +15,8 @@ import { useUser } from "../components/UserProvider";
 import AllowedLink from "../components/AllowedLink";
 import { isPathAllowed } from "@/lib/users";
 import { MetaLine } from "../components/LastImported";
+import { RentRollChangesModal } from "./RentRollChangesModal";
+import type { RollChanges } from "@/lib/rentroll/importDiff";
 import { HeaderSelect } from "@/app/components/HeaderSelect";
 import { PageHeader } from "@/app/components/PageHeader";
 import { blobSrc } from "../../lib/blobProxy";
@@ -1492,11 +1494,12 @@ export default function RentRollPage() {
       const raw = sessionStorage.getItem(RENTROLL_IMPORTED_KEY);
       if (!raw) return;
       sessionStorage.removeItem(RENTROLL_IMPORTED_KEY);
-      const { msg, at, changes } = JSON.parse(raw) as { msg?: string; at?: number; changes?: { newTenants: ChangeRow[]; vacated: ChangeRow[] } | null };
+      const { msg, at, changes, rollChanges } = JSON.parse(raw) as { msg?: string; at?: number; changes?: { newTenants: ChangeRow[]; vacated: ChangeRow[] } | null; rollChanges?: RollChanges | null };
       // Ignore a stale hand-off (e.g. an old tab restored much later).
       if (msg && at && Date.now() - at < 60_000) {
         setImportedFlash(msg);
         if (changes && (changes.newTenants?.length || changes.vacated?.length)) setUploadChanges(changes);
+        if (rollChanges) { setRollChanges(rollChanges); setShowRollChanges(true); }
         const t = setTimeout(() => setImportedFlash(null), 8000);
         return () => clearTimeout(t);
       }
@@ -1504,6 +1507,14 @@ export default function RentRollPage() {
   }, []);
   type ChangeRow = { propertyCode: string; unitRef: string; occupantName: string; sqft: number; leaseTo: string | null };
   const [uploadChanges, setUploadChanges] = useState<{ newTenants: ChangeRow[]; vacated: ChangeRow[] } | null>(null);
+  // WHAT THE LAST IMPORT CHANGED (lib/rentroll/importDiff.ts) — pops up after
+  // an import, and reopens from "What changed" on the meta line.
+  const [rollChanges, setRollChanges] = useState<RollChanges | null>(null);
+  const [showRollChanges, setShowRollChanges] = useState(false);
+  useEffect(() => {
+    fetch("/api/rentroll?lastChanges=1", { cache: "no-store" }).then((r) => r.json())
+      .then((j) => { if (j?.changes) setRollChanges((cur) => cur ?? j.changes); }).catch(() => {});
+  }, []);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>(user.defaultRentRollCategory as CategoryFilter);
   // Re-apply persona default when the active user changes (until the user clicks a different chip)
   useEffect(() => { setCategoryFilter(user.defaultRentRollCategory as CategoryFilter); }, [user.id, user.defaultRentRollCategory]);
@@ -1722,7 +1733,7 @@ export default function RentRollPage() {
       // (no all-$0 flash — the snapshot is already persisted) and the green
       // "imported" banner shows at the top.
       const changes = data.changes && (data.changes.newTenants?.length || data.changes.vacated?.length) ? data.changes : null;
-      try { sessionStorage.setItem(RENTROLL_IMPORTED_KEY, JSON.stringify({ msg: successMsg, at: Date.now(), changes })); } catch { /* non-fatal */ }
+      try { sessionStorage.setItem(RENTROLL_IMPORTED_KEY, JSON.stringify({ msg: successMsg, at: Date.now(), changes, rollChanges: data.rollChanges ?? null })); } catch { /* non-fatal */ }
       window.location.reload();
       return;
     } catch (err: any) {
@@ -1879,6 +1890,12 @@ export default function RentRollPage() {
             return { year: now.getFullYear(), month: now.getMonth() + 1 };
           })()} />
           {!rentroll?.uploadedAt && <span>Import the Commercial Rent Roll, or drop the file on this header.</span>}
+          {rollChanges && (
+            <button type="button" className="text-link" onClick={() => setShowRollChanges(true)}
+              style={{ background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit" }}>
+              What changed in the last import ({rollChanges.suites.length})
+            </button>
+          )}
         </MetaLine>}
       >
         {reportMonth && Object.keys(carriedFrom).length > 0 && (() => {
@@ -2001,6 +2018,7 @@ export default function RentRollPage() {
           })()}
         </div>
       )}
+      {showRollChanges && rollChanges && <RentRollChangesModal changes={rollChanges} onClose={() => setShowRollChanges(false)} />}
     </main>
     </DbaContext.Provider>
     </BaseYearResetsContext.Provider>

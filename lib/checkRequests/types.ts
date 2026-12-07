@@ -43,6 +43,9 @@ export type CheckRequest = {
   /** Where a past request came from — the workbook and sheet in Marie's
    *  Check Requests folder (`legacy.ts`). Never sent to AvidXchange. */
   importedFrom?: { file: string; sheet: string; folder?: string; at: string; by: string | null };
+  /** When Marie was emailed this request — Randy's are copied to her
+   *  (notifyMarie.ts), once each. */
+  notifiedMarieAt?: string;
   createdAt: string;
   updatedAt: string;
 };

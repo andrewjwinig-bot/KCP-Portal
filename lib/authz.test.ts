@@ -96,6 +96,17 @@ describe("Randy — the staff accountant, read-only", () => {
     }
   });
 
+  it("SUBMITS check requests — and nothing else on that page", () => {
+    expect(authorizeRequest("randy", "/check-requests")).toBe(true);
+    expect(authorizeRequest("randy", "/api/check-requests", "GET")).toBe(true);
+    expect(authorizeRequest("randy", "/api/check-requests/accounts", "GET")).toBe(true);
+    expect(authorizeRequest("randy", "/api/check-requests", "POST")).toBe(true);
+    expect(authorizeRequest("randy", "/api/check-requests", "DELETE")).toBe(false);
+    for (const p of ["/api/check-requests/import", "/api/check-requests/duplicates", "/api/check-requests/vendors"]) {
+      expect(authorizeRequest("randy", p, "POST")).toBe(false);
+    }
+  });
+
   it("can still sign in and out, set up 2FA and ask the assistant", () => {
     for (const p of ["/api/site/logout", "/api/2fa/enroll", "/api/search/agent"]) expect(authorizeRequest("randy", p, "POST")).toBe(true);
     expect(authorizeRequest("randy", "/api/search/preferences", "POST")).toBe(false);

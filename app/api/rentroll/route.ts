@@ -5,6 +5,11 @@ import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
 import { composeCurrentRoll, mergeSameMonth } from "@/lib/rentroll/current";
 import { storeJSON, getJSON, listJSON } from "@/lib/storage";
 import { recordImport } from "@/lib/tracker/importEvents";
+import { diffRentRoll } from "@/lib/rentroll/importDiff";
+
+// The last import's changes (importDiff.ts), so the page can reopen them.
+const CHANGES_PREFIX = "rentroll-import-changes";
+const CHANGES_ID = "latest";
 
 // Always read fresh from storage — never serve a statically-cached response.
 // A rent-roll import must be visible immediately, not after the cache expires.
@@ -104,7 +109,11 @@ async function resolveCurrentRentroll(): Promise<any | null> {
  * Returns the rent roll for the most recent report month, or null if none
  * exists. Importing an older roll never changes this.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (req.nextUrl.searchParams.get("lastChanges")) {
+    const changes = await getJSON(CHANGES_PREFIX, CHANGES_ID).catch(() => null);
+    return NextResponse.json({ changes: changes ?? null });
+  }
   try {
     const data = await resolveCurrentRentroll();
     return NextResponse.json({ rentroll: data ? normalizeOccupantNames(data) : null });
@@ -166,10 +175,8 @@ export async function POST(req: NextRequest) {
     // can hand back the month's body from BEFORE this import (the CDN keeps a
     // blob's old body for a minute), and composing from it wrote the old roll
     // straight back to "current".
-    const all = [
-      ...((await listJSON(HISTORY_PREFIX, { fresh: true })) as any[]).filter((s) => s && snapshotMonthKey(s) !== importedMonth),
-      merged,
-    ];
+    const others = ((await listJSON(HISTORY_PREFIX, { fresh: true })) as any[]).filter((s) => s && snapshotMonthKey(s) !== importedMonth);
+    const all = [...others, merged];
     const composed = composeCurrentRoll(all) ?? imported;
     const current = { ...composed, id: RENTROLL_ID };
     await storeJSON(RENTROLL_PREFIX, RENTROLL_ID, current);
@@ -278,6 +285,16 @@ export async function POST(req: NextRequest) {
       );
     } catch (e) { console.warn("[rentroll diff] failed", e); }
 
+    // WHAT CHANGED (importDiff.ts): each property in the file against the roll
+    // that was current for it before this import — the snapshots as they
+    // stood, this month's earlier body included. Kept, so the page can reopen it.
+    let rollChanges = null;
+    try {
+      const before = composeCurrentRoll([...others, ...(prior ? [prior] : [])]);
+      rollChanges = diffRentRoll(before as any, imported as any, { at: uploadedAt, by: uploadedBy ?? null, month: importedMonth });
+      await storeJSON(CHANGES_PREFIX, CHANGES_ID, rollChanges);
+    } catch (e) { console.warn("[rentroll changes] failed", e); }
+
     // Always hand back the *current* (latest-month) roll for display, plus
     // what was imported and whether it became current.
     return NextResponse.json({
@@ -287,6 +304,7 @@ export async function POST(req: NextRequest) {
       imported: { month: importedMonth, becameCurrent, laterMonths },
       currentMonth: latestMonth,
       changes,
+      rollChanges,
     });
   } catch (err: any) {
     console.error("[POST /api/rentroll]", err?.message ?? err);

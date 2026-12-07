@@ -22,6 +22,8 @@ import { propertyLabel } from "@/app/components/HeaderSelect";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import { pickInto } from "@/app/components/pickFiles";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
+import { useUser } from "@/app/components/UserProvider";
+import { READ_ONLY_USERS } from "@/lib/users";
 import { duplicatePlan, possibleDuplicates } from "@/lib/checkRequests/duplicates";
 import { vendorDisplayName } from "@/lib/checkRequests/vendorName";
 import { submitterFullName, submitterInitials } from "@/lib/checkRequests/initials";
@@ -65,6 +67,10 @@ const entityName = (code: string) => ENTITIES.find((e) => e.code === code.trim()
 type VendorMeta = { count: number; skyline: { count: number; importedAt: string; importedBy: string | null; fileName: string } | null };
 
 export default function CheckRequestsPage() {
+  // A read-only login (Randy) SUBMITS check requests and nothing more — the
+  // imports and the duplicate clean-up are hidden (the server refuses them).
+  const { user } = useUser();
+  const submitOnly = READ_ONLY_USERS.has(user.id);
   const [list, setList] = useState<CheckRequest[] | null>(null);
   const [error, setError] = useState("");
   const [meta, setMeta] = useState<VendorMeta | null>(null);
@@ -232,6 +238,7 @@ export default function CheckRequestsPage() {
         {/* Marie's workbooks: pick the Excel files themselves (select all in a
             year folder), or a whole folder with the icon beside it — a folder
             picker greys the files out, which read as "Excel not accepted". */}
+        {!submitOnly && <>
         <button type="button" className="btn import" disabled={!!pastProgress} onClick={() => pickInto(pastFiles.current, "past-check-requests")}>
           <Upload {...ICON} aria-hidden /> {pastProgress ? `Importing ${pastProgress.done} of ${pastProgress.total}…` : "Import Past Requests"}
         </button>
@@ -249,6 +256,7 @@ export default function CheckRequestsPage() {
         </button>
         <input ref={importInput} type="file" data-import="Vendor List" accept=".xls,.xlsx,.csv" hidden
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importVendors(f); }} />
+        </>}
         <DisplayMenu badge={activeFilters}>
           <MenuSection label="Property">
             <EntitySelect ariaLabel="Property" value={fEntity} onChange={setFEntity} allLabel="All properties" />
@@ -314,7 +322,7 @@ export default function CheckRequestsPage() {
         <StatusBanner tone="warning" title={`${dupGroups.length} possible duplicate${dupGroups.length === 1 ? "" : "s"} to review`}
             actions={<>
               <button type="button" className="btn sm" onClick={() => setOnlyDups((v) => !v)}>{onlyDups ? "Show all requests" : "Show them"}</button>
-              {removeCount > 0 && <button type="button" className="btn sm primary" onClick={() => setRemoving(true)}><Trash2 {...ICON} aria-hidden /> Remove all {removeCount} duplicate{removeCount === 1 ? "" : "s"}</button>}
+              {removeCount > 0 && !submitOnly && <button type="button" className="btn sm primary" onClick={() => setRemoving(true)}><Trash2 {...ICON} aria-hidden /> Remove all {removeCount} duplicate{removeCount === 1 ? "" : "s"}</button>}
             </>}>
             {dupGroups.reduce((n, g) => n + g.ids.length, 0)} of {list.length} requests share a vendor and amount with another request — same invoice number or within a week.
             {removeCount === 0 && " None can be removed here — each is a request made in the portal; check them in AvidXchange."}
@@ -499,6 +507,7 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const canDelete = !READ_ONLY_USERS.has(useUser().user.id);
   const dirty = useRef(false);
   // The chart of accounts for the account search — every account the portal's
   // GLs name, the paying entity's own first.
@@ -674,7 +683,7 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <div>
-              {item && status !== "sent" && (confirmDelete ? (
+              {item && status !== "sent" && canDelete && (confirmDelete ? (
                 <span style={{ display: "inline-flex", gap: 6 }}>
                   <button type="button" className="btn sm" style={{ color: "var(--red-text, #B42318)" }} onClick={remove}>Delete {item.number}</button>
                   <button type="button" className="btn sm" onClick={() => setConfirmDelete(false)}>Keep</button>
