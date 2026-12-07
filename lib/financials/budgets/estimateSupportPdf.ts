@@ -58,9 +58,25 @@ export function estimateSupportOf(e: EstimateRow, o: {
     propertyName: o.propertyName, propertyCode: o.propertyCode,
     tenant: e.tenant || "Tenant", unitRef: e.unitRef, sqft: e.sqft, year: o.year, reconYear: ry,
     history,
-    why: e.overridden && e.overrideNote ? [e.overrideNote] : plainWhy(e, ry, o.notes).map(whyPlain),
+    why: (e.overridden && e.overrideNote ? [e.overrideNote] : plainWhy(e, ry, o.notes).map(whyPlain)).map(tenantWhy),
     snow: snowText(e, o.year, rows, o.snowAverage),
   };
+}
+
+/** The Why, as a TENANT reads it (owner, 12/2026: "we want to downplay any
+ *  increases"): what goes into the estimate, without a dollar increase on
+ *  every line or a figure off our budget. The staff screens keep the dollars.
+ *  "Snow Removal (+$179/mo) — left out of '26 estimate" → "Snow Removal — not
+ *  in the '26 estimate"; "— $25,000 Big Projects in Jul: new parking lot
+ *  expansion" → "— new parking lot expansion"; a bare "includes $25,000 Big
+ *  Projects in Jul" goes. Idempotent, so it also cleans a kept support. */
+export function tenantWhy(s: string): string {
+  return s
+    .replace(/\s*\([+−-]?\$[\d,]+\/mo\)/g, "")
+    .replace(/(?:;\s*|\s*—\s*)includes \$.*?(?=\.?$)/, "")
+    .replace(/\$[\d,]+ [^:;—$]+?: /g, "")
+    .replace(/left out of ('\d{2}|this year's) estimate/, "not in the $1 estimate")
+    .replace(/not in the this year's estimate/, "not in this year's estimate");
 }
 
 /** The standing word on snow (owner, 12/2026: "snow is now being added into
@@ -88,7 +104,6 @@ const LINE: [number, number, number] = [205, 210, 216];
 const ZEBRA: [number, number, number] = [248, 250, 252];
 
 const usd = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
-const signed = (n: number) => (Math.abs(n) < 0.5 ? "–" : `${n > 0 ? "+" : "-"}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`);
 
 /** Draw one tenant's support, starting on the current page. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -133,13 +148,13 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
   const tiles: [string, string, string][] = [
     [`${d.reconYear ?? "Last"} actual`, total.recon != null ? `${usd(total.recon)}/mo` : "–", d.reconYear ? `${d.reconYear} reconciliation` : "No reconciliation on file"],
     [`${d.year - 1} estimate`, total.now != null ? `${usd(total.now)}/mo` : "–", "Billed today"],
-    [`${d.year} estimate`, `${usd(total.next)}/mo`, total.now != null ? `${signed(total.next - total.now)} a month` : "New this year"],
+    [`${d.year} estimate`, `${usd(total.next)}/mo`, "Billed monthly from January"],
   ];
   const tw = (W - 2 * 12) / 3;
   tiles.forEach(([label, value, sub], i) => {
     const x = L + i * (tw + 12);
-    stroke(i === 2 ? NAVY : LINE); doc.setLineWidth(i === 2 ? 1.2 : 0.8); doc.roundedRect(x, y, tw, 56, 6, 6, "S");
-    ink(i === 2 ? NAVY : MUTED); font("bold", 8); doc.text(label.toUpperCase(), x + 12, y + 16);
+    stroke(LINE); doc.setLineWidth(0.8); doc.roundedRect(x, y, tw, 56, 6, 6, "S");
+    ink(MUTED); font("bold", 8); doc.text(label.toUpperCase(), x + 12, y + 16);
     ink(INK); font("bold", 16); doc.text(value, x + 12, y + 35);
     ink(MUTED); font("normal", 8.5); doc.text(sub, x + 12, y + 48);
   });
@@ -153,10 +168,10 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
 
   // Three years, a month.
   bar("Three-year history · a month");
-  const hc = [L + 8, R - 300, R - 200, R - 100, R - 8];
+  const hc = [L + 8, R - 220, R - 110, R - 8];
   const hHead = () => {
     ink(MUTED); font("bold", 8);
-    ["", `${d.reconYear ?? "Last"} actual`, `${d.year - 1} estimate`, `${d.year} estimate`, "Change"].forEach((t, i) =>
+    ["", `${d.reconYear ?? "Last"} actual`, `${d.year - 1} estimate`, `${d.year} estimate`].forEach((t, i) =>
       doc.text(t.toUpperCase(), hc[i], y + 14, i === 0 ? undefined : { align: "right" }));
     y += 20; stroke(LINE); doc.setLineWidth(0.6); doc.line(L, y, R, y);
   };
@@ -169,8 +184,7 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
     doc.text(h.label, hc[0], y + 13);
     doc.text(h.recon != null ? usd(h.recon) : "–", hc[1], y + 13, { align: "right" });
     doc.text(h.now != null ? usd(h.now) : "–", hc[2], y + 13, { align: "right" });
-    font("bold", 10); doc.text(usd(h.next), hc[3], y + 13, { align: "right" });
-    doc.text(h.now != null ? signed(h.next - h.now) : "–", hc[4], y + 13, { align: "right" });
+    doc.text(usd(h.next), hc[3], y + 13, { align: "right" });
     y += 18;
   });
   y += 12;
@@ -203,7 +217,7 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
         if (v == null || v < 0.5) return;
         const bh = (v / max) * H, x = x0 + si * (bw + gap);
         fill(sr.color); doc.rect(x, base - bh, bw, bh, "F");
-        ink(si === 2 ? NAVY : MUTED); font(si === 2 ? "bold" : "normal", 8);
+        ink(MUTED); font("normal", 8);
         doc.text(usd(v), x + bw / 2, base - bh - 4, { align: "center" });
       });
       ink(INK); font("bold", 9);
@@ -214,10 +228,10 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
 
   // Why it moved.
   if (d.why.length) {
-    bar(`Why the ${d.year} estimate changed`);
+    bar(`What goes into the ${d.year} estimate`);
     y += 8;
     ink(INK); font("normal", 10);
-    for (const w of d.why) {
+    for (const w of d.why.map(tenantWhy)) {
       const wrapped = doc.splitTextToSize(w, W - 22);
       room(wrapped.length * 13 + 4);
       fill(NAVY); doc.circle(L + 10, y + 3.5, 1.8, "F");

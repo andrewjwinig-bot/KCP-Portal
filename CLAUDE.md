@@ -4475,7 +4475,14 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   (with the budget notes) and a boxed **About these estimates** — estimates,
   not final; reconciled to actual as every year; a different estimate changes
   when they pay, not what they owe (owner: "they owe what they owe either
-  way"). **NO EXPENSE-BY-EXPENSE BREAKDOWN** (owner: "thats effectively giving
+  way"). **IT DOWNPLAYS INCREASES** (owner: "we want to downplay any
+  increases"): no Change column, no "+$x a month" tile, the three years drawn
+  alike (no highlighted 2027), "What goes into the 2027 estimate" (not "why it
+  changed"), and the Why through `tenantWhy` — no "(+$x/mo)", no figure off
+  our budget ("$25,000 Big Projects in Jul: new parking lot expansion" →
+  "new parking lot expansion"), "not in the '26 estimate" for "left out of".
+  The staff screens keep the dollars. Anything new written for a tenant
+  about their estimate follows the same rule. **NO EXPENSE-BY-EXPENSE BREAKDOWN** (owner: "thats effectively giving
   away our budget") — it is not in `EstimateSupport` at all, so it is never
   kept or drawn; never add it back. Built from the card's OWN rows
   (`estimateSupportOf` over `plainWhy`), so it cannot disagree with the
