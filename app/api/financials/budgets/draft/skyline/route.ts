@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { buildBudgetDraft } from "@/lib/financials/budgets/draft";
+import { buildBudgetDraft, priorBudgetMap } from "@/lib/financials/budgets/draft";
 import { buildBookDrafts } from "@/lib/financials/budgets/bookDrafts";
 import { bookById } from "@/lib/financials/budgets/books";
 import { draftToPropertyBudget } from "@/lib/financials/budgets/publish";
@@ -33,14 +33,16 @@ export async function GET(req: Request) {
       if (book.id === "condo") return condo(year);
       const drafts = await buildBookDrafts(book, year, 3);
       if (!drafts.length) return NextResponse.json({ error: "No drafts for that book." }, { status: 404 });
-      const sheets = drafts.map((d) => skylineSheetFor(draftToPropertyBudget(d, null).property));
+      const prior = await priorBudgetMap(drafts.map((d) => d.propertyCode), year - 1);
+      const sheets = drafts.map((d) => skylineSheetFor(draftToPropertyBudget(d, prior(d.propertyCode)).property));
       return xlsx(await buildSkylineImportWorkbook(sheets), `${year} Budget Import - ${book.name}.xlsx`);
     }
     if (!key) return NextResponse.json({ error: "?key=<property> or ?book=<book> required" }, { status: 400 });
     if (isCondoAssociation(key)) return condo(year);
     const draft = await buildBudgetDraft(key, year, 3);
     if (!draft) return NextResponse.json({ error: `No ${year - 1} basis to build a ${year} draft from.` }, { status: 404 });
-    const property = draftToPropertyBudget(draft, null).property;
+    const prior = await priorBudgetMap([draft.propertyCode], year - 1);
+    const property = draftToPropertyBudget(draft, prior(draft.propertyCode)).property;
     return xlsx(await buildSkylineImportWorkbook([skylineSheetFor(property)]), `${year} Budget Import - ${draft.propertyCode}.xlsx`);
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Failed to build the Skyline import" }, { status: 500 });
@@ -50,7 +52,8 @@ export async function GET(req: Request) {
 async function condo(year: number) {
   const draft = await buildBudgetDraft(CONDO_KEY, year, 3);
   if (!draft?.condoFees) return NextResponse.json({ error: `No ${year - 1} basis to build the ${year} condo budget from.` }, { status: 404 });
-  const { sheets, tie } = condoSkylineSheets(draftToPropertyBudget(draft, null).property, draft.condoFees);
+  const prior = await priorBudgetMap([draft.propertyCode], year - 1);
+  const { sheets, tie } = condoSkylineSheets(draftToPropertyBudget(draft, prior(draft.propertyCode)).property, draft.condoFees);
   return xlsx(await buildSkylineImportWorkbook(sheets, tie), `${year} Budget Import - JV III Condo (3610A-3640A).xlsx`);
 }
 

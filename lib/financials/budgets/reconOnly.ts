@@ -39,7 +39,7 @@ export function landReconOnlyInMay(
     const billing = row?.billing || s?.month ? { ...(row?.billing ?? { cam: 0, ins: 0, ret: 0 }), ...(s?.month ? { stmt: s } : {}) } : undefined;
     const cur = currentBilling({ billing, method: t.method } as never);
     const now = cur ? { cam: cur.cam, ins: cur.ins, ret: cur.ret } : null;
-    const parts = reconOnlyParts({ method: t.method, overridden: t.overridden } as never, now);
+    const parts = reconOnlyParts({ method: t.method, overridden: t.overridden, unitRef: t.unitRef } as never, now);
     for (const p of parts) {
       const year = r0(sum(t[p]));
       if (!year) continue;
