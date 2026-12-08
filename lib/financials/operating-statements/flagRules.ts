@@ -148,6 +148,14 @@ export function isVolatileLine(l: { label: string }): boolean {
   return /(legal|accounting|utilit|electric|water|sewer|\bgas\b|general\s*&\s*admin|\bg\s*&\s*a\b|marketing)/i.test(l.label);
 }
 
+/** Building / parking lot maintenance is flagged only past this month overrun. */
+export const AS_NEEDED_MAINT_MIN_DOLLARS = 10_000;
+
+/** Building / parking-lot maintenance — billed as needed, no standard month. */
+export function isAsNeededMaintenance(l: { label: string }): boolean {
+  return /(building|bldg|parking\s*lot)\s*maint/i.test(l.label);
+}
+
 export function isRetLine(l: LineLike): boolean {
   return /real\s*estate\s*tax/i.test(l.label) || /6410/.test(l.mask) || (l.accounts?.some((a) => a.startsWith("6410")) ?? false);
 }
@@ -205,8 +213,14 @@ export function seasonalTrendFlags(
   // fluctuate". Their miscodes, double-pays and capital calls still surface
   // (`codingChecks.ts`); only the month-to-month / year-to-year "?" goes.
   if (isVolatileLine(line)) return [];
-  // Maintenance varies too much month to month to hold it to the same month
-  // last year (owner) — the jump against its own run still counts.
+  // BUILDING / PARKING LOT MAINTENANCE IS AS-NEEDED (owner, 12/2026: "doesnt
+  // follow a standard amount so dont worry if it jumps between months") — no
+  // comparison "?" — unless the month runs $10,000+ over budget (9510's
+  // $28,350 parking lot against $592). A big invoice also surfaces as
+  // "Capital?", a miscode / double-pay through `codingChecks.ts`.
+  if (isAsNeededMaintenance(line) && !(periodVariance != null && periodVariance >= AS_NEEDED_MAINT_MIN_DOLLARS)) return [];
+  // Other maintenance lines (salaries, contracts) are not held to the same
+  // month last year either — the jump against their own run still counts.
   if (/maint/i.test(line.label)) baseFlags = baseFlags.filter((f) => !/same month last year/.test(f));
   if (!meetsFlagFloor(periodVariance, line, history)) return [];
   if (isSnowLine(line) && !SNOW_SEASON.has(period)) {
@@ -216,6 +230,10 @@ export function seasonalTrendFlags(
       ? ["snow charge posted outside the Nov–Mar season — verify the GL coding"]
       : [];
   }
+  // IN SEASON, SNOW IS NEVER COMPARED (owner, 12/2026: "snow is
+  // unpredictable … you cant compare snow to the same month last year") — not
+  // to last year, not to the months before.
+  if (isSnowLine(line)) return [];
   if (isGroundsLine(line) && !GROUNDS_SEASON.has(period) && Math.abs(periodActual) < FLAG_MIN_DOLLARS) {
     // Nothing grows in January. The mirror of the snow rule above.
     return [];
