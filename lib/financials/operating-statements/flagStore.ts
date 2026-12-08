@@ -27,9 +27,13 @@ export async function saveReviewSweep(r: ReviewResult): Promise<void> {
   await storeJSON(SWEEP, String(r.year), { ...r, rulesVersion: REVIEW_RULES_VERSION });
 }
 
-export async function getReviewSweep(year: number): Promise<ReviewResult | null> {
+/** `anyRules`: the page may open on a sweep kept under older rules — it shows
+ *  at once and the page refreshes it behind (a full sweep takes minutes). A
+ *  download never does. */
+export async function getReviewSweep(year: number, opts?: { anyRules?: boolean }): Promise<ReviewResult | null> {
   const kept = ((await getJSON(SWEEP, String(year)).catch(() => null)) as (ReviewResult & { rulesVersion?: number }) | null) ?? null;
-  return kept && kept.rulesVersion === REVIEW_RULES_VERSION ? kept : null;
+  if (!kept) return null;
+  return opts?.anyRules || kept.rulesVersion === REVIEW_RULES_VERSION ? kept : null;
 }
 
 export async function getFixMarks(year: number): Promise<FixMarks> {

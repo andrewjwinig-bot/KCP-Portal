@@ -16,7 +16,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const year = Number(url.searchParams.get("year")) || new Date().getFullYear();
   try {
-    const kept = url.searchParams.get("snapshot") === "1" ? await getReviewSweep(year) : null;
+    const kept = url.searchParams.get("snapshot") === "1" ? await getReviewSweep(year, { anyRules: true }) : null;
     const r = kept ?? await reviewFlaggedLines(year);
     const [marks] = await Promise.all([getFixMarks(year)]);
     return NextResponse.json({ ...r, items: flagItems(r), marks, fromSnapshot: !!kept });
