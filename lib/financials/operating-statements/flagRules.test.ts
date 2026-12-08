@@ -20,7 +20,7 @@ describe("the variance floor on a '?'", () => {
 
   it("keeps the '?' on the line that actually matters", () => {
     // Parking Lot Maintenance: 28,350 against a 592 budget.
-    expect(seasonalTrendFlags("reimbursable-expense", line("Parking Lot Maintenance"), 7, 28_350, MOVED, 28_350 - 592))
+    expect(seasonalTrendFlags("reimbursable-expense", line("Landscaping"), 7, 28_350, MOVED, 28_350 - 592))
       .toEqual(MOVED);
   });
 
@@ -164,7 +164,7 @@ describe("the looser floor for lines that swing by nature", () => {
   });
 
   it("still flags an as-needed overrun that is genuinely large", () => {
-    expect(seasonalTrendFlags("reimbursable-expense", L("Parking Lot Maintenance"), 7, 28_350, MOVED2, 27_758)).toEqual(MOVED2);
+    expect(seasonalTrendFlags("reimbursable-expense", L("Paving"), 7, 28_350, MOVED2, 27_758)).toEqual(MOVED2);
   });
 
   it("falls back to the tight floor when the caller has no line", () => {
@@ -318,9 +318,10 @@ describe("lines left to fluctuate (owner, 12/2026)", () => {
       expect(seasonalTrendFlags("non-reimbursable-expense", { label, mask: "8*-*" }, 6, 4_680, jump, 4_000)).toEqual([]);
     });
   }
-  it("building / parking lot maintenance: no comparison flags under a $10,000 overrun", () => {
+  it("building / parking lot maintenance: no comparison flags, whatever the size", () => {
     for (const label of ["Building Maintenance", "Bldg Maint. - Non Reimb", "Parking Lot Maintenance"]) {
       expect(seasonalTrendFlags("reimbursable-expense", { label, mask: "6220-*" }, 6, 6_924, ["Jumped: $6,924 vs ~$447 a month before", "$6,924 vs $0 the same month last year"], 6_000)).toEqual([]);
+      expect(seasonalTrendFlags("reimbursable-expense", { label, mask: "6220-*" }, 6, 40_000, ["Jumped: $40,000 vs ~$447 a month before"], -39_000)).toEqual([]);
     }
   });
   it("snow in season: no comparison flags; off season a charge is still a miscode", () => {

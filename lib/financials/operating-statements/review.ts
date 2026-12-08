@@ -16,7 +16,7 @@ import { computeStatement } from "./compute";
 import { resolvePropertyBudget, makeBudgetLookup } from "./budgetCrosswalk";
 import { lineMonthly, lineOwnedAccounts } from "./lineSeries";
 import { trendFlags } from "./trends";
-import { seasonalTrendFlags, meetsFlagFloor, FLAG_MIN_DOLLARS, negativeFeeReason, isManagementFeeLine, isAsNeededMaintenance, AS_NEEDED_MAINT_MIN_DOLLARS } from "./flagRules";
+import { seasonalTrendFlags, meetsFlagFloor, FLAG_MIN_DOLLARS, negativeFeeReason, isManagementFeeLine } from "./flagRules";
 import { checkBasisForLine } from "./rentCheck";
 import { loadRentCheckShared, loadRentCheckContext, runRentCheck, billingFlagReason } from "./rentCheckRun";
 import { markMissingDebt, mortgagePaymentsFor } from "./debtFlag";
@@ -285,10 +285,7 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
           const pySame = pyAmounts.length >= M ? pyAmounts[M - 1] : null;
           const base = trendFlags(series, [], series[M - 1] ?? null, pySame);
           // Same seasonal / lumpy adjustment as the per-property page + export.
-          // Building / parking lot maintenance is flagged only past a $10,000
-          // overrun, which needs the budget pass 2 reads — so pass 1 lets its
-          // jumps through and pass 2 holds them to that bar.
-          const f = seasonalTrendFlags(sec.role, l, M, series[M - 1] ?? 0, base, isAsNeededMaintenance(l) ? AS_NEEDED_MAINT_MIN_DOLLARS : null, series, pySame);
+          const f = seasonalTrendFlags(sec.role, l, M, series[M - 1] ?? 0, base, null, series, pySame);
           if (f.length) { hits.push({ period: M, flags: f }); flaggedPeriods.add(M); }
         }
         if (hits.length) hitsByLine.set(lineKey, { section: sec.name, line: l.label, hits, history: amounts });
@@ -426,8 +423,7 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
         // Same floor as the statement page, applied HERE rather than in pass 1
         // because pass 1 deliberately never computes a month's budget — that is
         // what makes scanning every month of every property affordable.
-        const keepTrend = trend.length > 0 && meetsFlagFloor(a?.variance ?? null, { label: line }, history)
-          && (!isAsNeededMaintenance({ label: line }) || (a?.variance ?? 0) >= AS_NEEDED_MAINT_MIN_DOLLARS);
+        const keepTrend = trend.length > 0 && meetsFlagFloor(a?.variance ?? null, { label: line }, history);
         const negative = negativeByLineMonth.get(`${lineKey}|${period}`);
         const coding = codingByLineMonth.get(`${lineKey}|${period}`);
         const flags = [...(billing ? [billing] : []), ...(coding ?? []).map((c) => c.reason), ...(negative ? [negative] : []), ...(keepTrend ? trend : [])];

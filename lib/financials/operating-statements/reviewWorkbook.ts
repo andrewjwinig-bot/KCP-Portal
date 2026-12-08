@@ -168,7 +168,9 @@ function issueSheet(wb: ExcelJS.Workbook, name: string, title: string, meta: (st
         put(row, 7, MON[shown.period - 1]);
         put(row, 8, num(shown.actual), FMT.money);
         put(row, 9, num(shown.budget), FMT.money);
-        put(row, 10, num(shown.variance), FMT.money);
+        // Over / (under) is posted − budget, NOT the favorability-signed
+        // variance (an expense $12,430 under budget read as 12,430 "over").
+        put(row, 10, shown.actual != null && shown.budget != null ? Math.round(shown.actual - shown.budget) : null, FMT.money);
         const others = [...new Map(x.items.filter((i) => i.period != null && i.period !== shown.period).map((i) => [i.period!, i])).values()]
           .sort((a, b) => a.period! - b.period!)
           .map((i) => `${MON[i.period! - 1]} ${i.actual == null ? "—" : Math.round(i.actual).toLocaleString("en-US")}`);
