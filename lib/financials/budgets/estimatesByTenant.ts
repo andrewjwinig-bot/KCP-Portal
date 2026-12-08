@@ -263,7 +263,8 @@ function reasonFor(r: TenantRevenueRow, now: Estimates | null, recon: Estimates 
   const ann = why.filter((w) => w.annual);
   const base = reasonCore(r, now, recon, next, why.filter((w) => !w.annual), reconYear);
   if (!ann.length) return base;
-  const note = `${ann.map((w) => LABEL[w.part]).join(" + ")} settled at reconciliation, not billed monthly (${ann.map((w) => `${money(w.annual!)}/yr`).join(" + ")})`;
+  // One figure (owner, 12/2026: "Settled at recon — $39,299/yr").
+  const note = `Settled at recon — ${money(ann.reduce((a, w) => a + w.annual!, 0))}/yr`;
   return next.total === 0 && (!now || now.total === 0) ? note : `${note} · ${base}`;
 }
 
