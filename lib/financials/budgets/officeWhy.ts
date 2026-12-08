@@ -49,7 +49,8 @@ export function officeParts(m: Office): { opex: Part[]; ret: Part | null; aggreg
 export function officeWhy(m: Office, budgetYear: number, notes?: Notes): string[] {
   const out: string[] = [];
   const base = m.baseYear;
-  if (m.reset) out.push(`New base year ${yy(base)} — reset ${us(m.reset.date)}${m.reset.from != null ? ` from ${yy(m.reset.from)}` : ""}.`);
+  // Bold: a reset explains a dramatic change on its own (owner).
+  if (m.reset) out.push(`**New base year ${yy(base)} — reset ${us(m.reset.date)}${m.reset.from != null ? ` from ${yy(m.reset.from)}` : ""}.**`);
   if (!m.noBaseStop && (m.check?.baseUnknown || (base != null && base >= budgetYear))) {
     out.push(`Base year ${yy(base)} — nothing over it to recover until ${yy((base ?? budgetYear) + 1)}.`);
     return out;

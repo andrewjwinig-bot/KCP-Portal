@@ -5176,7 +5176,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     specific lines that are above their base year … contributing the most to
     their share"; `officeWhy.ts`): "**Building Maint.** (+$217/mo over '19
     base)", RET in the same list, biggest first, up to three, a budget note
-    after; "New base year '25 — reset 7/1/25 from '19" leads a reset;
+    after; "New base year '25 — reset 7/1/25 from '19" leads a reset, in BOLD on the card, the Estimates page and the Review Summary PDF / Excel (owner: a reset explains a dramatic change);
     "Every line at or under its '25 base — nothing to recover"; a stop on the
     total reads "**Op Ex total** (+$x/mo over '20 base; stop on the total) —
     mostly …"; an NNN tenant "($x/mo full share, no base year)". NEVER a
