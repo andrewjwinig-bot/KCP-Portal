@@ -317,12 +317,26 @@ export function groupIssues(items: FlagItem[]): FlagIssue[] {
       months: [...new Set(months)].sort((a, b) => a - b), monthsLabel: monthsLabel(months),
       amount: list.reduce((a, x) => a + Math.abs(x.amount || 0), 0),
       score: list.reduce((a, x) => a + scoreOf(x), 0),
-      why: lead.why, todo: lead.todo, note: noted?.note ?? null, noteSource: noted?.noteSource ?? null,
+      why: issueWhy(list, lead), todo: lead.todo, note: noted?.note ?? null, noteSource: noted?.noteSource ?? null,
       items: list,
     });
   }
   return out.sort((a, b) => b.score - a.score);
 }
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** One issue over several months: its dollars are the months' sum, so say so
+ *  before the worst month's reason — "$40,023 off budget over 4 months · Jun:
+ *  Jumped: $28,270 vs ~$2,717 a month before" (owner, 12/8/26: the $ at stake
+ *  read $40,023 beside a reason naming $28,270). */
+function issueWhy(list: FlagItem[], lead: FlagItem): string {
+  const months = new Set(list.map((x) => x.period).filter((m) => m != null));
+  if (months.size < 2) return lead.why;
+  const total = list.reduce((a, x) => a + Math.abs(x.amount || 0), 0);
+  const basis = lead.kind === "trend" || lead.kind === "billing" || lead.kind === "verdict" ? " off budget" : "";
+  const at = lead.period != null ? `${MON[lead.period - 1]}: ` : "";
+  return `${money(total)}${basis} over ${months.size} months · ${at}${lead.why}`;
+}
+
 /** The issues worth a person's time: a gl-tie, or $500+ across its months. */
 export const TOP_PRIORITIES = 25;
 export function topIssues(issues: FlagIssue[], n = TOP_PRIORITIES): FlagIssue[] {
