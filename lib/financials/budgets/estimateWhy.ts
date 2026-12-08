@@ -306,9 +306,9 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
     // Dollars only, every line alike (owner: "either show all 'up XX%' or
     // none") — the dollars are what the tenant pays; a line's own % move is
     // in the breakdown.
-    // Short (owner, 12/2026: "you can just say RET"); the tenant's PDF reads
-    // it back as "Real Estate Taxes" (`tenantWhy`).
-    const what = `**${d.part === "ret" ? "RET" : name}**`;
+    // Short (owner, 12/2026: "you can just say RET", "INS too"); the tenant's
+    // PDF reads them back in full (`tenantWhy`).
+    const what = `**${d.part === "ret" ? "RET" : d.part === "ins" ? "INS" : name}**`;
     return `${what} (${mo(d.monthly)} vs ${ry != null ? yy(ry) : "last actual"})${tail}.`;
   });
   return { lines: out, shown: drivers.reduce((a, d) => a + d.monthly, 0), whole: lead.length };
