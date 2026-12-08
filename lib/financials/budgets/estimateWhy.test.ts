@@ -102,7 +102,7 @@ describe("a tenant on no reconciliation just says New", async () => {
   it("a lease begun after the recon year reads New, with a neutral line for the tenant", () => {
     const e = { ...base, method: { kind: "new", sqft: 1200, assumption: "lease", leaseFrom: "03/01/2026", camPrs: 4.62, retPrs: 4.62, adminFeePct: 10 } } as never;
     expect(reconStanding(e, 2025)).toMatchObject({ kind: "new", label: "New" });
-    expect(plainWhy(e, 2025)[0]).toBe("New tenant — lease share (CAM 4.62% · RET 4.62% · 10% admin) of the 2027 budget.");
+    expect(plainWhy(e, 2025)[0]).toBe("New tenant — CAM 4.62% · RET 4.62% · 10% admin per lease");
     expect(plainWhy(e, 2025, undefined, { tenant: true })[0]).toBe("Your 2027 estimate is your lease share of the 2027 budget.");
     expect(plainWhy(e, 2025)).not.toContain(base.reason);
   });

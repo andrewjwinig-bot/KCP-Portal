@@ -267,6 +267,18 @@ function PrsTotal({ rows, part }: { rows: EstimateRow[]; part: EstimatePart }) {
   );
 }
 
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** The words after the suite: new tenant, a renewal / lease-up assumed, or
+ *  billed by the quarter. */
+function metaOf(e: EstimateRow, ry: number | null): string {
+  const parts: string[] = [];
+  if (reconStanding(e, ry) || !e.now) parts.push("new tenant");
+  if (e.assumed) parts.push(e.status === "lease-up" || e.status === "vacant" ? "assumed lease-up" : `renewal assumed from ${MON[e.assumedFrom ?? 0]}`);
+  if (e.quarterly) parts.push("billed quarterly");
+  return parts.length ? ` · ${parts.join(" · ")}` : "";
+}
+
 function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why: string[]; year: number; ry: number | null; showPrs?: boolean; onOpen: () => void; onPdf: () => void }) {
   const split = (x: EstimateRow["next"] | null) => x ? (["cam", "ins", "ret"] as const).filter((p) => Math.abs(x[p]) >= 0.5)
     .map((p) => ({ label: LABEL[p], value: money0(x[p]) })) : [];
@@ -275,15 +287,18 @@ function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why
     <tr onClick={onOpen} style={{ cursor: "pointer" }} className="task-row">
       <td style={{ ...td, textAlign: "left", whiteSpace: "normal", minWidth: 180, paddingLeft: 16 }}>
         <div style={{ fontWeight: 600 }}>{e.tenant || "Spec tenant"}{e.overridden && <span style={{ color: "var(--brand)", fontWeight: 700, fontSize: "var(--fs-12)" }}> · set by hand</span>}</div>
-        <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code style={SUITE}>{e.unitRef}</code>{e.assumed ? " · assumed lease" : !e.now ? " · new" : ""}</div>
-        {(() => { const st = reconStanding(e, ry); return st ? <div style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: "var(--c-b54708)" }}>{st.label}</div> : null; })()}
+        {/* One muted meta line, status in words (owner: the amber "New"
+            line "doesnt fit any of the formatting guidelines"). */}
+        <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code style={SUITE}>{e.unitRef}</code>{metaOf(e, ry)}</div>
       </td>
       {showPrs && PARTS.map((p) => <td key={p} style={td} onClick={(ev) => ev.stopPropagation()}><PrsCell e={e} part={p} /></td>)}
       {ry != null && <td style={{ ...td, color: "var(--muted)" }}>{e.recon && e.recon.total >= 0.5
         ? <HoverCard title={`${e.tenant} · ${ry} actual (reconciled)`} rows={split(e.recon)}>{money0(e.recon.total)}</HoverCard> : "–"}</td>}
       <td style={{ ...td, color: "var(--muted)" }}>{e.now ? <HoverCard title={`${e.tenant} · ${year - 1} estimate, billed today`} rows={split(e.now)}>{money0(e.now.total)}</HoverCard> : "–"}</td>
       <td style={{ ...td, fontWeight: 700, ...(e.overridden ? { color: "var(--brand)" } : {}) }}>
-        <HoverCard title={`${e.tenant} · ${year}`} rows={[...split(e.next), ...atRecon.map((p) => ({ label: `${LABEL[p]} at reconciliation`, value: `${money0(e.annual![p]!)} in May` }))]}>
+        <HoverCard title={`${e.tenant} · ${year}`} rows={[...split(e.next), ...atRecon.map((p) => (e.quarterly
+          ? { label: `${LABEL[p]} billed quarterly`, value: `${money0(e.annual![p]!)}/yr` }
+          : { label: `${LABEL[p]} at reconciliation`, value: `${money0(e.annual![p]!)} in May` }))]}>
           {Math.abs(e.next.total) < 0.5 ? "–" : money0(e.next.total)}
         </HoverCard>
       </td>
