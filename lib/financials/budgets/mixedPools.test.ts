@@ -8,7 +8,7 @@ vi.mock("@/lib/cam/retail/registry", () => ({ RETAIL_RECON_FIXTURES: {
 vi.mock("@/lib/cam/office/registry", () => ({ OFFICE_RECON_FIXTURES: {} }));
 const loadRetailRecon = vi.fn();
 vi.mock("@/lib/cam/retail/loadResult", () => ({ loadRetailRecon: (...a: any[]) => loadRetailRecon(...a) }));
-vi.mock("@/lib/cam/office/loadResult", () => ({ loadOfficeRecon: async () => null }));
+vi.mock("@/lib/cam/office/loadResult", () => ({ loadOfficeRecon: async () => null, loadBaseYearResets: async () => ({}), loadSnowExclusions: async () => ({}) }));
 vi.mock("@/lib/rentroll/current", () => ({ resolveCurrentRentroll: async () => null }));
 
 import { mixedCenterFor, officeShare, splitLine, DEFAULT_OFFICE_SHARE } from "./mixedPools";

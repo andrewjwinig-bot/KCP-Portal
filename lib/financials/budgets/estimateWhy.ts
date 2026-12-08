@@ -12,6 +12,7 @@ import { capexByLabelAny } from "@/lib/cam/retail/capex";
 import type { EstimateRow } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
 import { methodBasis } from "@/lib/financials/budgets/methodBasis";
+import { officeWhy, officeTenantWhy } from "./officeWhy";
 
 type NoteSub = { account: string; label?: string; total?: number; months?: number[]; items?: NoteSub[] };
 type NoteLine = { label: string; glAccounts?: string[]; mask?: string; subLines?: NoteSub[] };
@@ -213,6 +214,12 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   // The one-line reason for such a tenant only repeats the standing sentence.
   const rest = body.lines.filter((w) => !(standing && w === e.reason));
   if (opts?.tenant) {
+    // An office tenant pays over its base year: the PDF says how, and which
+    // expenses — never a catch-up to the recon year.
+    if (e.method?.kind === "office" && !e.overridden && ry != null) {
+      const o = officeTenantWhy(e.method, ry + 2);
+      return [...lead, ...(o ? [o] : []), ...rest.filter((w) => / — /.test(w) && !/^New base year/.test(whyPlain(w)))];
+    }
     const gap = note || standing ? null : catchUpNote(e, ry, opts);
     return [...lead, ...(gap ? [gap] : []), ...rest];
   }
@@ -234,6 +241,14 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
   // … they obviously werent even there at the time") — the "New tenant —
   // <shares> per lease" line is the whole why.
   if (reconStanding(e, ry)) return { lines: [], shown: null, whole: 0 };
+  // An OFFICE tenant: the lines over its own base year, biggest first — not a
+  // comparison with the recon year (owner, 12/2026). Unless it is budgeted
+  // nothing for a reason that has nothing to do with its base (no rent).
+  if (m?.kind === "office" && ry != null) {
+    const lines = officeWhy(m, ry + 2, notes);
+    const stopsForRent = e.next.total < 0.5 && lines.some((l) => /\/mo /.test(l));
+    if (lines.length && !stopsForRent) return { lines, shown: null, whole: 0 };
+  }
   if (!e.now || e.now.total < 0.5 || e.next.total < 0.5 || Math.abs(e.change) < 1) return only(e.reason);
   const all = expenseDrivers(m, e.why).filter((d) => Math.abs(d.monthly) >= 5);
   // Snow is named whenever it is NEW — it is the expense being added this

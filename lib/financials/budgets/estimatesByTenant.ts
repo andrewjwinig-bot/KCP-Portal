@@ -28,6 +28,7 @@ import { monthlyEstimate, estimateJump, type EstimateJump } from "./estimateJump
 import { ESTIMATE_PARTS, type EstimatePart } from "./estimateOverrides";
 import { expenseDrivers, driverText } from "./estimateBreakdown";
 import { isBilledQuarterly } from "@/lib/cam/retail/quarterly";
+import { officeWhy } from "./officeWhy";
 
 export type Estimates = { cam: number; ins: number; ret: number; total: number };
 
@@ -284,6 +285,14 @@ function reasonCore(r: TenantRevenueRow, now: Estimates | null, recon: Estimates
   if (r.overridden && Object.values(r.overridden).some(Boolean)) return `Set by hand${r.overrideNote ? ` — ${r.overrideNote}` : ""}`;
   const m = r.method;
   if (m?.kind === "retail" && m.grossLease) return "Gross lease — no recoveries";
+  // An OFFICE tenant: the lines over its own base year — never a catch-up to
+  // the recon year (owner, 12/2026). A tenant budgeted nothing because it has
+  // no rent keeps the rent reason below.
+  if (m?.kind === "office" && reconYear != null) {
+    const lines = officeWhy(m, reconYear + 2).map((l) => l.replace(/\*\*([^*]+)\*\*/g, "$1"));
+    const stopsForRent = next.total === 0 && lines.some((l) => /\/mo /.test(l));
+    if (lines.length && !stopsForRent) return lines.join(" ").replace(/\.$/, "");
+  }
   if (!now || now.total === 0) {
     if (m?.kind === "leaseup") return "Lease-up — billed nothing today; estimate starts the month the assumed lease does";
     if (m?.kind === "new" && m.assumption === "gross") return "Gross lease (unit page) — no recoveries";
@@ -326,16 +335,12 @@ function reasonCore(r: TenantRevenueRow, now: Estimates | null, recon: Estimates
   if (m?.kind === "retail" && m.basis?.cam?.lines?.length) {
     const drivers = expenseDrivers(m, why);
     const named = driverText(drivers, next.total - now.total);
-    if (named) {
-      const rest = catchUp - drivers.reduce((a, d) => a + (d.catchUp ?? 0), 0);
-      const tail = Math.abs(rest) >= 5 ? ` · ${signed(rest)} catch-up of today's estimate to the ${reconYear ?? "last"} actual` : "";
-      return `${signed(next.total - now.total)}/mo vs today: ${named}${tail}${capped}`;
-    }
+    // No catch-up wording (owner, 12/2026: "i thought we said wed remove
+    // that catch up line") — the 2025 / 2026 / 2027 figures show the gap.
+    if (named) return `${signed(next.total - now.total)}/mo vs today: ${named}${capped}`;
   }
-  const parts: string[] = [];
-  if (Math.abs(catchUp) >= 1) parts.push(`${signed(catchUp)} catch-up of today's estimate to the ${reconYear ?? "last"} actual`);
-  if (Math.abs(budget) >= 1) parts.push(`${signed(budget)} ${reconYear != null ? `${reconYear + 2} budget vs ${reconYear} actual` : "budget"}${pool}`);
-  return parts.join(" · ") + capped;
+  if (Math.abs(budget) < 1) return `In line with the ${reconYear ?? "last"} actual${capped}`;
+  return `${signed(budget)} ${reconYear != null ? `${reconYear + 2} budget vs ${reconYear} actual` : "budget"}${pool}${capped}`;
 }
 
 export type EstimateTotals = {
