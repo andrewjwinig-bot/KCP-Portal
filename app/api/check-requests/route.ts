@@ -116,7 +116,7 @@ export async function POST(req: Request) {
     }
     number = typed;
   } else if (!typed && (!prior || prior.entity !== entity)) {
-    number = nextRequestNumber(entity, etDate(), await usedRequestNumbers());
+    number = nextRequestNumber(entity, etDate(), await usedRequestNumbers(), Object.values(await requests.all()).map((x) => x.number));
   }
   const r: CheckRequest = {
     id: prior?.id ?? `cr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,

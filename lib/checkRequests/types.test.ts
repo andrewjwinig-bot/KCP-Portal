@@ -117,9 +117,12 @@ describe("an imported request keeps its old invoice number", () => {
 });
 
 describe("request numbers are never issued twice (a voided request resubmitted)", () => {
-  it("the next number skips one that was deleted or already sent", () => {
+  it("a voided (deleted) number comes back with an A, never reissued bare", () => {
     // CR7010122601 was voided and deleted; it is still in the used list.
-    expect(nextRequestNumber("7010", "2026-12-08", ["CR7010122601"])).toBe("CR7010122602");
+    expect(nextRequestNumber("7010", "2026-12-08", ["CR7010122601"], [])).toBe("CR7010122601A");
+    expect(nextRequestNumber("7010", "2026-12-08", ["CR7010122601", "CR7010122601A"], [])).toBe("CR7010122601B");
+    expect(nextRequestNumber("7010", "2026-12-08", ["CR7010122601", "CR7010122602"], ["CR7010122601"])).toBe("CR7010122602A");
+    expect(nextRequestNumber("7010", "2026-12-08", ["CR7010122601"], ["CR7010122601"])).toBe("CR7010122602");
   });
   it("a typed number is cleaned, and a used one is offered with A, B …", () => {
     expect(cleanRequestNumber(" cr7010122601a ")).toBe("CR7010122601A");

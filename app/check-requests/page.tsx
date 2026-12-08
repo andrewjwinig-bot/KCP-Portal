@@ -395,7 +395,7 @@ export default function CheckRequestsPage() {
           onDone={() => { setRemoving(false); setOnlyDups(false); reload(); }} />
       )}
       {editing && (
-        <RequestModal existingNumbers={[...list.map((r) => r.number), ...usedNumbers]} hasVendors={(meta?.count ?? 0) > 0} item={editing === "new" ? null : editing} onClose={() => setEditing(null)}
+        <RequestModal existingNumbers={[...list.map((r) => r.number), ...usedNumbers]} onFileNumbers={list.map((r) => r.number)} hasVendors={(meta?.count ?? 0) > 0} item={editing === "new" ? null : editing} onClose={() => setEditing(null)}
           onSaved={(r) => { setList((cur) => [r, ...(cur ?? []).filter((x) => x.id !== r.id)]); setEditing(r); reload(); }}
           onDeleted={(id) => { setList((cur) => (cur ?? []).filter((x) => x.id !== id)); setEditing(null); }} />
       )}
@@ -477,10 +477,11 @@ function RemoveDuplicatesModal({ plan, list, onClose, onDone }: {
   );
 }
 
-function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onDeleted }: {
+function RequestModal({ item, existingNumbers, onFileNumbers, hasVendors, onClose, onSaved, onDeleted }: {
   item: CheckRequest | null;
   /** Every request # on file — a new request previews the number it will get. */
   existingNumbers: string[];
+  onFileNumbers: string[];
   /** Any vendor to search (Skyline's list or one typed before) — the search
    *  box is hidden until there is (owner: "until then its just a dead box"). */
   hasVendors: boolean;
@@ -505,7 +506,7 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
   // request previews the number it will get; a change of entity re-numbers it.
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
   const autoNo = item && item.entity === entity.trim().toUpperCase() ? item.number
-    : entity ? nextRequestNumber(entity, today, existingNumbers) : "";
+    : entity ? nextRequestNumber(entity, today, existingNumbers, onFileNumbers) : "";
   // The number can be typed over (owner: a voided request resubmitted as
   // …01A); blank goes back to the automatic one.
   const [typedNo, setTypedNo] = useState<string>("");
