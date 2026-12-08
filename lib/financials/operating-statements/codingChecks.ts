@@ -206,7 +206,7 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
 
   // ── MOVED: the vendor's usual amount on another line, home skipped. ─────────
   /** home line → the moves found away from it this year. */
-  const movedFrom = new Map<string, { vendor: string; to: string; account: string; months: number[]; usual: number; lastYear: boolean; total?: number }[]>();
+  const movedFrom = new Map<string, { vendor: string; to: string; account: string; months: number[]; usual: number; lastYear: boolean; total?: number; amounts?: number[] }[]>();
   for (const [v, book] of cyBooks) {
     for (let M = 1; M <= period; M++) {
       const home = homeOf(pyBooks.get(v), book, M);
@@ -225,6 +225,7 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
         let rec = list.find((r) => r.vendor === v && r.to === line);
         if (!rec) list.push((rec = { vendor: v, to: line, account, months: [], usual: home.usual, lastYear: home.fromLastYear }));
         rec.months.push(M);
+        (rec.amounts ??= []).push(amt);
         rec.total = (rec.total ?? 0) + amt;
         const where = home.fromLastYear ? "last year" : "earlier this year";
         // Between a recoverable and a non-recoverable line it moves the CAM
@@ -244,6 +245,39 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
         });
       }
     }
+  }
+
+  // ── ALREADY RECLASSED (owner, 12/2026: "the reclasses i made for 2300 are
+  // still showing up"). A reclass is a journal entry in a LATER month — the
+  // vendor's own charge still sits in the month it posted, so the check above
+  // keeps finding it. A move is cleared once the line it landed on carries a
+  // credit for the same money, in that month or after: one credit for the
+  // whole amount, or one per charge.
+  const creditsOn = (lineKey: string, from: number) => {
+    const out: number[] = [];
+    for (const [acct, rows] of Object.entries(cy ?? {})) {
+      if (lineOf.get(acct)?.key !== lineKey) continue;
+      for (const t of rows) if (t.month && t.month >= from && t.month <= period && t.amount < 0) out.push(-t.amount);
+    }
+    return out;
+  };
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1;
+  for (const [home, list] of movedFrom) {
+    movedFrom.set(home, list.filter((r) => {
+      const credits = creditsOn(r.to, Math.min(...r.months));
+      const lump = credits.some((c) => near(c, r.total ?? 0));
+      const left = [...credits];
+      const each = (r.amounts ?? []).every((a) => {
+        const i = left.findIndex((c) => near(c, a));
+        if (i < 0) return false;
+        left.splice(i, 1);
+        return true;
+      });
+      if (!lump && !each) return true;
+      const sig = `moved|${r.vendor}|${home}|${r.to}`;
+      for (let i = out.length - 1; i >= 0; i--) if (out[i].sig === sig) out.splice(i, 1);
+      return false;
+    }));
   }
 
   // ── UNPOSTED: budgeted every month, nothing posted all year. ───────────────

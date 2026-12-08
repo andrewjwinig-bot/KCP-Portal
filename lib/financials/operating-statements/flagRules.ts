@@ -143,6 +143,11 @@ export function isCapitalLine(l: LineLike, role?: SectionRole): boolean {
   return l.accounts?.some((a) => /^14\d\d/.test(a)) ?? false;
 }
 
+/** Lines left to fluctuate: no trend "?" (see `seasonalTrendFlags`). */
+export function isVolatileLine(l: { label: string }): boolean {
+  return /(legal|accounting|utilit|electric|water|sewer|\bgas\b|general\s*&\s*admin|\bg\s*&\s*a\b|marketing)/i.test(l.label);
+}
+
 export function isRetLine(l: LineLike): boolean {
   return /real\s*estate\s*tax/i.test(l.label) || /6410/.test(l.mask) || (l.accounts?.some((a) => a.startsWith("6410")) ?? false);
 }
@@ -186,11 +191,23 @@ export function seasonalTrendFlags(
     // exception (owner: "sometimes it is good to compare to this period last
     // year for extreme outliers"): an EXTREME swing, half the line or more and
     // $5,000+, is still a "?".
+    // A line the rent roll bills is judged by the rent roll ALONE (owner,
+    // 12/2026, 1500 leased up: "as long as rent follows the rent roll then
+    // dont compare to last year. this is good that its a lot higher!").
+    if (basisForLine(line.label, line.mask)) return [];
     const extreme = extremeYoyReason(periodActual, lastYearSameMonth);
-    if (basisForLine(line.label, line.mask)) return extreme ? [extreme] : [];
     baseFlags = baseFlags.filter((f) => !/same month last year$/.test(f));
     if (extreme) baseFlags = [...baseFlags, extreme];
   }
+  // LINES THAT SWING BY NATURE ARE NOT COMPARED (owner, 12/2026): Legal &
+  // Accounting moves with leasing, utilities with usage and the season, and
+  // G&A / Marketing are mostly the Allocated Expenses — "its ok to let that
+  // fluctuate". Their miscodes, double-pays and capital calls still surface
+  // (`codingChecks.ts`); only the month-to-month / year-to-year "?" goes.
+  if (isVolatileLine(line)) return [];
+  // Maintenance varies too much month to month to hold it to the same month
+  // last year (owner) — the jump against its own run still counts.
+  if (/maint/i.test(line.label)) baseFlags = baseFlags.filter((f) => !/same month last year/.test(f));
   if (!meetsFlagFloor(periodVariance, line, history)) return [];
   if (isSnowLine(line) && !SNOW_SEASON.has(period)) {
     // A mis-coded snow charge is worth seeing, but the same floor applies —
