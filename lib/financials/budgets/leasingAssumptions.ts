@@ -14,6 +14,7 @@
 // still READ, under the suites' own documents, so nothing saved before is lost.
 
 import "server-only";
+import { currentUnitRef } from "@/lib/cam/unitRenames";
 import { getJSON, listJSON, storeJSON } from "@/lib/storage";
 
 const PREFIX = "budget-leasing-assumptions";
@@ -101,7 +102,18 @@ async function loadDoc(budgetYear: number, propertyCode: string): Promise<Doc> {
   ]);
   const doc: Doc = { assumptions: { ...(legacy?.assumptions ?? {}) }, cleared: [...(legacy?.cleared ?? [])] };
   const seeded = new Set(seedFor(budgetYear, propertyCode).map((a) => a.unitRef));
-  for (const u of units ?? []) {
+  // A decision saved under a suite's OLD address (unitRenames.ts) is read as
+  // the current suite's — applied first, so anything saved under the current
+  // ref since (a new call, or a cleared one) wins.
+  for (const k of Object.keys(doc.assumptions)) {
+    const to = currentUnitRef(k);
+    if (to !== k) { if (!doc.assumptions[to]) doc.assumptions[to] = { ...doc.assumptions[k], unitRef: to }; delete doc.assumptions[k]; }
+  }
+  const ordered = [...(units ?? [])].filter((u) => u?.unitRef)
+    .map((u) => ({ u, renamed: currentUnitRef(u.unitRef) !== u.unitRef }))
+    .sort((a, b) => Number(b.renamed) - Number(a.renamed))
+    .map(({ u, renamed }) => (renamed ? { ...u, unitRef: currentUnitRef(u.unitRef), assumption: u.assumption ? { ...u.assumption, unitRef: currentUnitRef(u.unitRef) } : u.assumption } : u));
+  for (const u of ordered) {
     if (!u?.unitRef) continue;
     if (u.assumption) {
       doc.assumptions[u.unitRef] = u.assumption;

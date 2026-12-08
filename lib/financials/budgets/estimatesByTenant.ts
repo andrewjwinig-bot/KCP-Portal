@@ -276,6 +276,7 @@ function reasonCore(r: TenantRevenueRow, now: Estimates | null, recon: Estimates
     if (m?.kind === "leaseup") return "Lease-up — billed nothing today; estimate starts the month the assumed lease does";
     if (m?.kind === "new" && m.assumption === "gross") return "Gross lease (unit page) — no recoveries";
     if (m?.kind === "new" && m.assumption === "held") return "Not on a reconciliation — no recoveries billed today, none assumed";
+    if (m?.kind === "new" && m.assumption === "lease") return `Not on a reconciliation — lease shares applied to the budget`;
     if (m?.kind === "new") return m.assumption === "nnn" ? "Newer lease, on no reconciliation — pro-rata share, NNN" : "Newer lease — base year is the budget year";
     return "Billed no recoveries today — this is its first estimate";
   }
@@ -300,6 +301,7 @@ function reasonCore(r: TenantRevenueRow, now: Estimates | null, recon: Estimates
     return "No rent budgeted for the year — so no recoveries";
   }
   if (m?.kind === "new" && m.assumption === "held") return "Not on a reconciliation — held at what it is billed today, no new charges";
+  if (m?.kind === "new" && m.assumption === "lease") return "Not on a reconciliation — lease shares applied to the budget";
   if (!recon) return "No reconciliation to compare against";
   const catchUp = recon.total - now.total, budget = next.total - recon.total;
   const big = why.slice().sort((a, b) => Math.abs((b.next - b.now)) - Math.abs((a.next - a.now)))[0];

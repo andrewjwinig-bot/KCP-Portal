@@ -31,6 +31,7 @@ import { buildEstimatesXlsx } from "@/lib/financials/budgets/estimatesExport";
 import { chargeRowsToCSV } from "@/lib/cam/office/exports";
 import type { TenantRevenueRow } from "@/lib/financials/budgets/draft";
 import type { ReimbursementEstimate } from "@/lib/financials/budgets/reimbursementEstimate";
+import { methodBasis } from "@/lib/financials/budgets/methodBasis";
 
 const money0 = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toLocaleString("en-US");
 const signed = (n: number) => (Math.abs(n) < 0.5 ? "–" : `${n > 0 ? "+" : "−"}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`);
@@ -220,7 +221,7 @@ const PARTS = ["cam", "ins", "ret"] as const;
  *  (owner, 12/2026: "i need to know what the tenants PRS is for these
  *  estimates … i should be able to check the PRS calculations"). */
 function prsOf(e: EstimateRow, p: EstimatePart) {
-  const b = e.method?.kind === "retail" ? e.method.basis?.[p] : undefined;
+  const b = methodBasis(e.method)?.[p];
   if (!b || b.flat) return null;
   const bySf = b.gla > 0 ? (b.sf / b.gla) * 100 : null;
   const stipulated = bySf == null || Math.abs(bySf - b.prs) >= 0.01;
@@ -313,7 +314,7 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
   const live = rows.filter((r) => !r.struck && (Math.abs(r.annual) >= 0.5 || Math.abs(r.prior ?? 0) >= 0.5))
     .sort((x, y) => Math.abs(mo(y.annual, y.part) - (y.prior ?? 0) / 12) - Math.abs(mo(x.annual, x.part) - (x.prior ?? 0) / 12));
   const struck = rows.filter((r) => r.struck);
-  const acct = (label: string) => (e.method?.kind === "retail" ? e.method.basis?.cam?.lines?.find((l) => l.label === label)?.glAccount : undefined);
+  const acct = (label: string) => methodBasis(e.method)?.cam?.lines?.find((l) => l.label === label)?.glAccount;
   const noteOf = (r: BRow) => {
     const label = r.label.replace(/ \*$/, "");
     return notes.find(r.part === "ins" ? "Insurance" : r.part === "ret" ? "Real Estate Taxes" : label, r.part === "cam" ? acct(label) : undefined);

@@ -163,7 +163,11 @@ function Method({ m, est, recs, yy }: { m: NonNullable<TenantRevenueRow["method"
     return (
       <div>
         <div style={secLabel}>Methodology</div>
-        <div className="small">{m.kind === "new" && m.assumption === "base-year" ? `Base year ${est.budgetYear} — nothing until ${est.budgetYear + 1}` : `Assumed NNN, pro rata on ${m.sqft.toLocaleString("en-US")} SF`}</div>
+        <div className="small">{m.kind === "new" && m.assumption === "base-year" ? `Base year ${est.budgetYear} — nothing until ${est.budgetYear + 1}`
+          : m.kind === "new" && m.assumption === "lease" ? `Lease shares on the ${est.budgetYear} budget — ${[m.camPrs ? `CAM ${Number(m.camPrs.toFixed(2))}%` : null, m.insPrs ? `INS ${Number(m.insPrs.toFixed(2))}%` : null, m.retPrs ? `RET ${Number(m.retPrs.toFixed(2))}%` : null, m.adminFeePct ? `${m.adminFeePct}% admin` : null].filter(Boolean).join(" · ") || "no shares"} (not on the recon)`
+          : m.kind === "new" && m.assumption === "held" ? `Held at today's billing`
+          : m.kind === "new" && m.assumption === "gross" ? `Gross lease — no recoveries`
+          : `Assumed NNN, pro rata on ${m.sqft.toLocaleString("en-US")} SF`}</div>
       </div>
     );
   }

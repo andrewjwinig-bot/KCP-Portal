@@ -6,6 +6,7 @@
 import { lineSnowShare, snowShareText } from "./snowAverage";
 import type { EstimateRow, WhyPart } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
+import { methodBasis } from "@/lib/financials/budgets/methodBasis";
 
 const money0 = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toLocaleString("en-US");
 const LABEL: Record<EstimatePart, string> = { cam: "CAM", ins: "INS", ret: "RET" };
@@ -34,7 +35,7 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
     const final = w.annual ? w.annual : w.year ?? (w.computed ?? w.next) * (w.months || 12);
     const priorTotal = w.recon != null ? w.recon * 12 : null;
     let sum = 0, priorSum = 0;
-    const b = m?.kind === "retail" ? m.basis?.[p] : undefined;
+    const b = methodBasis(m)?.[p];
     if (b?.lines?.length) {
       const billed = b.lines.filter((l) => l.billed);
       const tot = billed.reduce((a, l) => a + l.budget, 0);
@@ -144,7 +145,7 @@ export function expenseDrivers(m: EstimateRow["method"], why: WhyPart[]): Driver
     const monthly = isSnow ? r.annual / months(r.part) : r.annual / months(r.part) - r.prior / 12;
     if (Math.abs(monthly) < 1) continue;
     const pct = r.priorPool && r.pool != null && r.priorPool > 0 ? ((r.pool - r.priorPool) / r.priorPool) * 100 : null;
-    const capex = m?.kind === "retail" && m.basis?.[r.part]?.lines?.find((l) => l.label === r.label.replace(/ \*$/, ""))?.from === "capex";
+    const capex = methodBasis(m)?.[r.part]?.lines?.find((l) => l.label === r.label.replace(/ \*$/, ""))?.from === "capex";
     const newCapex = capex && !(r.priorPool && r.priorPool > 0);
     out.push({ label: r.label.replace(/ \*$/, ""), part: r.part, monthly, notInToday: isSnow || undefined, newCapex: newCapex || undefined, ...(isSnow ? { catchUp: (r.prior ?? 0) / 12 } : {}), poolPct: pct });
   }
