@@ -130,45 +130,26 @@ function leaseShares(m: { camPrs?: number; insPrs?: number; retPrs?: number; adm
   return parts.length ? ` (${parts.join(" · ")})` : "";
 }
 
-/** Where a tenant stands against the recon year (owner, 12/2026: "if a
- *  tenant is new or not on the prior reconciliation please let me know like
- *  Grays Eye Care"). A tenant on no reconciliation has no actual to measure
- *  its estimate against, so the screen says so — and says WHICH case it is:
- *  - `new`: its lease began after the recon year, so it could not be on it;
- *  - `missing`: its lease began in or before the recon year, so it SHOULD have
- *    been reconciled — check the recon roster before billing (staff only).
- *  The `staff` sentence is for the card and the window; `tenant` (new only)
- *  is the neutral line the tenant's PDF may carry. */
-export function reconStanding(e: EstimateRow, ry: number | null): { kind: "new" | "missing"; label: string; staff: string; tenant?: string } | null {
+/** A tenant on no reconciliation (owner, 12/2026: "can you just say new
+ *  tenant … like simple … for all the new tenants … just say new"). Whether
+ *  its lease began after the recon year or before it, it reads "New", and the
+ *  why says only how its estimate is made. `staff` is for the card and the
+ *  window; `tenant` is the neutral line the tenant's PDF may carry. */
+export function reconStanding(e: EstimateRow, ry: number | null): { kind: "new"; label: string; staff: string; tenant: string } | null {
   const m = e.method;
   if (ry == null || m?.kind !== "new" || e.recon) return null;
-  const from = m.leaseFrom ? /^(\d{1,2})\/\d{1,2}\/(\d{4})$/.exec(m.leaseFrom.trim()) : null;
-  const began = from ? `${from[1].padStart(2, "0")}/${from[2]}` : null;
-  const yr = from ? Number(from[2]) : null;
-  const how = m.assumption === "gross" ? "$0 — a gross lease, no recoveries"
-    : m.assumption === "base-year" ? `$0 — ${ry + 2} is its base year, so nothing is recovered until ${ry + 3}`
-    : m.assumption === "held" ? "held at what it is billed today — no new charges assumed"
-    : m.assumption === "lease" ? `its lease share${leaseShares(m)} applied to the ${ry + 2} budget`
-    : `its pro-rata share by SF of the ${ry + 2} budget`;
-  // What the tenant's PDF may say — matched to how it is ACTUALLY estimated
-  // (it used to say "estimated from your lease terms and the 2027 budget" for
-  // every case, including a tenant simply held at today's billing).
-  const tenantHow = m.assumption === "gross" ? `as a gross lease it carries no CAM, insurance or tax estimate`
+  const how = m.assumption === "gross" ? "gross lease, no recoveries"
+    : m.assumption === "base-year" ? `${ry + 2} is its base year, nothing recovered until ${ry + 3}`
+    : m.assumption === "held" ? "held at what it is billed today"
+    : m.assumption === "lease" ? `lease share${leaseShares(m)} of the ${ry + 2} budget`
+    : `pro-rata share by SF of the ${ry + 2} budget`;
+  // What the tenant's PDF may say — matched to how it is ACTUALLY estimated.
+  const tenantHow = m.assumption === "gross" ? "As a gross lease, you carry no CAM, insurance or tax estimate"
     : m.assumption === "base-year" ? `${ry + 2} is your base year, so no increase over it is estimated`
-    : m.assumption === "held" ? `your ${ry + 2} estimate stays at what you are billed today`
-    : m.assumption === "lease" ? `${ry + 2} is estimated as your lease share of the ${ry + 2} budget`
-    : `${ry + 2} is estimated as your pro-rata share of the ${ry + 2} budget`;
-  if (yr != null && yr > ry) {
-    return {
-      kind: "new", label: `New tenant · lease ${began}`,
-      staff: `New tenant — lease began ${began}, after the ${ry} reconciliation, so there is no ${ry} actual to compare. The ${ry + 2} estimate is ${how}.`,
-      tenant: `Your lease began ${began}, after the ${ry} reconciliation, so ${tenantHow}.`,
-    };
-  }
-  return {
-    kind: "missing", label: `Not on ${ry} recon`,
-    staff: `Not on the ${ry} reconciliation${began ? `, though the lease began ${began}` : ""} — check the recon roster before billing. The ${ry + 2} estimate is ${how}.`,
-  };
+    : m.assumption === "held" ? `Your ${ry + 2} estimate stays at what you are billed today`
+    : m.assumption === "lease" ? `Your ${ry + 2} estimate is your lease share of the ${ry + 2} budget`
+    : `Your ${ry + 2} estimate is your pro-rata share of the ${ry + 2} budget`;
+  return { kind: "new", label: "New", staff: `New tenant — ${how}.`, tenant: `${tenantHow}.` };
 }
 
 /** When most of the move from today's bill is the gap between today's

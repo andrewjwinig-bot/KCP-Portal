@@ -95,7 +95,7 @@ describe("recoveries follow the rent months", () => {
     expect(n.camAnnual).toBe(Math.round((1000 / getCategoryDenominator("2300", "cam", "T", 10000)) * 100000));
     expect(n.insAnnual).toBe(0); // no INS pool at this centre
     expect(n.method).toMatchObject({ kind: "new", assumption: "lease" });
-    expect(n.note).toMatch(/lease shares applied to the 2026 budget/);
+    expect(n.note).toBe("New tenant — lease share of the 2026 budget");
     // A stipulated share + admin + RET discount, from the unit page.
     const s7 = e.tenants.find((t) => t.unitRef === "2300-7")!;
     expect(s7.camAnnual).toBe(5000 + 500);

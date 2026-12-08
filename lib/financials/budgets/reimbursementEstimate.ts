@@ -579,7 +579,7 @@ export async function estimateReimbursements(
         const retYear = r0(retShare * (1 - retDiscountPct / 100));
         const rec = retailRecovery({ unitRef: row.unitRef, name, sqft: row.sqft, camDue: camYear, insDue: insYear, retDue: retYear },
           { cam: 1, ins: 1, ret: 1 }, months,
-          twin ? `Billed on ${twin} — one lease` : `Not on the ${reconYear} reconciliation — its lease shares applied to the ${budgetYear} budget`);
+          twin ? `Billed on ${twin} — one lease` : `New tenant — lease share of the ${budgetYear} budget`);
         recs.push(rec);
         const camShare = camB ? camB.share : r0((cs.prs / 100) * pools.cam);
         const basis: Partial<Record<"cam" | "ins" | "ret", RetailBasis>> = {};
