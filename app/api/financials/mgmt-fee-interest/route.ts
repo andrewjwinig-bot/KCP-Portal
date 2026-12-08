@@ -91,6 +91,7 @@ export async function POST(req: Request) {
     row[m - 1] = v;
     doc.interest = { ...doc.interest, [last4]: row };
   } else if ("uo" in body) {
+    if (!INTEREST_ACCOUNTS.find((a) => a.last4 === last4)?.uoProperty) return NextResponse.json({ error: "That account has no U&O income." }, { status: 400 });
     const v = num(body.uo);
     if (Number.isNaN(v)) return NextResponse.json({ error: "Enter an amount." }, { status: 400 });
     doc.uoOverride = { ...(doc.uoOverride ?? {}), [last4]: v };

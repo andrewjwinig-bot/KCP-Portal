@@ -22,7 +22,7 @@ export async function saveDoc(doc: MgmtFeeInterestDoc): Promise<void> {
 async function uoFromGl(year: number): Promise<{ byLast4: Record<string, number | null>; through: number }> {
   const byLast4: Record<string, number | null> = {};
   let through = 0;
-  await Promise.all(INTEREST_ACCOUNTS.filter((a) => a.feePct != null).map(async (a) => {
+  await Promise.all(INTEREST_ACCOUNTS.filter((a) => a.uoProperty).map(async (a) => {
     const gl = await assembledGl(a.code, year).catch(() => null);
     if (!gl) { byLast4[a.last4] = null; return; }
     through = Math.max(through, gl.maxPeriodInFile ?? 0);

@@ -284,8 +284,12 @@ none on LIK's own (2010) — payable to KORM1. **Import Credit Interest Report**
 reads Liberty's Credit Interest report (PDF, Excel or CSV — a line with the
 masked account, a date, "interest" and an amount, `parseCreditInterest`) or
 Liberty's monthly statements (the bank-rec parser's Credit Interest line); a
-credit REPLACES its account-month. Every month cell is light blue and typeable;
-a banner names months still missing. Stored per year (`mgmt-fee-interest`);
+credit REPLACES its account-month. **One Liberty Export covers every account and
+month** (owner: tick the seven, Deposit, Description "Credit Interest", custom
+range, CSV — 84 credits for 2026, all read), so the month cells are READ-ONLY
+(a month due and not imported reads amber "Missing"; a banner names them).
+**U&O income applies only to the U&O properties** (`uoProperty` on the account: 7010,
+7300, 4500) — the others show "—" and no input. Stored per year (`mgmt-fee-interest`);
 2026 is the workbook's figures (`SEED_2026`). Each fee is rounded to the cent,
 so the total reads $6,430.15 against the workbook's unrounded $6,430.14. Randy
 may POST its API (`READ_ONLY_EXTRA_WRITES`); his task `dec-mgmt-fee-interest`
