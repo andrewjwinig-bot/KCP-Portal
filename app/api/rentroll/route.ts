@@ -6,6 +6,7 @@ import { composeCurrentRoll, mergeSameMonth } from "@/lib/rentroll/current";
 import { storeJSON, getJSON, listJSON } from "@/lib/storage";
 import { recordImport } from "@/lib/tracker/importEvents";
 import { diffRentRoll } from "@/lib/rentroll/importDiff";
+import { maybeSendRollReview } from "@/lib/rentroll/rollReviewSend";
 
 // The last import's changes (importDiff.ts), so the page can reopen them.
 const CHANGES_PREFIX = "rentroll-import-changes";
@@ -295,6 +296,18 @@ export async function POST(req: NextRequest) {
       await storeJSON(CHANGES_PREFIX, CHANGES_ID, rollChanges);
     } catch (e) { console.warn("[rentroll changes] failed", e); }
 
+    // THE MONTHLY FIX LIST (rollReviewSend.ts): the first import of a month's
+    // roll emails Harry / Nancy what looks wrong on their properties — once a
+    // month each, only for the newest roll. Never fails the import.
+    let fixEmails = null;
+    try {
+      fixEmails = await maybeSendRollReview({
+        month: importedMonth, isNewest: becameCurrent,
+        importedCodes: (imported.properties ?? []).map((p) => String(p.propertyCode ?? "")),
+        current: normalizeOccupantNames(structuredClone(current)),
+      });
+    } catch (e) { console.warn("[rentroll fix emails] failed", e); }
+
     // Always hand back the *current* (latest-month) roll for display, plus
     // what was imported and whether it became current.
     return NextResponse.json({
@@ -305,6 +318,7 @@ export async function POST(req: NextRequest) {
       currentMonth: latestMonth,
       changes,
       rollChanges,
+      fixEmails,
     });
   } catch (err: any) {
     console.error("[POST /api/rentroll]", err?.message ?? err);
