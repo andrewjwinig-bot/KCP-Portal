@@ -32,6 +32,10 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   // Title + the paying entity.
   doc.setFont("helvetica", "bold"); doc.setFontSize(24); doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
   doc.text("SKY CHECK REQUEST", pageW - margin, 62, { align: "right" });
+  // Which cash account pays it (owner) — an imported past request has none on record.
+  if (!past || r.cashAccount) {
+    doc.setFontSize(11); doc.text(`Cash Acc # ${r.cashAccount ?? 1}`, pageW - margin, 79, { align: "right" });
+  }
   // One line always: a long property name shrinks rather than wrapping into the address.
   const ent = r.entity.trim() ? `${r.entity}${r.entityName ? ` · ${r.entityName}` : ""}` : r.entityName;
   let fs = 15; black(true, fs);

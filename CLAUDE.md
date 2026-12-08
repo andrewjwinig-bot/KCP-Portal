@@ -6004,7 +6004,7 @@ Invoicing → Check Requests; Drew, Marie, Harry, Greg, admin (`CHECK_REQUESTS_P
 its API gated to it). A request: the entity paying, the vendor (# / name /
 address), due date, coding lines (invoice # or reference, entity, account,
 sub, amount), purpose, prepared by (the session). No PO # field (owner) — a
-past request's PO # is kept and still prints. Numbered
+past request's PO # is kept and still prints. **Each request names its CASH ACCOUNT** (owner, 12/2026): a Cash account dropdown beside Entity paying, Cash Acc # 1 (default) – 4 (`cashAccount`, `cashAccountOf`), printed small under SKY CHECK REQUEST on the PDF ("Cash Acc # 1"); an imported past request has none and prints none. Numbered
 like the other invoices — `CR` + entity + MMYY + a two-digit sequence,
 `CR7010122601` (`nextRequestNumber`; it IS each coding line's INVOICE # —
 locked, previewed on a new request, never typed; a line has NO description
