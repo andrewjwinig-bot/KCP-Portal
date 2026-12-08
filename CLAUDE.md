@@ -272,6 +272,27 @@ emailed to Marie (`notifyMarie.ts`, `CHECK_REQUEST_NOTIFY_TO` overrides):
 the request, its coding, whether it reached Avid, the PDF attached — once per
 request (`notifiedMarieAt`).
 
+**MANAGEMENT FEES ON INTEREST — RANDY'S DECEMBER TASK** (owner, 12/2026:
+"make this into a page and help automate this process … visible to randy";
+`lib/financials/mgmtFeeInterest/`, `/financials/mgmt-fee-interest`, Report
+Center → Financial). The "Mgmt Fees on Interest Income" workbook rebuilt: the
+seven Liberty Bank accounts (`INTEREST_ACCOUNTS` — the two SD accounts, the
+three business money markets, Brookwood, Parkwood), each month's interest
+CREDITED (the 3rd–5th), plus the property's U&O discount income READ OFF ITS GL
+(9190-8501; typeable over it), × LIK's fee — 6%, 4% on NI LLC's SD account,
+none on LIK's own (2010) — payable to KORM1. **Import Credit Interest Report**
+reads Liberty's Credit Interest report (PDF, Excel or CSV — a line with the
+masked account, a date, "interest" and an amount, `parseCreditInterest`) or
+Liberty's monthly statements (the bank-rec parser's Credit Interest line); a
+credit REPLACES its account-month. Every month cell is light blue and typeable;
+a banner names months still missing. Stored per year (`mgmt-fee-interest`);
+2026 is the workbook's figures (`SEED_2026`). Each fee is rounded to the cent,
+so the total reads $6,430.15 against the workbook's unrounded $6,430.14. Randy
+may POST its API (`READ_ONLY_EXTRA_WRITES`); his task `dec-mgmt-fee-interest`
+(December 6th or the next work day, once the December statements are out)
+links the page with the steps. Excel export with live formulas. Pinned by
+`compute.test.ts` / `export.test.ts`.
+
 **TAMI PROCESSES THE TENANT RECEIPTS — A NARROW VIEW** (owner, 11/2026:
 "she really just needs a constrained narrow view into this process"; "do not
 give her access to operating statements or reports either"; "hide rent roll
