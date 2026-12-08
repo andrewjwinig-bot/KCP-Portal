@@ -125,11 +125,14 @@ export function freeVariant(n: string, used: Iterable<string>): string {
 }
 
 /** The next number for an entity and month: CR7010-1226-01, -02 … */
-export function nextRequestNumber(entity: string, dateISO: string, existing: string[]): string {
+export function nextRequestNumber(entity: string, dateISO: string, existing: string[], onFile?: string[]): string {
   const mmyy = `${dateISO.slice(5, 7)}${dateISO.slice(2, 4)}`;
   const base = `CR${entity.trim().toUpperCase()}${mmyy}`;
-  const used = existing.filter((n) => n.startsWith(base) && /^\d{2}$/.test(n.slice(base.length))).map((n) => Number(n.slice(base.length)) || 0);
-  return `${base}${String(Math.max(0, ...used) + 1).padStart(2, "0")}`;
+  // The sequence runs on the requests ON FILE; a number since deleted (a
+  // voided request) is re-issued with A, B … on the end, so a resubmit reads
+  // as a redo (owner: "instead of changing the number put an A").
+  const seq = (onFile ?? existing).filter((n) => n.startsWith(base) && /^\d{2}$/.test(n.slice(base.length))).map((n) => Number(n.slice(base.length)) || 0);
+  return freeVariant(`${base}${String(Math.max(0, ...seq) + 1).padStart(2, "0")}`, existing);
 }
 
 const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
