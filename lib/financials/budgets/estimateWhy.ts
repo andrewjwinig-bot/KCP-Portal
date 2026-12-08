@@ -11,6 +11,7 @@ import { expenseDrivers } from "./estimateBreakdown";
 import { capexByLabelAny } from "@/lib/cam/retail/capex";
 import type { EstimateRow } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
+import { methodBasis } from "@/lib/financials/budgets/methodBasis";
 
 type NoteSub = { account: string; label?: string; total?: number; months?: number[]; items?: NoteSub[] };
 type NoteLine = { label: string; glAccounts?: string[]; mask?: string; subLines?: NoteSub[] };
@@ -121,6 +122,14 @@ export function errorNoteText(e: EstimateRow, ry: number, err: { year: number; p
   return out.join(" ");
 }
 
+/** " (CAM 17.34% · RET 17.34% · 10% admin)" — the shares a lease estimate used. */
+function leaseShares(m: { camPrs?: number; insPrs?: number; retPrs?: number; adminFeePct?: number }): string {
+  const p = (n?: number) => (n != null && n > 0 ? `${Number(n.toFixed(2))}%` : null);
+  const parts = [p(m.camPrs) && `CAM ${p(m.camPrs)}`, p(m.insPrs) && `INS ${p(m.insPrs)}`, p(m.retPrs) && `RET ${p(m.retPrs)}`,
+    m.adminFeePct ? `${m.adminFeePct}% admin` : null].filter(Boolean);
+  return parts.length ? ` (${parts.join(" · ")})` : "";
+}
+
 /** Where a tenant stands against the recon year (owner, 12/2026: "if a
  *  tenant is new or not on the prior reconciliation please let me know like
  *  Grays Eye Care"). A tenant on no reconciliation has no actual to measure
@@ -139,6 +148,7 @@ export function reconStanding(e: EstimateRow, ry: number | null): { kind: "new" 
   const how = m.assumption === "gross" ? "$0 — a gross lease, no recoveries"
     : m.assumption === "base-year" ? `$0 — ${ry + 2} is its base year, so nothing is recovered until ${ry + 3}`
     : m.assumption === "held" ? "held at what it is billed today — no new charges assumed"
+    : m.assumption === "lease" ? `its lease share${leaseShares(m)} applied to the ${ry + 2} budget`
     : `its pro-rata share by SF of the ${ry + 2} budget`;
   // What the tenant's PDF may say — matched to how it is ACTUALLY estimated
   // (it used to say "estimated from your lease terms and the 2027 budget" for
@@ -146,6 +156,7 @@ export function reconStanding(e: EstimateRow, ry: number | null): { kind: "new" 
   const tenantHow = m.assumption === "gross" ? `as a gross lease it carries no CAM, insurance or tax estimate`
     : m.assumption === "base-year" ? `${ry + 2} is your base year, so no increase over it is estimated`
     : m.assumption === "held" ? `your ${ry + 2} estimate stays at what you are billed today`
+    : m.assumption === "lease" ? `${ry + 2} is estimated as your lease share of the ${ry + 2} budget`
     : `${ry + 2} is estimated as your pro-rata share of the ${ry + 2} budget`;
   if (yr != null && yr > ry) {
     return {
@@ -252,7 +263,7 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
   // but take their place by size.
   const drivers = [...lead, ...others].sort((a, b) => Math.abs(b.monthly) - Math.abs(a.monthly));
   if (!drivers.length) return only(e.reason);
-  const acctOf = (label: string) => (m?.kind === "retail" ? m.basis?.cam?.lines?.find((l) => l.label === label)?.glAccount : undefined);
+  const acctOf = (label: string) => methodBasis(m)?.cam?.lines?.find((l) => l.label === label)?.glAccount;
   const usd = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
   const out = drivers.map((d) => {
     const name = d.part === "ins" ? "Insurance" : d.part === "ret" ? "Real Estate Taxes" : d.label;
@@ -282,7 +293,7 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
     if (d.notInToday) {
       // A line-by-line tenant's snow line, or a mixed centre's pool snow (7010).
       const pooled = m?.kind === "retail" ? m.basis?.cam?.snow : undefined;
-      const line = (m?.kind === "retail" ? m.basis?.cam?.lines?.find((l) => l.label === d.label) : undefined)
+      const line = methodBasis(m)?.cam?.lines?.find((l) => l.label === d.label)
         ?? (pooled ? { from: pooled.avg ? "snow-avg" : "account", budget: pooled.budget, ...(pooled.full > pooled.budget + 0.5 ? { fullBudget: pooled.full } : {}) } : undefined);
       const avg = line?.from === "snow-avg";
       const eased = line?.fullBudget != null;

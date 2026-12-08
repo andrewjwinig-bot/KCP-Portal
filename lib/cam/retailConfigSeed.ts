@@ -145,6 +145,12 @@ export const RETAIL_CONFIG_SEED: Record<string, RetailConfigSeedEntry> = {
   "7010-12343": { adminFeePct: 10 }, // Philadelphia Flower
   "7010-12345": { adminFeePct: 10 }, // Miss Beauty Salon
   "7010-12349": { adminFeePct: 10 }, // North Inc
+  // North Inc (WIC) — the same lease under the suite's current address (First
+  // Amendment 1/16/2025: 12349-12351 → 12347). SF shares per the lease: CAM
+  // over the retail GLA (no second-floor offices, §6.05), taxes over the
+  // commercial buildings (§5.03), insurance over retail (§7.04); 10% admin
+  // on CAM (§6.01); no cap; capital excluded except depreciation (§6.03).
+  "7010-12347": { adminFeePct: 10 }, // North Inc
   "7010-12353": { adminFeePct: 10 }, // Zen Serenity (INS GLA 40,388)
   "7010-12357": { adminFeePct: 10 }, // We Rock the Spectrum (INS GLA 40,388)
   "7010-12360": { adminFeePct: 15, excludedCamLines: ["Building Maintenance"] }, // Trumark Fin. (pad, CAM GLA 76,608)
@@ -172,6 +178,14 @@ export const RETAIL_CONFIG_SEED: Record<string, RetailConfigSeedEntry> = {
   "9510-422": { camPrs: 4.48, insPrs: 0, retPrs: 4.48, adminFeePct: 10 },   // Liang Jiang
   "9510-424": { camPrs: 4.48, insPrs: 0, retPrs: 4.48, adminFeePct: 10 },   // DKMNK
   "9510-426": { camPrs: 4.48, insPrs: 0, retPrs: 4.48, adminFeePct: 10 },   // Marvel Agency
+  // From The Boot (Ciaffone, Inc.) — lease 12/11/2024, 400 Germantown Pike
+  // (drawn as 400 + 404): Tenant's Share 17.34% of Taxes, CAM and Property
+  // Insurance (Basic Terms 8), + 10% admin on CAM (§5.01); no cap, no
+  // exclusions. INS 0 like every 9510 tenant — this centre's insurance is the
+  // Liability Insurance CAM line. Both suites carry the ONE lease share; the
+  // budget bills it once per tenant. Initial estimate $3,262/mo.
+  "9510-400": { camPrs: 17.34, insPrs: 0, retPrs: 17.34, adminFeePct: 10 }, // From The Boot
+  "9510-404": { camPrs: 17.34, insPrs: 0, retPrs: 17.34, adminFeePct: 10 }, // From The Boot (same lease)
 };
 
 /** Build a full CamConfig for a unit from its seed entry, or null when the

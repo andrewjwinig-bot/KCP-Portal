@@ -10,6 +10,13 @@ vi.mock("@/lib/cam/office/loadResult", () => ({ loadOfficeRecon: (...a: any[]) =
 
 vi.mock("@/lib/rentroll/current", () => ({ resolveCurrentRentroll: async () => null }));
 
+// The unit page's methodology: empty unless a test sets one.
+const configs: Record<string, Partial<import("@/lib/cam/config").CamConfig>> = {};
+vi.mock("@/lib/cam/configStorage", async () => {
+  const { emptyCamConfig } = await import("@/lib/cam/config");
+  return { getOrEmptyCamConfig: async (u: string) => ({ ...emptyCamConfig(u), ...(configs[u] ?? {}) }) };
+});
+
 import { estimateReimbursements, tenancyMonths, type SuiteTenancy } from "./reimbursementEstimate";
 
 const suite = (unitRef: string, months: number[], assumedFrom = 13, status: SuiteTenancy["status"] = "contracted"): SuiteTenancy => ({
@@ -68,25 +75,49 @@ describe("recoveries follow the rent months", () => {
     expect(half.cam).toEqual([...new Array(6).fill(1000), ...new Array(6).fill(0)]);
   });
 
-  it("an existing tenant on no reconciliation is held at what it is billed today — never assumed NNN", async () => {
+  it("a tenant on no reconciliation is estimated from its LEASE shares on the budget — never held flat", async () => {
     loadRetailRecon.mockResolvedValue({ result: { tenants: [
-      { unitRef: "2300-1", name: "Old", camDue: 12000, insDue: 0, retDue: 0, occPct: 1, camDenom: 10000, insDenom: 10000, retDenom: 10000, camPoolFull: 100000, insPool: 0, retPool: 0 },
+      { unitRef: "2300-1", name: "Old", camDue: 12000, insDue: 0, retDue: 0, occPct: 1, camDenom: 10000, insDenom: 10000, retDenom: 10000, camPoolFull: 100000, insPool: 0, retPool: 50000 },
     ] } });
+    configs["2300-7"] = { cam: { stipulatedPrs: 5, adminFeePct: 10 }, ins: { stipulatedPrs: 0, adminFeePct: null }, ret: { stipulatedPrs: 4, adminFeePct: null }, retDiscountPct: 2 };
     const e = (await estimateReimbursements("2300", 2026, 0, {
       poolRatios: { cam: 1, ins: 1, ret: 1 },
       tenancy: [
         suite("2300-1", flat(500)),
         { ...suite("2300-9", flat(400)), sqft: 1000, billing: { cam: 300, ins: 0, ret: 120 } },
-        { ...suite("2300-8", flat(400)), sqft: 1000, billing: { cam: 0, ins: 0, ret: 0 } },
+        { ...suite("2300-7", flat(400)), sqft: 1000 },
       ],
       statementBilling: new Map([["2300-9", { cam: 310 }]]),
     }))!;
+    const { getCategoryDenominator } = await import("@/lib/cam/propertyRules");
+    // No stipulated share: SF ÷ the category's GLA × the budget pool.
     const n = e.tenants.find((t) => t.unitRef === "2300-9")!;
-    expect(n.camAnnual).toBe(310 * 12); // the statement's CAM, not a pro-rata $10,000
-    expect(n.retAnnual).toBe(120 * 12); // the roll's RET where the statement has none
-    expect(n.insAnnual).toBe(0);        // not billed today → no new charge
-    expect(n.method).toMatchObject({ kind: "new", assumption: "held" });
-    expect(e.tenants.find((t) => t.unitRef === "2300-8")!.camAnnual).toBe(0);
+    expect(n.camAnnual).toBe(Math.round((1000 / getCategoryDenominator("2300", "cam", "T", 10000)) * 100000));
+    expect(n.insAnnual).toBe(0); // no INS pool at this centre
+    expect(n.method).toMatchObject({ kind: "new", assumption: "lease" });
+    expect(n.note).toMatch(/lease shares applied to the 2026 budget/);
+    // A stipulated share + admin + RET discount, from the unit page.
+    const s7 = e.tenants.find((t) => t.unitRef === "2300-7")!;
+    expect(s7.camAnnual).toBe(5000 + 500);
+    expect(s7.retAnnual).toBe(Math.round(2000 * 0.98));
+    delete configs["2300-7"];
+  });
+
+  it("a stipulated lease share spanning two suites bills once (From The Boot, 400 + 404)", async () => {
+    loadRetailRecon.mockResolvedValue({ result: { tenants: [
+      { unitRef: "2300-1", name: "Old", camDue: 12000, insDue: 0, retDue: 0, occPct: 1, camDenom: 10000, insDenom: 10000, retDenom: 10000, camPoolFull: 100000, insPool: 0, retPool: 0 },
+    ] } });
+    const share = { cam: { stipulatedPrs: 10, adminFeePct: null }, ins: { stipulatedPrs: 0, adminFeePct: null }, ret: { stipulatedPrs: 10, adminFeePct: null } };
+    configs["2300-400"] = share; configs["2300-404"] = share;
+    const boot = (u: string): SuiteTenancy => ({ ...suite(u, flat(400)), tenant: "From The Boot", sqft: 1500 });
+    const e = (await estimateReimbursements("2300", 2026, 0, {
+      poolRatios: { cam: 1, ins: 1, ret: 1 },
+      tenancy: [suite("2300-1", flat(500)), boot("2300-400"), boot("2300-404")],
+    }))!;
+    const a = e.tenants.find((t) => t.unitRef === "2300-400")!, b = e.tenants.find((t) => t.unitRef === "2300-404")!;
+    expect(a.camAnnual + b.camAnnual).toBe(10000);
+    expect(b.note).toMatch(/Billed on 2300-400 — one lease/);
+    delete configs["2300-400"]; delete configs["2300-404"];
   });
 
   it("scales a part-year recon tenant up to a full year", async () => {

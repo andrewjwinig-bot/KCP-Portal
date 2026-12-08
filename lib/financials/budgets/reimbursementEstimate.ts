@@ -25,6 +25,8 @@ import { OFFICE_RECON_FIXTURES } from "@/lib/cam/office/registry";
 import { loadRetailRecon } from "@/lib/cam/retail/loadResult";
 import { loadOfficeRecon } from "@/lib/cam/office/loadResult";
 import { resolveCurrentRentroll } from "@/lib/rentroll/current";
+import { currentUnitRef } from "@/lib/cam/unitRenames";
+import { getCategoryDenominator, isTenantExcluded } from "@/lib/cam/propertyRules";
 import { capexFor, capexAmountIn, capexByLabel, sharesCapex } from "@/lib/cam/retail/capex";
 import type { LeaseAssumption } from "./leasingAssumptions";
 import {
@@ -82,7 +84,11 @@ export type ReimbMethod =
     }
   | { kind: "leaseup"; sqft: number; startMonth: number }
   /** In place on the roll but on no reconciliation — a lease newer than it. */
-  | { kind: "new"; sqft: number; assumption: "nnn" | "base-year" | "gross" | "held";
+  | { kind: "new"; sqft: number; assumption: "nnn" | "base-year" | "gross" | "held" | "lease";
+      /** "lease": the unit page's shares, and the working on the budget year's
+       *  pools (as a recon tenant's `basis`). */
+      camPrs?: number; insPrs?: number; retPrs?: number; adminFeePct?: number;
+      basis?: Partial<Record<"cam" | "ins" | "ret", RetailBasis>>;
       /** The rent roll's lease-from date (MM/DD/YYYY) — says whether the
        *  tenant is NEW since the reconciliation or was simply not on it. */
       leaseFrom?: string | null };
@@ -389,7 +395,9 @@ export async function estimateReimbursements(
   if (kind === "retail") {
     const loaded = await loadRetailRecon(code, reconYear);
     if (!loaded) return null;
-    const ts = loaded.result.tenants;
+    // A suite re-addressed since its recon was keyed (North Inc 7010-12349 →
+    // 12347) is read under the rent roll's ref, so it meets its own suite.
+    const ts = loaded.result.tenants.map((t) => (currentUnitRef(t.unitRef) !== t.unitRef ? { ...t, unitRef: currentUnitRef(t.unitRef) } : t));
     {
       const p0 = ts.find((t) => t.camDenom > 0) ?? ts[0];
       if (p0) reconCoverage = {
@@ -503,6 +511,7 @@ export async function estimateReimbursements(
         recs.push(rec);
         extra.set(rec, { assumed: rec.months.slice(), method: { kind: "leaseup", sqft, startMonth: start } });
       }
+      const stipulatedBilled = new Map<string, string>();
       const onRecon = new Set(ts.filter((t) => !(t.vacatedISO && Number(String(t.vacatedISO).slice(0, 4)) <= reconYear)).map((t) => canon(t.unitRef)));
       for (const row of rows.values()) {
         if (row.status === "vacant" || row.status === "lease-up" || onRecon.has(canon(row.unitRef)) || excluded(row.unitRef)) continue;
@@ -520,32 +529,69 @@ export async function estimateReimbursements(
           extra.set(rec, { assumed, method: { kind: "new", sqft: row.sqft, assumption: "gross", leaseFrom: rollUnits.get(canon(row.unitRef))?.leaseFrom ?? null } });
           continue;
         }
-        // AN EXISTING TENANT IS NEVER ASSUMED ONTO NEW CHARGES (owner: "we can
-        // really only assume new NNN charges for speculative lease-up of
-        // vacant spaces"). A signed lease not on the reconciliation keeps
-        // exactly what it is billed today — statement first, else the rent
-        // roll — category by category, and nothing it is not billed. Only a
-        // lease-up (above) takes a pro-rata NNN share.
-        const st = opts.statementBilling?.get(canon(row.unitRef));
-        const b = row.billing;
-        const phl = b?.uo != null; // Philadelphia: the roll's Other Expense is INS + U&O
-        const today = {
-          cam: r0(st?.cam ?? b?.cam ?? 0),
-          ins: r0(st?.ins ?? (phl ? 0 : b?.ins ?? 0)),
-          ret: r0(st?.ret ?? b?.ret ?? 0),
+        // A TENANT NOT ON THE RECONCILIATION IS ESTIMATED FROM ITS LEASE
+        // (owner, 12/2026: "compute it from the lease shares for any tenant
+        // dont keep them flat … apply the methodology to the 2027 budgeted
+        // expenses"). The unit page's methodology — a stipulated share, else
+        // its SF over the category's GLA (the property's CAM rules), the
+        // admin fee, the lines it is excluded from, the cap, the RET discount
+        // — run on the budget year's own pools, CAM line by line, exactly as
+        // a recon tenant's is. It replaced "held at what it is billed today".
+        const leaseFrom = rollUnits.get(canon(row.unitRef))?.leaseFrom ?? null;
+        const name = row.tenant || "Tenant";
+        const gla = RETAIL_RECON_FIXTURES[code]?.gla ?? 0;
+        const share = (cat: "cam" | "ins" | "ret") => {
+          const stip = cfg?.[cat]?.stipulatedPrs;
+          if (stip != null) return { prs: stip, gla: 0 };
+          if (isTenantExcluded(code, cat, name)) return { prs: 0, gla: 0 };
+          const d = getCategoryDenominator(code, cat, name, gla || denoms[cat]);
+          return { prs: d > 0 ? (row.sqft / d) * 100 : 0, gla: d };
         };
-        const billed = today.cam + today.ins + today.ret > 0;
-        const flat = (v: number) => months.map((on) => (on ? v : 0));
-        const cam = flat(today.cam), ins = flat(today.ins), ret = flat(today.ret);
-        const rec: TenantRecovery = {
-          unitRef: row.unitRef, name: row.tenant || "Tenant", months,
-          note: billed
-            ? `Not on the ${reconYear} reconciliation — held at what it is billed today; no new charges assumed`
-            : `Not on the ${reconYear} reconciliation and billed no recoveries today — none assumed`,
-          camYear: sum(cam), insYear: sum(ins), retYear: sum(ret), cam, ins, ret,
-        };
+        // A stipulated share describes the whole lease: a tenant drawn across
+        // two suites (From The Boot at 9510, 400 + 404) is billed it once.
+        const stipKey = [cfg?.cam.stipulatedPrs, cfg?.ins.stipulatedPrs, cfg?.ret.stipulatedPrs].some((x) => x != null)
+          ? `${name.trim().toLowerCase()}|${cfg?.cam.stipulatedPrs}|${cfg?.ret.stipulatedPrs}` : null;
+        const twin = stipKey ? stipulatedBilled.get(stipKey) : undefined;
+        if (stipKey && !twin) stipulatedBilled.set(stipKey, row.unitRef);
+        const cs0 = share("cam"), is0 = share("ins"), rs0 = share("ret");
+        const none = { prs: 0, gla: 0 };
+        // A centre with no INS pool (9510 — insurance is a CAM line) bills none.
+        const insPool = (first?.insPool ?? 0) > 0;
+        const cs = twin ? none : cs0, is = twin || !insPool ? none : is0, rs = twin ? none : rs0;
+        const adminFeePct = cfg?.cam.adminFeePct ?? 0;
+        const retDiscountPct = cfg?.retDiscountPct ?? 0;
+        const excludedLines = new Set((cfg?.camExcludedLines ?? []).map((l) => l.trim().toLowerCase()));
+        const camCap = cfg?.camCap ? { priorControllable: cfg.camCap.controllableAmount, growthPct: cfg.camCap.growthPct } : undefined;
+        const schedule = withCapex({
+          unitRef: row.unitRef,
+          camSchedule: (first?.camSchedule ?? []).map((l) => {
+            const c = capexByLabel(code, l.label);
+            return { ...l, billed: c ? sharesCapex(c, row.unitRef, leaseFrom) : !excludedLines.has(l.label.trim().toLowerCase()) };
+          }),
+        }).camSchedule ?? [];
+        const camB = resolveCam && schedule.length
+          ? retailCamBudget({ camSchedule: schedule, adminExcludedLabels: cfg?.camAdminExcludedLines ?? [], camPrs: cs.prs, adminFeePct, camCap },
+              resolveCam, { cam: ratios.cam, ins: ratios.ins }, cfg?.camCap ? Math.max(1, budgetYear - cfg.camCap.priorYear) : 1)
+          : null;
+        const camYear = camB ? camB.year : r0((cs.prs / 100) * pools.cam * (1 + adminFeePct / 100));
+        const insYear = r0((is.prs / 100) * pools.ins);
+        const retShare = r0((rs.prs / 100) * pools.ret);
+        const retYear = r0(retShare * (1 - retDiscountPct / 100));
+        const rec = retailRecovery({ unitRef: row.unitRef, name, sqft: row.sqft, camDue: camYear, insDue: insYear, retDue: retYear },
+          { cam: 1, ins: 1, ret: 1 }, months,
+          twin ? `Billed on ${twin} — one lease` : `Not on the ${reconYear} reconciliation — its lease shares applied to the ${budgetYear} budget`);
         recs.push(rec);
-        extra.set(rec, { assumed, method: { kind: "new", sqft: row.sqft, assumption: "held", leaseFrom: rollUnits.get(canon(row.unitRef))?.leaseFrom ?? null } });
+        const camShare = camB ? camB.share : r0((cs.prs / 100) * pools.cam);
+        const basis: Partial<Record<"cam" | "ins" | "ret", RetailBasis>> = {};
+        if (rec.camYear) basis.cam = {
+          expense: camB ? camB.pool : r0(pools.cam), gla: r0(cs.gla), sf: r0(row.sqft), prs: cs.prs, share: camShare,
+          admin: rec.camYear - camShare, adminPct: adminFeePct, discountPct: 0, year: rec.camYear,
+          capped: camB?.capped || undefined, ...(camB ? { adminBase: camB.adminBase, lines: camB.lines } : {}),
+        };
+        if (rec.insYear) basis.ins = { expense: r0(pools.ins), gla: r0(is.gla), sf: r0(row.sqft), prs: is.prs, share: rec.insYear, admin: 0, adminPct: 0, discountPct: 0, year: rec.insYear };
+        if (rec.retYear) basis.ret = { expense: r0(pools.ret), gla: r0(rs.gla), sf: r0(row.sqft), prs: rs.prs, share: retShare, admin: 0, adminPct: 0, discountPct: retDiscountPct, year: rec.retYear };
+        extra.set(rec, { assumed, method: { kind: "new", sqft: row.sqft, assumption: "lease", leaseFrom,
+          camPrs: cs.prs, insPrs: is.prs, retPrs: rs.prs, adminFeePct, basis } });
       }
     }
   } else {

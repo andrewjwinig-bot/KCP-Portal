@@ -5027,16 +5027,31 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   carries on (assumed), a holdover with no decision pays nothing. A recon
   tenant there part of the recon year (`occPct` < 1) is scaled to a full year;
   one who vacated in the recon year is dropped.
-  **NO NEW CHARGES FOR AN EXISTING TENANT — THESE ARE SIGNED LEASES** (owner:
-  "we can really only assume new NNN charges for speculative lease-up of
-  vacant spaces … can't assume any new charges on existing tenants"):
-  - **Only a LEASE-UP of a vacant suite takes an assumed NNN pro-rata share**
+  **A TENANT NOT ON THE RECONCILIATION IS ESTIMATED FROM ITS LEASE** (owner,
+  12/2026: "compute it from the lease shares for any tenant dont keep them
+  flat … apply the methodology to the 2027 budgeted expenses" — it REVERSED
+  the earlier "held at what it is billed today"):
+  - **Only a LEASE-UP of a vacant suite takes an ASSUMED NNN pro-rata share**
     (`retailLeaseUp`).
-  - **An existing tenant on no reconciliation is HELD AT WHAT IT IS BILLED
-    TODAY**, category by category — its latest monthly statement, else the
-    rent roll (Philadelphia INS never from the roll's Other Expense) — and
-    nothing it is not billed (method `new` / `held`). It used to be assumed NNN
-    at a pro-rata share, which invented charges on signed leases.
+  - **A retail tenant in place but on no reconciliation runs its UNIT PAGE
+    methodology on the budget year's pools** (method `new` / `lease`, with a
+    `basis` like a recon tenant's — `methodBasis` is the ONE reader for hovers,
+    breakdowns and Why): the stipulated share, else its SF over the category's
+    GLA (`getCategoryDenominator` / `isTenantExcluded`, as the recon), the
+    admin fee, its excluded and admin-excluded lines, cap and RET discount;
+    CAM LINE BY LINE through `retailCamBudget` on a recon tenant's schedule
+    (a capital project only where `sharesCapex`), INS off the Property bucket
+    (none where the recon has no INS pool — 9510), RET off the budget RET.
+    A STIPULATED share spanning two suites of one tenant (From The Boot at
+    9510, 400 + 404) bills ONCE ("Billed on 9510-400 — one lease"). Seeded
+    from the leases: Grays Eye Care 4500-2893, From The Boot 9510-400/404
+    (17.34%, 10% admin), North Inc 7010-12347 (SF shares, 10% admin).
+  - **A suite RE-ADDRESSED after its recon was keyed is read under its
+    rent-roll ref** (`lib/cam/unitRenames.ts`, `currentUnitRef` — read-side
+    only): North Inc's 2025 recon row is 7010-12349, its First Amendment
+    (1/16/2025) moved it to 12347, so it read as "not on 2025 recon" beside a
+    recovery-only row with no rent. The budget maps the recon tenant and any
+    leasing call saved under 12349 to 12347 (a call saved under 12347 wins).
   - **A unit marked GROSS on its unit page pays nothing** (`new` / `gross`;
     `getOrEmptyCamConfig`, saved → seed). PLCB at 4500 was budgeted
     $4,800/mo as "NNN" because its recon row was keyed 4500-3009 while the
