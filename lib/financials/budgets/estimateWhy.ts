@@ -41,7 +41,9 @@ function rowsDetail(key: string, l: NoteLine, notes: Record<string, { text: stri
   const parts: string[] = [];
   const visit = (r: NoteSub, path: string) => {
     const t = notes[`${key}#${path}`]?.text?.trim();
-    if (t) parts.push(`${rowLabel(r)}: ${trim(t)}`);
+    // Tight (owner, 12/2026): "$25,000 for new parking lot expansion" — the
+    // row's size and its note; the bucket and month add nothing to it.
+    if (t) parts.push(r.total && Math.abs(r.total) >= 0.5 ? `${usd0(r.total)} for ${trim(t)}` : trim(t));
     for (const it of r.items ?? []) visit(it, `${r.account}/${it.account.split("/").pop()}`);
   };
   for (const r of l.subLines ?? []) visit(r, r.account);
@@ -295,9 +297,9 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
     // Dollars only, every line alike (owner: "either show all 'up XX%' or
     // none") — the dollars are what the tenant pays; a line's own % move is
     // in the breakdown.
-    // Short (owner, 12/2026: "you can just say RET", "INS too"); the tenant's
+    // Short (owner, 12/2026: "you can just say RET", "INS too", "Maint."); the tenant's
     // PDF reads them back in full (`tenantWhy`).
-    const what = `**${d.part === "ret" ? "RET" : d.part === "ins" ? "INS" : name}**`;
+    const what = `**${d.part === "ret" ? "RET" : d.part === "ins" ? "INS" : name.replace(/\bMaintenance\b/, "Maint.")}**`;
     return `${what} (${mo(d.monthly)} vs ${ry != null ? yy(ry) : "last actual"})${tail}.`;
   });
   return { lines: out, shown: drivers.reduce((a, d) => a + d.monthly, 0), whole: lead.length };

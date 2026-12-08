@@ -24,7 +24,7 @@ describe("why an estimate moved, for the tenant", () => {
 
   it("quotes the budget line's note on the expense driving it", () => {
     const notes = budgetNoteIndex(sections, { "Reimbursable Expenses::Parking Lot Maintenance": { text: "New parking lot expansion." } });
-    expect(plainWhy(row, 2025, notes).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo vs '25) — New parking lot expansion."]);
+    expect(plainWhy(row, 2025, notes).map(whyPlain)).toEqual(["Parking Lot Maint. (+$300/mo vs '25) — New parking lot expansion."]);
   });
 
   it("reads a note left on the line's Big Projects row, with its size and month", () => {
@@ -34,20 +34,20 @@ describe("why an estimate moved, for the tenant", () => {
         subLines: [{ account: "Recurring", total: 5_152 }, { account: "Big Projects", total: 25_000, months }] },
     ] }];
     const notes = budgetNoteIndex(withRows, { "Reimbursable Expenses::Parking Lot Maintenance#Big Projects": { text: "new parking lot expansion" } });
-    expect(plainWhy(row, 2025, notes).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo vs '25) — $25,000 Big Projects in Jul: new parking lot expansion."]);
+    expect(plainWhy(row, 2025, notes).map(whyPlain)).toEqual(["Parking Lot Maint. (+$300/mo vs '25) — $25,000 for new parking lot expansion."]);
     // No note: a Big Project that large is still named.
-    expect(plainWhy(row, 2025, budgetNoteIndex(withRows, {})).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo vs '25) — includes $25,000 Big Projects in Jul."]);
+    expect(plainWhy(row, 2025, budgetNoteIndex(withRows, {})).map(whyPlain)).toEqual(["Parking Lot Maint. (+$300/mo vs '25) — includes $25,000 Big Projects in Jul."]);
   });
 
   it("reads plainly without a note", () => {
-    expect(plainWhy(row, 2025, budgetNoteIndex(sections, {})).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo vs '25)."]);
+    expect(plainWhy(row, 2025, budgetNoteIndex(sections, {})).map(whyPlain)).toEqual(["Parking Lot Maint. (+$300/mo vs '25)."]);
   });
 
   it("new snow is named with its dollars, biggest impact first", () => {
     const withSnow = { ...row, method: { ...row.method, basis: { cam: { ...(row.method as any).basis.cam,
       lines: [...(row.method as any).basis.cam.lines, line("Snow Removal", "6370-8502", 12_000, 12_000)] } } } } as unknown as EstimateRow;
     const w = plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain);
-    expect(w[0]).toMatch(/^Parking Lot Maintenance \(\+\$256\/mo vs '25\)/);
+    expect(w[0]).toMatch(/^Parking Lot Maint\. \(\+\$256\/mo vs '25\)/);
     expect(w[1]).toBe("Snow (+$91/mo) — new in '27.");
   });
 
