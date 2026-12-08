@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { PDFDocument } from "pdf-lib";
-import { buildBudgetDraft } from "@/lib/financials/budgets/draft";
+import { buildBudgetDraft, priorBudgetMap } from "@/lib/financials/budgets/draft";
 import { buildBookDrafts } from "@/lib/financials/budgets/bookDrafts";
 import { consolidateDrafts } from "@/lib/financials/budgets/consolidate";
 import { bookById, bookForProperty } from "@/lib/financials/budgets/books";
@@ -47,7 +47,8 @@ export async function GET(req: Request) {
       const parts: PropertyBudget[] = [];
       const all = book.rollsUp ? consolidateDrafts(`All ${book.name}`, drafts) : null;
       if (all) parts.push(draftToPropertyBudget(all, null, "CONSOLIDATED").property);
-      for (const d of drafts) parts.push(draftToPropertyBudget(d, null).property);
+      const prior = await priorBudgetMap(drafts.map((d) => d.propertyCode), year - 1);
+      for (const d of drafts) parts.push(draftToPropertyBudget(d, prior(d.propertyCode)).property);
       const out = await PDFDocument.create();
       out.setTitle(`${year} DRAFT Operating Budget — ${book.name}`);
       out.setProducer("KCP Portal");
@@ -63,7 +64,8 @@ export async function GET(req: Request) {
     if (!draft) return NextResponse.json({ error: `No ${year - 1} basis to build a ${year} draft from.` }, { status: 404 });
     const book = bookForProperty(draft.propertyCode);
     const wb = shell(book ? bookCategory(book.id) : ("Shopping Centers" as BudgetWorkbook["category"]), `${draft.propertyName} ${year} Draft Operating Budget`);
-    const property = draftToPropertyBudget(draft, null).property;
+    const prior = await priorBudgetMap([draft.propertyCode], year - 1);
+    const property = draftToPropertyBudget(draft, prior(draft.propertyCode)).property;
     return pdfResponse(await generateBudgetDownloadPdf(wb, property, { draft: true }),
       `${year} DRAFT Budget - ${draft.propertyCode} ${draft.propertyName}.pdf`);
   } catch (e) {

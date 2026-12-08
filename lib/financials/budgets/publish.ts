@@ -88,6 +88,9 @@ function accountSubs(l: BudgetDraftLine): BudgetSubLine[] | null {
   if (subs.length < 2 || subs.some((s) => s.bucket || !ACCOUNT.test(s.account))) return null;
   // Only when they add up to the line — a split that did not would publish a
   // different figure from the one on the grid.
+  // MONTH BY MONTH, not just the year: a re-timed line must not publish the
+  // old monthly split under it.
+  for (let i = 0; i < 12; i++) if (Math.abs(sum(subs.map((s) => s.months?.[i] ?? 0)) - (l.months[i] ?? 0)) > 1) return null;
   return Math.abs(sum(subs.map((s) => s.total)) - l.total) <= 1 ? subs : null;
 }
 

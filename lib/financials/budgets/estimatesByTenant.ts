@@ -180,7 +180,11 @@ export function currentBilling(r: Pick<TenantRevenueRow, "billing" | "method">):
  *  collected, at year-end — but the MONTHLY estimate and the Skyline import
  *  are $0. Only a genuinely NEW lease (no recon, nothing billed) starts new
  *  estimates. A hand-set estimate is a deliberate decision and overrides this. */
-export function reconOnlyParts(r: Pick<TenantRevenueRow, "method" | "overridden">, now: { cam: number; ins: number; ret: number } | null): EstimatePart[] {
+export function reconOnlyParts(r: Pick<TenantRevenueRow, "method" | "overridden"> & { unitRef?: string }, now: { cam: number; ins: number; ret: number } | null): EstimatePart[] {
+  // A tenant billed BY THE QUARTER (Wawa at 9510) never takes a monthly
+  // estimate, whatever the rent roll shows today — its quarterly statement
+  // is the bill.
+  if (r.unitRef && isBilledQuarterly(r.unitRef)) return ESTIMATE_PARTS.filter((p) => !r.overridden?.[p]);
   const m = r.method;
   const onRecon = m?.kind === "retail" || m?.kind === "office";
   const billedToday = !!now && now.cam + now.ins + now.ret > 0;

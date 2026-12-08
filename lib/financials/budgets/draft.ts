@@ -660,6 +660,15 @@ export async function priorBudgetProperty(propertyCode: string, year: number) {
   return (await priorBudgetProperties([propertyCode], year))[0] ?? null;
 }
 
+/** Last year's budget of record per property code — what Publish codes a
+ *  line's GL account from. The draft PDF and Skyline import pass the SAME
+ *  prior, so they code every line exactly as Publish would. */
+export async function priorBudgetMap(codes: string[], year: number) {
+  const out: Record<string, Awaited<ReturnType<typeof priorBudgetProperties>>[number]> = {};
+  for (const p of await priorBudgetProperties(codes, year)) out[String(p.propertyCode).toUpperCase()] = p;
+  return (code: string) => out[String(code).toUpperCase()] ?? null;
+}
+
 /** Every property of a book in the budget of record for `year`. */
 export async function priorBudgetProperties(codes: string[], year: number) {
   const wbs = (await listBudgets().catch(() => [])).filter((w) => w.year === year);
@@ -913,6 +922,25 @@ function blanketReimbursements(r: Reprojection): Reprojection {
   };
 }
 
+/** 2010's Rent Reimbursement is the shared office's SF of the FINAL Office
+ *  Rental — after a typed Electric or May adjustment — so the two sides of
+ *  the rent never part. No-op unless the office lease was laid on. */
+function syncRentReimbursement(sections: BudgetDraftSection[], officeSqft: number) {
+  if (!(officeSqft > 0)) return;
+  const rent = sections.filter((s) => EXPENSE_ROLE_SET.has(s.role)).flatMap((s) => s.lines)
+    .find((l) => l.source === "office-lease" && /office\s*rent/i.test(l.label));
+  if (!rent) return;
+  for (const rs of sections) {
+    if (rs.role !== "revenue") continue;
+    const ri = rs.lines.findIndex((x) => /rent\s*reimbursement/i.test(x.label) && x.source === "office-lease");
+    if (ri < 0) continue;
+    const rm = rent.months.map((v) => r0(v * SHARED_SQFT / officeSqft));
+    rs.lines[ri] = { ...rs.lines[ri], months: rm, total: r0(sum(rm)) };
+    resum(rs);
+    return;
+  }
+}
+
 function resum(sec: BudgetDraftSection) {
   const subtotal = new Array(12).fill(0);
   for (const x of sec.lines) addInto(subtotal, x.months);
@@ -948,13 +976,16 @@ async function applyCondo(sections: BudgetDraftSection[], key: string, propertyC
       for (const l of sec.lines) if (/snow/i.test(l.label)) fees.snow! += l.total;
     }
     fees.snow = r0(fees.snow!);
-    const perQuarter = fees.total / 4;
+    // The condo's assessments are the four buildings' monthly fees ADDED
+    // (each laid by `quarterMonths` on its own quarterly figure), so the
+    // condo's 4970 and each building's 6990 / Skyline sheet tie every month.
+    const assessMonths = fees.units.reduce((a, u) => a.map((v, i) => v + quarterMonths(u.quarterly)[i]), new Array(12).fill(0) as number[]);
     let feeSet = false;
     for (const sec of sections) {
       sec.lines = sec.lines.map((l) => {
         if ((sec.role === "reimbursement" || sec.role === "revenue") && /4970-/.test(l.mask)) {
           // The assessments on 4970-8502; a year-end true-up is not budgeted.
-          const months = /4970-8502/.test(l.mask) ? quarterMonths(perQuarter) : new Array(12).fill(0);
+          const months = /4970-8502/.test(l.mask) ? assessMonths.slice() : new Array(12).fill(0);
           return { ...l, months, total: r0(sum(months)), source: "condo" as DraftSource, subLines: undefined, typed: undefined };
         }
         if (OPEX_ROLES.has(sec.role) && /management\s+fee/i.test(l.label)) {
@@ -1301,6 +1332,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   // that should be locked from the rent escalation report for building 8.
   // thats a fixed amount"). Not grown, not typeable: both sides of the rent
   // read one schedule.
+  let likOfficeSqft = 0;
   if (String(meta.propertyCode).toUpperCase() === LIK_MANAGEMENT) {
     const office = await likOfficeRent(budgetYear).catch(() => null);
     if (office) {
@@ -1333,6 +1365,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         // figure the Allocated Expenses bill the properties. It replaced the
         // once-a-year December reimbursement.
         const officeSqft = office.lease.sqft;
+        likOfficeSqft = officeSqft;
         if (officeSqft > 0) {
           for (const rs of sections) {
             if (rs.role !== "revenue") continue;
@@ -1412,6 +1445,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   // line where the broker's allocation carries the property.
   const itemized = itemizedLines(priorProperty, sections, typedDoc, insuranceRenewalFor(budgetYear, meta.propertyCode));
   applyTyped(sections, typedDoc, itemized);
+  syncRentReimbursement(sections, likOfficeSqft);
   // THE JV III CONDO (condoFees.ts). The association's expenses — Greg's, typed
   // on its own draft — set the year's assessments; each building's quarterly
   // share lands on its Other-Condo Fee in Jan / Apr / Jul / Oct, before the
@@ -1469,8 +1503,11 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   const mixedSnow = { budget: 0, full: 0, avg: false };
   for (const sec of sections) {
     for (const l of sec.lines) {
+      // A recovery pool is REIMBURSABLE expenses only: the business parks'
+      // and condo's Non-Reimbursable "Insurance" (6510-8501) is never billed.
+      if (sec.role !== "reimbursable-expense") continue;
       const k = expenseInputKindOf(sec.role, l.label);
-      const kind = k === "ret" ? "ret" as const : k === "insurance" ? "ins" as const : sec.role === "reimbursable-expense" ? "cam" as const : null;
+      const kind = k === "ret" ? "ret" as const : k === "insurance" ? "ins" as const : "cam" as const;
       if (!kind) continue;
       if (mixed) {
         const sp = splitLine(mixed, kind, l);
@@ -1575,6 +1612,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
       });
     }
     applyTyped(sections, typedDoc, itemized);
+    syncRentReimbursement(sections, likOfficeSqft);
   }
   const before = fee.total;
   fee = applyManagementFee(sections, feeRates);
@@ -1590,7 +1628,10 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         if (b !== "cam" && b !== "ret" && b !== "other") return l;
         return { ...l, months: new Array(12).fill(0), total: 0, source: "cam-estimate" as DraftSource, subLines: undefined };
       });
+      resum(sec);
     }
+    // The fee is a % of revenue — figure it again on the revenue left.
+    fee = applyManagementFee(sections, feeRates);
   }
   const recoveryTie = reimbursementEstimate ? tieRecoveries(reimbursementEstimate, sections) : undefined;
   const rentLineLabel = sections.flatMap((sec) => sec.role === "revenue" ? sec.lines : []).find((l) => l.source === "leases")?.label;

@@ -156,3 +156,16 @@ describe("an Auto Allowance row publishes inside its salary account", () => {
     expect(unmapped.find((u) => u.label === "Salaries & Wages")).toBeUndefined();
   });
 });
+
+describe("a line's GL split publishes only when it matches the line month by month", () => {
+  it("a re-timed line (same year, different months) does not publish the stale split", () => {
+    const d = draft("4500");
+    const bm = d.sections[1].lines[0];
+    // Same $3,600 year, now all in January — the accounts still say monthly.
+    bm.months = [3600, ...new Array(11).fill(0)];
+    const { property } = draftToPropertyBudget(d, null);
+    const line = property.sections.flatMap((s: any) => s.lines).find((l: any) => l.label === "Building Maintenance");
+    // No account under it carries money of its own: the stale split is description only.
+    expect((line.subLines ?? []).filter((x: any) => x.glAccount)).toEqual([]);
+  });
+});

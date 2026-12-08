@@ -55,3 +55,13 @@ describe("Wawa at 9510 is billed by the QUARTER, not at recon", () => {
     expect(w.atRecon).toBeUndefined();
   });
 });
+
+describe("a tenant billed by the quarter never takes a monthly estimate", () => {
+  it("Wawa at 9510 is settled quarterly whatever the rent roll bills today", async () => {
+    const { reconOnlyParts } = await import("./estimatesByTenant");
+    const { QUARTERLY_BILLINGS } = await import("@/lib/cam/retail/quarterly");
+    const unitRef = Object.values(QUARTERLY_BILLINGS)[0].unitRef;
+    const parts = reconOnlyParts({ unitRef, method: { kind: "retail" } as any, overridden: undefined }, { cam: 500, ins: 50, ret: 300 });
+    expect(parts.sort()).toEqual(["cam", "ins", "ret"]);
+  });
+});
