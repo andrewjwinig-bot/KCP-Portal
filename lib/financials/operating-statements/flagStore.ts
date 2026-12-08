@@ -18,12 +18,18 @@ import type { FixMarks } from "./fixListPdf";
 const SWEEP = "flags-review-sweep";
 const MARKS = "flags-fix-marks";
 
+/** Bump when what gets flagged changes: a sweep kept under older rules is
+ *  not served (the download, Randy's card and the page's first frame then run
+ *  a fresh one) — a re-download after a rules change read the old list. */
+export const REVIEW_RULES_VERSION = 2;
+
 export async function saveReviewSweep(r: ReviewResult): Promise<void> {
-  await storeJSON(SWEEP, String(r.year), r);
+  await storeJSON(SWEEP, String(r.year), { ...r, rulesVersion: REVIEW_RULES_VERSION });
 }
 
 export async function getReviewSweep(year: number): Promise<ReviewResult | null> {
-  return ((await getJSON(SWEEP, String(year)).catch(() => null)) as ReviewResult | null) ?? null;
+  const kept = ((await getJSON(SWEEP, String(year)).catch(() => null)) as (ReviewResult & { rulesVersion?: number }) | null) ?? null;
+  return kept && kept.rulesVersion === REVIEW_RULES_VERSION ? kept : null;
 }
 
 export async function getFixMarks(year: number): Promise<FixMarks> {
