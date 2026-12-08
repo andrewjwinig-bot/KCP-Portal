@@ -43,7 +43,7 @@ describe("CAM estimates by tenant", () => {
     expect(cam.catchUp).toBe(140);
     expect(cam.budgetChange).toBe(40);
     expect(cam.poolPct).toBeCloseTo(6, 6);
-    expect(a.reason).toBe("+$140 to the 2025 actual · +$40 budget (CAM pool +6.0%)");
+    expect(a.reason).toBe("+$140 catch-up of today's estimate to the 2025 actual · +$40 2027 budget vs 2025 actual (CAM pool +6.0%)");
   });
   it("averages over the months billed", () => {
     expect(rows.find((r) => r.unitRef === "7010-2")!.next.cam).toBe(300);

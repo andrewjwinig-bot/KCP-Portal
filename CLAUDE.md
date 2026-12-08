@@ -4707,14 +4707,27 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     A **From today's bill to 2027** bridge under it adds up: billed now · the
     2026 estimate below / above the 2025 actual · expense changes (the table)
     · rounding = the 2027 estimate and the row's change (`Bridge` in
-    `EstimatesByTenantCard.tsx`). And when that gap is most of the change
-    ($25+/mo, same direction, half or more) the why LEADS with it
-    (`catchUpNote`: "The 2026 estimate is $349 a month below what 2025
-    actually cost — it was set too low, so most of the increase is correcting
-    that, not 2027 costs moving." The 2027 estimate is ALWAYS the tenant's share
-    of the 2027 budget; the 2025 actual is only the yardstick (owner: "wouldnt
-    the 2027 estimate be built in 2027 budgets???"); the tenant's PDF the same
-    without figures). **THE WINDOW READS AT A GLANCE** (owner: "simplify this
+    `EstimatesByTenantCard.tsx`). The 2027 estimate is ALWAYS the tenant's
+    share of the 2027 budget; the 2025 actual is only the yardstick (owner:
+    "wouldnt the 2027 estimate be built in 2027 budgets???").
+    **THE STAFF WHY ADDS UP TO THE CHANGE** (audit 12/8/26; owner: "please be
+    clear and specific im catching too many errors and ambiguities"; pinned by
+    `estimateWhy.tieout.test.ts`). Every bullet carrying a figure is a SIGNED
+    PART of the change vs today, and says what it is measured against: a line
+    today's estimate does not carry at all (retail snow, a new capital
+    project) is its "full share"; the **Catch-up** is today's estimate vs the
+    2025 actual, NET of those lines ("apart from snow removal…" — snow had
+    been counted in both); every other line is "vs '25 actual"; whatever is
+    left is "All other lines & rounding to $5". The tenant's PDF gets none of
+    that arithmetic — only the no-figures catch-up sentence, and only when it
+    is most of the change ($25+/mo, same direction, half or more). Same audit:
+    office snow is never CLAIMED "left out of the '26 estimate" (it was a
+    60–160% guess; only retail, where the owner confirmed the 2026 workbooks
+    zeroed it); a new tenant's PDF line says how it is ACTUALLY estimated
+    (held at today's billing / base year / gross / pro-rata share of the
+    budget); Wawa's note no longer claims "in line with 2025"; the tile reads
+    "Change vs today" and "up 15% & $100+/mo" (the flag's real test); the
+    Tenant backup PDF is described without "the expenses" (it has none). **THE WINDOW READS AT A GLANCE** (owner: "simplify this
     even more … bolder and digestible at a glance"): the change big ("+$318 a
     month", "$1,962 today → $2,280 in 2027"), THREE tiles IN YEAR ORDER
     (owner: "sequential like 2025 2026 2027") — 2025 actual cost, 2026
@@ -4750,8 +4763,8 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     of Parking Lot Maintenance (`bookedOut` in `loadResult.ts`), so it is
     never counted twice. The 2026 estimates fell because both it and snow
     were left out of the pool ($220,842 vs 2024's $281,567). Lafayette Hill's Parking Lot Cap Ex is NOT new — the same
-    $35,571 was in the 2025 recon and the 2026 estimates — so it moves nothing. Office tenants keep
-    the catch-up test (60–160% of the snow share).
+    $35,571 was in the 2025 recon and the 2026 estimates — so it moves nothing. Office tenants' snow
+    is an ordinary line vs the recon year — never claimed as left out.
   - **THE SHARES (PRS) ARE ON THE CARD** (owner, 12/2026: "i need to know
     what the tenants PRS is for these estimates … i should be able to check
     the PRS calculations"): "Show each tenant's share (PRS)" adds CAM / INS /

@@ -24,7 +24,7 @@ describe("why an estimate moved, for the tenant", () => {
 
   it("quotes the budget line's note on the expense driving it", () => {
     const notes = budgetNoteIndex(sections, { "Reimbursable Expenses::Parking Lot Maintenance": { text: "New parking lot expansion." } });
-    expect(plainWhy(row, 2025, notes).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo) — New parking lot expansion."]);
+    expect(plainWhy(row, 2025, notes).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo vs '25 actual) — New parking lot expansion."]);
   });
 
   it("reads a note left on the line's Big Projects row, with its size and month", () => {
@@ -34,21 +34,22 @@ describe("why an estimate moved, for the tenant", () => {
         subLines: [{ account: "Recurring", total: 5_152 }, { account: "Big Projects", total: 25_000, months }] },
     ] }];
     const notes = budgetNoteIndex(withRows, { "Reimbursable Expenses::Parking Lot Maintenance#Big Projects": { text: "new parking lot expansion" } });
-    expect(plainWhy(row, 2025, notes).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo) — $25,000 Big Projects in Jul: new parking lot expansion."]);
+    expect(plainWhy(row, 2025, notes).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo vs '25 actual) — $25,000 Big Projects in Jul: new parking lot expansion."]);
     // No note: a Big Project that large is still named.
-    expect(plainWhy(row, 2025, budgetNoteIndex(withRows, {})).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo) — includes $25,000 Big Projects in Jul."]);
+    expect(plainWhy(row, 2025, budgetNoteIndex(withRows, {})).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo vs '25 actual) — includes $25,000 Big Projects in Jul."]);
   });
 
   it("reads plainly without a note", () => {
-    expect(plainWhy(row, 2025, budgetNoteIndex(sections, {})).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo)."]);
+    expect(plainWhy(row, 2025, budgetNoteIndex(sections, {})).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo vs '25 actual)."]);
   });
 
   it("new snow leads, with its dollars", () => {
     const withSnow = { ...row, method: { ...row.method, basis: { cam: { ...(row.method as any).basis.cam,
       lines: [...(row.method as any).basis.cam.lines, line("Snow Removal", "6370-8502", 12_000, 12_000)] } } } } as unknown as EstimateRow;
     const w = plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain);
-    expect(w[0]).toBe("Snow Removal (+$91/mo) — left out of '26 estimate.");
-    expect(w[1]).toMatch(/^Parking Lot Maintenance \(\+\$\d+\/mo\)/);
+    expect(w[0]).toBe("Snow Removal (+$91/mo, full share) — left out of '26 estimate.");
+    expect(w[1]).toMatch(/^Catch-up \(−\$\d+\/mo\) — apart from snow removal/);
+    expect(w[2]).toMatch(/^Parking Lot Maintenance \(\+\$\d+\/mo vs '25 actual\)/);
   });
 
   it("new snow budgeted on the 3-year average says so", () => {
@@ -56,7 +57,7 @@ describe("why an estimate moved, for the tenant", () => {
     const withSnow = { ...row, method: { ...row.method, basis: { cam: { ...(row.method as any).basis.cam,
       lines: [...(row.method as any).basis.cam.lines, snowLine] } } } } as unknown as EstimateRow;
     expect(plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain)[0])
-      .toBe("Snow Removal (+$91/mo) — left out of '26 estimate; now included at the 3-year average.");
+      .toBe("Snow Removal (+$91/mo, full share) — left out of '26 estimate; now included at the 3-year average.");
   });
 
   it("snow eased in at half the average says so", () => {
@@ -89,7 +90,7 @@ describe("estimate error notes", () => {
     expect(plainWhy(e, 2025)[0]).toBe(
       "Your 2026 monthly estimates of $64 for real estate taxes and $116 for insurance were set in error at the balance due on the 2025 reconciliation, not your full share of the year's costs. "
       + "Your actual 2025 share, per the 2025 reconciliation, came to $1,012 a month for real estate taxes and $272 a month for insurance. "
-      + "The 2027 estimates of $1,020 a month for real estate taxes and $240 a month for insurance return to your full share, in line with 2025. "
+      + "The 2027 estimates of $1,020 a month for real estate taxes and $240 a month for insurance are your full share of the 2027 budget. "
       + "Because 2026 was billed at the lower amounts, the 2026 reconciliation will bill the difference between what was billed and your actual 2026 share.");
     expect(plainWhy(e, 2026)[0]).not.toMatch(/in error/);
   });
@@ -103,7 +104,7 @@ describe("a tenant on no reconciliation says which case it is", async () => {
     const e = { ...base, method: { kind: "new", sqft: 1200, assumption: "held", leaseFrom: "03/01/2026" } } as never;
     expect(reconStanding(e, 2025)).toMatchObject({ kind: "new", label: "New tenant · lease 03/2026" });
     expect(plainWhy(e, 2025)[0]).toMatch(/^New tenant — lease began 03\/2026, after the 2025 reconciliation/);
-    expect(plainWhy(e, 2025, undefined, { tenant: true })[0]).toBe("Your lease began 03/2026, after the 2025 reconciliation, so 2027 is estimated from your lease terms and the 2027 budget.");
+    expect(plainWhy(e, 2025, undefined, { tenant: true })[0]).toBe("Your lease began 03/2026, after the 2025 reconciliation, so your 2027 estimate stays at what you are billed today.");
     expect(plainWhy(e, 2025)).not.toContain(base.reason);
   });
   it("a lease begun in or before the recon year is MISSING from it — staff only", () => {
@@ -123,10 +124,12 @@ describe("today's estimate below the recon year's actual is said first", async (
   const e = { unitRef: "7010-12375", overridden: false, now: { cam: 1467, ins: 0, ret: 495, total: 1962 },
     recon: { cam: 1794, ins: 0, ret: 517, total: 2311 }, next: { cam: 1705, ins: 0, ret: 575, total: 2280 }, change: 318, why: [] } as never;
   it("names the gap in dollars for staff, without figures for the tenant", () => {
-    expect(catchUpNote(e, 2025)).toBe("The 2026 estimate is $349 a month below what 2025 actually cost — it was set too low, so most of the increase is correcting that, not 2027 costs moving.");
+    expect(catchUpNote(e, 2025)).toBe("**Catch-up** (+$349/mo) — the 2026 estimate is $349 a month below what 2025 actually cost; it was set too low.");
     expect(catchUpNote(e, 2025, { tenant: true })).toBe("Your 2026 estimate was below your actual 2025 costs, so most of the change in 2027 brings the estimate in line with actual costs.");
   });
-  it("stays quiet when the gap is not most of the change", () => {
-    expect(catchUpNote({ ...(e as object), recon: { cam: 1467, ins: 0, ret: 515, total: 1982 } } as never, 2025)).toBeNull();
+  it("a small gap: the tenant is not told, staff still see it as a part of the change", () => {
+    const small = { ...(e as object), recon: { cam: 1467, ins: 0, ret: 515, total: 1982 } } as never;
+    expect(catchUpNote(small, 2025, { tenant: true })).toBeNull();
+    expect(catchUpNote(small, 2025)).toBe("**Catch-up** (+$20/mo) — the 2026 estimate is $20 a month below what 2025 actually cost; it was set too low.");
   });
 });

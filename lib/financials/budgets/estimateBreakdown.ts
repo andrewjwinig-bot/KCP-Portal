@@ -111,19 +111,17 @@ export function expenseDrivers(m: EstimateRow["method"], why: WhyPart[]): Driver
   const rows = breakdownRows(m, why);
   const months = (p: EstimatePart) => why.find((w) => w.part === p)?.months || 12;
   const out: Driver[] = [];
-  const cam = why.find((w) => w.part === "cam");
   const snow = rows.find((r) => r.part === "cam" && SNOW.test(r.label) && !r.struck && r.prior != null);
   // The 2026 SHOPPING-CENTRE estimates were set with Snow Removal (6370-8502)
   // zeroed out — every one of the five centres' ESTIMATED CAM Billings
   // workbooks adjusts it to $0 (owner, 12/2026: "now were adding in a new
   // expense"). So for a retail tenant budgeted line by line the WHOLE snow
   // share is new. Office estimates are read by the catch-up test below.
-  let snowOut = !!snow && m?.kind === "retail";
-  if (!snowOut && cam && cam.catchUp != null && snow) {
-    const snowPrior = (snow.prior ?? 0) / 12;
-    // Today short of the recon actual by roughly the snow share (60–160%).
-    if (cam.catchUp > 5 && snowPrior >= 0.6 * cam.catchUp && snowPrior <= 1.6 * cam.catchUp) snowOut = true;
-  }
+  // Office: no record says snow was left out of today's estimate, so it is
+  // never CLAIMED — it was guessed (today short of the recon by 60–160% of
+  // the snow share) and said as fact. An office tenant's snow is an ordinary
+  // line against the recon year; any gap shows as the catch-up.
+  const snowOut = !!snow && m?.kind === "retail";
   for (const r of rows) {
     if (r.prior == null || r.struck) continue;
     if (/cap, occupancy|recovery-ratio/.test(r.label)) continue;
@@ -147,8 +145,8 @@ export function driverText(drivers: Driver[], change: number): string | null {
   if (!pick.length) return null;
   const sgn = (n: number) => `${n >= 0 ? "+" : "−"}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
   return pick.map((d) => {
-    if (d.notInToday) return `${d.label} ${sgn(d.monthly)} (not in today's estimate)`;
+    if (d.notInToday) return `${d.label} ${sgn(d.monthly)} (full share — not in today's estimate)`;
     const pct = d.poolPct != null && Math.abs(d.poolPct) >= 1 ? `, line ${d.poolPct >= 0 ? "up" : "down"} ${Math.abs(d.poolPct).toFixed(0)}%` : "";
-    return `${d.label} ${sgn(d.monthly)}${pct}`;
+    return `${d.label} ${sgn(d.monthly)} vs recon actual${pct}`;
   }).join(" · ");
 }
