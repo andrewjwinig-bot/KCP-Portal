@@ -4528,11 +4528,13 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   up to three expenses in all. **It says SPECIFICALLY WHY, not just the
   line** (owner, 12/2026: "it would just be nice to see specifically why not
   just the line item"; `rowsDetail` in `estimateWhy.ts`): a note left on a
-  line's bucket, item or account ROW is read too, named with its size and
-  month ("Parking Lot Maintenance (+$377/mo) — $25,000 Big Projects in Jul:
-  new parking lot expansion"), and with no note a Big Project of $2,500+
-  (`LARGE_ONE_OFF`) is still named ("— includes $25,000 Big Projects in
-  Jul"). The CAM / RET Estimates page's kept why follows on Refresh.
+  line's bucket, item or account ROW is read too, with its size only
+  ("Parking Lot Maint. (+$377/mo vs '25) — $25,000 for new parking lot
+  expansion" — no bucket name, no months). **NOTHING IS MADE UP**: with no
+  note, no comment at all (owner: "not show comments like that … by not
+  showing months and big projects" — the automatic "includes $6,000 Big
+  Projects in Apr, Sep" is gone). The CAM / RET Estimates page's kept why
+  follows on its next rebuild.
   **A TENANT'S ESTIMATE BACKUP IS ONE PDF** (owner, 12/2026: "pull a pdf
   quickly showing the 3 year history and then the comments for the 2027
   budget if they ask … formatted and professional"; `estimateSupportPdf.ts`,

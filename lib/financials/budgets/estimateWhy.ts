@@ -19,26 +19,13 @@ type NoteLine = { label: string; glAccounts?: string[]; mask?: string; subLines?
 type NoteSection = { name: string; lines: NoteLine[] };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const usd0 = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
 const trim = (t: string) => t.replace(/[.\s]+$/, "");
-/** A one-off this large is named in the why even with no note on it. */
-export const LARGE_ONE_OFF = 2_500;
-
-/** "$25,000 Big Projects in Jul" — a bucket / item row with its size and the
- *  months it lands in. */
-function rowLabel(r: NoteSub): string {
-  const name = r.label ?? r.account.split("/").pop()!;
-  const months = (r.months ?? []).map((v, i) => (Math.abs(v) >= 0.5 ? MON[i] : null)).filter(Boolean) as string[];
-  const when = months.length && months.length <= 3 ? ` in ${months.join(", ")}` : "";
-  return r.total && Math.abs(r.total) >= 0.5 ? `${usd0(r.total)} ${name}${when}` : name;
-}
-
 /** What a line's own rows say (owner, 12/2026: "it would just be nice to see
  *  specifically why not just the line item" — the "new parking lot expansion"
  *  note sat on Parking Lot Maintenance's Big Projects row, and the why never
- *  read it): a note left on a bucket, item or account row, named with its
- *  size and month; else a Big Project large enough to be the story ($2,500+). */
+ *  read it): a note left on a bucket, item or account row, with its size —
+ *  never the bucket's name or its months, and nothing when no one wrote one. */
 function rowsDetail(key: string, l: NoteLine, notes: Record<string, { text: string }>): string | null {
   const parts: string[] = [];
   const visit = (r: NoteSub, path: string) => {
@@ -49,13 +36,10 @@ function rowsDetail(key: string, l: NoteLine, notes: Record<string, { text: stri
     for (const it of r.items ?? []) visit(it, `${r.account}/${it.account.split("/").pop()}`);
   };
   for (const r of l.subLines ?? []) visit(r, r.account);
-  if (parts.length) return parts.join("; ");
-  const big = (l.subLines ?? []).filter((r) => /big\s*project/i.test(r.label ?? r.account) && Math.abs(r.total ?? 0) >= LARGE_ONE_OFF);
-  for (const b of big) {
-    const items = (b.items ?? []).filter((i) => Math.abs(i.total ?? 0) >= LARGE_ONE_OFF);
-    parts.push(...(items.length ? items.map(rowLabel) : [rowLabel(b)]));
-  }
-  return parts.length ? `includes ${parts.join("; ")}` : null;
+  // Only what someone WROTE (owner, 12/2026: "not show comments like that" —
+  // an automatic "includes $6,000 Big Projects in Apr, Sep" read as a
+  // comment nobody left).
+  return parts.length ? parts.join("; ") : null;
 }
 
 /** The budget line notes, findable by a recon line's GL account or name. A
