@@ -75,6 +75,10 @@ export type CheckRequest = {
   /** When Marie was emailed this request — Randy's are copied to her
    *  (notifyMarie.ts), once each. */
   notifiedMarieAt?: string;
+  /** Made by the portal, not typed — "mgmt-fee-interest" (the year's fee on
+   *  interest income, drafted for review). Its task owner (Randy) may change
+   *  and send it though someone else's login created it. */
+  origin?: string;
   createdAt: string;
   updatedAt: string;
 };

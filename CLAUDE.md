@@ -290,8 +290,18 @@ a banner names months still missing. Stored per year (`mgmt-fee-interest`);
 so the total reads $6,430.15 against the workbook's unrounded $6,430.14. Randy
 may POST its API (`READ_ONLY_EXTRA_WRITES`); his task `dec-mgmt-fee-interest`
 (December 6th or the next work day, once the December statements are out)
-links the page with the steps, and it is on his sidebar under Financials (nav key `mgmt-fee-interest`, Randy's profile only). Excel export with live formulas. Pinned by
-`compute.test.ts` / `export.test.ts`.
+links the page with the steps, and it is on his sidebar under Financials (nav key `mgmt-fee-interest`, Randy's profile only). Excel export with live formulas. **Once every account has all twelve months,
+the fee becomes DRAFT CHECK REQUESTS to LIK** (owner, 12/2026: "once its all in
+it should make a check request … for that money to go to LIK";
+`checkRequests.ts` pure, `checkRequestSync.ts`): one per fee-paying entity
+(4000, 2300, 7010, 7300, 4500), vendor KORM1, a line per account on
+6610-8501, saved PENDING — nothing goes to AvidXchange until someone opens it on
+Check Requests and presses Send. Made on the page's next read / save; the ids
+are kept (`mgmt-fee-interest-checks/<year>`), a pending draft follows the
+figures, a sent one is never touched, a deleted one is not made again. They
+carry `origin: "mgmt-fee-interest"`, so Randy (read-only) may change and send
+them whoever's login made them. The page's banner links each one. Pinned by
+`compute.test.ts` / `export.test.ts` / `checkRequests.test.ts`.
 
 **TAMI PROCESSES THE TENANT RECEIPTS — A NARROW VIEW** (owner, 11/2026:
 "she really just needs a constrained narrow view into this process"; "do not
@@ -5302,6 +5312,12 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   Insurance line's **Other** bucket, seeded by `SEEDED_LINE_OVERRIDES`
   (`lineOverrideStore.ts`) — laid UNDER the typed months, so a typed figure
   wins and ↺ hands it back to the seed; an edit never writes the seed in.
+  **EXCESS FLOOD** too (Lloyd's DNF002326 via Howden, 9/9/2026–9/9/2027,
+  $2,771.78 with tax and fees — invoice 13581): its +3% renewal ($2,855) is in
+  the same September cell ($6,725 flood in all). The 9/3/2026 Property / GL
+  endorsement adding the Ambler locations ($1,189, Zurich CPO 5638594) was the
+  2025-26 policy's last two months — 2026 only; 2027 is the bound 26-27
+  allocation's 9000 row.
   **Property + liability are the acquisition UNDERWRITING's $10,000 a year**
   (owner; no premium history yet), split 27 / 73 as the Shopping Centers book
   splits its premium (2026: property $68,592 / liability $190,003), renewing in

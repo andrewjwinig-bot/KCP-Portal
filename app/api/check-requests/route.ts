@@ -59,7 +59,7 @@ export async function POST(req: Request) {
   // A request goes to AvidXchange when it is saved; approval happens in Avid.
   // `action: "send"` retries one that did not get there.
   // A read-only login (Randy) submits his own requests — never someone else's.
-  if (prior && myId && READ_ONLY_USERS.has(myId) && prior.preparedBy !== signedInName) {
+  if (prior && myId && READ_ONLY_USERS.has(myId) && prior.preparedBy !== signedInName && !prior.origin) {
     return NextResponse.json({ error: "You can change and send only the check requests you submitted." }, { status: 403 });
   }
   if (prior && statusOf(prior) !== "pending") {
@@ -136,6 +136,7 @@ export async function POST(req: Request) {
     preparedBy: prior?.preparedBy ?? me,
     status: "pending",
     sentAt: null,
+    ...(prior?.origin ? { origin: prior.origin } : {}),
     createdAt: prior?.createdAt ?? now,
     updatedAt: now,
   };

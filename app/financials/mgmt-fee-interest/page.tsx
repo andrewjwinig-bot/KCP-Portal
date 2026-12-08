@@ -30,6 +30,7 @@ type View = {
   balances: Record<string, { balance: number; asOf: string } | null>;
   doc: { updatedAt?: string | null; updatedBy?: string | null; lastImport?: { at: string; by: string | null; files: string[]; credits: number } | null };
   glThrough: number;
+  checkRequests?: { entity: string; entityName: string; amount: number; id: string | null; number: string | null; status: "pending" | "sent" | "past" | "deleted" }[];
 };
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -126,9 +127,28 @@ export default function MgmtFeeInterestPage() {
             {Array.from(missingByAcct).map(([l4, ms]) => `${nameOf(l4)}: ${ms.length === 12 ? "all year" : ms.map((m) => MON[m - 1]).join(", ")}`).join(" · ")}
           </StatusBanner>
         ) : (
-          <StatusBanner tone="success" title={`${year} is complete — ${dollars(view.totals.fee)} due LIK`}>
-            Every account has twelve months of interest. Payable to KORM1.
-          </StatusBanner>
+          <>
+            <StatusBanner tone="success" title={`${year} is complete — ${dollars(view.totals.fee)} due LIK`}>
+              Every account has twelve months of interest. Payable to KORM1.
+            </StatusBanner>
+            {(view.checkRequests ?? []).length > 0 && (() => {
+              const crs = view.checkRequests ?? [];
+              const open = crs.filter((c) => c.status === "pending");
+              return (
+                <StatusBanner compact tone={open.length ? "warning" : "success"}
+                  title={open.length ? `${open.length} check request${open.length === 1 ? "" : "s"} to LIK ready to review` : "Check requests to LIK sent"}>
+                  {crs.map((c, i) => (
+                    <span key={c.entity}>
+                      {i > 0 && " · "}
+                      {c.id ? <a className="text-link" href={`/check-requests?id=${c.id}`}>{c.number}</a> : <span>{c.entity}</span>}
+                      {` ${c.entityName} ${c.status === "deleted" ? "— deleted" : dollars(c.amount)}${c.status === "sent" ? " — sent" : ""}`}
+                    </span>
+                  ))}
+                  {open.length > 0 && " — coded 6610-8501, not sent until you press Send to AvidXchange."}
+                </StatusBanner>
+              );
+            })()}
+          </>
         )}
 
         <div className="pills" style={{ marginTop: 16 }}>
