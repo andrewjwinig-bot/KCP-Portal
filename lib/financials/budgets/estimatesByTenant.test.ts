@@ -219,3 +219,20 @@ describe("the operating statement's rent check in Philadelphia", () => {
     expect(checkBasisForLine("Common Area", "4910-*", "4500")).toBe("cam");
   });
 });
+
+describe("a tenant budgeted nothing says WHY (owner: 'did someone manually back them out?')", () => {
+  const z = () => new Array(12).fill(0);
+  const billing = { cam: 900, ins: 100, ret: 200 };
+  const reasonOf = (o: any) => estimateRows([row({ rent: z(), billing, ...o })], { reconYear: 2025 } as any)[0].reason;
+  it("names a real back-out and who made it", () => {
+    expect(reasonOf({ stopped: { from: 1, to: 12, by: "ANDREW", notes: "in bankruptcy" } })).toBe("Backed out of the budget by Andrew — in bankruptcy — nothing billed");
+  });
+  it("a lease that ended with no call is NOT called backed out", () => {
+    const r = reasonOf({ status: "holdover", leaseTo: "12/31/2026" });
+    expect(r).toMatch(/^Lease ended 12\/2026, no renewal call made/);
+    expect(r).not.toMatch(/Backed out/);
+  });
+  it("a lease that runs on but has no scheduled rent points at the schedule", () => {
+    expect(reasonOf({ status: "holdover", leaseTo: "06/30/2029" })).toMatch(/lease runs to 06\/2029 — check the schedule import/);
+  });
+});

@@ -307,6 +307,10 @@ export type TenantRevenueRow = {
   overrideNote?: string;
   /** Recoveries collected only at reconciliation, booked in May (`reconOnly.ts`). */
   atRecon?: Partial<Record<"cam" | "ins" | "ret", number>>;
+  /** A leasing call backed the lease out (`RentRow.stopped`). */
+  stopped?: RentRow["stopped"];
+  /** The rent roll's Lease To (`RentRow.leaseTo`). */
+  leaseTo?: string | null;
 };
 
 const canonRef = (ref: string) => String(ref ?? "").trim().toUpperCase().replace(/-CU$/, "");
@@ -376,6 +380,8 @@ export function combineTenantRevenue(rentRows: RentRow[], est: ReimbursementEsti
       unitRef: r.unitRef, tenant: r.tenant, sqft: r.sqft, status: r.status,
       rent: r.months.slice(), cam: zero(), ins: zero(), ret: zero(), assumed: r.assumed.slice(),
       billing: r.billing,
+      ...(r.stopped ? { stopped: r.stopped } : {}),
+      ...(r.leaseTo ? { leaseTo: r.leaseTo } : {}),
       // A rent set on a recovery-only recon tenant: still that tenant's row.
       ...(r.rentOnly ? { recoveryOnly: true } : {}),
     };

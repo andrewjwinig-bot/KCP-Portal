@@ -4710,7 +4710,8 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     `EstimatesByTenantCard.tsx`). And when that gap is most of the change
     ($25+/mo, same direction, half or more) the why LEADS with it
     (`catchUpNote`: "The 2026 estimate is $349 a month below what 2025
-    actually cost — 2027 starts from the actual."; the tenant's PDF the same
+    actually cost. 2027 is built on the 2025 actual, not the 2026 estimate — so
+    most of the increase is that gap."; the tenant's PDF the same
     without figures). **THE WINDOW READS AT A GLANCE** (owner: "simplify this
     even more … bolder and digestible at a glance"): the change big ("+$318 a
     month", "$1,962 today → $2,280 in 2027"), THREE tiles IN YEAR ORDER
@@ -4721,6 +4722,16 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     typed-over figure), and the expense-by-expense table folded under
     "Expense by expense". The reason box and Save appear only once a figure is
     typed over (or it already was). The three tiles replaced the bridge.
+    **A TENANT BUDGETED NOTHING SAYS WHY** (owner, 12/2026: Petroski and Hair
+    Wizards at 7010 read "Backed out of the budget" — "did someone manually
+    back them out?"): the card used to print that for EVERY $0 row. Now
+    (`reasonCore`, pinned by `estimatesByTenant.test.ts`) only a real back-out
+    call (`RentRow.stopped`, from the `stop` decision) says "Backed out … by
+    <who> — <note>"; a lease that ended with no call reads "Lease ended
+    MM/YYYY, no renewal call made — no rent, so no recoveries budgeted"; a
+    lease that runs on with no scheduled rent points at the schedule import
+    (`RentRow.leaseTo`, the roll's Lease To). Recoveries follow rent's months,
+    so no rent means no recoveries.
     **"What makes up" carries 2026 TOO** (owner: "should also have 2026 not
     just 2025 and 2027"): Expense · 2025 actual · 2026 now · 2027 · vs 2025,
     GROUPED by CAM / INS / RET. Today's estimate is one figure per category,
