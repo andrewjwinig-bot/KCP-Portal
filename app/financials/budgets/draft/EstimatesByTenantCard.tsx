@@ -114,7 +114,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
         <DownloadMenu items={[
           { label: "Skyline import (.csv)", description: `Monthly CAM / INS / RET charges, effective 1/1/${year}`,
             onClick: () => save(new Blob([chargeRowsToCSV(skylineEstimateRows(all, year))], { type: "text/csv;charset=utf-8" }), `${propertyCode}_${year}_Estimates_Skyline.csv`) },
-          { label: "Tenant backup (PDF)", description: `Every tenant: 3-year history, why it changed, the expenses and notes`,
+          { label: "Tenant backup (PDF)", description: `Every tenant: 3-year history and the main changes (no expense breakdown)`,
             onClick: () => downloadSupport(all) },
           { label: "Review workbook (.xlsx)", description: "Every tenant, with the why",
             onClick: async () => save(new Blob([await buildEstimatesXlsx({ propertyName, propertyCode, year, reconYear: ry, rows: all })]), `${propertyCode} ${year} CAM estimates review.xlsx`) },
@@ -124,7 +124,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
       <div className="pills" style={{ padding: "8px 16px 12px" }}>
         <StatPill label="Billed today" value={`${money0(tot.now.total)}/mo`} sub={`${tot.tenants} tenants`} />
         <StatPill label={`${year} estimates`} value={`${money0(tot.next.total)}/mo`} sub={tot.overridden ? `${tot.overridden} set by hand` : "CAM + insurance + taxes"} />
-        <StatPill label="Change" value={signed(tot.change)} sub={up ? `${pctS(tot.changePct)} · ${up} up 15%+` : pctS(tot.changePct)} accent={tone(tot.change, tot.changePct)} />
+        <StatPill label="Change vs today" value={signed(tot.change)} sub={up ? `${pctS(tot.changePct)} · ${up} up 15% & $100+/mo` : pctS(tot.changePct)} accent={tone(tot.change, tot.changePct)} />
       </div>
 
       {check.some((c) => c.over) && (

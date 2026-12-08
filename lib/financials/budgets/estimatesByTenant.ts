@@ -272,11 +272,11 @@ function reasonCore(r: TenantRevenueRow, now: Estimates | null, recon: Estimates
   const m = r.method;
   if (m?.kind === "retail" && m.grossLease) return "Gross lease — no recoveries";
   if (!now || now.total === 0) {
-    if (m?.kind === "leaseup") return "Lease-up — new estimate from its start month";
+    if (m?.kind === "leaseup") return "Lease-up — billed nothing today; estimate starts the month the assumed lease does";
     if (m?.kind === "new" && m.assumption === "gross") return "Gross lease (unit page) — no recoveries";
     if (m?.kind === "new" && m.assumption === "held") return "Not on a reconciliation — no recoveries billed today, none assumed";
     if (m?.kind === "new") return m.assumption === "nnn" ? "Newer lease, on no reconciliation — pro-rata share, NNN" : "Newer lease — base year is the budget year";
-    return "Not billed today — first estimate";
+    return "Billed no recoveries today — this is its first estimate";
   }
   // Nothing budgeted: say WHICH case it is (owner: "why are they backed out?
   // did someone manually back them out?" — every $0 row used to read "Backed
@@ -313,13 +313,13 @@ function reasonCore(r: TenantRevenueRow, now: Estimates | null, recon: Estimates
     const named = driverText(drivers, next.total - now.total);
     if (named) {
       const rest = catchUp - drivers.reduce((a, d) => a + (d.catchUp ?? 0), 0);
-      const tail = Math.abs(rest) >= 5 ? ` · ${signed(rest)} to the ${reconYear ?? "last"} actual` : "";
-      return `${signed(next.total - now.total)}/mo: ${named}${tail}${capped}`;
+      const tail = Math.abs(rest) >= 5 ? ` · ${signed(rest)} catch-up of today's estimate to the ${reconYear ?? "last"} actual` : "";
+      return `${signed(next.total - now.total)}/mo vs today: ${named}${tail}${capped}`;
     }
   }
   const parts: string[] = [];
-  if (Math.abs(catchUp) >= 1) parts.push(`${signed(catchUp)} to the ${reconYear ?? "last"} actual`);
-  if (Math.abs(budget) >= 1) parts.push(`${signed(budget)} budget${pool}`);
+  if (Math.abs(catchUp) >= 1) parts.push(`${signed(catchUp)} catch-up of today's estimate to the ${reconYear ?? "last"} actual`);
+  if (Math.abs(budget) >= 1) parts.push(`${signed(budget)} ${reconYear != null ? `${reconYear + 2} budget vs ${reconYear} actual` : "budget"}${pool}`);
   return parts.join(" · ") + capped;
 }
 

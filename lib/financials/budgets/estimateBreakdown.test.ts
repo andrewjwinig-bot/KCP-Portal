@@ -43,6 +43,6 @@ describe("estimate breakdown", () => {
     // Today $200 a month: $500 short of the recon, the snow share being $500.
     const d = expenseDrivers(method, why(200));
     expect(d[0]).toMatchObject({ label: "Snow Removal", monthly: 500, notInToday: true });
-    expect(driverText(d, 600)).toBe("Snow Removal +$500 (not in today's estimate) · Landscaping +$100, line up 50%");
+    expect(driverText(d, 600)).toBe("Snow Removal +$500 (full share — not in today's estimate) · Landscaping +$100 vs recon actual, line up 50%");
   });
 });
