@@ -115,6 +115,14 @@ export const RETAIL_CONFIG_SEED: Record<string, RetailConfigSeedEntry> = {
     excludedCamLines: ["Building Maintenance"],
     adminFeeExcludedLines: ["Liability Insurance", "Security", "Electric (Common)", "Water / Sewer"],
   },
+  // Grays Eye Care (2893, ~2,400 SF) — new lease dated 3/17/2025. The Basic
+  // Lease Terms state the shares: CAM 2.92%, RET 2.92%, property insurance
+  // 3.03% (the INS GLA leaves out free-standing buildings that insure
+  // themselves), and §6.01 a 10% administrative fee on the CAM share. No cap,
+  // no line exclusions, no RET discount; the shares move if either Leasable
+  // Area changes (§5.03 / §6.05 / §7.04). Lease-date estimates: CAM $1,082,
+  // RET $386, INS $30 a month.
+  "4500-2893": { camPrs: 2.92, insPrs: 3.03, retPrs: 2.92, adminFeePct: 10 },
   "4500-3007": { grossLease: true }, // PLCB (Fine Wine & Good Spirits) — gross lease. Was keyed 3009; the suite is 3007 on the rent roll.
 
   // ── 7010 · Parkwood Shopping/Office Center (mixed retail + office) ──────
