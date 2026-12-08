@@ -21,6 +21,26 @@ export type CheckRequestLine = {
  *  AvidXchange gets ONE PDF with its backup (owner, 12/2026: "allow user to
  *  attach files to check request submissions"). PDFs and images only — the
  *  two kinds that can ride inside a PDF. */
+export type JournalLine = { side: "DR" | "CR"; account: string; amount: number };
+
+export type InterestBackup = {
+  year: number;
+  /** "transfer" = the interest moved to operating; "fee" = LIK's fee on it. */
+  kind: "transfer" | "fee";
+  last4: string;
+  account: string;   // "SD Account - NI LLC"
+  entity: string;
+  /** Interest credited Jan–Dec. */
+  months: (number | null)[];
+  interest: number;
+  uo: number;
+  hasUo: boolean;
+  income: number;
+  feePct: number | null;
+  fee: number | null;
+  amount: number;
+};
+
 export type CheckRequestAttachment = {
   url: string;
   name: string;
@@ -79,6 +99,13 @@ export type CheckRequest = {
    *  interest income, drafted for review). Its task owner (Randy) may change
    *  and send it though someone else's login created it. */
   origin?: string;
+  /** The journal entry the request books, printed at the foot of its PDF —
+   *  Marie's DR / CR (owner, 12/2026: "add the debit and credit account
+   *  numbers to those check requests at the bottom"). */
+  journal?: JournalLine[];
+  /** A calculation-backup page appended to the PDF — the month-by-month
+   *  interest behind a management-fee-on-interest request. */
+  interestBackup?: InterestBackup;
   createdAt: string;
   updatedAt: string;
 };

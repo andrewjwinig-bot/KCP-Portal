@@ -295,13 +295,19 @@ so the total reads $6,430.15 against the workbook's unrounded $6,430.14. Randy
 may POST its API (`READ_ONLY_EXTRA_WRITES`); his task `dec-mgmt-fee-interest`
 (December 6th or the next work day, once the December statements are out)
 links the page with the steps, and it is on his sidebar under Financials (nav key `mgmt-fee-interest`, Randy's profile only). Excel export with live formulas. **Once every account has all twelve months,
-the fee becomes DRAFT CHECK REQUESTS to LIK** (owner, 12/2026: "once its all in
-it should make a check request … for that money to go to LIK";
-`checkRequests.ts` pure, `checkRequestSync.ts`): one per fee-paying entity
-(4000, 2300, 7010, 7300, 4500), vendor KORM1, a line per account on
-6610-8501, saved PENDING — nothing goes to AvidXchange until someone opens it on
+the year becomes MARIE'S EIGHT DRAFT CHECK REQUESTS** (owner, 12/2026: "once its all in
+it should make a check request … for that money to go to LIK", then Marie's
+additions to the workbook; `checkRequests.ts` pure — `CHECK_PLAN`,
+`checkRequestSync.ts`): three INTEREST TRANSFERS to operating — x7216 (2010,
+Cash Acc # 3), x7448 (4000, # 2), x8276 (2010, # 4), coded <entity>-0110-0000,
+JE DR <entity>-0110-0000 / CR <entity>-0430-0000 — and five MGMT FEE DEPOSITS
+to KORM1 — x7448 (4000's second), x6888, x9436, x8177, x8086, all Cash Acc # 1,
+coded 6610-8501, LIK's JE DR 2010-0110-0000 / CR 2010-4510-0000. Each request
+prints its JE (`journal`) at the foot of its PDF and carries a CALCULATION
+BACKUP page (`interestBackup`: the account's twelve months, U&O, income, fee),
+saved PENDING — nothing goes to AvidXchange until someone opens it on
 Check Requests and presses Send. Made on the page's next read / save; the ids
-are kept (`mgmt-fee-interest-checks/<year>`), a pending draft follows the
+are kept by `<last4>:transfer|fee` (`mgmt-fee-interest-checks/<year>`; the first per-entity record reads as each entity's fee), a pending draft follows the
 figures, a sent one is never touched, a deleted one is not made again. They
 carry `origin: "mgmt-fee-interest"`, so Randy (read-only) may change and send
 them whoever's login made them. The page's banner links each one. Pinned by
