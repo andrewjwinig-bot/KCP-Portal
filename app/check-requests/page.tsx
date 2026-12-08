@@ -28,7 +28,7 @@ import { READ_ONLY_USERS } from "@/lib/users";
 import { duplicatePlan, possibleDuplicates } from "@/lib/checkRequests/duplicates";
 import { vendorDisplayName } from "@/lib/checkRequests/vendorName";
 import { submitterFullName, submitterInitials } from "@/lib/checkRequests/initials";
-import { nextRequestNumber, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestAttachment, type CheckRequestLine, type Vendor, ATTACHMENT_TYPES } from "@/lib/checkRequests/types";
+import { nextRequestNumber, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestAttachment, type CheckRequestLine, type Vendor, ATTACHMENT_TYPES, CASH_ACCOUNTS, cashAccountOf, type CashAccount } from "@/lib/checkRequests/types";
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -492,6 +492,7 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
   // No PO # on the form (owner); one on a past request is kept and still prints.
   const poNumber = item?.poNumber ?? "";
   const [purpose, setPurpose] = useState(item?.purpose ?? "");
+  const [cashAccount, setCashAccount] = useState<CashAccount>(item?.cashAccount ?? 1);
   const [attachments, setAttachments] = useState<CheckRequestAttachment[]>(item?.attachments ?? []);
   const [uploading, setUploading] = useState(0);
   const status = item ? statusOf(item) : "pending";
@@ -551,7 +552,7 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: item?.id, entity, entityName: entityName(entity) || item?.entityName || "",
-          vendorCode, vendorName, vendorAddress, dueDate, poNumber, purpose, attachments,
+          vendorCode, vendorName, vendorAddress, dueDate, poNumber, purpose, cashAccount, attachments,
           lines: lines.map((l) => ({ ...l, entity: entity.trim().toUpperCase(), amount: Number(l.amount.replace(/[$,]/g, "")) || 0 })),
         }),
       });
@@ -611,9 +612,14 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
           )}
 
           <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "grid", gap: 14 }}>
-          <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}>
+          <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr) 150px minmax(0, 1fr)" }}>
             <Field label="Entity paying">
               <EntitySelect brand ariaLabel="Entity paying" value={entity} onChange={(v) => { dirty.current = true; changeEntity(v); }} />
+            </Field>
+            <Field label="Cash account">
+              <select value={cashAccount} aria-label="Cash account" style={{ width: "100%" }} onChange={(e) => { dirty.current = true; setCashAccount(cashAccountOf(e.target.value)); }}>
+                {CASH_ACCOUNTS.map((n) => <option key={n} value={n}>Cash Acc # {n}</option>)}
+              </select>
             </Field>
             <Field label="Due date">
               <Calendar value={dueDate} onChange={(v) => { dirty.current = true; setDueDate(v); }} variant="card" placeholder="Upon receipt" />

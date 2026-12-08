@@ -32,6 +32,14 @@ export type CheckRequestAttachment = {
 
 export const ATTACHMENT_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 
+export const CASH_ACCOUNTS = [1, 2, 3, 4] as const;
+export type CashAccount = (typeof CASH_ACCOUNTS)[number];
+/** A cash account # from anything — 1 unless it is 2, 3 or 4. */
+export const cashAccountOf = (v: unknown): CashAccount => {
+  const n = Number(v);
+  return (CASH_ACCOUNTS as readonly number[]).includes(n) ? (n as CashAccount) : 1;
+};
+
 export type CheckRequest = {
   id: string;
   /** CR + entity + MMYY + sequence, like the other invoice numbers (PR / AE /
@@ -46,6 +54,9 @@ export type CheckRequest = {
   dueDate: string;       // YYYY-MM-DD
   poNumber: string;
   purpose: string;
+  /** Which of the four cash accounts pays it — 1 (the default) to 4 (owner,
+   *  12/2026). Absent on requests saved before; an imported past one has none. */
+  cashAccount?: CashAccount;
   lines: CheckRequestLine[];
   total: number;
   /** Backup appended to the request's PDF (`withAttachments.ts`). */

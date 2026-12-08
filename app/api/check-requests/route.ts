@@ -13,7 +13,7 @@ import { checkRequestFileName } from "@/lib/checkRequests/pdf";
 import { checkRequestPdf } from "@/lib/checkRequests/withAttachments";
 import { sendToAvid } from "@/lib/checkRequests/send";
 import { notifyMarie, NOTIFY_MARIE_FOR } from "@/lib/checkRequests/notifyMarie";
-import { ATTACHMENT_TYPES, cents, nextRequestNumber, requestTotal, statusOf, withKnownNumber, type CheckRequest, type CheckRequestAttachment, type CheckRequestLine } from "@/lib/checkRequests/types";
+import { ATTACHMENT_TYPES, cashAccountOf, cents, nextRequestNumber, requestTotal, statusOf, withKnownNumber, type CheckRequest, type CheckRequestAttachment, type CheckRequestLine } from "@/lib/checkRequests/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -116,6 +116,7 @@ export async function POST(req: Request) {
     dueDate,
     poNumber: str(body.poNumber, 40),
     purpose: str(body.purpose, 1000),
+    cashAccount: cashAccountOf(body.cashAccount),
     lines,
     total: requestTotal(lines),
     attachments,
