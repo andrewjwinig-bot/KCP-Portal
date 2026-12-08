@@ -16,16 +16,19 @@ export type InterestAccount = {
   feePct: number | null;
   /** What happens to the interest. */
   disposition: string;
+  /** A Philadelphia U&O property — its U&O discount income (9190-8501) is
+   *  part of the fee base. Only 7010, 7300 and 4500 file U&O (owner). */
+  uoProperty?: boolean;
 };
 
 export const INTEREST_ACCOUNTS: InterestAccount[] = [
   { last4: "x7216", code: "2010", name: "SD Account - All but NI LLC", feePct: null, disposition: "Transfer to 2010 Oper" },
   { last4: "x7448", code: "4000", name: "SD Account - NI LLC", feePct: 0.04, disposition: "Transfer to 4000 Oper" },
   { last4: "x6888", code: "2300", name: "Brookwood", feePct: 0.06, disposition: "Stays in account" },
-  { last4: "x9436", code: "7010", name: "Parkwood", feePct: 0.06, disposition: "Stays in account" },
+  { last4: "x9436", code: "7010", name: "Parkwood", feePct: 0.06, disposition: "Stays in account", uoProperty: true },
   { last4: "x8276", code: "2010", name: "Business MM LIK Mgmt", feePct: null, disposition: "Transfer to 2010 Oper" },
-  { last4: "x8177", code: "7300", name: "Business MM Revere", feePct: 0.06, disposition: "Stays in account" },
-  { last4: "x8086", code: "4500", name: "Business MM Grays Ferry", feePct: 0.06, disposition: "Stays in account" },
+  { last4: "x8177", code: "7300", name: "Business MM Revere", feePct: 0.06, disposition: "Stays in account", uoProperty: true },
+  { last4: "x8086", code: "4500", name: "Business MM Grays Ferry", feePct: 0.06, disposition: "Stays in account", uoProperty: true },
 ];
 
 /** The U&O discount income account (`UO.discount` in lib/uo/config.ts). */
@@ -51,6 +54,7 @@ export type AccountResult = InterestAccount & {
   uo: number;
   uoFromGl: number | null;
   uoTyped: boolean;
+  hasUo: boolean;
   income: number;
   /** Fee base — null where no fee applies. */
   applicable: number | null;
@@ -75,14 +79,14 @@ export function computeMgmtFeeInterest(doc: MgmtFeeInterestDoc, uoFromGl: Record
   const accounts: AccountResult[] = INTEREST_ACCOUNTS.map((a) => {
     const months = Array.from({ length: 12 }, (_, i) => doc.interest[a.last4]?.[i] ?? null);
     const interest = r2(months.reduce<number>((s, v) => s + (v ?? 0), 0));
-    const typed = doc.uoOverride?.[a.last4];
-    const gl = uoFromGl[a.last4] ?? null;
-    const uo = r2(typed ?? gl ?? 0);
+    const typed = a.uoProperty ? doc.uoOverride?.[a.last4] : null;
+    const gl = a.uoProperty ? uoFromGl[a.last4] ?? null : null;
+    const uo = a.uoProperty ? r2(typed ?? gl ?? 0) : 0;
     const income = r2(interest + uo);
     const applicable = a.feePct == null ? null : income;
     const fee = a.feePct == null ? null : r2(income * a.feePct);
     const missing = months.map((v, i) => (v == null && i < throughMonth ? i + 1 : 0)).filter(Boolean);
-    return { ...a, months, interest, uo, uoFromGl: gl, uoTyped: typed != null, income, applicable, fee, missing };
+    return { ...a, months, interest, uo, uoFromGl: gl, uoTyped: typed != null, hasUo: !!a.uoProperty, income, applicable, fee, missing };
   });
   const sum = (f: (a: AccountResult) => number | null) => r2(accounts.reduce((s, a) => s + (f(a) ?? 0), 0));
   return {

@@ -836,7 +836,7 @@ export const TASK_DEFS: TaskDef[] = [
         ] },
         { title: "Import it", items: [
           "Open Mgmt Fees on Interest → Import Credit Interest Report",
-          "Check the banner reads complete — any month still missing can be typed in its light blue cell",
+          "Check the banner reads complete — a month still missing reads Missing; re-run the export to cover it",
           "Check U&O income against GL 9190-8501 (it reads the GL; type over it if needed)",
         ] },
         { title: "Send it", items: [

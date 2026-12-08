@@ -19,7 +19,7 @@ import { th, td, thL, tdL } from "@/app/components/tableStyles";
 
 type Account = {
   last4: string; code: string; name: string; feePct: number | null; disposition: string;
-  months: (number | null)[]; interest: number; uo: number; uoFromGl: number | null; uoTyped: boolean;
+  months: (number | null)[]; interest: number; uo: number; uoFromGl: number | null; uoTyped: boolean; hasUo: boolean;
   income: number; applicable: number | null; fee: number | null; missing: number[];
 };
 type View = {
@@ -182,8 +182,8 @@ export default function MgmtFeeInterestPage() {
                 <tr key={mon}>
                   <td style={tdL}>Interest {mon}</td>
                   {accounts.map((a) => (
-                    <td key={a.last4} style={{ ...td, padding: "4px 6px" }}>
-                      <EditCell value={a.months[m]} onSave={(v) => save({ last4: a.last4, month: m + 1, value: v })} />
+                    <td key={a.last4} style={{ ...td, color: a.missing.includes(m + 1) ? "var(--c-b54708)" : undefined }}>
+                      {a.missing.includes(m + 1) ? "Missing" : cents(a.months[m])}
                     </td>
                   ))}
                   <td style={td}>{cents(accounts.reduce((s, a) => s + (a.months[m] ?? 0), 0))}</td>
@@ -198,7 +198,7 @@ export default function MgmtFeeInterestPage() {
                 <td style={tdL}>+ U&amp;O income</td>
                 {accounts.map((a) => (
                   <td key={a.last4} style={{ ...td, padding: "4px 6px" }}>
-                    {a.feePct == null ? <span style={{ paddingRight: 8 }}>{cents(a.uo)}</span>
+                    {!a.hasUo ? <span style={{ paddingRight: 8 }}>—</span>
                       : <EditCell value={a.uo} typed={a.uoTyped} onSave={(v) => save({ last4: a.last4, uo: v === "" ? null : v })} />}
                   </td>
                 ))}
@@ -228,7 +228,7 @@ export default function MgmtFeeInterestPage() {
           </table>
         </div>
         <p className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 10 }}>
-          Interest by the month Liberty credited it (the 3rd–5th). Light blue cells can be typed over. U&amp;O income reads the GL{view.glThrough ? ` (posted through ${MON[view.glThrough - 1]})` : ""}; a figure typed over it shows in bold blue.
+          Interest by the month Liberty credited it (the 3rd–5th), from the import. U&amp;O income applies only to the Philadelphia U&amp;O properties (7010, 7300, 4500) and reads the GL{view.glThrough ? ` (posted through ${MON[view.glThrough - 1]})` : ""}; a figure typed over it shows in bold blue.
         </p>
       </>}
     </main>
