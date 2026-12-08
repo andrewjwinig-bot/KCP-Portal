@@ -119,5 +119,6 @@ describe("tenantWhy spells snow out", () => {
 describe("tenantWhy — RET reads in full for a tenant", () => {
   it("RET → Real Estate Taxes", () => {
     expect(tw("RET (+$60/mo vs '25) — budgeted for the 2027 reassessment.")).toMatch(/^Real Estate Taxes/);
+    expect(tw("INS (+$12/mo vs '25).")).toMatch(/^Insurance/);
   });
 });
