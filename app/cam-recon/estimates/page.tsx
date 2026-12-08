@@ -130,6 +130,11 @@ export default function CamEstimatesPage() {
   const now = sum(tenants, "now"), next = sum(tenants, "next");
   const withSupport = tenants.filter((t) => t.support);
   const unlocked = ready.filter((p) => !p.kept!.locked);
+  // THE REVIEW GATE (`estimateReview.ts`): a property with a flagged tenant or
+  // a tie-out not signed off holds the WHOLE master import — no tenant goes to
+  // Skyline from a file part of which no one has checked.
+  const held = unlocked.filter((p) => p.kept!.gate?.blocked);
+  const heldText = held.length ? `Held — ${held.map((p) => p.code).join(", ")} ${held.length === 1 ? "needs" : "need"} review on the budget's CAM Estimates card` : "";
   const lockedCount = ready.length - unlocked.length;
   /** Download the master import and remember what it carried. */
   const exportImport = async (file: () => Promise<BlobPart> | BlobPart, name: string, type: string) => {
@@ -155,9 +160,9 @@ export default function CamEstimatesPage() {
           <DownloadMenu label="Export" disabled={!rows.length || updating} items={[
             { label: "Tenant backup (PDF)", description: "Every tenant: 3-year history and the main changes",
               onClick: () => downloadSupport(withSupport, `${scope} ${year} CAM Estimates - Tenant Backup.pdf`) },
-            { label: "Master Skyline import (.xlsx)", description: `${rows.length} charges · ${ready.length} properties · effective 1/1/${year}`,
+            { label: "Master Skyline import (.xlsx)", disabled: held.length > 0, description: held.length ? heldText : `${rows.length} charges · ${ready.length} properties · effective 1/1/${year} · reviewed`,
               onClick: () => exportImport(() => masterXlsx(rows), `${scope} ${year} CAM Estimates - Skyline Import.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") },
-            { label: "Master Skyline import (.csv)", description: "The same rows as CSV",
+            { label: "Master Skyline import (.csv)", disabled: held.length > 0, description: held.length ? heldText : "The same rows as CSV",
               onClick: () => exportImport(() => masterCsv(rows), `${scope} ${year} CAM Estimates - Skyline Import.csv`, "text/csv;charset=utf-8") },
           ]} />
         </>}
@@ -181,6 +186,12 @@ export default function CamEstimatesPage() {
       <StatusBanner tone="warning" icon="clock" title={`Before importing: stop each tenant's ${year - 1} CAM, INS and RET charges in Skyline`}>
         End them 12/31/{year - 1}, then import the master file — otherwise {year} bills on top of {year - 1}.
       </StatusBanner>
+
+      {!updating && held.length > 0 && (
+        <StatusBanner tone="danger" title={`Master import held — ${held.length} propert${held.length === 1 ? "y" : "ies"} to review`}>
+          {held.map((p) => `${p.code}: ${p.kept!.gate!.text}`).join(" · ")}. Sign off on each budget&rsquo;s CAM Estimates card.
+        </StatusBanner>
+      )}
 
       {errors.length > 0 && (
         <StatusBanner tone="danger" title="Some properties couldn't be built">{errors.join(" · ")}</StatusBanner>
@@ -235,7 +246,9 @@ export default function CamEstimatesPage() {
                             ? (() => { const moved = changedSinceExport(p.kept!);
                                 return <span>Exported {when(p.kept.exported.at)} by {titleName(p.kept.exported.by)} · locks when the {year} rent roll bills it
                                   {moved > 0 && <span style={{ color: "var(--c-b45309)" }}> · budget changed for {moved} since — export again</span>}</span>; })()
-                            : `Following the budget · ${when(p.kept.at)}`}
+                            : p.kept.gate?.blocked
+                              ? <span style={{ color: "var(--c-b42318)", fontWeight: 600 }}>Held — {p.kept.gate.text}</span>
+                              : `Following the budget · reviewed · ${when(p.kept.at)}`}
                       </td>
                       <td style={{ ...td, paddingRight: 16, whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
                         {ts.some((t) => t.support) && (

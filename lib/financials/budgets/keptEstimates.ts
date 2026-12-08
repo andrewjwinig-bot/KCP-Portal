@@ -27,6 +27,7 @@ import type { SkylineChargeRow } from "@/lib/cam/office/exports";
 import { tenantKey } from "./keptDrift";
 import { rollShowsImport } from "./estimateImportCheck";
 import { estimateSupportOf, type EstimateSupport } from "./estimateSupportPdf";
+import { estimateReview, gateOf, gateText, type EstimateReview, type SectionLite, type Signoffs } from "./estimateReview";
 
 type Money = { cam: number; ins: number; ret: number; total: number };
 export type KeptTenant = {
@@ -56,6 +57,11 @@ export type KeptProperty = {
   /** On a locked property: what the budget says NOW, each tenant's monthly
    *  total by unit, and when it was read. */
   live?: { at: string; next: Record<string, number> };
+  /** The review before the import (`estimateReview.ts`), from the same build:
+   *  the tenants flagged and the tie-out. Joined with the sign-offs on read. */
+  review?: EstimateReview;
+  /** Set on READ (never stored): is the import held, and why. */
+  gate?: { blocked: boolean; text: string };
 };
 
 const PREFIX = "budget-estimates";
@@ -118,11 +124,14 @@ export function mergeKept(prior: KeptProperty | null, fresh: KeptProperty): Kept
 
 export async function keepEstimates(draft: BudgetDraft, notes?: LineNotes): Promise<KeptProperty | null> {
   if (!draft.tenantRevenue?.length || !draft.reimbursementEstimate) return null;
+  const est = draft.reimbursementEstimate;
   const fresh: KeptProperty = {
-    code: draft.propertyCode, name: draft.propertyName, year: draft.budgetYear, reconYear: draft.reimbursementEstimate?.reconYear ?? null,
+    code: draft.propertyCode, name: draft.propertyName, year: draft.budgetYear, reconYear: est?.reconYear ?? null,
     at: new Date().toISOString(), tenants: keepRowsOf(draft, notes),
+    review: estimateReview(estimateRows(draft.tenantRevenue ?? [], est), draft.tenantRevenue ?? [], draft.sections as unknown as SectionLite[], est?.reconYear ?? null, est?.kind),
   };
-  const row = mergeKept(await keptOne(draft.budgetYear, draft.propertyCode), fresh);
+  const prior = await keptOne(draft.budgetYear, draft.propertyCode);
+  const row = { ...mergeKept(prior, fresh), review: fresh.review };
   await storeJSON(PROP_PREFIX, propId(draft.budgetYear, draft.propertyCode), row);
   return row;
 }
@@ -168,4 +177,13 @@ export async function setLocked(year: number, code: string, lock: { at: string; 
   else { delete next.locked; delete next.live; }
   await storeJSON(PROP_PREFIX, propId(year, code), next);
   return next;
+}
+
+/** Is a kept property's import held? A locked one (already in Skyline) is not;
+ *  one kept before the review existed is held until it is rebuilt. */
+export function keptGate(p: KeptProperty, signoffs: Signoffs | null | undefined): { blocked: boolean; text: string } {
+  if (p.locked) return { blocked: false, text: "" };
+  if (!p.review) return { blocked: true, text: "not reviewed yet — rebuilding from the budget" };
+  const g = gateOf(p.review, signoffs);
+  return { blocked: g.blocked, text: g.blocked ? gateText(g) : "" };
 }

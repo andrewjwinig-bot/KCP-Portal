@@ -1462,6 +1462,8 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   const officePool = { cam: [0, 0], ins: [0, 0], ret: [0, 0] };
   const snowShare = snowEstimateShare(budgetYear);
   const snowOut = { retail: 0, office: 0 };
+  // The snow in a mixed centre's RETAIL pool, so its tenants' snow is named.
+  const mixedSnow = { budget: 0, full: 0, avg: false };
   for (const sec of sections) {
     for (const l of sec.lines) {
       const k = expenseInputKindOf(sec.role, l.label);
@@ -1477,6 +1479,9 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         if (kind === "cam" && /snow/i.test(l.label)) {
           snowOut.retail += sp.retail[0] * (1 - snowShare);
           snowOut.office += sp.office[0] * (1 - snowShare);
+          mixedSnow.full += sp.retail[0];
+          mixedSnow.budget += sp.retail[0] * snowShare;
+          mixedSnow.avg ||= l.source === "snow-avg";
         }
       } else {
         pool[kind][0] += l.total; pool[kind][1] += l.basisTotal;
@@ -1507,6 +1512,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     accountBudgets: accountBudgetsOf(sections, snowShare),
     // Retail CAM line by line off the reimbursable lines — not at a mixed
     // centre, whose retail pool is an allocation of each line (mixedPools.ts).
+    mixedSnow: mixed && mixedSnow.full > 0 ? mixedSnow : null,
     camLines: mixed ? null : sections.filter((sec) => sec.role === "reimbursable-expense").flatMap((sec) => sec.lines.map((l) => ({
       label: l.label, mask: l.mask, glAccounts: l.glAccounts, total: l.total, basisTotal: l.basisTotal,
       snowAvg: l.source === "snow-avg" && !l.typed?.some(Boolean),

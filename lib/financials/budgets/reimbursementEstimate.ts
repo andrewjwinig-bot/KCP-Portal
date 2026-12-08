@@ -75,6 +75,10 @@ export type ReimbMethod =
       recon: { cam: number; ins: number; ret: number };
       /** The Op Ex working, line by line: each line's budget against its base. */
       lines?: import("./recoveryMath").OfficeLineOut[];
+      /** What the independent recompute needs (`estimateReview.ts`): the lease's
+       *  stop on the TOTAL, a base year not known yet, the base total, and the
+       *  RET budget and base the increase is figured on. */
+      check?: { aggregate: boolean; baseUnknown: boolean; opexBaseTotal: number; ret?: { budget: number; base: number } };
     }
   | { kind: "leaseup"; sqft: number; startMonth: number }
   /** In place on the roll but on no reconciliation — a lease newer than it. */
@@ -115,6 +119,10 @@ export type RetailBasis = {
    *  year's projection beside it. */
   actual?: number;
   projected?: number;
+  /** CAM estimated on the pool's change (a mixed centre): the snow inside it —
+   *  the budget's snow the estimate carries (and the full budget), and the
+   *  recon year's snow — so the breakdown can name it. */
+  snow?: { budget: number; full: number; recon: number; adminExcluded: boolean; avg: boolean };
 };
 
 export type ReimbTenantEstimate = {
@@ -253,6 +261,12 @@ export type EstimateOptions = {
    *  budgeted LINE BY LINE — each recon line on its own budget line, through
    *  the recon's exclusions, cap, PRS and admin fee (`retailCamBudget.ts`). */
   camLines?: BudgetLineRef[] | null;
+  /** A MIXED centre (7010) estimates its retail tenants on the pool's change,
+   *  not line by line — this is the snow in that retail pool (the estimate's
+   *  eased share and the full budget), so each tenant's snow can be NAMED in
+   *  the why (owner, 12/2026: "surprised to see the addition of snow isnt one
+   *  of the call outs"). */
+  mixedSnow?: { budget: number; full: number; avg: boolean } | null;
 };
 
 /** RET from the reconciled pool to the budget's: budget ÷ recon. */
@@ -460,7 +474,7 @@ export async function estimateReimbursements(
             insPool: r0(t.insPool), retPool: r0(t.retPool), retDiscountPct: t.retDiscountPct || 0,
             flatRet: t.flatRet ?? null, capped: !!t.capped, occ: t.occPct > 0 && t.occPct < 1 ? t.occPct : 1,
           },
-          ...(t.grossLease ? {} : { basis: retailBasis(t, ratios, rec, cam, insB) }),
+          ...(t.grossLease ? {} : { basis: withMixedSnow(retailBasis(t, ratios, rec, cam, insB), cam ? null : opts.mixedSnow, t) }),
         },
       });
     }
@@ -583,7 +597,12 @@ export async function estimateReimbursements(
         aggregateBaseYear: t.aggregateBaseYear,
         baseUnknown: !t.noBaseStop && (t.baseYear ?? 0) > reconYear,
       }, ratios, months, note);
-      recs.push(rec); extra.set(rec, { assumed, method: rec.opexDetail ? { ...method, lines: rec.opexDetail } as ReimbMethod : method });
+      const check = {
+        aggregate: !!t.aggregateBaseYear, baseUnknown: !t.noBaseStop && (t.baseYear ?? 0) > reconYear,
+        opexBaseTotal: t.opexBaseTotal ?? 0,
+        ret: { budget: (t.retLine?.actual ?? 0) * ratios.ret, base: t.noBaseStop ? 0 : (t.retLine?.baseCost ?? 0) },
+      };
+      recs.push(rec); extra.set(rec, { assumed, method: { ...method, ...(rec.opexDetail ? { lines: rec.opexDetail } : {}), check } as ReimbMethod });
     }
     // A lease newer than the reconciliation — or an office lease-up — has the
     // budget year (or a year after the recon) as its base year: no increase to
@@ -649,6 +668,20 @@ const round4 = (n: number) => Math.round(n * 10000) / 10000;
  *  run on the budget pool (recon pool × ratio), which is what this lays out:
  *  the share is PRS × that pool, and the admin fee is the rest of the year, so
  *  the rows add to the figure the budget carries to the dollar. */
+/** The snow inside a pool-ratio CAM estimate (a mixed centre), for a tenant
+ *  billed for snow on its reconciliation. */
+function withMixedSnow(
+  b: Partial<Record<"cam" | "ins" | "ret", RetailBasis>>,
+  snow: EstimateOptions["mixedSnow"] | undefined,
+  t: { camSchedule?: { label: string; amount: number; billed: boolean }[]; adminExcludedLabels?: string[] },
+): Partial<Record<"cam" | "ins" | "ret", RetailBasis>> {
+  if (!snow || !(snow.full > 0) || !b.cam) return b;
+  const line = t.camSchedule?.find((l) => /snow/i.test(l.label));
+  if (line && !line.billed) return b;
+  const adminExcluded = !!line && (t.adminExcludedLabels ?? []).some((x) => x.trim().toLowerCase() === line.label.trim().toLowerCase());
+  return { ...b, cam: { ...b.cam, snow: { budget: r0(snow.budget), full: r0(snow.full), recon: r0(line?.amount ?? 0), adminExcluded, avg: snow.avg } } };
+}
+
 function retailBasis(
   t: { sqft: number; camPrs: number; insPrs: number; retPrs: number; adminFeePct: number; retDiscountPct?: number;
     camDenom: number; insDenom: number; retDenom: number; camPoolEffective: number; insPool: number; retPool: number;

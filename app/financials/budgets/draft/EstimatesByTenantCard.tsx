@@ -14,7 +14,9 @@ import { CapexInfo } from "@/app/cam-recon/CapexInfo";
 // recurring-charge CSV.
 
 import { StatusBanner } from "@/app/components/StatusBanner";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { EstimateReviewPanel } from "./EstimateReviewPanel";
+import { estimateReview, gateOf, gateText, type SectionLite, type Signoffs } from "@/lib/financials/budgets/estimateReview";
 import { createPortal } from "react-dom";
 import { StatPill } from "@/app/components/Pill";
 import { HoverCard } from "@/app/components/HoverCard";
@@ -78,6 +80,33 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
   const check = useMemo(() => recoveryCheck(est), [est]);
   const diagnoses = useMemo(() => Object.fromEntries(check.filter((c) => c.over).map((c) => [c.group, diagnoseRecovery(every, est, c.group)])) as Partial<Record<GroupCheck["group"], RecoveryDiagnosis | null>>, [check, every, est]);
   const noteIndex = useMemo(() => budgetNoteIndex(sections, notes), [sections, notes]);
+  // THE REVIEW BEFORE THE IMPORT (`estimateReview.ts`): every estimate
+  // recomputed a second way, the exceptions to sign off, the tie-out — and
+  // the Skyline import held until all of it is clear.
+  const review = useMemo(() => estimateReview(every, rows, sections as unknown as SectionLite[], ry, est?.kind), [every, rows, sections, ry, est]);
+  const [signoffs, setSignoffs] = useState<Signoffs>({});
+  const [signBusy, setSignBusy] = useState(false);
+  const [signErr, setSignErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/financials/budgets/estimate-signoffs?year=${year}&code=${encodeURIComponent(propertyCode)}`)
+      .then((r) => (r.ok ? r.json() : null)).then((j) => { if (live && j?.signoffs) setSignoffs(j.signoffs); }).catch(() => {});
+    return () => { live = false; };
+  }, [year, propertyCode]);
+  const gate = useMemo(() => gateOf(review, signoffs), [review, signoffs]);
+  const reviewOf = useMemo(() => new Map(review.tenants.map((t) => [t.key, t])), [review]);
+  const signPost = (body: object) => queued(async () => {
+    setSignBusy(true); setSignErr(null);
+    try {
+      const r = await fetch("/api/financials/budgets/estimate-signoffs", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ year, code: propertyCode, ...body }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j?.error ?? "Couldn't save the sign-off.");
+      setSignoffs(j.signoffs ?? {});
+    } catch (x) { setSignErr(x instanceof Error ? x.message : "Couldn't save the sign-off."); }
+    finally { setSignBusy(false); }
+  });
   if (!all.length) return null;
 
   const save = (blob: Blob, name: string) => {
@@ -112,7 +141,8 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
         </InfoPopover>
         <span style={{ flex: 1 }} />
         <DownloadMenu items={[
-          { label: "Skyline import (.csv)", description: `Monthly CAM / INS / RET charges, effective 1/1/${year}`,
+          { label: "Skyline import (.csv)", disabled: gate.blocked,
+            description: gate.blocked ? `Held — ${gateText(gate)}` : `Monthly CAM / INS / RET charges, effective 1/1/${year} · reviewed`,
             onClick: () => save(new Blob([chargeRowsToCSV(skylineEstimateRows(all, year))], { type: "text/csv;charset=utf-8" }), `${propertyCode}_${year}_Estimates_Skyline.csv`) },
           { label: "Tenant backup (PDF)", description: `Every tenant: 3-year history and the main changes (no expense breakdown)`,
             onClick: () => downloadSupport(all) },
@@ -126,6 +156,11 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
         <StatPill label={`${year} estimates`} value={`${money0(tot.next.total)}/mo`} sub={tot.overridden ? `${tot.overridden} set by hand` : "CAM + insurance + taxes"} />
         <StatPill label="Change vs today" value={signed(tot.change)} sub={up ? `${pctS(tot.changePct)} · ${up} up 15% & $100+/mo` : pctS(tot.changePct)} accent={tone(tot.change, tot.changePct)} />
       </div>
+
+      <EstimateReviewPanel review={review} gate={gate} signoffs={signoffs} canSign={canOverride} busy={signBusy} error={signErr}
+        onSign={(key, fp, note, errors) => signPost({ key, fp, note, errors })}
+        onClear={(key) => signPost({ key, clear: true })}
+        onOpenTenant={(u) => { const e = every.find((x) => x.unitRef === u); if (e) setOpen(e); }} />
 
       {check.some((c) => c.over) && (
         <StatusBanner compact tone="warning" style={{ margin: "0 16px 10px" }} title="Recoveries to review">
@@ -172,7 +207,8 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
           </thead>
           <tbody>
             {listed.map((e) => (
-              <Row key={e.unitRef + e.tenant} e={e} why={why(e)} year={year} ry={ry} showPrs={showPrs} onOpen={() => setOpen(e)} onPdf={() => downloadSupport([e])} />
+              <Row key={e.unitRef + e.tenant} e={e} why={why(e)} year={year} ry={ry} showPrs={showPrs} onOpen={() => setOpen(e)} onPdf={() => downloadSupport([e])}
+                review={(() => { const t = reviewOf.get(e.unitRef.toUpperCase()); return t ? { errors: t.items.some((i) => i.severity === "error"), signed: signoffs[t.key]?.fp === t.fp, n: t.items.length } : null; })()} />
             ))}
             <tr style={{ fontWeight: 800 }}>
               <td style={{ ...td, textAlign: "left", paddingLeft: 16, borderTop: DIVIDE }}>Total</td>
@@ -257,7 +293,9 @@ function PrsTotal({ rows, part }: { rows: EstimateRow[]; part: EstimatePart }) {
   );
 }
 
-function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why: string[]; year: number; ry: number | null; showPrs?: boolean; onOpen: () => void; onPdf: () => void }) {
+function Row({ e, why, year, ry, showPrs, onOpen, onPdf, review }: { e: EstimateRow; why: string[]; year: number; ry: number | null; showPrs?: boolean; onOpen: () => void; onPdf: () => void;
+  /** The tenant's review status (`estimateReview.ts`), when it has anything flagged. */
+  review?: { errors: boolean; signed: boolean; n: number } | null }) {
   const split = (x: EstimateRow["next"] | null) => x ? (["cam", "ins", "ret"] as const).filter((p) => Math.abs(x[p]) >= 0.5)
     .map((p) => ({ label: LABEL[p], value: money0(x[p]) })) : [];
   const atRecon = (["cam", "ins", "ret"] as const).filter((p) => e.annual?.[p]);
@@ -267,6 +305,11 @@ function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why
         <div style={{ fontWeight: 600 }}>{e.tenant || "Spec tenant"}{e.overridden && <span style={{ color: "var(--brand)", fontWeight: 700, fontSize: "var(--fs-12)" }}> · set by hand</span>}</div>
         <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code style={SUITE}>{e.unitRef}</code>{e.assumed ? " · assumed lease" : !e.now ? " · new" : ""}</div>
         {(() => { const st = reconStanding(e, ry); return st ? <div style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: st.kind === "missing" ? "var(--c-b42318)" : "var(--c-b54708)" }}>{st.label}</div> : null; })()}
+        {review && (
+          <div style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: review.signed ? "var(--c-067647)" : review.errors ? "var(--c-b42318)" : "var(--c-b54708)" }}>
+            {review.signed ? "Signed off" : review.errors ? "Check failed — review" : `To review (${review.n})`}
+          </div>
+        )}
       </td>
       {showPrs && PARTS.map((p) => <td key={p} style={td} onClick={(ev) => ev.stopPropagation()}><PrsCell e={e} part={p} /></td>)}
       {ry != null && <td style={{ ...td, color: "var(--muted)" }}>{e.recon && e.recon.total >= 0.5
@@ -501,6 +544,18 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
                   </tr>
                 );
               })}
+              {/* The total, under a 2px rule — a typed-over figure counts as typed. */}
+              {shownParts.length > 1 && (() => {
+                const typedTotal = shownParts.reduce((a, p) => a + (canOverride ? Number((vals[p] || "0").replace(/[$,\s]/g, "")) || 0 : e.next[p]), 0);
+                return (
+                  <tr style={{ fontWeight: 800 }}>
+                    <td style={{ ...td, textAlign: "left", fontSize: 15, borderTop: DIVIDE }}>Total</td>
+                    {ry != null && <td style={{ ...td, fontSize: 15, borderTop: DIVIDE }}>{e.recon ? money0(e.recon.total) : "–"}</td>}
+                    <td style={{ ...td, fontSize: 15, borderTop: DIVIDE }}>{money0(e.now?.total ?? 0)}</td>
+                    <td style={{ ...td, fontSize: 15, borderTop: DIVIDE, paddingRight: canOverride ? 28 : undefined }}>{money0(typedTotal)}</td>
+                  </tr>
+                );
+              })()}
             </tbody>
           </table>
 

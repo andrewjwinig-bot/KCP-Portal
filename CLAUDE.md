@@ -4710,6 +4710,47 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     `EstimatesByTenantCard.tsx`). The 2027 estimate is ALWAYS the tenant's
     share of the 2027 budget; the 2025 actual is only the yardstick (owner:
     "wouldnt the 2027 estimate be built in 2027 budgets???").
+    **THE ESTIMATES ARE CHECKED THREE WAYS BEFORE THEY GO TO SKYLINE**
+    (owner, 12/8/26: "i just cant stress how critical this is and how we need
+    it to be right"; `estimateReview.ts`, pure, pinned end to end by
+    `estimateReview.test.ts` on the REAL engine — a clean tenant raises no
+    error, each planted mistake is caught by name and figure). (1) **An
+    independent recompute** (`recomputeTenant`): retail CAM = Σ billed lines ×
+    PRS + admin % × PRS × (pool less admin-excluded lines), each line's budget
+    checked against the DRAFT's own figure for its GL account
+    (`draftAccountBudget`), insurance against the draft's Property / Liability
+    bucket, RET = pool × share less discount, the recon's SF against the rent
+    roll's; office = Σ max(0, budget − base) per line (or the total for a
+    total-stop lease) × share, RET = (budget − base) × share (the engine now
+    carries `check` on the office method for it); a tenant held at today's
+    billing must equal today's. Off by more than $5/mo = an ERROR naming both
+    figures. A recon RET due that is not pool × share is a REVIEW item ("check
+    the 2025 recon"), not an error — the estimate follows the recon. (2) **The
+    exceptions** (`tenantReview`): jump 15% & $100+, not on / new since the
+    recon, set by hand, to $0, a line from the recon × ratio (no budget line
+    matched), a lease-stipulated share, a CAM cap. (3) **The tie-out**
+    (`estimateTie`): per category, the budget's recovery line(s) = Σ estimate
+    × months billed + lease-ups (never imported) + collected at reconciliation
+    + rounding to $5 + UNEXPLAINED (≤ $25/yr ties). **THE GATE** (`gateOf`):
+    the card's Skyline import and the CAM / RET Estimates page's MASTER import
+    (the whole file — `keptGate`, joined on GET) are DISABLED (`disabled` on a
+    `DownloadMenu` item, which shows why) until every flagged tenant is signed
+    off and the tie-out ties (or its gap is accepted with a reason). Sign-offs
+    (`estimateSignoffStore.ts`, one doc per sign-off under
+    `budget-estimate-signoffs/<year>-<CODE>/`, `POST
+    /api/financials/budgets/estimate-signoffs`, Drew / Alison / admin) record
+    who / when / note against a FINGERPRINT of the figures (`fingerprint`) — a
+    budget change reopens it ("signed off on earlier figures"). A failed check
+    or a tie gap needs a reason to sign. The card's **Review** panel
+    (`EstimateReviewPanel.tsx`) lists them; each row says "Check failed" / "To
+    review (n)" / "Signed off". A locked (imported) property is not gated.
+    **7010 NAMES ITS SNOW** (owner: "surprised to see the addition of snow
+    isnt one of the call outs"): a mixed centre is estimated on the pool's
+    change, so its CAM was one row; `mixedSnow` (the snow in the retail pool,
+    eased + full) rides on each retail tenant's `basis.cam.snow` and the
+    breakdown splits CAM into **Snow Removal** (share × snow × (1 + admin)) and
+    **All other CAM**, adding to the same total. The window's CAM / INS / RET
+    table has a **Total** row.
     **THE STAFF WHY ADDS UP TO THE CHANGE** (audit 12/8/26; owner: "please be
     clear and specific im catching too many errors and ambiguities"; pinned by
     `estimateWhy.tieout.test.ts`). Every bullet carrying a figure is a SIGNED

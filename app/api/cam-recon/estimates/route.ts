@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { buildBudgetDraft } from "@/lib/financials/budgets/draft";
 import { budgetBooks } from "@/lib/financials/budgets/books";
 import { getLineNotes } from "@/lib/financials/budgets/lineNoteStore";
-import { getKeptEstimates, keepEstimates, lockImported, markExported, setLocked } from "@/lib/financials/budgets/keptEstimates";
+import { getKeptEstimates, keepEstimates, keptGate, lockImported, markExported, setLocked, type KeptProperty } from "@/lib/financials/budgets/keptEstimates";
+import { getSignoffs } from "@/lib/financials/budgets/estimateSignoffStore";
 import { listJSON } from "@/lib/storage";
 import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
 import type { RentRollData } from "@/lib/rentroll/parseRentRollExcel";
@@ -54,9 +55,12 @@ export async function GET(req: Request) {
   // Imported into Skyline? The budget-year rent roll says so — lock it.
   const waiting = Object.values(kept).some((r) => r.exported && !r.locked);
   if (waiting) Object.assign(kept, await lockImported(year, kept, await budgetYearRolls(year)).catch(() => ({})));
+  // The review gate (`estimateReview.ts`): each property's flagged tenants and
+  // tie-out against its sign-offs — the master import is held while any is open.
+  const withGate = async (k: KeptProperty | null) => (k ? { ...k, gate: keptGate(k, await getSignoffs(year, k.code).catch(() => ({}))) } : null);
   return NextResponse.json({
     year,
-    properties: properties().map((p) => ({ ...p, kept: (kept as Record<string, unknown>)[p.code.toUpperCase()] ?? null })),
+    properties: await Promise.all(properties().map(async (p) => ({ ...p, kept: await withGate((kept as Record<string, KeptProperty>)[p.code.toUpperCase()] ?? null) }))),
   });
 }
 
@@ -79,5 +83,5 @@ export async function POST(req: Request) {
   if (!draft) return NextResponse.json({ error: `No ${year - 1} figures to build ${code}'s ${year} budget from.` }, { status: 404 });
   const notes = await getLineNotes(year, draft.propertyCode).catch(() => ({}));
   const kept = await keepEstimates(draft, notes);
-  return NextResponse.json({ kept });
+  return NextResponse.json({ kept: kept ? { ...kept, gate: keptGate(kept, await getSignoffs(year, kept.code).catch(() => ({}))) } : null });
 }

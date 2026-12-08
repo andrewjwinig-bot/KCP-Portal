@@ -283,7 +283,10 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
     // "just help spread the message so we dont need to redo it every time a
     // tenant asks").
     if (d.notInToday) {
-      const line = m?.kind === "retail" ? m.basis?.cam?.lines?.find((l) => l.label === d.label) : undefined;
+      // A line-by-line tenant's snow line, or a mixed centre's pool snow (7010).
+      const pooled = m?.kind === "retail" ? m.basis?.cam?.snow : undefined;
+      const line = (m?.kind === "retail" ? m.basis?.cam?.lines?.find((l) => l.label === d.label) : undefined)
+        ?? (pooled ? { from: pooled.avg ? "snow-avg" : "account", budget: pooled.budget, ...(pooled.full > pooled.budget + 0.5 ? { fullBudget: pooled.full } : {}) } : undefined);
       const avg = line?.from === "snow-avg";
       const eased = line?.fullBudget != null;
       // Eased in (`snowEstimateShare`): "now included at half the 3-year
