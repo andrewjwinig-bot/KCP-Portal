@@ -257,10 +257,76 @@ export function scoreOf(it: FlagItem): number {
   return dollars * CONFIDENCE[it.kind] * (it.tier === "fix" ? 1.5 : 1);
 }
 export function worthYourTime(items: FlagItem[], n = WORTH_YOUR_TIME): FlagItem[] {
+  // One problem, one slot: a line wrong every month is ONE issue, so it takes
+  // one of the ten, at its biggest month.
+  const seen = new Set<string>();
   return items
     .filter((it) => it.kind === "gl-tie" || it.amount >= 500)
     .sort((a, b) => scoreOf(b) - scoreOf(a))
+    .filter((it) => { const k = issueKey(it); if (seen.has(k)) return false; seen.add(k); return true; })
     .slice(0, n);
+}
+
+const issueKey = (it: FlagItem) => `${it.propertyKey}|${it.lineKey}|${it.kind}`;
+
+/** ONE ISSUE PER PROBLEM (owner, 12/2026: "its not practical to go through
+ *  1300 lines … just call out the most important stuff"). A tenant billed
+ *  wrong all year, or a tax entry never booked, is one thing to fix — not
+ *  twelve rows. Each issue carries its months, its dollars across them, and
+ *  the reason / to-do / note of its biggest month; issues rank by the sum of
+ *  their months' scores. */
+export type FlagIssue = {
+  key: string; tier: FlagTier; kind: FlagKind;
+  propertyKey: string; propertyCode: string; propertyName: string;
+  section: string; line: string;
+  months: number[]; monthsLabel: string;
+  amount: number; score: number;
+  why: string; todo: string; note: string | null; noteSource: "ai" | "user" | null;
+  items: FlagItem[];
+};
+const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export function monthsLabel(ms: number[]): string {
+  const s = [...new Set(ms)].sort((a, b) => a - b);
+  if (!s.length) return "";
+  if (s.length === 1) return MON3[s[0] - 1];
+  const runs: string[] = [];
+  for (let i = 0; i < s.length; i++) {
+    let j = i;
+    while (j + 1 < s.length && s[j + 1] === s[j] + 1) j++;
+    runs.push(j - i >= 2 ? `${MON3[s[i] - 1]}–${MON3[s[j] - 1]}` : s.slice(i, j + 1).map((m) => MON3[m - 1]).join(", "));
+    i = j;
+  }
+  return runs.join(", ");
+}
+export function groupIssues(items: FlagItem[]): FlagIssue[] {
+  const by = new Map<string, FlagItem[]>();
+  for (const it of items) {
+    const k = issueKey(it);
+    const list = by.get(k);
+    if (list) list.push(it); else by.set(k, [it]);
+  }
+  const out: FlagIssue[] = [];
+  for (const [key, list] of by) {
+    const lead = [...list].sort((a, b) => scoreOf(b) - scoreOf(a))[0];
+    const noted = list.filter((x) => x.note).sort((a, b) => (b.period ?? 0) - (a.period ?? 0))[0];
+    const months = list.map((x) => x.period).filter((m): m is number => m != null);
+    out.push({
+      key, tier: list.some((x) => x.tier === "fix") ? "fix" : "look", kind: lead.kind,
+      propertyKey: lead.propertyKey, propertyCode: lead.propertyCode, propertyName: lead.propertyName,
+      section: lead.section, line: lead.line,
+      months: [...new Set(months)].sort((a, b) => a - b), monthsLabel: monthsLabel(months),
+      amount: list.reduce((a, x) => a + Math.abs(x.amount || 0), 0),
+      score: list.reduce((a, x) => a + scoreOf(x), 0),
+      why: lead.why, todo: lead.todo, note: noted?.note ?? null, noteSource: noted?.noteSource ?? null,
+      items: list,
+    });
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+/** The issues worth a person's time: a gl-tie, or $500+ across its months. */
+export const TOP_PRIORITIES = 25;
+export function topIssues(issues: FlagIssue[], n = TOP_PRIORITIES): FlagIssue[] {
+  return issues.filter((x) => x.kind === "gl-tie" || x.amount >= 500).slice(0, n);
 }
 
 export const TIER_LABEL: Record<FlagTier, string> = { fix: "To Fix", look: "To Look At" };

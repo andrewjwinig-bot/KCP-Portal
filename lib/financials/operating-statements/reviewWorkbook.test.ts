@@ -46,7 +46,7 @@ describe("the month's checklist", () => {
   beforeAll(async () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildReviewChecklistXlsx(data) as unknown as ArrayBuffer);
-    ws = wb.worksheets[0];
+    ws = wb.getWorksheet("Month Detail")!;
   });
 
   it("says how much there is to do before you open it", () => {
@@ -76,7 +76,7 @@ describe("the month's checklist", () => {
     noNote.properties[0].lines[0].months[0].note = null;
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildReviewChecklistXlsx(noNote) as unknown as ArrayBuffer);
-    expect(String(val(wb.worksheets[0], `F${FIRST + 1}`))).toContain("differs sharply");
+    expect(String(val(wb.getWorksheet("Month Detail")!, `F${FIRST + 1}`))).toContain("differs sharply");
   });
 
   it("gives every row a box to tick", () => {
@@ -107,7 +107,7 @@ describe("the month's checklist", () => {
     };
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildReviewChecklistXlsx(clean) as unknown as ArrayBuffer);
-    expect(String(val(wb.worksheets[0], "A6"))).toContain("Nothing to resolve");
+    expect(String(val(wb.getWorksheet("Month Detail")!, "A6"))).toContain("Nothing to resolve");
   });
 });
 
@@ -130,7 +130,7 @@ describe("a billing mismatch on the checklist", () => {
   const load = async (d: ReviewResult) => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await buildReviewChecklistXlsx(d) as unknown as ArrayBuffer);
-    return wb.worksheets[0];
+    return wb.getWorksheet("Month Detail")!;
   };
   const column = (ws: ExcelJS.Worksheet, col: string) =>
     Array.from({ length: 20 }, (_, i) => String(val(ws, `${col}${i + 1}`) ?? ""));

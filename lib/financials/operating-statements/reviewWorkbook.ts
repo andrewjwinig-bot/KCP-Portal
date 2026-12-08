@@ -25,6 +25,7 @@ import {
   sectionBar, COLOR, FMT, FONT_NAME, PRINT_WIDE,
 } from "@/lib/excel/theme";
 import type { ReviewResult, ReviewProperty } from "./review";
+import { flagItems, groupIssues, topIssues, KIND_LABEL, type FlagIssue } from "./flagTier";
 
 // TO FIX (known errors — `flagTier.ts`): MISSING, BILLING, ERROR (auto-explain
 // concluded a correction is needed), GL (the file doesn't tie to itself).
@@ -105,9 +106,82 @@ function itemsFor(p: ReviewProperty): Item[] {
   return items;
 }
 
+// ISSUES, NOT MONTHS (owner, 12/2026: "its not practical to go through 1300
+// lines … just call out the most important stuff"). The workbook opens on the
+// TOP PRIORITIES — the issues most worth the time, each once with its months
+// and dollars — then every issue once by property; the month-by-month list is
+// last, for reference.
+const ISSUE_HEAD = ["✓", "#", "Property", "Line", "Issue", "Months", "$ at stake", "Why", "What to do"];
+const ISSUE_WIDTHS = [4, 4, 26, 26, 15, 16, 13, 60, 46];
+
+function issueSheet(wb: ExcelJS.Workbook, name: string, title: string, meta: (string | null)[], issues: FlagIssue[], byProp: boolean) {
+  const ws = wb.addWorksheet(name, { pageSetup: { ...PRINT_WIDE } });
+  ws.columns = ISSUE_WIDTHS.map((width) => ({ width }));
+  const headerRow = titleBlock(ws, { entity: "Korman Commercial Properties", document: title, meta, width: ISSUE_HEAD.length });
+  headerBand(ws, headerRow, ISSUE_HEAD);
+  let r = headerRow + 1;
+  const put = (row: ExcelJS.Row, c: number, v: ExcelJS.CellValue, fmt?: string, font?: Partial<ExcelJS.Font>) => {
+    const cell = row.getCell(c);
+    cell.value = v;
+    cell.font = { name: FONT_NAME, size: 10, color: { argb: COLOR.text }, ...font };
+    if (fmt) { cell.numFmt = fmt; cell.alignment = { horizontal: "right", vertical: "top" }; }
+    else cell.alignment = { wrapText: true, vertical: "top" };
+    return cell;
+  };
+  const groups = byProp
+    ? [...issues.reduce((m, x) => m.set(x.propertyKey, [...(m.get(x.propertyKey) ?? []), x]), new Map<string, FlagIssue[]>()).values()]
+        .sort((a, b) => a[0].propertyCode.localeCompare(b[0].propertyCode))
+    : [issues];
+  let n = 0;
+  for (const g of groups) {
+    if (byProp) {
+      const fix = g.filter((x) => x.tier === "fix").length;
+      sectionBar(ws, r, `${g[0].propertyCode} — ${g[0].propertyName}   ·   ${g.length} issue${g.length === 1 ? "" : "s"}${fix ? `, ${fix} to fix` : ""}`, ISSUE_HEAD.length);
+      r++;
+    }
+    for (const x of g) {
+      const row = ws.getRow(r);
+      const box = row.getCell(1);
+      box.border = { top: { style: "thin", color: { argb: COLOR.border } }, left: { style: "thin", color: { argb: COLOR.border } }, bottom: { style: "thin", color: { argb: COLOR.border } }, right: { style: "thin", color: { argb: COLOR.border } } };
+      put(row, 2, ++n);
+      put(row, 3, `${x.propertyCode} · ${x.propertyName}`);
+      put(row, 4, x.line, undefined, { bold: true });
+      put(row, 5, KIND_LABEL[x.kind], undefined, { bold: true, color: { argb: x.tier === "fix" ? COLOR.negative : COLOR.warn } });
+      put(row, 6, x.months.length > 1 ? `${x.monthsLabel} (${x.months.length} mo)` : x.monthsLabel);
+      put(row, 7, x.kind === "gl-tie" ? null : Math.round(x.amount), FMT.money);
+      put(row, 8, x.note && x.items.length === 1 ? `${x.why} — ${x.note}` : x.why);
+      put(row, 9, x.todo);
+      r++;
+    }
+    if (byProp) r++;
+  }
+  if (!issues.length) {
+    const cell = ws.getCell(headerRow + 1, 1);
+    cell.value = "Nothing to resolve.";
+    cell.font = { name: FONT_NAME, size: 11, italic: true, color: { argb: COLOR.positive } };
+  }
+  freezeAbove(ws, headerRow);
+  repeatHeader(ws, headerRow);
+  return { ws, end: r };
+}
+
 export async function buildReviewChecklistXlsx(data: ReviewResult): Promise<Buffer> {
   const wb = newWorkbook();
-  const ws = wb.addWorksheet("Checklist", { pageSetup: { ...PRINT_WIDE } });
+  const issues = groupIssues(flagItems(data));
+  const top = topIssues(issues);
+  const fix = issues.filter((x) => x.tier === "fix").length;
+  const prepared = `Prepared ${new Date(data.generatedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`;
+  const t = issueSheet(wb, "Top Priorities", `Operating Statements — top priorities · ${data.year}`, [
+    `The ${top.length} issue${top.length === 1 ? "" : "s"} most worth the time — dollars at stake × how sure the finding is`,
+    `${issues.length} issues in all on the next tab`, prepared,
+  ], top, false);
+  footNote(t.ws, t.end + 1,
+    "Each issue is listed once, with every month it affects and the dollars across them. Known errors (red) weigh more than things that only look off (amber). " +
+    "Dismissing an item on the statement or in Flags to Investigate drops it from the next list.", ISSUE_HEAD.length, 24);
+  issueSheet(wb, "All Issues", `Operating Statements — every issue · ${data.year}`, [
+    `${issues.length} issue${issues.length === 1 ? "" : "s"}`, `${fix} to fix · ${issues.length - fix} to look at`, prepared,
+  ], issues, true);
+  const ws = wb.addWorksheet("Month Detail", { pageSetup: { ...PRINT_WIDE } });
   ws.columns = WIDTHS.map((width) => ({ width }));
 
   const withItems = data.properties

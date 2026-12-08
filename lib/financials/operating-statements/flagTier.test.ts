@@ -126,3 +126,29 @@ describe("a pattern across months is one item", () => {
     expect(items[0].why).toMatch(/3 months \(Jan–Mar\), \$2,550 in all\.$/);
   });
 });
+
+import { groupIssues, topIssues, monthsLabel } from "./flagTier";
+describe("one issue per problem, not one row per month (owner, 12/2026)", () => {
+  const billingMonth = (period: number) => month({ period, monthLabel: ["", "January", "February", "March", "April"][period], billing: "Suite 101 not billed $500", flags: ["Suite 101 not billed $500"], variance: 500, tier: "fix" });
+  const r = result([prop({
+    lines: [
+      { lineKey: "Rev::Rental income", section: "Rev", line: "Rental income", months: [1, 2, 3, 4].map(billingMonth) },
+      { lineKey: "Exp::Electric", section: "Exp", line: "Electric", months: [month({ period: 2, flags: ["Jumped"], variance: -9_000 })] },
+    ],
+  })]);
+  const issues = groupIssues(flagItems(r));
+  it("a tenant billed wrong four months is ONE issue, its months and dollars added", () => {
+    const b = issues.find((x) => x.kind === "billing")!;
+    expect(issues.filter((x) => x.kind === "billing")).toHaveLength(1);
+    expect(b.months).toEqual([1, 2, 3, 4]);
+    expect(b.monthsLabel).toBe("Jan–Apr");
+    expect(b.amount).toBe(2_000);
+  });
+  it("ranks the certain error above a bigger trend, and keeps only issues worth the time", () => {
+    expect(issues[0].kind).toBe("billing");
+    expect(topIssues(issues, 1)).toHaveLength(1);
+  });
+  it("months read as runs", () => {
+    expect(monthsLabel([1, 2, 3, 5, 7, 8])).toBe("Jan–Mar, May, Jul, Aug");
+  });
+});
