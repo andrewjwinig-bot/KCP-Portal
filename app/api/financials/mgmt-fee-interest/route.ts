@@ -10,6 +10,18 @@ import { applyCredits, INTEREST_ACCOUNTS, type InterestCredit } from "@/lib/fina
 import { getDoc, loadView, saveDoc } from "@/lib/financials/mgmtFeeInterest/load";
 import { creditsFromFile } from "@/lib/financials/mgmtFeeInterest/readFiles";
 import { buildXlsx } from "@/lib/financials/mgmtFeeInterest/export";
+import { syncFeeCheckRequests } from "@/lib/financials/mgmtFeeInterest/checkRequestSync";
+import { titleCase } from "@/lib/email/portalEmail";
+import { USERS } from "@/lib/users";
+import { submitterFullName } from "@/lib/checkRequests/initials";
+
+/** The view plus the year's fee check requests — drafted once every month is
+ *  in (one per entity, to KORM1, 6610-8501, pending until someone sends it). */
+async function withChecks(view: Awaited<ReturnType<typeof loadView>>, actor: string | null) {
+  const by = actor ? submitterFullName(titleCase(USERS[actor as keyof typeof USERS]?.label ?? actor)) : null;
+  const checkRequests = await syncFeeCheckRequests(view, by).catch(() => []);
+  return { ...view, checkRequests };
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +42,7 @@ export async function GET(req: Request) {
         "Content-Disposition": `attachment; filename="${year} Mgmt Fees on Interest Income.xlsx"`,
       } });
     }
-    return NextResponse.json(view);
+    return NextResponse.json(await withChecks(view, await actingAsUser().catch(() => null)));
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 503 });
   }
@@ -62,7 +74,7 @@ export async function POST(req: Request) {
     const { doc, applied } = applyCredits(await getDoc(year), inYear);
     const at = new Date().toISOString();
     await saveDoc({ ...doc, updatedAt: at, updatedBy: me, lastImport: { at, by: me, files: files.map((f) => f.name), credits: inYear.length } });
-    return NextResponse.json({ ok: true, applied, credits: inYear, report, view: await loadView(year) });
+    return NextResponse.json({ ok: true, applied, credits: inYear, report, view: await withChecks(await loadView(year), me) });
   }
 
   const body = await req.json().catch(() => ({}));
@@ -86,5 +98,5 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Nothing to save." }, { status: 400 });
   }
   await saveDoc({ ...doc, updatedAt: new Date().toISOString(), updatedBy: me });
-  return NextResponse.json({ ok: true, view: await loadView(year) });
+  return NextResponse.json({ ok: true, view: await withChecks(await loadView(year), me) });
 }

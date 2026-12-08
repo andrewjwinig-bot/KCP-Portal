@@ -15,7 +15,8 @@ const sep = (amount: number) => { const m: (number | null)[] = new Array(12).fil
  *  typed months (anything typed on the same key wins). Keyed `<year>-<code>`.
  *  9000 Butler & Main's FLOOD policy (owner, 11/2026): policy 0006262172, new
  *  business 9/15/2026 at $3,757.00 (receipt 188060) — the 2027 renewal in
- *  September at +3%, on the Insurance line's Other bucket. */
+ *  September at +3%, on the Insurance line's Other bucket — with the EXCESS
+ *  flood policy DNF002326 ($2,771.78, 9/9/2026), also +3% in September. */
 export const SEEDED_LINE_OVERRIDES: Record<string, LineOverrides> = {
   "2027-9000": {
     // Parking lot (owner: "somewhere between 1100 and 9510 sized … closer to
@@ -32,7 +33,11 @@ export const SEEDED_LINE_OVERRIDES: Record<string, LineOverrides> = {
     // on 8 of 13 leases ending 12/31/2027 — near 1100's $6,939 and 7300's $8,549.
     "Non-Reimbursable Expenses::Legal & Accounting": { months: new Array(12).fill(500), by: "Estimate · first full-year return + 2027 lease renewals (1100 $6,939 · 7300 $8,549)" },
     // Liability and property come from the bound 26-27 renewal (insuranceRenewal.ts).
-    "Reimbursable Expenses::Insurance#Other": { months: sep(Math.round(3757 * 1.03)), by: "Flood policy 0006262172 · $3,757 paid 9/15/2026, +3% at renewal" },
+    // Flood is TWO policies, both renewing in September: the primary
+    // (0006262172, $3,757 from 9/15/2026) and the EXCESS flood (Lloyd's
+    // DNF002326 via Howden, 9/9/2026–9/9/2027, $2,771.78 incl. surplus lines
+    // tax and fees — invoice 13581). Each +3% at renewal.
+    "Reimbursable Expenses::Insurance#Other": { months: sep(Math.round(3757 * 1.03) + Math.round(2771.78 * 1.03)), by: "Flood · primary 0006262172 $3,757 + excess DNF002326 $2,772 (9/2026), each +3% at renewal" },
   },
 };
 
