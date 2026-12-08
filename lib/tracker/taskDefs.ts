@@ -827,10 +827,12 @@ export const TASK_DEFS: TaskDef[] = [
     instructions: {
       intro: "LIK's management fee on the year's interest in the seven Liberty Bank accounts. Do it once December's statements are out (interest is credited the 3rd–5th).",
       steps: [
-        { title: "Run the Credit Interest report", items: [
-          "Liberty Bank online banking → Reports → Credit Interest",
-          "Every account, January 1 through the December credit",
-          "Save it as a PDF (or export it to Excel)",
+        { title: "Export the interest credits from Liberty", items: [
+          "Liberty Bank online banking → Export",
+          "Accounts: tick the seven — x7216, x7448, x6888, x9436, x8086, x8177, x8276 (leave x4756 Revere Partnership and x0598 Grays Ferry off)",
+          "Transaction Type: Deposit · Description: Credit Interest",
+          "Date: Custom Range, 01/01 of the year through today (after the December credit)",
+          "Download As: CSV — one file covers every account",
         ] },
         { title: "Import it", items: [
           "Open Mgmt Fees on Interest → Import Credit Interest Report",
@@ -838,7 +840,7 @@ export const TASK_DEFS: TaskDef[] = [
           "Check U&O income against GL 9190-8501 (it reads the GL; type over it if needed)",
         ] },
         { title: "Send it", items: [
-          "Export → Excel and give Drew the Due LIK total (payable to KORM1)",
+          "Once all twelve months are in, the page drafts one check request per entity to LIK (KORM1, 6610-8501) — open each from the banner, check it, and Send to AvidXchange",
         ] },
       ],
     },

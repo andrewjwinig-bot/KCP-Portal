@@ -102,7 +102,7 @@ export default function MgmtFeeInterestPage() {
   return (
     <main style={{ maxWidth: "none", width: "100%" }}>
       <PageHeader title="Mgmt Fees on Interest"
-        info={<>LIK&apos;s management fee on the year&apos;s interest income in the Liberty Bank accounts — 6% (4% on NI LLC&apos;s security deposits), on the interest plus each property&apos;s U&amp;O income (GL 9190-8501). LIK&apos;s own accounts carry no fee. Each December, once the December statements are out: Liberty online banking → Reports → <b>Credit Interest</b>, for every account, January through December; save it as a PDF (or export it) and import it here.</>}
+        info={<>LIK&apos;s management fee on the year&apos;s interest income in the Liberty Bank accounts — 6% (4% on NI LLC&apos;s security deposits), on the interest plus each property&apos;s U&amp;O income (GL 9190-8501). LIK&apos;s own accounts carry no fee. Each December, after the December credit: Liberty online banking → <b>Export</b> — tick the seven accounts on this page, Transaction Type <b>Deposit</b>, Description <b>Credit Interest</b>, Custom Range 01/01 through today, Download As <b>CSV</b> — and import the one file here.</>}
         pickers={<HeaderSelect value={String(year)} onChange={(v) => setYear(Number(v))} displayLabel={String(year)} ariaLabel="Year">
           {years.map((y) => <option key={y} value={y}>{y}</option>)}
         </HeaderSelect>}
