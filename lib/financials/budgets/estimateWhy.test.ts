@@ -123,8 +123,8 @@ describe("today's estimate below the recon year's actual is said first", async (
   const e = { unitRef: "7010-12375", overridden: false, now: { cam: 1467, ins: 0, ret: 495, total: 1962 },
     recon: { cam: 1794, ins: 0, ret: 517, total: 2311 }, next: { cam: 1705, ins: 0, ret: 575, total: 2280 }, change: 318, why: [] } as never;
   it("names the gap in dollars for staff, without figures for the tenant", () => {
-    expect(catchUpNote(e, 2025)).toBe("The 2026 estimate is $349 a month below what 2025 actually cost — 2027 starts from the actual.");
-    expect(catchUpNote(e, 2025, { tenant: true })).toBe("Your 2026 estimate was below your actual 2025 costs, so 2027 is set from what 2025 actually cost.");
+    expect(catchUpNote(e, 2025)).toBe("The 2026 estimate is $349 a month below what 2025 actually cost. 2027 is built on the 2025 actual, not the 2026 estimate — so most of the increase is that gap.");
+    expect(catchUpNote(e, 2025, { tenant: true })).toBe("Your 2026 estimate was below your actual 2025 costs. 2027 is based on what 2025 actually cost, not on the 2026 estimate.");
   });
   it("stays quiet when the gap is not most of the change", () => {
     expect(catchUpNote({ ...(e as object), recon: { cam: 1467, ins: 0, ret: 515, total: 1982 } } as never, 2025)).toBeNull();

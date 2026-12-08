@@ -164,8 +164,12 @@ export function catchUpNote(e: EstimateRow, ry: number | null, opts?: { tenant?:
   if (Math.abs(gap) < 25 || Math.sign(gap) !== Math.sign(e.change) || Math.abs(gap) < Math.abs(e.change) / 2) return null;
   const usd = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
   const dir = gap > 0 ? "below" : "above";
-  if (opts?.tenant) return `Your ${ry + 1} estimate was ${dir} your actual ${ry} costs, so ${ry + 2} is set from what ${ry} actually cost.`;
-  return `The ${ry + 1} estimate is ${usd(gap)} a month ${dir} what ${ry} actually cost — ${ry + 2} starts from the actual.`;
+  // Owner: "what do you mean … 2027 starts from the actual?" — say it plainly:
+  // the new estimate is built on the recon year's ACTUAL cost, not on this
+  // year's estimate, so the gap between the two shows up as the change.
+  const move = e.change >= 0 ? "increase" : "decrease";
+  if (opts?.tenant) return `Your ${ry + 1} estimate was ${dir} your actual ${ry} costs. ${ry + 2} is based on what ${ry} actually cost, not on the ${ry + 1} estimate.`;
+  return `The ${ry + 1} estimate is ${usd(gap)} a month ${dir} what ${ry} actually cost. ${ry + 2} is built on the ${ry} actual, not the ${ry + 1} estimate — so most of the ${move} is that gap.`;
 }
 
 /** A why sentence marks each expense name as **Name** so the page can draw

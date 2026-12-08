@@ -67,6 +67,12 @@ export type RentRow = {
   /** A rent SET on a unit no rent-roll suite carries (a recovery-only recon
    *  tenant) — rent only; its recoveries keep the recon's tenancy. */
   rentOnly?: boolean;
+  /** A leasing call that BACKED the lease out (`kind: "stop"`) — its months
+   *  and who made it, so a $0 row can say so instead of being guessed at. */
+  stopped?: { from: number; to: number; by?: string; at?: string; notes?: string };
+  /** The rent roll's Lease To (MM/DD/YYYY), so a row with no rent can say
+   *  whether the lease ended or the schedule simply carries none. */
+  leaseTo?: string | null;
   /** What the suite is billed a month TODAY for recoveries, off the rent
    *  roll's Operating Expense / Other Expense / Real Estate Tax columns —
    *  the current estimate the budget's figure is compared with. In
@@ -293,7 +299,7 @@ export async function projectLeaseRevenue(
       }
 
       inPlaceUnits++;
-      const row: RentRow = { unitRef: ref, tenant, sqft: r0(sqft), months: scheduled.slice(), assumed: no(), status: "contracted", billing: billingOf(u) };
+      const row: RentRow = { unitRef: ref, tenant, sqft: r0(sqft), months: scheduled.slice(), assumed: no(), status: "contracted", billing: billingOf(u), leaseTo: u?.leaseTo ?? null };
       rows.push(row);
       for (let m = 0; m < 12; m++) rentalMonthly[m] += scheduled[m];
       if (nCovered === 12) continue; // contracted all year — nothing to decide
@@ -360,7 +366,7 @@ export async function projectLeaseRevenue(
       // has no schedule to say otherwise), which is also an assumption.
       const assumedFrom = expMonth >= 1 && expMonth <= 12 ? expMonth + 1 : expMonth === 0 ? 1 : 13;
       rows.push({
-        billing: billingOf(u),
+        billing: billingOf(u), leaseTo: u.leaseTo ?? null,
         unitRef: u.unitRef, tenant: u.occupantName, sqft: r0(u.sqft || 0), months: months.slice(),
         assumed: months.map((v, m) => m + 1 >= assumedFrom && Math.abs(v) > 0.005),
         status: expMonth === 13 ? "contracted" : expMonth === 0 ? "holdover" : "expiring",
@@ -394,6 +400,7 @@ export async function projectLeaseRevenue(
       const from = Math.min(12, Math.max(1, a.startMonth ?? 1));
       const to = Math.min(12, Math.max(from, a.endMonth ?? 12));
       for (let m = from - 1; m < to; m++) { r.months[m] = 0; r.assumed[m] = false; }
+      r.stopped = { from, to, by: a.updatedBy, at: a.updatedAt, notes: a.notes };
       assumptionsApplied++;
     }
     if (a?.kind === "rent") {

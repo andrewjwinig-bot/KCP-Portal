@@ -278,7 +278,26 @@ function reasonCore(r: TenantRevenueRow, now: Estimates | null, recon: Estimates
     if (m?.kind === "new") return m.assumption === "nnn" ? "Newer lease, on no reconciliation — pro-rata share, NNN" : "Newer lease — base year is the budget year";
     return "Not billed today — first estimate";
   }
-  if (next.total === 0) return r.status === "expiring" ? "Lease ends before the year — nothing billed" : "Backed out of the budget — nothing billed";
+  // Nothing budgeted: say WHICH case it is (owner: "why are they backed out?
+  // did someone manually back them out?" — every $0 row used to read "Backed
+  // out", whatever the cause). Only a real back-out call says so, with who.
+  if (next.total === 0) {
+    if (r.stopped) {
+      const who = r.stopped.by ? ` by ${r.stopped.by.charAt(0).toUpperCase()}${r.stopped.by.slice(1).toLowerCase()}` : "";
+      return `Backed out of the budget${who}${r.stopped.notes ? ` — ${r.stopped.notes}` : ""} — nothing billed`;
+    }
+    // Recoveries follow rent's months, so a suite with no rent all year
+    // bills none — say why it has no rent.
+    const to = /^(\d{1,2})\/\d{1,2}\/(\d{4})/.exec(r.leaseTo ?? "");
+    const ends = to ? `${to[1].padStart(2, "0")}/${to[2]}` : null;
+    const ended = to && reconYear != null && Number(to[2]) <= reconYear + 1;
+    if (r.status === "holdover" || r.status === "expiring") {
+      if (ended) return `Lease ended ${ends}, no renewal call made — no rent, so no recoveries budgeted. Make the leasing call on Revenue by Tenant.`;
+      if (ends) return `No ${reconYear != null ? reconYear + 2 : "budget-year"} rent on the rent schedule, though the lease runs to ${ends} — check the schedule import (no rent, so no recoveries).`;
+      return "No rent on the rent schedule and no leasing call — no recoveries budgeted. Make the leasing call on Revenue by Tenant.";
+    }
+    return "No rent budgeted for the year — so no recoveries";
+  }
   if (m?.kind === "new" && m.assumption === "held") return "Not on a reconciliation — held at what it is billed today, no new charges";
   if (!recon) return "No reconciliation to compare against";
   const catchUp = recon.total - now.total, budget = next.total - recon.total;
