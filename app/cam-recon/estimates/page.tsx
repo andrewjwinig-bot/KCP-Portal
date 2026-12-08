@@ -195,10 +195,7 @@ export default function CamEstimatesPage() {
 
       {!updating && held.length > 0 && (
         <StatusBanner tone="warning" title={`${held.length} propert${held.length === 1 ? "y" : "ies"} not signed off yet`}>
-          {held.map((p) => p.code).join(" · ")}. Sign off on each budget&rsquo;s CAM Estimates card to release the master import.
-          {held.some((p) => p.kept!.gate!.text.includes("changed")) && (
-            <> Budget changed since sign-off: {held.filter((p) => p.kept!.gate!.text.includes("changed")).map((p) => p.code).join(" · ")}.</>
-          )}
+          {held.map((p) => p.code).join(" · ")}
         </StatusBanner>
       )}
 
