@@ -195,7 +195,7 @@ function catchUpOf(e: EstimateRow, ry: number | null): { gap: number; exNew: str
   if (ry == null || e.overridden || !e.recon || !e.now || e.now.total < 0.5) return null;
   const whole = expenseDrivers(e.method, e.why).filter((d) => d.notInToday && d.catchUp);
   const gap = e.recon.total - e.now.total - whole.reduce((a, d) => a + (d.catchUp ?? 0), 0);
-  return { gap, exNew: whole.length ? whole.map((d) => d.label.toLowerCase()).join(" and ") : null };
+  return { gap, exNew: whole.length ? whole.map((d) => d.label.replace(/^Snow Removal\b/i, "Snow").toLowerCase()).join(" and ") : null };
 }
 
 /** A why sentence marks each expense name as **Name** so the page can draw
@@ -299,7 +299,9 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
       // '27, half the 3-yr avg" — the +$ in brackets is already its whole share.
       const share = line ? snowShareText(lineSnowShare(line)).replace("the 3-year average", "the 3-yr avg") : "";
       const how = eased ? `, ${avg ? share : share.replace("the 3-yr avg", "its budget")}` : avg ? ", 3-yr avg" : "";
-      return `**${name}** (${mo(d.monthly)}) — new in ${ry != null ? yy(ry + 2) : "the budget year"}${how}${tail}.`;
+      // "Snow" for short (owner, 12/2026); the tenant's PDF reads it back as
+      // "Snow Removal" (`tenantWhy`).
+      return `**${name.replace(/^Snow Removal\b/i, "Snow")}** (${mo(d.monthly)}) — new in ${ry != null ? yy(ry + 2) : "the budget year"}${how}${tail}.`;
     }
     // Dollars only, every line alike (owner: "either show all 'up XX%' or
     // none") — the dollars are what the tenant pays; a line's own % move is
