@@ -4748,12 +4748,14 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     `estimateWhy.tieout.test.ts`). Each bullet is a named line with its
     dollars and what it is measured against: a line today's estimate does not
     carry at all (retail snow, a new capital project) is its "full share";
-    every other line is "vs '25" (Real Estate Taxes reads **RET** and
-    Insurance **INS** on the staff screen — owner — and back in full on the
+    every other line is "vs '25" (Real Estate Taxes reads **RET**,
+    Insurance **INS** and Maintenance **Maint.** on the staff screen — owner — and back in full on the
     tenant's PDF via `tenantWhy`); a charge settled at reconciliation reads
     "Settled at recon — $39,299/yr". There is NO "Catch-up" bullet and NO "All
     other lines & rounding" remainder — the window's 2025 / 2026 / 2027 tiles
-    show the gap. The lines run BIGGEST DOLLAR IMPACT FIRST (owner, 12/2026),
+    show the gap. A note left on a bucket / item row reads as its size and the
+    note — "Parking Lot Maint. (+$377/mo vs '25) — $25,000 for new parking lot
+    expansion" (the tenant's PDF drops the figure: "budgeted for …"). The lines run BIGGEST DOLLAR IMPACT FIRST (owner, 12/2026),
     snow and a new capital project included by size. The tenant's PDF still gets the no-figures catch-up sentence
     when it is most of the change ($25+/mo, same direction, half or more). Same audit:
     office snow is never CLAIMED "left out of the '26 estimate" (it was a
