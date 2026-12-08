@@ -3462,6 +3462,19 @@ time — and the team does not have time to open the GL over $80.
   AND half the line or more against the same month last year
   (`EXTREME_YOY_DOLLARS` / `EXTREME_YOY_SHARE`). Callers pass the same month
   last year as the 8th argument.
+- **THE CHECKLIST LEADS WITH THE TOP PRIORITIES, ONE ROW PER ISSUE** (owner,
+  12/2026: "its not practical to go through 1300 lines … just call out the most
+  important stuff"; `groupIssues` / `topIssues` in `flagTier.ts`). A problem
+  repeated every month (a suite billed wrong all year, a tax entry never
+  booked) is ONE issue — its months ("Jan–Oct (10 mo)") and the dollars across
+  them. The workbook (`reviewWorkbook.ts`, downloaded and emailed) opens on
+  **Top Priorities** (the 25 issues most worth the time — summed dollars ×
+  confidence, known errors ×1.5), then **All Issues** (each once, by property),
+  then **Month Detail** (the old month-by-month list, for reference). Flags to
+  Investigate's Worth Your Time gives an issue one of its ten slots. **The kept
+  sweep carries `REVIEW_RULES_VERSION`** (`flagStore.ts`): a sweep kept under
+  older rules is never served — bump it whenever what gets flagged changes, or
+  the download keeps reading the old list.
 - **SOME LINES ARE LEFT TO FLUCTUATE — NO COMPARISON "?"** (owner, 12/2026,
   trimming the Items to Resolve checklist; `isVolatileLine` in `flagRules.ts`):
   Legal & Accounting (moves with leasing), utilities (Utilities, Electric,
