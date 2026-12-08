@@ -397,7 +397,7 @@ export const READ_ONLY_USERS: ReadonlySet<UserId> = new Set<UserId>(["randy"]);
 /** A read-only user's own exceptions — EXACT paths and POST only, so Randy
  *  can submit a check request (owner, 12/2026) but not import past requests,
  *  replace the vendor list, remove duplicates or delete one. */
-const READ_ONLY_EXTRA_WRITES: Partial<Record<UserId, string[]>> = { randy: ["/api/check-requests", "/api/check-requests/blob-upload"] };
+const READ_ONLY_EXTRA_WRITES: Partial<Record<UserId, string[]>> = { randy: ["/api/check-requests", "/api/check-requests/blob-upload", "/api/financials/mgmt-fee-interest"] };
 const READ_ONLY_WRITES_ALLOWED = ["/api/site", "/api/2fa", "/api/search/agent", "/api/search/ask", "/api/onboarding", "/api/financials/operating-statements/review/fix"];
 
 // Access groups — users who share a role / access tier belong to one group, so

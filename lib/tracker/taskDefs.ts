@@ -816,12 +816,32 @@ export const TASK_DEFS: TaskDef[] = [
   // that task"). Steps to come from Drew — add them as `instructions` then.
   {
     id: "dec-mgmt-fee-interest",
+    link: "/financials/mgmt-fee-interest",
     label: "Process Management Fees on Interest",
     category: "seasonal",
+    // Early December, once the December bank statements (the 12/5 credit) are out.
     dueDay: 6,
     months: [12],
     owner: "randy",
-    notes: "Management fees on the year's interest income. Steps to follow from Drew.",
+    notes: "Liberty Bank interest × LIK's fee — Mgmt Fees on Interest page",
+    instructions: {
+      intro: "LIK's management fee on the year's interest in the seven Liberty Bank accounts. Do it once December's statements are out (interest is credited the 3rd–5th).",
+      steps: [
+        { title: "Run the Credit Interest report", items: [
+          "Liberty Bank online banking → Reports → Credit Interest",
+          "Every account, January 1 through the December credit",
+          "Save it as a PDF (or export it to Excel)",
+        ] },
+        { title: "Import it", items: [
+          "Open Mgmt Fees on Interest → Import Credit Interest Report",
+          "Check the banner reads complete — any month still missing can be typed in its light blue cell",
+          "Check U&O income against GL 9190-8501 (it reads the GL; type over it if needed)",
+        ] },
+        { title: "Send it", items: [
+          "Export → Excel and give Drew the Due LIK total (payable to KORM1)",
+        ] },
+      ],
+    },
   },
   {
     id: "dec-1099",
