@@ -13,10 +13,9 @@ import { CapexInfo } from "@/app/cam-recon/CapexInfo";
 // so the recovery lines move with it. The Skyline import is the CAM recon's own
 // recurring-charge CSV.
 
-import { StatusBanner } from "@/app/components/StatusBanner";
 import { useEffect, useMemo, useState } from "react";
 import { EstimateReviewPanel } from "./EstimateReviewPanel";
-import { estimateReview, gateOf, reviewLabel, gateText, type SectionLite, type Signoffs } from "@/lib/financials/budgets/estimateReview";
+import { estimateReview, gateOf, gateText, PROPERTY_KEY, type SectionLite, type Signoffs } from "@/lib/financials/budgets/estimateReview";
 import { createPortal } from "react-dom";
 import { StatPill } from "@/app/components/Pill";
 import { HoverCard } from "@/app/components/HoverCard";
@@ -29,8 +28,6 @@ import { InfoPopover } from "@/app/components/InfoPopover";
 import type { EstimatePart } from "@/lib/financials/budgets/estimateOverrides";
 import { estimateRows, estimateTotals, skylineEstimateRows, type EstimateRow } from "@/lib/financials/budgets/estimatesByTenant";
 import { buildEstimatesXlsx } from "@/lib/financials/budgets/estimatesExport";
-import { recoveryCheck, type GroupCheck } from "@/lib/financials/budgets/recoveryCheck";
-import { diagnoseRecovery, mainCause, type RecoveryDiagnosis } from "@/lib/financials/budgets/recoveryDiagnosis";
 import { chargeRowsToCSV } from "@/lib/cam/office/exports";
 import type { TenantRevenueRow } from "@/lib/financials/budgets/draft";
 import type { ReimbursementEstimate } from "@/lib/financials/budgets/reimbursementEstimate";
@@ -77,12 +74,9 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
   const listed = showSpec ? every : all;
   const tot = useMemo(() => estimateTotals(all), [all]);
   const ry = est?.reconYear ?? null;
-  const check = useMemo(() => recoveryCheck(est), [est]);
-  const diagnoses = useMemo(() => Object.fromEntries(check.filter((c) => c.over).map((c) => [c.group, diagnoseRecovery(every, est, c.group)])) as Partial<Record<GroupCheck["group"], RecoveryDiagnosis | null>>, [check, every, est]);
   const noteIndex = useMemo(() => budgetNoteIndex(sections, notes), [sections, notes]);
-  // THE REVIEW BEFORE THE IMPORT (`estimateReview.ts`): every estimate
-  // recomputed a second way, the exceptions to sign off, the tie-out — and
-  // the Skyline import held until all of it is clear.
+  // ONE SIGN-OFF BEFORE THE IMPORT (`estimateReview.ts`; owner: "a quick gut
+  // check and sign off"). The checks run quietly and say only a known problem.
   const review = useMemo(() => estimateReview(every, rows, sections as unknown as SectionLite[], ry, est?.kind), [every, rows, sections, ry, est]);
   const [signoffs, setSignoffs] = useState<Signoffs>({});
   const [signBusy, setSignBusy] = useState(false);
@@ -94,7 +88,6 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
     return () => { live = false; };
   }, [year, propertyCode]);
   const gate = useMemo(() => gateOf(review, signoffs), [review, signoffs]);
-  const reviewOf = useMemo(() => new Map(review.tenants.map((t) => [t.key, t])), [review]);
   const signPost = (body: object) => queued(async () => {
     setSignBusy(true); setSignErr(null);
     try {
@@ -128,7 +121,6 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
     const one = list.length === 1 ? list[0] : null;
     save(blob, one ? `${one.unitRef} ${one.tenant || "Tenant"} ${year} CAM estimate.pdf` : `${propertyCode} ${year} CAM estimates - tenant backup.pdf`);
   };
-  const up = all.filter((e) => e.jump).length;
 
   return (
     <div className="card" id="cam-estimates" style={{ padding: 0 }}>
@@ -154,29 +146,12 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
       <div className="pills" style={{ padding: "8px 16px 12px" }}>
         <StatPill label="Billed today" value={`${money0(tot.now.total)}/mo`} sub={`${tot.tenants} tenants`} />
         <StatPill label={`${year} estimates`} value={`${money0(tot.next.total)}/mo`} sub={tot.overridden ? `${tot.overridden} set by hand` : "CAM + insurance + taxes"} />
-        <StatPill label="Change vs today" value={signed(tot.change)} sub={up ? `${pctS(tot.changePct)} · ${up} up 15% & $100+/mo` : pctS(tot.changePct)} accent={tone(tot.change, tot.changePct)} />
+        <StatPill label="Change vs today" value={signed(tot.change)} sub={pctS(tot.changePct)} accent={tone(tot.change, tot.changePct)} />
       </div>
 
-      <EstimateReviewPanel review={review} gate={gate} signoffs={signoffs} canSign={canOverride} busy={signBusy} error={signErr}
-        onSign={(key, fp, note, errors) => signPost({ key, fp, note, errors })}
-        onClear={(key) => signPost({ key, clear: true })}
-        onOpenTenant={(u) => { const e = every.find((x) => x.unitRef === u); if (e) setOpen(e); }} />
-
-      {check.some((c) => c.over) && (
-        <StatusBanner compact tone="warning" style={{ margin: "0 16px 10px" }} title="Recoveries to review">
-          {check.filter((c) => c.over).map((c) => {
-            const d = diagnoses[c.group];
-            const cause = d ? mainCause(d) : null;
-            return (
-              <div key={c.group}>
-                <b>{c.label}:</b> {money0(c.recovered)} a year against a {money0(c.pool)} pool ({pct0(c.ratio)}).
-                {cause && <> {cause[0].toUpperCase() + cause.slice(1)}.</>}
-                {d && d.tenants.length > 0 && <> Above their share: {d.tenants.slice(0, 4).map((t) => t.tenant || t.unitRef).join(", ")}{d.tenants.length > 4 ? ` and ${d.tenants.length - 4} more` : ""}.</>}
-              </div>
-            );
-          })}
-        </StatusBanner>
-      )}
+      <EstimateReviewPanel year={year} gate={gate} canSign={canOverride} busy={signBusy} error={signErr}
+        onSign={() => signPost({ key: PROPERTY_KEY, fp: review.fp })}
+        onClear={() => signPost({ key: PROPERTY_KEY, clear: true })} />
 
       <div style={{ padding: "0 16px 8px", display: "flex", gap: 18, flexWrap: "wrap" }}>
         <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "var(--fs-13)", cursor: "pointer" }} className="muted">
@@ -207,9 +182,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
           </thead>
           <tbody>
             {listed.map((e) => (
-              <Row key={e.unitRef + e.tenant} e={e} why={why(e)} year={year} ry={ry} showPrs={showPrs} onOpen={() => setOpen(e)} onPdf={() => downloadSupport([e])}
-                review={(() => { const t = reviewOf.get(e.unitRef.toUpperCase()); return t && t.items.length ? { errors: t.items.some((i) => i.severity === "error"), signed: signoffs[t.key]?.fp === t.fp, n: t.items.length,
-                  label: reviewLabel(t.items.filter((i) => !t.items.some((x) => x.severity === "error") || i.severity === "error")) } : null; })()} />
+              <Row key={e.unitRef + e.tenant} e={e} why={why(e)} year={year} ry={ry} showPrs={showPrs} onOpen={() => setOpen(e)} onPdf={() => downloadSupport([e])} />
             ))}
             <tr style={{ fontWeight: 800 }}>
               <td style={{ ...td, textAlign: "left", paddingLeft: 16, borderTop: DIVIDE }}>Total</td>
@@ -239,7 +212,6 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
   );
 }
 
-const pct0 = (r: number | null | undefined) => (r == null ? "–" : `${(r * 100).toFixed(1)}%`);
 
 const PARTS = ["cam", "ins", "ret"] as const;
 
@@ -294,9 +266,7 @@ function PrsTotal({ rows, part }: { rows: EstimateRow[]; part: EstimatePart }) {
   );
 }
 
-function Row({ e, why, year, ry, showPrs, onOpen, onPdf, review }: { e: EstimateRow; why: string[]; year: number; ry: number | null; showPrs?: boolean; onOpen: () => void; onPdf: () => void;
-  /** The tenant's review status (`estimateReview.ts`), when it has anything flagged. */
-  review?: { errors: boolean; signed: boolean; n: number; label: string } | null }) {
+function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why: string[]; year: number; ry: number | null; showPrs?: boolean; onOpen: () => void; onPdf: () => void }) {
   const split = (x: EstimateRow["next"] | null) => x ? (["cam", "ins", "ret"] as const).filter((p) => Math.abs(x[p]) >= 0.5)
     .map((p) => ({ label: LABEL[p], value: money0(x[p]) })) : [];
   const atRecon = (["cam", "ins", "ret"] as const).filter((p) => e.annual?.[p]);
@@ -306,11 +276,6 @@ function Row({ e, why, year, ry, showPrs, onOpen, onPdf, review }: { e: Estimate
         <div style={{ fontWeight: 600 }}>{e.tenant || "Spec tenant"}{e.overridden && <span style={{ color: "var(--brand)", fontWeight: 700, fontSize: "var(--fs-12)" }}> · set by hand</span>}</div>
         <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code style={SUITE}>{e.unitRef}</code>{e.assumed ? " · assumed lease" : !e.now ? " · new" : ""}</div>
         {(() => { const st = reconStanding(e, ry); return st ? <div style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: st.kind === "missing" ? "var(--c-b42318)" : "var(--c-b54708)" }}>{st.label}</div> : null; })()}
-        {review && (
-          <div style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: review.signed ? "var(--c-067647)" : review.errors ? "var(--c-b42318)" : "var(--c-b54708)" }}>
-            {review.signed ? "Signed off" : review.errors ? `Check failed: ${review.label}` : `To review: ${review.label}`}
-          </div>
-        )}
       </td>
       {showPrs && PARTS.map((p) => <td key={p} style={td} onClick={(ev) => ev.stopPropagation()}><PrsCell e={e} part={p} /></td>)}
       {ry != null && <td style={{ ...td, color: "var(--muted)" }}>{e.recon && e.recon.total >= 0.5

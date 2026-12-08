@@ -4710,45 +4710,31 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     `EstimatesByTenantCard.tsx`). The 2027 estimate is ALWAYS the tenant's
     share of the 2027 budget; the 2025 actual is only the yardstick (owner:
     "wouldnt the 2027 estimate be built in 2027 budgets???").
-    **THE ESTIMATES ARE CHECKED THREE WAYS BEFORE THEY GO TO SKYLINE**
-    (owner, 12/8/26: "i just cant stress how critical this is and how we need
-    it to be right"; `estimateReview.ts`, pure, pinned end to end by
-    `estimateReview.test.ts` on the REAL engine — a clean tenant raises no
-    error, each planted mistake is caught by name and figure). (1) **An
-    independent recompute** (`recomputeTenant`): retail CAM = Σ billed lines ×
-    PRS + admin % × PRS × (pool less admin-excluded lines), each line's budget
-    checked against the DRAFT's own figure for its GL account
-    (`draftAccountBudget`), insurance against the draft's Property / Liability
-    bucket, RET = pool × share less discount, the recon's SF against the rent
-    roll's; office = Σ max(0, budget − base) per line (or the total for a
-    total-stop lease) × share, RET = (budget − base) × share (the engine now
-    carries `check` on the office method for it); a tenant held at today's
-    billing must equal today's. Off by more than $5/mo = an ERROR naming both
-    figures. A recon RET due that is not pool × share is a REVIEW item ("check
-    the 2025 recon"), not an error — the estimate follows the recon. (2) **The
-    exceptions** (`tenantReview`): not on / new since the recon (a big jump
-    is NOT one — owner: "thats like going to happen"; the ▲ filter finds
-    them), set by hand, to $0, a line from the recon × ratio (no budget line
-    matched), a lease-stipulated share, a CAM cap. (3) **The tie-out**
-    (`estimateTie`): per category, the budget's recovery line(s) = Σ estimate
-    × months billed + lease-ups (never imported) + collected at reconciliation
-    + rounding to $5 + UNEXPLAINED (≤ $25/yr ties). **THE GATE** (`gateOf`):
-    the card's Skyline import and the CAM / RET Estimates page's MASTER import
-    (the whole file — `keptGate`, joined on GET) are DISABLED (`disabled` on a
-    `DownloadMenu` item, which shows why) until every flagged tenant is signed
-    off and the tie-out ties (or its gap is accepted with a reason). Sign-offs
-    (`estimateSignoffStore.ts`, one doc per sign-off under
-    `budget-estimate-signoffs/<year>-<CODE>/`, `POST
-    /api/financials/budgets/estimate-signoffs`, Drew / Alison / admin) record
-    who / when / note against a FINGERPRINT of the figures (`fingerprint`) — a
-    budget change reopens it ("signed off on earlier figures"). A failed check
-    or a tie gap needs a reason to sign. The card's **Review** panel
-    (`EstimateReviewPanel.tsx`) lists them; each tenant row NAMES what is
-    open — "To review: Set by hand · Lease share", "Check failed: Budget
-    mismatch" (`reviewLabel` / `REVIEW_LABEL`), never a bare count — or
-    "Signed off". **7010 carries no Catch-up bullet** (nor the "All other
-    lines & rounding" remainder): a mixed centre is estimated on the pool's
-    change, so the catch-up is no specific edit (owner; `portion` on the row). A locked (imported) property is not gated.
+    **THE ESTIMATES ARE A GUT CHECK AND ONE SIGN-OFF PER PROPERTY** (owner,
+    12/8/26, after a three-way review with per-tenant sign-offs was built and
+    pulled back: "its adding work instead of just being a quick gut check and
+    sign off … the budgets are made … i dont know why tenant estimates is the
+    time to tell me something missing … obviously if theres a known issue then
+    say … estimates that will get cleaned up and reconciled";
+    `estimateReview.ts`, pinned by `estimateReview.test.ts`). The budget is the
+    decision, so NOTHING about it is raised here — no per-tenant exceptions
+    (big jump, set by hand, lease share, cap, new tenant, to $0), no "no budget
+    line", no "Recoveries to review" banner on the card. Two checks run
+    quietly and speak only on a KNOWN problem, one specific line each
+    (`propertyIssues`): an estimate that does not follow its own budget (the
+    independent recompute — retail lines × PRS + admin, office over base, the
+    draft's own figure per GL account / insurance bucket, the roll's SF; off
+    $5+/mo) and estimates not adding up to the budget's recovery line ("Real
+    Estate Taxes estimates are $1,200 a year short of the budget's … line").
+    **ONE SIGN-OFF**: "Looks good — sign off" on the card (`EstimateReviewPanel`,
+    key `PROPERTY_KEY`, Drew / Alison / admin, no note required) against a
+    fingerprint of every estimate (`review.fp`); a budget change reopens it.
+    It releases the card's Skyline import and that property on the CAM / RET
+    Estimates page's master import (`keptGate`). The tenant row carries no
+    review label (its recon standing line stays). **7010 carries no Catch-up
+    bullet** (nor the "All other lines & rounding" remainder): a mixed centre
+    is estimated on the pool's change, so the catch-up is no specific edit
+    (owner; `portion` on the row). A locked (imported) property is not gated.
     **7010 NAMES ITS SNOW** (owner: "surprised to see the addition of snow
     isnt one of the call outs"): a mixed centre is estimated on the pool's
     change, so its CAM was one row; `mixedSnow` (the snow in the retail pool,
@@ -4820,7 +4806,9 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     **The recovery check's CAM pool carries the amortized capex**
     (`capexPool` in `draft.ts`): it is not a budget line, so Brookwood's
     $46,353 of tenant capex recoveries had read as CAM over-recovery.
-  - **"RECOVERIES TO REVIEW" NAMES THE TENANTS** (owner: "call out specific
+  - **"RECOVERIES TO REVIEW" NAMES THE TENANTS** — no longer drawn on the CAM
+    Estimates card (owner, 12/8/26: too busy; `diagnoseRecovery` stays for
+    the Recovery Check) (owner: "call out specific
     tenants paying above their share … or is it from the annual recon";
     `diagnoseRecovery` / `mainCause` in `recoveryDiagnosis.ts`, pinned by its
     test). A group over its ceiling lists each tenant $250+ a year above its

@@ -183,7 +183,7 @@ export async function setLocked(year: number, code: string, lock: { at: string; 
  *  one kept before the review existed is held until it is rebuilt. */
 export function keptGate(p: KeptProperty, signoffs: Signoffs | null | undefined): { blocked: boolean; text: string } {
   if (p.locked) return { blocked: false, text: "" };
-  if (!p.review) return { blocked: true, text: "not reviewed yet — rebuilding from the budget" };
+  if (!p.review?.fp) return { blocked: true, text: "rebuilding from the budget" };
   const g = gateOf(p.review, signoffs);
   return { blocked: g.blocked, text: g.blocked ? gateText(g) : "" };
 }
