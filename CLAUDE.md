@@ -4691,15 +4691,14 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     (`errorNoteText`: today, the recon year's actual a month and the new
     estimate, part by part), so it can never disagree with the table beside it
     (owner: "more specific and detailed … thats like 600%").
-    **A TENANT ON NO RECONCILIATION SAYS WHICH CASE IT IS** (`reconStanding`,
-    owner: "if a tenant is new or not on the prior reconciliation please let me
-    know like Grays Eye Care"; the rent roll's lease-from rides on the `new`
-    method as `leaseFrom`): a lease begun AFTER the recon year is "New tenant ·
-    lease MM/YYYY" (amber; the tenant's PDF gets one neutral line, `plainWhy(…,
-    { tenant: true })`); one begun in or before it is "Not on <year> recon"
-    (red, staff only — "check the recon roster before billing"), because it
-    SHOULD have been reconciled. Shown under the tenant on the card and leading
-    the why. Pinned by `estimateWhy.test.ts`.
+    **A TENANT ON NO RECONCILIATION JUST SAYS "NEW"** (`reconStanding`;
+    owner, 12/2026: "can you just say new tenant … like simple … for all the
+    new tenants … just say new"): an amber "New" under the tenant, and the why
+    leads with one line — "New tenant — lease share (CAM 4.62% · RET 4.62% ·
+    10% admin) of the 2027 budget." — whenever its lease began. No "Not on
+    <year> recon" / "check the recon roster" warning. The tenant's PDF gets a
+    neutral line ("Your 2027 estimate is your lease share of the 2027
+    budget"). Pinned by `estimateWhy.test.ts`.
     **THE WINDOW TIES TODAY'S BILL TO THE NEW ESTIMATE** (owner, 12/2026:
     Dunkin read "+$318 a month" on the row and "−$32" as the breakdown's
     total — "it feels off sync"). The breakdown measures each expense against
@@ -5045,7 +5044,10 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     A STIPULATED share spanning two suites of one tenant (From The Boot at
     9510, 400 + 404) bills ONCE ("Billed on 9510-400 — one lease"). Seeded
     from the leases: Grays Eye Care 4500-2893, From The Boot 9510-400/404
-    (17.34%, 10% admin), North Inc 7010-12347 (SF shares, 10% admin).
+    (17.34%, 10% admin), Boostin' Bowls 9510-428 (4.62%, 10% admin), North
+    Inc 7010-12347 (SF shares, 10% admin). These are the unit pages'
+    methodology, so the same shares drive each tenant's reconciliation from
+    2026 — add the tenant to that year's recon roster.
   - **A suite RE-ADDRESSED after its recon was keyed is read under its
     rent-roll ref** (`lib/cam/unitRenames.ts`, `currentUnitRef` — read-side
     only): North Inc's 2025 recon row is 7010-12349, its First Amendment

@@ -186,6 +186,13 @@ export const RETAIL_CONFIG_SEED: Record<string, RetailConfigSeedEntry> = {
   // budget bills it once per tenant. Initial estimate $3,262/mo.
   "9510-400": { camPrs: 17.34, insPrs: 0, retPrs: 17.34, adminFeePct: 10 }, // From The Boot
   "9510-404": { camPrs: 17.34, insPrs: 0, retPrs: 17.34, adminFeePct: 10 }, // From The Boot (same lease)
+  // Boostin' Bowls Lafayette Hill LLC — lease 11/14/2025, 428 Germantown Pike,
+  // 864 SF (basement not counted): Tenant's Share 4.62% (Basic Terms 8) of
+  // Taxes (§5.03), CAM (§6.06) and Property Insurance (§6.07), + 10% admin on
+  // CAM (§6.01); no cap, no exclusions. INS 0 like every 9510 tenant. Initial
+  // estimate $626.17/mo ($541.67 CAM + INS, $84.50 taxes). The same shares
+  // drive its reconciliation from 2026.
+  "9510-428": { camPrs: 4.62, insPrs: 0, retPrs: 4.62, adminFeePct: 10 },   // Boostin' Bowls
 };
 
 /** Build a full CamConfig for a unit from its seed entry, or null when the
