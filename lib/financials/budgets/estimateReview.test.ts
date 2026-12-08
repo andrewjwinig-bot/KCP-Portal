@@ -134,7 +134,7 @@ describe("check 1 — the independent recompute", () => {
 });
 
 describe("a mixed centre (7010) names its snow", () => {
-  it("splits the pool-ratio CAM into Snow Removal and All other CAM, and the why still adds up", async () => {
+  it("splits the pool-ratio CAM into Snow Removal and All other CAM, and the why names the snow", async () => {
     const { plainWhy, whyPlain } = await import("./estimateWhy");
     loadRetailRecon.mockResolvedValue({ result: { tenants: [{
       unitRef: "2300-1", name: "Dunkin", sqft: 2000, occPct: 1, camPrs: 4, insPrs: 0, retPrs: 0, adminFeePct: 10,
@@ -153,8 +153,7 @@ describe("a mixed centre (7010) names its snow", () => {
     const w = plainWhy(rows[0], 2025).map(whyPlain);
     // $20,000 × 4% × 1.10 = $880 a year = $73/mo.
     expect(w[0]).toBe("Snow (+$73/mo) — new in '27, half the 3-yr avg.");
-    const sum = w.reduce((a, b) => { const m = /\(([+−])\$([\d,]+)\/mo/.exec(b); return m ? a + (m[1] === "−" ? -1 : 1) * Number(m[2].replace(/,/g, "")) : a; }, 0);
-    expect(Math.abs(sum - rows[0].change)).toBeLessThanOrEqual(1);
+    expect(w.join(" ")).not.toMatch(/Catch-up/);
   });
 });
 

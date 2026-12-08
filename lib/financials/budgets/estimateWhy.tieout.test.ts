@@ -23,29 +23,21 @@ function row(nowCam: number, reconCam: number, nextCam: number, lines: ReturnTyp
   } as unknown as EstimateRow;
 }
 
-const sumOf = (bullets: string[]) => bullets.reduce((a, b) => {
-  const m = /\(([+−])\$([\d,]+)\/mo/.exec(b);
-  return m ? a + (m[1] === "−" ? -1 : 1) * Number(m[2].replace(/,/g, "")) : a;
-}, 0);
-
-describe("the staff why adds up to the change", () => {
-  it("snow stated whole, the catch-up net of it, every other line vs the recon actual", () => {
+describe("the staff why names the lines (owner, 12/2026: no Catch-up)", () => {
+  it("snow stated whole, every other line vs the recon actual, no Catch-up", () => {
     // 2025: snow 12,000 + lot 20,000 + landscaping 60,000 = 92,000 → $767/mo share.
     // Today billed $700 (no snow). 2027: snow 12,000 + lot 56,000 + landscaping 60,000 → $1,067.
     const e = row(700, 767, 1067, [line("Snow Removal", "6370-8502", 12_000, 12_000), line("Parking Lot Maintenance", "6420-8502", 20_000, 56_000), line("Landscaping", "6380-8502", 60_000, 60_000)]);
     const w = plainWhy(e, 2025).map(whyPlain);
     expect(w[0]).toMatch(/^Snow \(\+\$100\/mo\) — new in '27/);
-    expect(w[1]).toMatch(/^Catch-up \(−\$33\/mo\) — apart from snow, the 2026 estimate is \$33 a month above what 2025 actually cost/);
-    expect(w[2]).toMatch(/^Parking Lot Maintenance \(\+\$300\/mo vs '25\)/);
-    expect(Math.abs(sumOf(w) - e.change)).toBeLessThanOrEqual(1);
+    expect(w[1]).toMatch(/^Parking Lot Maintenance \(\+\$300\/mo vs '25\)/);
+    expect(w.join(" ")).not.toMatch(/Catch-up|All other lines & rounding/);
   });
 
-  it("no snow: catch-up + lines + the rest = the change", () => {
+  it("no snow: only the named lines — no Catch-up, no remainder", () => {
     const e = row(600, 667, 967, [line("Parking Lot Maintenance", "6420-8502", 20_000, 56_000), line("Landscaping", "6380-8502", 60_000, 60_000)]);
     const w = plainWhy(e, 2025).map(whyPlain);
-    expect(w[0]).toBe("Catch-up (+$67/mo) — the 2026 estimate is $67 a month below what 2025 actually cost; it was set too low.");
-    expect(w[1]).toBe("Parking Lot Maintenance (+$300/mo vs '25).");
-    expect(Math.abs(sumOf(w) - e.change)).toBeLessThanOrEqual(1);
+    expect(w).toEqual(["Parking Lot Maintenance (+$300/mo vs '25)."]);
   });
 
   it("the tenant's version carries no catch-up figures and no rounding line", () => {

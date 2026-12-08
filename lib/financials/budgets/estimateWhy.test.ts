@@ -48,8 +48,7 @@ describe("why an estimate moved, for the tenant", () => {
       lines: [...(row.method as any).basis.cam.lines, line("Snow Removal", "6370-8502", 12_000, 12_000)] } } } } as unknown as EstimateRow;
     const w = plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain);
     expect(w[0]).toBe("Snow (+$91/mo) — new in '27.");
-    expect(w[1]).toMatch(/^Catch-up \(−\$\d+\/mo\) — apart from snow,/);
-    expect(w[2]).toMatch(/^Parking Lot Maintenance \(\+\$\d+\/mo vs '25\)/);
+    expect(w[1]).toMatch(/^Parking Lot Maintenance \(\+\$\d+\/mo vs '25\)/);
   });
 
   it("new snow budgeted on the 3-year average says so", () => {
