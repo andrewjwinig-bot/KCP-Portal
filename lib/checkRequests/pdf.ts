@@ -101,7 +101,24 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   doc.setFont("helvetica", "bold"); doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
   doc.text("Total", margin + 6, y + 18);
   doc.text(money(r.total), margin + contentW - 6, y + 18, { align: "right" });
-  y += 60;
+  y += 44;
+
+  // The journal entry it books — DR / CR account numbers (owner: "add the
+  // debit and credit account numbers to those check requests at the bottom").
+  if (r.journal?.length) {
+    band(margin, y, contentW, 18); white();
+    doc.text(r.interestBackup?.kind === "fee" ? "DEPOSIT JE · LIK (2010)" : "TRANSFER JE", margin + 6, y + 13);
+    doc.text("DEBIT", margin + contentW - 130, y + 13, { align: "right" });
+    doc.text("CREDIT", margin + contentW - 6, y + 13, { align: "right" });
+    y += 18;
+    for (const j of r.journal) {
+      black(true, 10); doc.text(j.side, margin + 6, y + 14);
+      black(false, 10); doc.text(j.account, margin + 40, y + 14);
+      doc.text(money(j.amount), margin + contentW - (j.side === "DR" ? 130 : 6), y + 14, { align: "right" });
+      y += 18;
+    }
+    y += 22;
+  } else y += 16;
 
   // Sign-off.
   const sig = (label: string, value: string, x: number) => {
@@ -121,7 +138,56 @@ export function buildCheckRequestPdf(r: CheckRequest): Uint8Array {
   white(20);
   doc.text("TOTAL", margin + contentW - 210, pageH - 68);
   doc.text(money(r.total).replace("$", "$ "), margin + contentW - 10, pageH - 68, { align: "right" });
+  if (r.interestBackup) drawInterestBackup(doc, r);
   return new Uint8Array(doc.output("arraybuffer"));
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The calculation backup — the account's interest month by month, its U&O,
+ *  and how the request's amount comes from them (owner: "the respective
+ *  property's monthly interest and u&o detail as a supplemental calculation
+ *  backup page"). */
+function drawInterestBackup(doc: jsPDF, r: CheckRequest) {
+  const b = r.interestBackup!;
+  doc.addPage();
+  const margin = 40, pageW = doc.internal.pageSize.getWidth(), contentW = pageW - margin * 2;
+  const teal = () => doc.setTextColor(TEAL.r, TEAL.g, TEAL.b);
+  doc.setFont("helvetica", "bold"); doc.setFontSize(20); teal();
+  doc.text("CALCULATION BACKUP", margin, 56);
+  doc.setFontSize(11); doc.text(`${r.number} · ${money(r.total)}`, pageW - margin, 56, { align: "right" });
+  doc.setTextColor(0, 0, 0); doc.setFontSize(13);
+  doc.text(`${b.entity} · ${b.account} (Liberty ${b.last4})`, margin, 82);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(110, 110, 110);
+  doc.text(`${b.year} interest credited, by month · ${b.kind === "fee" ? "Management fee on interest income" : "Interest transferred to operating"}`, margin, 98);
+
+  let y = 118;
+  const row = (label: string, value: string, opts: { bold?: boolean; fill?: boolean; tint?: boolean } = {}) => {
+    if (opts.tint) { doc.setFillColor(SUB.r, SUB.g, SUB.b); doc.rect(margin, y, contentW, 20, "F"); }
+    else if (opts.fill) { doc.setFillColor(246, 248, 250); doc.rect(margin, y, contentW, 20, "F"); }
+    doc.setFont("helvetica", opts.bold ? "bold" : "normal"); doc.setFontSize(10.5);
+    if (opts.tint) teal(); else doc.setTextColor(0, 0, 0);
+    doc.text(label, margin + 8, y + 14);
+    doc.text(value, margin + contentW - 8, y + 14, { align: "right" });
+    y += 20;
+  };
+  doc.setFillColor(TEAL.r, TEAL.g, TEAL.b); doc.rect(margin, y, contentW, 18, "F");
+  doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(10);
+  doc.text("MONTH", margin + 8, y + 13); doc.text("INTEREST", margin + contentW - 8, y + 13, { align: "right" });
+  y += 18;
+  b.months.forEach((v, i) => row(`${MONTHS[i]} ${b.year}`, v == null ? "—" : money(v), { fill: i % 2 === 1 }));
+  y += 4;
+  row("Total interest", money(b.interest), { bold: true });
+  if (b.hasUo) row("+ U&O discount income (9190-8501)", money(b.uo));
+  row("Total interest income", money(b.income), { bold: true, tint: true });
+  y += 8;
+  if (b.kind === "fee" && b.feePct != null) {
+    row(`× Management fee ${Math.round(b.feePct * 10000) / 100}%`, money(b.amount), { bold: true, tint: true });
+  } else {
+    row("Transferred to operating (this request)", money(b.amount), { bold: true, tint: true });
+  }
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(110, 110, 110);
+  doc.text("Interest from Liberty Bank's monthly credits as imported on Mgmt Fees on Interest; U&O income from the property's GL.", margin, y + 22, { maxWidth: contentW });
 }
 
 export const checkRequestFileName = (r: CheckRequest) =>

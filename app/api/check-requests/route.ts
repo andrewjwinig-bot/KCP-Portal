@@ -137,6 +137,8 @@ export async function POST(req: Request) {
     status: "pending",
     sentAt: null,
     ...(prior?.origin ? { origin: prior.origin } : {}),
+    ...(prior?.journal ? { journal: prior.journal } : {}),
+    ...(prior?.interestBackup ? { interestBackup: prior.interestBackup } : {}),
     createdAt: prior?.createdAt ?? now,
     updatedAt: now,
   };

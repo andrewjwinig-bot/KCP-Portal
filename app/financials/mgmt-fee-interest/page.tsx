@@ -30,7 +30,7 @@ type View = {
   balances: Record<string, { balance: number; asOf: string } | null>;
   doc: { updatedAt?: string | null; updatedBy?: string | null; lastImport?: { at: string; by: string | null; files: string[]; credits: number } | null };
   glThrough: number;
-  checkRequests?: { entity: string; entityName: string; amount: number; id: string | null; number: string | null; status: "pending" | "sent" | "past" | "deleted" }[];
+  checkRequests?: { key: string; kind: "transfer" | "fee"; last4: string; cashAccount: number; entity: string; entityName: string; amount: number; id: string | null; number: string | null; status: "pending" | "sent" | "past" | "deleted" }[];
 };
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -136,15 +136,14 @@ export default function MgmtFeeInterestPage() {
               const open = crs.filter((c) => c.status === "pending");
               return (
                 <StatusBanner compact tone={open.length ? "warning" : "success"}
-                  title={open.length ? `${open.length} check request${open.length === 1 ? "" : "s"} to LIK ready to review` : "Check requests to LIK sent"}>
-                  {crs.map((c, i) => (
-                    <span key={c.entity}>
-                      {i > 0 && " · "}
+                  title={open.length ? `${open.length} of ${crs.length} check requests ready to review` : `All ${crs.length} check requests sent`}>
+                  {crs.map((c) => (
+                    <div key={c.key}>
                       {c.id ? <a className="text-link" href={`/check-requests?id=${c.id}`}>{c.number}</a> : <span>{c.entity}</span>}
-                      {` ${c.entityName} ${c.status === "deleted" ? "— deleted" : dollars(c.amount)}${c.status === "sent" ? " — sent" : ""}`}
-                    </span>
+                      {` · ${c.entity} ${c.last4} · ${c.kind === "fee" ? "Mgmt fee to KORM1" : "Transfer to operating"} · Cash Acc # ${c.cashAccount} · ${c.status === "deleted" ? "deleted" : dollars(c.amount)}${c.status === "sent" ? " · sent" : ""}`}
+                    </div>
                   ))}
-                  {open.length > 0 && " — coded 6610-8501, not sent until you press Send to AvidXchange."}
+                  {open.length > 0 && <div>Each carries its DR / CR entry and a backup page; nothing goes to AvidXchange until you press Send.</div>}
                 </StatusBanner>
               );
             })()}
