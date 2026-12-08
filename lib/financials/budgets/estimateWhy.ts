@@ -245,7 +245,10 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
   const capex = all.filter((d) => d.newCapex);
   const lead = [...(snow ? [snow] : []), ...capex];
   const others = all.filter((d) => !lead.includes(d) && Math.sign(d.monthly) === Math.sign(e.change)).slice(0, Math.max(1, 3 - lead.length));
-  const drivers = [...lead, ...others];
+  // Biggest dollar impact first (owner, 12/2026: "sorted by biggest $ impact
+  // to smallest") — snow and a new capital project are always IN the few,
+  // but take their place by size.
+  const drivers = [...lead, ...others].sort((a, b) => Math.abs(b.monthly) - Math.abs(a.monthly));
   if (!drivers.length) return only(e.reason);
   const acctOf = (label: string) => (m?.kind === "retail" ? m.basis?.cam?.lines?.find((l) => l.label === label)?.glAccount : undefined);
   const usd = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;

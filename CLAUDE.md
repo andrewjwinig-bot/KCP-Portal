@@ -4753,7 +4753,8 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     tenant's PDF via `tenantWhy`); a charge settled at reconciliation reads
     "Settled at recon — $39,299/yr". There is NO "Catch-up" bullet and NO "All
     other lines & rounding" remainder — the window's 2025 / 2026 / 2027 tiles
-    show the gap. The tenant's PDF still gets the no-figures catch-up sentence
+    show the gap. The lines run BIGGEST DOLLAR IMPACT FIRST (owner, 12/2026),
+    snow and a new capital project included by size. The tenant's PDF still gets the no-figures catch-up sentence
     when it is most of the change ($25+/mo, same direction, half or more). Same audit:
     office snow is never CLAIMED "left out of the '26 estimate" (it was a
     60–160% guess; only retail, where the owner confirmed the 2026 workbooks

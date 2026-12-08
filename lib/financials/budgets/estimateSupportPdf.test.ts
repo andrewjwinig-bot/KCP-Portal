@@ -62,7 +62,7 @@ describe("a tenant's CAM estimate backup", () => {
   });
 
   it("says why, in the card's own words — and gives away no budget line by line", () => {
-    expect(d.why[0]).toBe("Snow Removal — now included in the monthly estimate at the 3-year average.");
+    expect(d.why).toContain("Snow Removal — now included in the monthly estimate at the 3-year average.");
     expect(d.why).toContain("Parking Lot Maintenance — budgeted for new parking lot expansion.");
     expect(Object.keys(d)).not.toContain("lines");
     expect(JSON.stringify(d)).not.toContain("56000");

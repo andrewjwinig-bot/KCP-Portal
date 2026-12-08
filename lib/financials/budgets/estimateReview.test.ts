@@ -152,7 +152,7 @@ describe("a mixed centre (7010) names its snow", () => {
     const rows = estimateRows(revenueOf(est, { cam: 900, ins: 0, ret: 0 }), est);
     const w = plainWhy(rows[0], 2025).map(whyPlain);
     // $20,000 × 4% × 1.10 = $880 a year = $73/mo.
-    expect(w[0]).toBe("Snow (+$73/mo) — new in '27, half the 3-yr avg.");
+    expect(w).toContain("Snow (+$73/mo) — new in '27, half the 3-yr avg.");
     expect(w.join(" ")).not.toMatch(/Catch-up/);
   });
 });

@@ -29,8 +29,9 @@ describe("the staff why names the lines (owner, 12/2026: no Catch-up)", () => {
     // Today billed $700 (no snow). 2027: snow 12,000 + lot 56,000 + landscaping 60,000 → $1,067.
     const e = row(700, 767, 1067, [line("Snow Removal", "6370-8502", 12_000, 12_000), line("Parking Lot Maintenance", "6420-8502", 20_000, 56_000), line("Landscaping", "6380-8502", 60_000, 60_000)]);
     const w = plainWhy(e, 2025).map(whyPlain);
-    expect(w[0]).toMatch(/^Snow \(\+\$100\/mo\) — new in '27/);
-    expect(w[1]).toMatch(/^Parking Lot Maintenance \(\+\$300\/mo vs '25\)/);
+    // Biggest dollar impact first (owner, 12/2026).
+    expect(w[0]).toMatch(/^Parking Lot Maintenance \(\+\$300\/mo vs '25\)/);
+    expect(w[1]).toMatch(/^Snow \(\+\$100\/mo\) — new in '27/);
     expect(w.join(" ")).not.toMatch(/Catch-up|All other lines & rounding/);
   });
 
