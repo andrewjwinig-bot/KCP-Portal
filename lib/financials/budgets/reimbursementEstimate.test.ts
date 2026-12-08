@@ -6,7 +6,7 @@ vi.mock("@/lib/cam/office/registry", () => ({ OFFICE_RECON_FIXTURES: { "4070": {
 const loadRetailRecon = vi.fn();
 const loadOfficeRecon = vi.fn();
 vi.mock("@/lib/cam/retail/loadResult", () => ({ loadRetailRecon: (...a: any[]) => loadRetailRecon(...a) }));
-vi.mock("@/lib/cam/office/loadResult", () => ({ loadOfficeRecon: (...a: any[]) => loadOfficeRecon(...a) }));
+vi.mock("@/lib/cam/office/loadResult", () => ({ loadOfficeRecon: (...a: any[]) => loadOfficeRecon(...a), loadBaseYearResets: async () => ({}), loadSnowExclusions: async () => ({}) }));
 
 vi.mock("@/lib/rentroll/current", () => ({ resolveCurrentRentroll: async () => null }));
 

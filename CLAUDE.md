@@ -5096,9 +5096,35 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     the business parks' 2026 reassessment every building's 2027 RET is below
     every base-year tenant's base, so ONLY the full-NNN tenants (Spectrum
     Control 4080-401, Penn Emblem 40A0-A, Just Children 40B0-1, Polymershapes
-    40C0-CP) budget RET. A base year AFTER the last recon (`baseUnknown`) has no
-    known base — the recon's history reads $0 for it — so nothing is budgeted,
-    never the full share against a $0 base.
+    40C0-CP) budget RET.
+    **EACH TENANT AGAINST ITS OWN BASE YEAR IN THE BUDGET YEAR** (owner,
+    12/2026: "make sure you are accurately calculating the office tenants
+    against their stipulated base years"; `effectiveBase` in
+    `reimbursementEstimate.ts`, pinned by `officeBase.test.ts`). The base is
+    read per line from the recon POOL's own year, not copied off the recon:
+    a **base-year RESET** since it (the 2025 renewals 4070-103 / 117 / 201,
+    3640-101 / 111, plus any stored reset) moves the base to the NEW year
+    whole — they were being budgeted against 2019–2022 bases; a reset inside
+    the budget year blends old / new by month. A base year of THIS year
+    (4070-115 GLT, 2026) is measured against this year's REPROJECTION,
+    account by account (`accountBasis`, `retBasisPool` from the draft) — it
+    used to budget $0. Only a base year of the budget year or later recovers
+    nothing (`baseUnknown`). The snow base exclusion is taken at the BUDGET
+    year's fraction (whole after its effective year). The method carries the
+    effective `baseYear` and `reset` (date, from).
+    **THE WHY NAMES THE LINES OVER BASE** (owner: "the notes should be about
+    specific lines that are above their base year … contributing the most to
+    their share"; `officeWhy.ts`): "**Building Maint.** (+$217/mo over '19
+    base)", RET in the same list, biggest first, up to three, a budget note
+    after; "New base year '25 — reset 7/1/25 from '19" leads a reset;
+    "Every line at or under its '25 base — nothing to recover"; a stop on the
+    total reads "**Op Ex total** (+$x/mo over '20 base; stop on the total) —
+    mostly …"; an NNN tenant "($x/mo full share, no base year)". NEVER a
+    catch-up or "vs '25" — the catch-up wording is gone from every why, retail
+    included. The tenant's PDF says "Your 2027 estimate is your 3.24% share of
+    each expense's increase over your 2019 base year — mainly …"
+    (`officeTenantWhy`). An office tenant on NO recon still takes the budget
+    year as its base (the unit page carries no base year).
     **Each Op Ex line is budgeted off ITS OWN GL account's 2027 budget** (the
     draft's `accountBudgetsOf` → `accountBudgets` → `OfficeLineIn.budget`),
     scaled onto the tenant's basis (a grossed-up "-95" line moves by the same

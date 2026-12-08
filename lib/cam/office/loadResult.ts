@@ -19,7 +19,7 @@ import { createMapStore } from "@/lib/collectionStore";
 
 const ADJUSTMENTS_FROM_YEAR = 2026;
 
-async function loadResets(): Promise<Record<string, ResetInfo>> {
+export async function loadBaseYearResets(): Promise<Record<string, ResetInfo>> {
   const s = (await getJSON("base-year-resets", "all")) as
     | { resets?: Record<string, { resetDate: string; originalBaseYear: number | null; newBaseYear: number }> }
     | null;
@@ -27,7 +27,7 @@ async function loadResets(): Promise<Record<string, ResetInfo>> {
 }
 
 const snowStore = createMapStore<{ effectiveMonth: number; effectiveYear: number }>({ prefix: "snow-base-exclusions" });
-async function loadSnowExclusions(): Promise<Record<string, SnowExclusionInfo>> {
+export async function loadSnowExclusions(): Promise<Record<string, SnowExclusionInfo>> {
   try {
     const all = await snowStore.all();
     const out: Record<string, SnowExclusionInfo> = {};
@@ -67,7 +67,7 @@ export async function loadOfficeRecon(property: string, year: number): Promise<L
   }
 
   const config = mergeConfig(seededWithUnit, await getOverrides(property, year));
-  const resets = { ...reconYear.resets, ...(await loadResets()) };
+  const resets = { ...reconYear.resets, ...(await loadBaseYearResets()) };
   const snowExclusions = await loadSnowExclusions();
   const tenants = assembleTenantInputs(reconYear.roster, year, config, resets, snowExclusions);
 

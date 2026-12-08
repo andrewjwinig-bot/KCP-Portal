@@ -322,20 +322,23 @@ const canonRef = (ref: string) => String(ref ?? "").trim().toUpperCase().replace
  *  spread over several accounts with no split is left out (no guessing) — an
  *  office tenant's line with no account budget falls back to the building
  *  rate. */
-function accountBudgetsOf(sections: BudgetDraftSection[], snowShare = 1): Map<string, number> {
+function accountBudgetsOf(sections: BudgetDraftSection[], snowShare = 1, field: "total" | "basisTotal" = "total"): Map<string, number> {
   const out = new Map<string, number>();
   const add = (a: string, v: number) => out.set(a, (out.get(a) ?? 0) + (v || 0));
+  // The basis (this year's reprojection) is what a base year of this year
+  // COSTS — never eased.
+  const basis = field === "basisTotal";
   for (const sec of sections) {
     if (!EXPENSE_ROLE_SET.has(sec.role) && sec.role !== "reimbursable-expense") continue;
     for (const l of sec.lines) {
       // Snow eased into the estimates (`snowEstimateShare`): an office
       // tenant's snow line is figured on the share, not the full average.
-      const f = /snow/i.test(l.label) ? snowShare : 1;
+      const f = !basis && /snow/i.test(l.label) ? snowShare : 1;
       // JV III's snow is the CONDO'S (owner): it rides in the building's
       // condo fee, so the fee's snow part is eased the same way.
-      const total = l.total * f - (l.condo?.snow ? l.condo.snow * (1 - snowShare) : 0);
+      const total = basis ? (l.basisTotal ?? 0) : l.total * f - (l.condo?.snow ? l.condo.snow * (1 - snowShare) : 0);
       const subs = (l.subLines ?? []).filter((x) => /^\d{4}-\d{4}$/.test(x.account));
-      if (subs.length) { for (const x of subs) add(x.account, x.total * f); continue; }
+      if (subs.length) { for (const x of subs) add(x.account, (basis ? (x.basisTotal ?? 0) : x.total) * f); continue; }
       const accts = (l.glAccounts ?? []).filter((a) => /^\d{4}-\d{4}$/.test(a));
       if (accts.length === 1) add(accts[0], total);
       else if (!accts.length && /^\d{4}-\d{4}$/.test(l.mask.trim())) add(l.mask.trim(), total);
@@ -1510,6 +1513,10 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     statementBilling: stmtBilling,
     // Only the ESTIMATE reads these; the budget's lines stay the full figure.
     accountBudgets: accountBudgetsOf(sections, snowShare),
+    // An office tenant whose base year is THIS year is measured against its
+    // reprojection, account by account (and RET's pool).
+    accountBasis: accountBudgetsOf(sections, 1, "basisTotal"),
+    retBasisPool: mixed ? undefined : pool.ret[1],
     // Retail CAM line by line off the reimbursable lines — not at a mixed
     // centre, whose retail pool is an allocation of each line (mixedPools.ts).
     mixedSnow: mixed && mixedSnow.full > 0 ? mixedSnow : null,
