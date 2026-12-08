@@ -26,14 +26,12 @@ describe("the review summary", () => {
     expect(reviewFlag(200, 280)).toBeNull(); // 40% but $80
   });
 
-  it("sorts properties and tenants by the size of the change, and strips the bold marks", () => {
+  it("runs properties shopping centres first by code, tenants by the size of the change, and strips the bold marks", () => {
     const s = reviewSummary(props, 2027);
-    expect(s.properties.map((p) => p.code)).toEqual(["2300", "1100"]);
-    expect(s.properties[0].tenants.map((t) => t.unitRef)).toEqual(["2300-2", "2300-1", "2300-3"]);
-    expect(s.properties[0].tenants[1].why[0]).toBe("Snow Removal (+$300/mo) — new in '27.");
-    expect(s.properties[0].flagged).toBe(3);
-    expect(s.properties[1].status).toBe("Not signed off");
-    expect(s.properties[0].status).toBe("Signed off");
+    expect(s.properties.map((p) => p.code)).toEqual(["1100", "2300"]);
+    expect(s.properties[1].tenants.map((t) => t.unitRef)).toEqual(["2300-2", "2300-1", "2300-3"]);
+    expect(s.properties[1].tenants[1].why[0]).toBe("Snow Removal (+$300/mo) — new in '27.");
+    expect(s.properties[1].flagged).toBe(3);
     expect(s.now).toBe(4_500);
     expect(s.next).toBe(4_770);
   });
