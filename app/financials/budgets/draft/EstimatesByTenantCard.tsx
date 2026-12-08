@@ -327,8 +327,8 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
           <thead style={{ position: "sticky", top: 0, background: "var(--card)", zIndex: 1 }}>
             <tr>
               <th style={{ ...th, textAlign: "left" }}>Expense</th>
-              <th style={th}>{year - 1} now</th>
               {hasPrior && <th style={th}>{ry} actual</th>}
+              <th style={th}>{year - 1} now</th>
               <th style={th}>{year}</th>
               {hasPrior && <th style={th}>vs {ry}</th>}
             </tr>
@@ -351,8 +351,8 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
                         </div>
                       )}
                     </td>
-                    <td style={{ ...td, color: "var(--muted)" }}>{nowCell == null ? "" : money0(nowCell)}</td>
                     {hasPrior && <td style={{ ...td, color: "var(--muted)" }}>{r.prior == null ? "–" : money0(r.prior / 12)}</td>}
+                    <td style={{ ...td, color: "var(--muted)" }}>{nowCell == null ? "" : money0(nowCell)}</td>
                     <td style={{ ...td, fontWeight: 700 }}>{money0(mo(r.annual, r.part))}</td>
                     {hasPrior && <td style={{ ...td, fontWeight: 700, color: c == null ? "var(--muted)" : tone(c, pctOf(c, r.prior == null ? null : r.prior / 12)) }}>{c == null ? "–" : signed(c)}</td>}
                   </tr>
@@ -368,8 +368,8 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
               return [
                 <tr key={`${g.part}-sub`} style={{ fontWeight: 800, background: "var(--c-f8fafc)" }}>
                   <td style={{ ...td, textAlign: "left" }}>{PART_NAME[g.part]}</td>
-                  <td style={td}>{money0(nowOf)}</td>
                   {hasPrior && <td style={td}>{money0(prior)}</td>}
+                  <td style={td}>{money0(nowOf)}</td>
                   <td style={td}>{money0(next)}</td>
                   {hasPrior && <td style={{ ...td, color: tone(next - prior, pctOf(next - prior, prior)) }}>{signed(next - prior)}</td>}
                 </tr>,
@@ -378,8 +378,8 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
             })}
             <tr style={{ fontWeight: 800 }}>
               <td style={{ ...td, textAlign: "left", borderTop: DIVIDE }}>Total</td>
-              <td style={{ ...td, borderTop: DIVIDE }}>{money0(totToday)}</td>
               {hasPrior && <td style={{ ...td, borderTop: DIVIDE }}>{money0(totPrior)}</td>}
+              <td style={{ ...td, borderTop: DIVIDE }}>{money0(totToday)}</td>
               <td style={{ ...td, borderTop: DIVIDE }}>{money0(totNow)}</td>
               {hasPrior && <td style={{ ...td, borderTop: DIVIDE, color: tone(totNow - totPrior, pctOf(totNow - totPrior, totPrior)) }}>{signed(totNow - totPrior)}</td>}
             </tr>
@@ -459,13 +459,10 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
               even more … bolder and digestible at a glance"): what they pay
               now, what the recon year actually cost, what they pay next year. */}
           <div className="pills" style={{ margin: 0 }}>
-            <StatPill label={`Billed now · ${year - 1}`} value={money0(e.now?.total ?? 0)} sub="a month" />
-            {ry != null && e.recon && (
-              <StatPill label={`${ry} actual cost`} value={money0(e.recon.total)}
-                sub={e.now && Math.abs(e.recon.total - e.now.total) >= 1 ? `${signed(e.recon.total - e.now.total)} vs today` : "a month"} />
-            )}
-            <StatPill total label={`${year} estimate`} value={money0(e.next.total)}
-              sub={ry != null && e.recon ? `${signed(e.next.total - e.recon.total)} vs ${ry}` : `${signed(e.change)} vs today`} />
+            {ry != null && e.recon && <StatPill label={`${ry} actual cost`} value={money0(e.recon.total)} sub="a month" />}
+            <StatPill label={`${year - 1} estimate · billed now`} value={money0(e.now?.total ?? 0)}
+              sub={ry != null && e.recon && e.now && Math.abs(e.now.total - e.recon.total) >= 1 ? `${signed(e.now.total - e.recon.total)} vs ${ry}` : "a month"} />
+            <StatPill total label={`${year} estimate`} value={money0(e.next.total)} sub={`${signed(e.change)} vs ${year - 1}`} />
           </div>
 
           {why.length > 0 && (
@@ -477,8 +474,8 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr>
               <th style={{ ...th, textAlign: "left" }}>A month</th>
-              <th style={th}>Now</th>
               {ry != null && <th style={th}>{ry} actual</th>}
+              <th style={th}>{year - 1} now</th>
               <th style={th}>{year}</th>
             </tr></thead>
             <tbody>
@@ -489,8 +486,8 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
                 return (
                   <tr key={p}>
                     <td style={{ ...td, textAlign: "left", fontWeight: 700, fontSize: 15 }}>{LABEL[p]}</td>
-                    <td style={{ ...td, fontSize: 15 }}>{money0(w?.now ?? 0)}</td>
                     {ry != null && <td style={{ ...td, fontSize: 15 }}>{w?.recon != null ? money0(w.recon) : "–"}</td>}
+                    <td style={{ ...td, fontSize: 15 }}>{money0(w?.now ?? 0)}</td>
                     {canOverride ? (
                       <td style={{ ...td, background: "var(--input-cell)" }}>
                         <input value={vals[p]} inputMode="decimal" aria-label={`${LABEL[p]} ${year} monthly estimate`}
