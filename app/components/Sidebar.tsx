@@ -34,6 +34,8 @@ const NAV_ROLE_KEY: Record<string, string> = {
   "Phila U&O":        "uo-tax",
   "Invoice History":  "invoice-history",
   "Check Requests":   "check-requests",
+  // Randy's December task (owner: "add it to randy's sidebar").
+  "Mgmt Fees on Interest": "mgmt-fee-interest",
   "Backups":          "backups",
   "CAM Reconciliation": "base-years",
   "Estimates":          "base-years",
@@ -91,6 +93,7 @@ const GROUP_CHILD_ORDER: Record<string, string[]> = {
     "Operating Statements", "Flags to Investigate",
     "Reprojections",
     "Budgets", "Budget Draft",
+    "Mgmt Fees on Interest",
   ],
 };
 // Balance Sheet, the 1099 Register and Management Fees are not in the sidebar — they are
@@ -426,6 +429,22 @@ const NAV = [
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="5" width="18" height="14" rx="2" />
         <polyline points="3 7 12 13 21 7" />
+      </svg>
+    ),
+  },
+  {
+    // LIK's fee on the Liberty Bank interest — Randy's December task.
+    label: "Mgmt Fees on Interest",
+    href: "/financials/mgmt-fee-interest",
+    external: false,
+    indent: false,
+    showFor: null as string | null,
+    groupId: "financials",
+    icon: (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="19" y1="5" x2="5" y2="19" />
+        <circle cx="6.5" cy="6.5" r="2.5" />
+        <circle cx="17.5" cy="17.5" r="2.5" />
       </svg>
     ),
   },
