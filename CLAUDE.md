@@ -4571,7 +4571,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   ONCE, FOR EVERY TENANT** (owner: "snow is now being added into 2027
   estimates and will be estimated on 3 year averages … help spread the
   message so we dont need to redo it every time a tenant asks"): the Why
-  reads "Snow Removal (+$x/mo) — new in '27, half the 3-yr avg" (tightened,
+  reads "Snow (+$x/mo) — new in '27, half the 3-yr avg" (tightened,
   owner 12/2026; `tenantWhy` turns it into the tenant's wording) wherever the line is budgeted on the average, and the
   PDF carries an "About Snow Removal" paragraph with the property's three
   years and the average (the draft line's `snowAverage`).

@@ -109,3 +109,9 @@ describe("tenantWhy reads the tightened snow line", () => {
     expect(tw("Snow Removal (+$90/mo) — new in '27.")).toBe("Snow Removal — now included in the monthly estimate.");
   });
 });
+
+describe("tenantWhy spells snow out", () => {
+  it("the staff 'Snow' reads 'Snow Removal' to a tenant", () => {
+    expect(tw("Snow (+$90/mo) — new in '27, half the 3-yr avg.")).toBe("Snow Removal — a portion now included in the monthly estimate.");
+  });
+});

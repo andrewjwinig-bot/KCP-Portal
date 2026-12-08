@@ -94,7 +94,7 @@ export function tenantWhy(s: string): string {
   // The staff line now reads "new in '27, half the 3-yr avg" (tightened,
   // owner 12/2026); kept estimates may still carry the older wording above.
   const snowNew = /new in '\d{2}(?:, ((?:half |\d+% of )?(?:the )?(?:3-yr avg|its budget)))?/;
-  if (snowNew.test(t)) return t.replace(snowNew, (_m, how) =>
+  if (snowNew.test(t)) return t.replace(/^Snow(?= —)/, "Snow Removal").replace(snowNew, (_m, how) =>
     how && /half|%/.test(how)
       ? "a portion now included in the monthly estimate"
       : `now included in the monthly estimate${how ? " at the 3-year average" : ""}`);
