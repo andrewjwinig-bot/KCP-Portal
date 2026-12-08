@@ -164,12 +164,14 @@ export function catchUpNote(e: EstimateRow, ry: number | null, opts?: { tenant?:
   if (Math.abs(gap) < 25 || Math.sign(gap) !== Math.sign(e.change) || Math.abs(gap) < Math.abs(e.change) / 2) return null;
   const usd = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
   const dir = gap > 0 ? "below" : "above";
-  // Owner: "what do you mean … 2027 starts from the actual?" — say it plainly:
-  // the new estimate is built on the recon year's ACTUAL cost, not on this
-  // year's estimate, so the gap between the two shows up as the change.
+  // The new estimate is the tenant's share of the BUDGET YEAR's lines (owner:
+  // "wouldnt the 2027 estimate be built in 2027 budgets???" — yes). The recon
+  // year's actual is only the yardstick: it shows this year's estimate was set
+  // too low (or high), so most of the change is that, not costs moving.
   const move = e.change >= 0 ? "increase" : "decrease";
-  if (opts?.tenant) return `Your ${ry + 1} estimate was ${dir} your actual ${ry} costs. ${ry + 2} is based on what ${ry} actually cost, not on the ${ry + 1} estimate.`;
-  return `The ${ry + 1} estimate is ${usd(gap)} a month ${dir} what ${ry} actually cost. ${ry + 2} is built on the ${ry} actual, not the ${ry + 1} estimate — so most of the ${move} is that gap.`;
+  const off = gap > 0 ? "too low" : "too high";
+  if (opts?.tenant) return `Your ${ry + 1} estimate was ${dir} your actual ${ry} costs, so most of the change in ${ry + 2} brings the estimate in line with actual costs.`;
+  return `The ${ry + 1} estimate is ${usd(gap)} a month ${dir} what ${ry} actually cost — it was set ${off}, so most of the ${move} is correcting that, not ${ry + 2} costs moving.`;
 }
 
 /** A why sentence marks each expense name as **Name** so the page can draw

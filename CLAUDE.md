@@ -4710,8 +4710,10 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     `EstimatesByTenantCard.tsx`). And when that gap is most of the change
     ($25+/mo, same direction, half or more) the why LEADS with it
     (`catchUpNote`: "The 2026 estimate is $349 a month below what 2025
-    actually cost. 2027 is built on the 2025 actual, not the 2026 estimate — so
-    most of the increase is that gap."; the tenant's PDF the same
+    actually cost — it was set too low, so most of the increase is correcting
+    that, not 2027 costs moving." The 2027 estimate is ALWAYS the tenant's share
+    of the 2027 budget; the 2025 actual is only the yardstick (owner: "wouldnt
+    the 2027 estimate be built in 2027 budgets???"); the tenant's PDF the same
     without figures). **THE WINDOW READS AT A GLANCE** (owner: "simplify this
     even more … bolder and digestible at a glance"): the change big ("+$318 a
     month", "$1,962 today → $2,280 in 2027"), THREE tiles IN YEAR ORDER
