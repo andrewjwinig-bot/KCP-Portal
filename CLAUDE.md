@@ -3480,7 +3480,11 @@ time — and the team does not have time to open the GL over $80.
   Legal & Accounting (moves with leasing), utilities (Utilities, Electric,
   Water & Sewer, gas — usage and season), General & Administrative / Other G&A /
   G&A Clearing and Marketing (mostly the Allocated Expenses) carry NO trend "?"
-  (jumped / dropped / same month last year). Their GL-detail findings
+  (jumped / dropped / same month last year). **Building and parking lot
+  maintenance** (`isAsNeededMaintenance` — "doesnt follow a standard amount")
+  carry none either unless the month runs $10,000+ over budget
+  (`AS_NEEDED_MAINT_MIN_DOLLARS`), and **snow** carries none in season ("snow
+  is unpredictable"; a snow charge outside Nov–Mar is still a miscode "?"). Their GL-detail findings
   (miscoded, paid twice, capital?) still show. **Maintenance lines are never
   held to the same month last year** — only the jump against their own run.
   **A line the rent roll bills is never compared to last year at all** — not

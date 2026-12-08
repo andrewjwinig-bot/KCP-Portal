@@ -318,8 +318,18 @@ describe("lines left to fluctuate (owner, 12/2026)", () => {
       expect(seasonalTrendFlags("non-reimbursable-expense", { label, mask: "8*-*" }, 6, 4_680, jump, 4_000)).toEqual([]);
     });
   }
-  it("maintenance keeps the jump but is never held to the same month last year", () => {
-    expect(seasonalTrendFlags("reimbursable-expense", { label: "Building Maintenance", mask: "6220-*" }, 6, 6_924, ["Jumped: $6,924 vs ~$447 a month before", "$6,924 vs $0 the same month last year"], 6_000))
+  it("building / parking lot maintenance: no comparison flags under a $10,000 overrun", () => {
+    for (const label of ["Building Maintenance", "Bldg Maint. - Non Reimb", "Parking Lot Maintenance"]) {
+      expect(seasonalTrendFlags("reimbursable-expense", { label, mask: "6220-*" }, 6, 6_924, ["Jumped: $6,924 vs ~$447 a month before", "$6,924 vs $0 the same month last year"], 6_000)).toEqual([]);
+    }
+  });
+  it("snow in season: no comparison flags; off season a charge is still a miscode", () => {
+    const snow = { label: "Snow Removal", mask: "6370-*" };
+    expect(seasonalTrendFlags("reimbursable-expense", snow, 1, 24_000, ["Jumped: $24,000 vs ~$3,000 a month before", "$24,000 vs $2,000 the same month last year"], 20_000)).toEqual([]);
+    expect(seasonalTrendFlags("reimbursable-expense", snow, 7, 2_400, ["Jumped: $2,400 vs ~$0 a month before"], 2_400)).toHaveLength(1);
+  });
+  it("other maintenance keeps the jump but is never held to the same month last year", () => {
+    expect(seasonalTrendFlags("reimbursable-expense", { label: "Maintenance Salaries", mask: "6030-*" }, 6, 6_924, ["Jumped: $6,924 vs ~$447 a month before", "$6,924 vs $0 the same month last year"], 6_000))
       .toEqual(["Jumped: $6,924 vs ~$447 a month before"]);
     expect(seasonalTrendFlags("reimbursable-expense", { label: "Parking Lot Maintenance", mask: "6360-*" }, 9, 430, ["$430 vs $2,699 the same month last year"], -2_000)).toEqual([]);
   });
