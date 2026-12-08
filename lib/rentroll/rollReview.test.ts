@@ -56,6 +56,18 @@ describe("the monthly rent roll check", () => {
     expect(mtm.find((p) => p.code === "1100")).toBeUndefined();
     expect(mtm.find((p) => p.code === "7010")!.issues.map((i) => i.kind)).toEqual(["vacant-billing"]);
   });
+  it("Korman Homes: a vacant home billing rent, by the month", () => {
+    const kh = [{ propertyCode: "9820", units: [
+      u("9820-120A", "VACANT", { rent: 1850, sqft: 950 }),
+      u("9820-120B", "Jane Renter", { rent: 1700 }), // month to month: no dates needed
+      u("9820-122A", "", { rent: 1600, vacant: true }),
+    ] }];
+    const r = rollIssues(kh, { ...ctx, noDateChecks: (c) => c === "9820" });
+    expect(r[0].issues.map((i) => [i.unitRef, i.text])).toEqual([
+      ["9820-120A", "Vacant but billing $1,850/mo rent"],
+      ["9820-122A", "Vacant but billing $1,600/mo rent"],
+    ]);
+  });
   it("writes one email, a section per property", () => {
     const e = rollReviewEmail("sc", "2026-12", found);
     expect(e.subject).toMatch(/^December 2026 Rent Roll — \d+ items to fix in Skyline$/);

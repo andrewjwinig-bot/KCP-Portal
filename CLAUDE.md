@@ -1902,7 +1902,11 @@ expiring this month; a name that is not a tenant (Tesla); a vacant suite that
 is part of an occupied storefront (9510-400 / 404). Month-to-month properties
 (4900, residential) get only the money checks. One record per month per group
 (`rentroll-fix-emails/<YYYY-MM>-<group>`), kept even when nothing is found, so
-later imports that month send nothing. No budget cross-check.
+a later import that month re-checks only properties not yet checked (`codes`
+on the record — Korman Homes imported in its own file still reaches Harry,
+as its own short email). Korman Homes is Harry's (owner: "include the
+homes"): a vacant home billing rent is flagged, by the month, no $/SF. No
+budget cross-check.
 
 **AN IMPORT POPS UP WHAT IT CHANGED** (owner, 12/2026: "do the same for the
 rent roll import", after the Rent Schedule's; `lib/rentroll/importDiff.ts`,
