@@ -299,13 +299,28 @@ describe("rent is judged by the rent roll, not last year", () => {
     expect(seasonalTrendFlags("revenue", { label: "Rental Income", mask: "4230-*" }, 7, 50_000, ["$50,000 vs $45,000 the same month last year", "Jumped: $50,000 vs ~$45,000 a month before"], -5_000)).toEqual([]);
     expect(seasonalTrendFlags("reimbursement", { label: "Common Area", mask: "4910-*" }, 7, 9_000, ["jumped vs recent months"], -2_000)).toEqual([]);
   });
-  it("an EXTREME swing against last year still earns a '?' on rent", () => {
-    expect(seasonalTrendFlags("revenue", { label: "Rental Income", mask: "4230-*" }, 7, 20_000, ["Dropped: $20,000 vs ~$48,000 a month before"], -28_000, null, 48_000))
-      .toEqual(["Extreme swing: $20,000 vs $48,000 the same month last year (-58%)"]);
-    // A 10% escalation is not extreme.
-    expect(seasonalTrendFlags("revenue", { label: "Rental Income", mask: "4230-*" }, 7, 52_800, [], 0, null, 48_000)).toEqual([]);
+  it("a line the rent roll bills is never compared to last year — not even an extreme swing (1500 leased up)", () => {
+    expect(seasonalTrendFlags("revenue", { label: "Rental Income", mask: "4230-*" }, 7, 20_000, ["Dropped: $20,000 vs ~$48,000 a month before"], -28_000, null, 48_000)).toEqual([]);
+    expect(seasonalTrendFlags("revenue", { label: "Rental income", mask: "4230-*" }, 1, 5_000, [], 5_000, null, 0)).toEqual([]);
+  });
+  it("a revenue line the rent roll does NOT bill still shows an extreme swing", () => {
+    expect(seasonalTrendFlags("revenue", { label: "Interest Income", mask: "4810-*" }, 7, 20_000, [], null, null, 48_000)[0]).toMatch(/^Extreme swing/);
   });
   it("no revenue line is flagged for differing from last year", () => {
     expect(seasonalTrendFlags("revenue", { label: "Percentage Rent", mask: "4250-*" }, 7, 3_000, ["$3,000 vs $1,500 the same month last year"], -2_000)).toEqual([]);
+  });
+});
+
+describe("lines left to fluctuate (owner, 12/2026)", () => {
+  const jump = ["Jumped: $4,680 vs ~$462 a month before", "$4,680 vs $280 the same month last year"];
+  for (const label of ["Legal & Accounting", "Utilities", "Electric", "Water & Sewer", "General & Administrative", "Other G&A Expense", "Marketing"]) {
+    it(`${label}: no comparison flags`, () => {
+      expect(seasonalTrendFlags("non-reimbursable-expense", { label, mask: "8*-*" }, 6, 4_680, jump, 4_000)).toEqual([]);
+    });
+  }
+  it("maintenance keeps the jump but is never held to the same month last year", () => {
+    expect(seasonalTrendFlags("reimbursable-expense", { label: "Building Maintenance", mask: "6220-*" }, 6, 6_924, ["Jumped: $6,924 vs ~$447 a month before", "$6,924 vs $0 the same month last year"], 6_000))
+      .toEqual(["Jumped: $6,924 vs ~$447 a month before"]);
+    expect(seasonalTrendFlags("reimbursable-expense", { label: "Parking Lot Maintenance", mask: "6360-*" }, 9, 430, ["$430 vs $2,699 the same month last year"], -2_000)).toEqual([]);
   });
 });

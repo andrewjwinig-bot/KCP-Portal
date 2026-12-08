@@ -3462,6 +3462,21 @@ time — and the team does not have time to open the GL over $80.
   AND half the line or more against the same month last year
   (`EXTREME_YOY_DOLLARS` / `EXTREME_YOY_SHARE`). Callers pass the same month
   last year as the 8th argument.
+- **SOME LINES ARE LEFT TO FLUCTUATE — NO COMPARISON "?"** (owner, 12/2026,
+  trimming the Items to Resolve checklist; `isVolatileLine` in `flagRules.ts`):
+  Legal & Accounting (moves with leasing), utilities (Utilities, Electric,
+  Water & Sewer, gas — usage and season), General & Administrative / Other G&A /
+  G&A Clearing and Marketing (mostly the Allocated Expenses) carry NO trend "?"
+  (jumped / dropped / same month last year). Their GL-detail findings
+  (miscoded, paid twice, capital?) still show. **Maintenance lines are never
+  held to the same month last year** — only the jump against their own run.
+  **A line the rent roll bills is never compared to last year at all** — not
+  even the extreme swing (1500 leased up: "this is good that its a lot
+  higher!"); its rent-roll check is the test. A revenue line the roll does not
+  bill keeps the extreme-swing "?". **A miscode already RECLASSED is cleared**
+  (`codingChecks.ts`): the line it landed on carrying a credit for the same
+  money, that month or later (one lump or one per charge), drops the "Likely
+  miscoded" finding. Pinned by `flagRules.test.ts` / `codingChecks.test.ts`.
 - **AN ESTABLISHED NEW LEVEL IS NOT FLAGGED AGAINST LAST YEAR** (owner,
   12/2026, 1100's landscaping: "that Hampton Property Maintenance charge existed
   in October, September, August … clearly the new contract"). `establishedLevel`

@@ -21,7 +21,7 @@ import { glKeysFor } from "@/lib/financials/cash-analysis/funds";
 
 const PREFIX = "financials-coding-checks";
 /** Bump when the rules change, so kept results are re-run. */
-const RULES_VERSION = 3;
+const RULES_VERSION = 4;
 
 type Mapping = { sections: { name: string; role: SectionRole; lines: { label: string; mask: string }[] }[] };
 

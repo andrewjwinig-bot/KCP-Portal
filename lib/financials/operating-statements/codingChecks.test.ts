@@ -166,3 +166,24 @@ describe("codingChecks — missing bills, price changes, duplicates", () => {
     expect(codingChecks({ period: 3, lines, cy, py: null }).filter((f) => f.kind === "duplicate")).toHaveLength(0);
   });
 });
+
+describe("codingChecks — a miscode already reclassed is not flagged (2300, owner 12/2026)", () => {
+  const py = { [CLEAN]: Array.from({ length: 12 }, (_, i) => tx(i + 1, "Sharp Sweeping LLC", 850)) };
+  const lines = [
+    line("Parking Lot Cleaning", CLEAN, { budgetMonths: new Array(12).fill(875), ytdActual: 850 * 3 }),
+    line("Parking Lot Maintenance", MAINT, { ytdActual: 0 }),
+  ];
+  const charges = [1, 2, 3].map((m) => tx(m, "Sharp Sweeping LLC", 850));
+  it("one reclass entry for the total, in a later month, clears every month", () => {
+    const cy = { [MAINT]: [...charges, tx(10, "Journal Entry", -2_550, "Reclass to PL cleaning", "JE10")], [CLEAN]: [tx(10, "Journal Entry", 2_550, "Reclass", "JE10")] };
+    expect(codingChecks({ period: 10, lines, cy, py }).filter((f) => f.kind === "moved")).toHaveLength(0);
+  });
+  it("a credit per charge clears it too", () => {
+    const cy = { [MAINT]: [...charges, ...[1, 2, 3].map((m) => tx(9, "Journal Entry", -850, "Reclass", `JE${m}`))] };
+    expect(codingChecks({ period: 10, lines, cy, py }).filter((f) => f.kind === "moved")).toHaveLength(0);
+  });
+  it("an unrelated credit does not", () => {
+    const cy = { [MAINT]: [...charges, tx(8, "JW Electrical", -8_835, "Reimb for damage repair", "C1")] };
+    expect(codingChecks({ period: 10, lines, cy, py }).filter((f) => f.kind === "moved")).toHaveLength(3);
+  });
+});
