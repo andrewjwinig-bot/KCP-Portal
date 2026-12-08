@@ -290,7 +290,7 @@ a banner names months still missing. Stored per year (`mgmt-fee-interest`);
 so the total reads $6,430.15 against the workbook's unrounded $6,430.14. Randy
 may POST its API (`READ_ONLY_EXTRA_WRITES`); his task `dec-mgmt-fee-interest`
 (December 6th or the next work day, once the December statements are out)
-links the page with the steps. Excel export with live formulas. Pinned by
+links the page with the steps, and it is on his sidebar under Financials (nav key `mgmt-fee-interest`, Randy's profile only). Excel export with live formulas. Pinned by
 `compute.test.ts` / `export.test.ts`.
 
 **TAMI PROCESSES THE TENANT RECEIPTS — A NARROW VIEW** (owner, 11/2026:

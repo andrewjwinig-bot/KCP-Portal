@@ -312,7 +312,7 @@ export const USERS: Record<UserId, UserDef> = {
   randy: {
     id: "randy",
     label: "RANDY",
-    navKeys: new Set([...universalNav, "onboarding", "financials-statements", "financials-budgets", "bank-balances", "tenant-statements", "check-requests"]),
+    navKeys: new Set([...universalNav, "onboarding", "financials-statements", "financials-budgets", "bank-balances", "tenant-statements", "check-requests", "mgmt-fee-interest"]),
     // /onboarding: his orientation (modules built from the New Accountant
     // Handbook, the 90-day checklist, the handbook itself).
     // CHECK_REQUESTS_PAGE: he SUBMITS check requests (owner, 12/2026) — his
