@@ -194,3 +194,16 @@ describe("check 2 — the gate", () => {
     expect(gateOf(review, { ...tenants, [TIE_KEY]: { fp: review.tie.fp, by: "Drew", at: "x", note: "Billboard RET" } }).blocked).toBe(false);
   });
 });
+
+import { reviewLabel } from "./estimateReview";
+describe("reviewLabel", () => {
+  it("names each kind once, leaving out the recon standing when others are there", () => {
+    expect(reviewLabel([
+      { kind: "set-by-hand", severity: "review", text: "" },
+      { kind: "new-tenant", severity: "review", text: "" },
+      { kind: "stipulated", severity: "review", text: "" },
+      { kind: "stipulated", severity: "review", text: "" },
+    ])).toBe("Set by hand · Lease share");
+    expect(reviewLabel([{ kind: "not-on-recon", severity: "review", text: "" }])).toBe("Not on recon");
+  });
+});

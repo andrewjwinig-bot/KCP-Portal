@@ -224,7 +224,13 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   // STAFF: where the expense lines are named, the bullets are SIGNED PARTS OF
   // THE CHANGE and add up to it — the catch-up, each line, and whatever is
   // left (smaller lines, rounding to $5) said as its own bullet.
-  if (body.shown == null) return [...lead, ...rest];
+  // A MIXED CENTRE (7010 — `portion` set) is estimated on each pot's POOL
+  // change, not line by line, so the catch-up there is no edit anyone made —
+  // only the arithmetic between today and the recon (owner, 12/2026: "dont
+  // know that we need this for 7010 since its not really a specific edit").
+  // Its named lines (snow, all other CAM, INS, RET) stand alone, with no
+  // catch-up and no "all other lines" remainder soaking it up instead.
+  if (body.shown == null || e.portion) return [...lead, ...rest];
   const gap = catchUpNote(e, ry);
   const c = catchUpOf(e, ry);
   const shown = body.shown + (gap && c ? c.gap : 0);

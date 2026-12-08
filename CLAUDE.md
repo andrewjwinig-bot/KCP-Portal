@@ -4726,8 +4726,9 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     billing must equal today's. Off by more than $5/mo = an ERROR naming both
     figures. A recon RET due that is not pool × share is a REVIEW item ("check
     the 2025 recon"), not an error — the estimate follows the recon. (2) **The
-    exceptions** (`tenantReview`): jump 15% & $100+, not on / new since the
-    recon, set by hand, to $0, a line from the recon × ratio (no budget line
+    exceptions** (`tenantReview`): not on / new since the recon (a big jump
+    is NOT one — owner: "thats like going to happen"; the ▲ filter finds
+    them), set by hand, to $0, a line from the recon × ratio (no budget line
     matched), a lease-stipulated share, a CAM cap. (3) **The tie-out**
     (`estimateTie`): per category, the budget's recovery line(s) = Σ estimate
     × months billed + lease-ups (never imported) + collected at reconciliation
@@ -4742,8 +4743,12 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     who / when / note against a FINGERPRINT of the figures (`fingerprint`) — a
     budget change reopens it ("signed off on earlier figures"). A failed check
     or a tie gap needs a reason to sign. The card's **Review** panel
-    (`EstimateReviewPanel.tsx`) lists them; each row says "Check failed" / "To
-    review (n)" / "Signed off". A locked (imported) property is not gated.
+    (`EstimateReviewPanel.tsx`) lists them; each tenant row NAMES what is
+    open — "To review: Set by hand · Lease share", "Check failed: Budget
+    mismatch" (`reviewLabel` / `REVIEW_LABEL`), never a bare count — or
+    "Signed off". **7010 carries no Catch-up bullet** (nor the "All other
+    lines & rounding" remainder): a mixed centre is estimated on the pool's
+    change, so the catch-up is no specific edit (owner; `portion` on the row). A locked (imported) property is not gated.
     **7010 NAMES ITS SNOW** (owner: "surprised to see the addition of snow
     isnt one of the call outs"): a mixed centre is estimated on the pool's
     change, so its CAM was one row; `mixedSnow` (the snow in the retail pool,

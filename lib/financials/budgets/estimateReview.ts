@@ -10,7 +10,7 @@
 //     bucket, the rent roll's square feet). A difference over $5 a month is
 //     an ERROR, named with both figures.
 //  2. THE EXCEPTIONS (`tenantReview`) — what a person must look at before the
-//     import: a jump of 15% and $100+, a tenant not on the recon, an estimate
+//     import: a tenant not on the recon, an estimate
 //     set by hand, a tenant going to $0, a line estimated from the recon year
 //     because no budget line matched, a share the lease stipulates, a cap.
 //     Each is SIGNED OFF (`estimateSignoffStore.ts`) against a fingerprint of
@@ -30,6 +30,25 @@ import { reconStanding, speculative } from "./estimateWhy";
 
 export type ReviewSeverity = "error" | "review";
 export type ReviewItem = { kind: string; severity: ReviewSeverity; text: string };
+/** The short name of each kind, for the row's label ("To review: Set by
+ *  hand · Lease share") — the item's own text says the detail. */
+export const REVIEW_LABEL: Record<string, string> = {
+  recompute: "Doesn't recompute", "line-budget": "Budget mismatch", sqft: "SF mismatch",
+  "recon-ret": "Recon RET", "not-on-recon": "Not on recon", "new-tenant": "New tenant",
+  "set-by-hand": "Set by hand", "to-zero": "Going to $0", "ratio-line": "No budget line",
+  stipulated: "Lease share", capped: "CAM cap",
+};
+
+/** The row's label: the kinds, named, once each. The recon standing (new /
+ *  not on recon) already prints on its own line above it, so it is left out
+ *  here unless it is the only thing. */
+export function reviewLabel(items: ReviewItem[]): string {
+  const kinds = [...new Set(items.map((i) => i.kind))];
+  const own = kinds.filter((k) => k !== "not-on-recon" && k !== "new-tenant");
+  const names = (own.length ? own : kinds).map((k) => REVIEW_LABEL[k] ?? k);
+  return names.join(" · ");
+}
+
 export type TenantReview = { key: string; unitRef: string; tenant: string; fp: string; items: ReviewItem[] };
 
 /** The draft as the checks read it — its sections and lines, loosely typed so
@@ -201,8 +220,9 @@ export function recomputeTenant(e: EstimateRow, sections?: SectionLite[], reconY
 export function tenantReview(e: EstimateRow, ry: number | null, sections?: SectionLite[]): TenantReview {
   const items: ReviewItem[] = [...recomputeTenant(e, sections, ry)];
   const m = e.method;
-  if (e.jump) items.push({ kind: "jump", severity: "review",
-    text: `Up ${usd(e.change)}/mo (${e.changePct != null ? `${e.changePct >= 0 ? "+" : ""}${e.changePct.toFixed(0)}%` : "new"}) — ${usd(e.now?.total ?? 0)} today → ${usd(e.next.total)} in ${ry != null ? ry + 2 : "the budget year"}.` });
+  // A big jump (15% & $100+) is NOT a review item (owner, 12/2026: "thats
+  // like going to happen" — snow alone moves most centres). The ▲ filter on
+  // the card still finds them; the review is for exceptions to check.
   const st = e.overridden ? null : reconStanding(e, ry);
   if (st) items.push({ kind: st.kind === "missing" ? "not-on-recon" : "new-tenant", severity: "review", text: st.staff });
   if (e.overridden) items.push({ kind: "set-by-hand", severity: "review",
