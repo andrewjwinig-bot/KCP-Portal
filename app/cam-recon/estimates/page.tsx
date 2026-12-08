@@ -28,6 +28,7 @@ import type { KeptProperty, KeptTenant } from "@/lib/financials/budgets/keptEsti
 import { liveDrift } from "@/lib/financials/budgets/keptDrift";
 import { masterCsv, masterRows, masterXlsx } from "@/lib/financials/budgets/masterChargeImport";
 import { estimateSupportPdf } from "@/lib/financials/budgets/estimateSupportPdf";
+import { reviewSummary, reviewSummaryPdf, reviewSummaryXlsx } from "@/lib/financials/budgets/estimateReviewSummary";
 
 type Prop = { code: string; name: string; book: string; kept: KeptProperty | null };
 
@@ -145,6 +146,7 @@ export default function CamEstimatesPage() {
   if (!props) return <main><LoadingState status="Loading estimates" /></main>;
 
   const scope = book === "all" ? "All" : book.replace(/\s+/g, "");
+  const scopeName = book === "all" ? "All Properties" : book;
   return (
     <main style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <PageHeader
@@ -158,6 +160,10 @@ export default function CamEstimatesPage() {
         }
         actions={<>
           <DownloadMenu label="Export" disabled={!rows.length || updating} items={[
+            { label: "Review summary (PDF)", description: "For the review meeting: every property and tenant, biggest change first, big changes flagged",
+              onClick: async () => save(await reviewSummaryPdf(reviewSummary(ready.map((p) => p.kept!), year), scopeName, today()), `${scope} ${year} CAM Estimates - Review Summary.pdf`, "application/pdf") },
+            { label: "Review summary (Excel)", description: "The same, as a workbook — a property sheet and a tenant sheet",
+              onClick: async () => save(await reviewSummaryXlsx(reviewSummary(ready.map((p) => p.kept!), year), scopeName), `${scope} ${year} CAM Estimates - Review Summary.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") },
             { label: "Tenant backup (PDF)", description: "Every tenant: 3-year history and the main changes",
               onClick: () => downloadSupport(withSupport, `${scope} ${year} CAM Estimates - Tenant Backup.pdf`) },
             { label: "Master Skyline import (.xlsx)", disabled: held.length > 0, description: held.length ? heldText : `${rows.length} charges · ${ready.length} properties · effective 1/1/${year} · reviewed`,
