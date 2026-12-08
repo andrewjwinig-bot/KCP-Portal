@@ -8,12 +8,12 @@ import { titleCase } from "@/lib/email/portalEmail";
 import { USERS, READ_ONLY_USERS } from "@/lib/users";
 import { submitterFullName } from "@/lib/checkRequests/initials";
 import { withPortalEntityName } from "@/lib/checkRequests/entityName";
-import { requests, learnVendor } from "@/lib/checkRequests/store";
+import { requests, learnVendor, retireNumber, usedRequestNumbers } from "@/lib/checkRequests/store";
 import { checkRequestFileName } from "@/lib/checkRequests/pdf";
 import { checkRequestPdf } from "@/lib/checkRequests/withAttachments";
 import { sendToAvid } from "@/lib/checkRequests/send";
 import { notifyMarie, NOTIFY_MARIE_FOR } from "@/lib/checkRequests/notifyMarie";
-import { ATTACHMENT_TYPES, cashAccountOf, cents, nextRequestNumber, requestTotal, statusOf, withKnownNumber, type CheckRequest, type CheckRequestAttachment, type CheckRequestLine } from "@/lib/checkRequests/types";
+import { ATTACHMENT_TYPES, cashAccountOf, cents, cleanRequestNumber, freeVariant, nextRequestNumber, requestTotal, statusOf, withKnownNumber, type CheckRequest, type CheckRequestAttachment, type CheckRequestLine } from "@/lib/checkRequests/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,7 +40,9 @@ export async function GET(req: Request) {
     return NextResponse.json({ request: r });
   }
   const all = Object.values(await requests.all()).map((r) => withPortalEntityName(withKnownNumber(r))).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return NextResponse.json({ requests: all });
+  // Every number ever issued (deleted and sent ones too), so the page's preview
+  // never offers one AvidXchange already has.
+  return NextResponse.json({ requests: all, usedNumbers: await usedRequestNumbers().catch(() => []) });
 }
 
 export async function POST(req: Request) {
@@ -100,10 +102,21 @@ export async function POST(req: Request) {
       url: String(a.url), name: str(a.name, 200) || "attachment", contentType: str(a.contentType, 80) || "application/pdf",
       size: Number(a.size) || 0, uploadedAt: now, uploadedBy: me,
     });
+  // The number: typed by the user (a voided request resubmitted as …01A), else
+  // the request's own, else the next one — never a number already issued.
   let number = prior?.number ?? "";
-  if (!prior || prior.entity !== entity) {
-    const existing = Object.values(await requests.all()).map((r) => r.number);
-    number = nextRequestNumber(entity, etDate(), existing);
+  const typed = body.number == null || body.number === "" ? null : cleanRequestNumber(body.number);
+  if (body.number != null && body.number !== "" && !typed) {
+    return NextResponse.json({ error: "A request # is letters, digits and hyphens, up to 20 characters." }, { status: 400 });
+  }
+  if (typed && typed !== prior?.number) {
+    const used = (await usedRequestNumbers()).filter((n) => n !== prior?.number);
+    if (used.some((n) => n.toUpperCase() === typed)) {
+      return NextResponse.json({ error: `${typed} has already been used. Try ${freeVariant(typed, used)}.`, suggest: freeVariant(typed, used) }, { status: 409 });
+    }
+    number = typed;
+  } else if (!typed && (!prior || prior.entity !== entity)) {
+    number = nextRequestNumber(entity, etDate(), await usedRequestNumbers());
   }
   const r: CheckRequest = {
     id: prior?.id ?? `cr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -144,5 +157,6 @@ export async function DELETE(req: Request) {
   const r = await requests.get(id);
   if (r && statusOf(r) === "sent") return NextResponse.json({ error: "This request went to AvidXchange — it is kept as the record." }, { status: 409 });
   await requests.remove(id);
+  if (r?.number) await retireNumber(r.number).catch(() => {});
   return NextResponse.json({ ok: true });
 }

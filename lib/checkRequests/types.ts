@@ -108,6 +108,22 @@ export const requestTotal = (lines: CheckRequestLine[]) => cents(lines.reduce((s
 export const glAccount = (l: Pick<CheckRequestLine, "account" | "sub">) =>
   [l.account.trim(), l.sub.trim()].filter(Boolean).join("-");
 
+/** A request number someone typed (owner: "allow user to override check
+ *  request number" — a voided request resubmitted as CR7010122601A): letters,
+ *  digits and hyphens, at most 20 (Skyline's invoice # holds 20). Null if not. */
+export function cleanRequestNumber(v: unknown): string | null {
+  const s = typeof v === "string" ? v.trim().toUpperCase() : "";
+  return /^[A-Z0-9][A-Z0-9-]{0,19}$/.test(s) ? s : null;
+}
+
+/** The first of `n`, `nA`, `nB` … not already used. */
+export function freeVariant(n: string, used: Iterable<string>): string {
+  const taken = new Set([...used].map((u) => u.toUpperCase()));
+  if (!taken.has(n.toUpperCase())) return n;
+  for (const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") if (!taken.has(`${n}${c}`.toUpperCase())) return `${n}${c}`;
+  return n;
+}
+
 /** The next number for an entity and month: CR7010-1226-01, -02 … */
 export function nextRequestNumber(entity: string, dateISO: string, existing: string[]): string {
   const mmyy = `${dateISO.slice(5, 7)}${dateISO.slice(2, 4)}`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeVendors, nextRequestNumber, requestTotal, searchVendors, vendorsFromRows, type Vendor } from "./types";
+import { mergeVendors, nextRequestNumber, cleanRequestNumber, freeVariant, requestTotal, searchVendors, vendorsFromRows, type Vendor } from "./types";
 
 const V = (code: string, name: string, address = ""): Vendor => ({ code, name, address, source: "skyline" });
 
@@ -113,5 +113,20 @@ describe("an imported request keeps its old invoice number", () => {
     expect(withKnownNumber({ ...base, status: "past" }).number).toBe("INV-881");
     expect(withKnownNumber({ ...base, status: "sent" }).number).toBe("CR7010122601");
     expect(withKnownNumber({ ...base, status: "past", lines: [line("")] }).number).toBe("CR7010122601");
+  });
+});
+
+describe("request numbers are never issued twice (a voided request resubmitted)", () => {
+  it("the next number skips one that was deleted or already sent", () => {
+    // CR7010122601 was voided and deleted; it is still in the used list.
+    expect(nextRequestNumber("7010", "2026-12-08", ["CR7010122601"])).toBe("CR7010122602");
+  });
+  it("a typed number is cleaned, and a used one is offered with A, B …", () => {
+    expect(cleanRequestNumber(" cr7010122601a ")).toBe("CR7010122601A");
+    expect(cleanRequestNumber("bad number!")).toBeNull();
+    expect(cleanRequestNumber("X".repeat(21))).toBeNull();
+    expect(freeVariant("CR7010122601", ["CR7010122601"])).toBe("CR7010122601A");
+    expect(freeVariant("CR7010122601", ["CR7010122601", "CR7010122601A"])).toBe("CR7010122601B");
+    expect(freeVariant("CR7010122609", ["CR7010122601"])).toBe("CR7010122609");
   });
 });
