@@ -117,7 +117,7 @@ describe("the why names the lines over base — no catch-up", () => {
     resets.mockResolvedValue({ "4070-1": { resetDate: "2025-07-01", originalBaseYear: 2019, newBaseYear: 2025 } });
     const t = await run(tenant(), { accountBudgets: new Map([["6220-8502", 58000], ["6370-8502", 19000]]), retBudgetPool: 39000 });
     expect(officeWhy(t.method as any, 2027)).toEqual([
-      "New base year '25 — reset 7/1/25 from '19.",
+      "**New base year '25 — reset 7/1/25 from '19.**",
       "Every line at or under its '25 base — nothing to recover.",
     ]);
   });

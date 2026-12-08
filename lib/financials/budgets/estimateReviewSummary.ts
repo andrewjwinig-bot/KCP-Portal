@@ -21,6 +21,8 @@ import { ESTIMATE_JUMP_MIN_DOLLARS, ESTIMATE_JUMP_PCT } from "./estimateJump";
 import { whyPlain } from "./estimateWhy";
 import { SHOPPING_CENTER_CODES } from "@/lib/properties/portfolioGroups";
 
+const isReset = (w: string) => /^New base year\b/.test(w);
+
 export type ReviewFlag = "Big increase" | "Big decrease" | "New charge";
 
 export type ReviewTenant = {
@@ -120,7 +122,9 @@ export async function reviewSummaryXlsx(s: ReviewSummary, scope: string): Promis
       row.getCell(6).value = { formula: `E${r}-D${r}`, result: t.change }; money(row.getCell(6));
       row.getCell(7).value = { formula: `IF(D${r}=0,"",F${r}/D${r})`, result: t.pct == null ? "" : t.pct / 100 };
       row.getCell(7).numFmt = FMT.percent;
-      row.getCell(8).value = t.why.join("  ");
+      row.getCell(8).value = t.why.some(isReset)
+        ? { richText: t.why.flatMap((w, i) => [...(i ? [{ text: "  " }] : []), { text: w, font: isReset(w) ? { bold: true } : undefined }]) }
+        : t.why.join("  ");
       row.getCell(8).font = { name: FONT_NAME, size: 9, color: { argb: COLOR.muted } };
       row.getCell(8).alignment = { wrapText: true, vertical: "top" };
       for (let c = 1; c <= 7; c++) row.getCell(c).alignment = { ...(row.getCell(c).alignment ?? {}), vertical: "top" };
@@ -303,7 +307,8 @@ export async function reviewSummaryPdf(s: ReviewSummary, scope: string, dateLabe
     head("Tenant");
     for (const t of p.tenants) {
       font("normal", 7.5);
-      const why = t.why.flatMap((w) => doc.splitTextToSize(w, WHY_W - 4)) as string[];
+      // A base-year reset prints bold — it explains a dramatic change (owner).
+      const why = t.why.flatMap((w) => (doc.splitTextToSize(w, WHY_W - 4) as string[]).map((line) => ({ line, bold: isReset(w) })));
       const h = Math.max(22, 6 + why.length * 9.5);
       if (room(h + 2)) head("Tenant");
       if (t.flag) { fill(t.flag === "Big decrease" ? GREEN_TINT : AMBER_TINT); doc.rect(L - 4, y - 9, R - L + 8, h, "F"); }
@@ -311,7 +316,8 @@ export async function reviewSummaryPdf(s: ReviewSummary, scope: string, dateLabe
       doc.text(doc.splitTextToSize(t.tenant + (t.byHand ? " (set by hand)" : ""), 205)[0], C.tenant, y);
       ink(MUTED); font("normal", 7.5); doc.text(t.unitRef, C.tenant, y + 9);
       figures(t.recon, t.now, t.next, t.change, t.pct, !!t.flag);
-      ink(INK); font("normal", 7.5); doc.text(why, C.why, y);
+      ink(INK);
+      why.forEach((w, i) => { font(w.bold ? "bold" : "normal", 7.5); doc.text(w.line, C.why, y + i * 9.5); });
       y += h - 9 + 4;
       stroke(LINE); doc.setLineWidth(0.4); doc.line(L, y - 4, R, y - 4); y += 9;
     }
