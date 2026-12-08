@@ -70,6 +70,21 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
         out.push({ key: `${p}:prior`, label: "Last reconciliation (not split by line)", part: p, priorPool: null, pool: null, annual: 0, prior: priorTotal });
         priorSum = priorTotal;
       }
+    } else if (p === "cam" && b?.snow && (final || priorTotal)) {
+      // A pool-ratio CAM estimate (a mixed centre, 7010) carrying snow: the
+      // snow is NAMED (owner: "surprised to see the addition of snow isnt one
+      // of the call outs") — the tenant's share of the snow the estimate
+      // carries, with its admin fee — and the rest is "All other CAM", so the
+      // two still add to the category.
+      const s = b.snow;
+      const k = (b.prs / 100) * (1 + (s.adminExcluded ? 0 : (b.adminPct || 0)) / 100);
+      const snowYear = s.budget * k, snowPrior = s.recon * k;
+      const eased = s.full > s.budget + 0.5;
+      out.push({ key: `${p}:snow`, label: "Snow Removal", part: p, priorPool: s.recon, pool: s.budget, annual: snowYear, prior: priorTotal != null ? snowPrior : null,
+        note: eased ? `Estimate carries ${s.avg ? snowShareText(lineSnowShare({ budget: s.budget, fullBudget: s.full })) : snowShareText(lineSnowShare({ budget: s.budget, fullBudget: s.full })).replace("the 3-year average", "the budget")} (budget $${Math.round(s.full).toLocaleString("en-US")})` : s.avg ? "Budget is the trailing 3-year average" : undefined });
+      out.push({ key: `${p}:all`, label: "All other CAM", part: p, priorPool: null, pool: b.expense - s.budget, annual: final - snowYear,
+        prior: priorTotal != null ? priorTotal - snowPrior : null });
+      sum = final; priorSum = priorTotal ?? 0;
     } else if (final || priorTotal) {
       const label = p === "cam" ? "Common Area Maintenance" : p === "ins" ? "Property Insurance" : "Real Estate Taxes";
       out.push({ key: `${p}:all`, label, part: p, priorPool: b?.actual ?? null, pool: b ? b.expense : null, annual: final, prior: priorTotal,

@@ -10,7 +10,9 @@ import { ChevronDown, Download, ExternalLink } from "lucide-react";
 
 // An item is either a download link (href) or a client-side action (onClick) —
 // e.g. a workbook/PDF generated in the browser.
-export type DownloadItem = { label: string; description?: string; href?: string; onClick?: () => void };
+/** `disabled` shows the item and its description (say WHY) but it cannot be
+ *  chosen — e.g. a Skyline import held for review. */
+export type DownloadItem = { label: string; description?: string; href?: string; onClick?: () => void; disabled?: boolean };
 
 export function DownloadMenu({ label = "Download", items, variant = "default", disabled, showLabel }: {
   label?: string;
@@ -66,6 +68,9 @@ export function DownloadMenu({ label = "Download", items, variant = "default", d
                 <div style={{ fontSize: "var(--fs-13)", fontWeight: 700, color: "var(--text)" }}>{item.label}</div>
                 {item.description && <div style={{ fontSize: "var(--fs-11)", color: "var(--muted)", marginTop: 2, lineHeight: 1.35 }}>{item.description}</div>}
               </>
+            );
+            if (item.disabled) return (
+              <div key={i} role="menuitem" aria-disabled="true" style={{ ...itemStyle, cursor: "not-allowed", opacity: 0.55 }}>{inner}</div>
             );
             return item.onClick ? (
               <button key={i} type="button" role="menuitem" onClick={() => { setOpen(false); item.onClick!(); }} onMouseEnter={onEnter} onMouseLeave={onLeave} style={itemStyle}>{inner}</button>
