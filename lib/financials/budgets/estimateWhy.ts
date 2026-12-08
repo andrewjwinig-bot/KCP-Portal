@@ -229,6 +229,11 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
   const m = e.method;
   const only = (s: string) => ({ lines: [s], shown: null, whole: 0 });
   if (e.overridden) return only(e.overrideNote ? `Set by hand: ${e.overrideNote}` : "Set by hand.");
+  // A tenant on no reconciliation was not there in the recon year, so no line
+  // is measured "vs '25" (owner, 12/2026: "dont compare to 2025 for new leases
+  // … they obviously werent even there at the time") — the "New tenant —
+  // <shares> per lease" line is the whole why.
+  if (reconStanding(e, ry)) return { lines: [], shown: null, whole: 0 };
   if (!e.now || e.now.total < 0.5 || e.next.total < 0.5 || Math.abs(e.change) < 1) return only(e.reason);
   const all = expenseDrivers(m, e.why).filter((d) => Math.abs(d.monthly) >= 5);
   // Snow is named whenever it is NEW — it is the expense being added this
