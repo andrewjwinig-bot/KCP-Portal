@@ -100,3 +100,12 @@ describe("only explained changes reach the tenant", () => {
       .toEqual(["Snow Removal — a portion now included in the monthly estimate.", "Parking Lot Maintenance — budgeted for new parking lot expansion."]);
   });
 });
+
+import { tenantWhy as tw } from "./estimateSupportPdf";
+describe("tenantWhy reads the tightened snow line", () => {
+  it("never says new / avg to a tenant", () => {
+    expect(tw("Snow Removal (+$90/mo) — new in '27, half the 3-yr avg.")).toBe("Snow Removal — a portion now included in the monthly estimate.");
+    expect(tw("Snow Removal (+$90/mo) — new in '27, 3-yr avg.")).toBe("Snow Removal — now included in the monthly estimate at the 3-year average.");
+    expect(tw("Snow Removal (+$90/mo) — new in '27.")).toBe("Snow Removal — now included in the monthly estimate.");
+  });
+});
