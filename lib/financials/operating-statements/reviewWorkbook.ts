@@ -22,7 +22,7 @@
 import ExcelJS from "exceljs";
 import {
   newWorkbook, titleBlock, headerBand, footNote, freezeAbove, repeatHeader,
-  sectionBar, liveSum, COLOR, FMT, FONT_NAME, PRINT_WIDE,
+  sectionBar, COLOR, FMT, FONT_NAME, PRINT_WIDE,
 } from "@/lib/excel/theme";
 import type { ReviewResult, ReviewProperty } from "./review";
 import { flagItems, groupIssues, topIssues, KIND_LABEL, type FlagIssue } from "./flagTier";
@@ -113,11 +113,12 @@ function itemsFor(p: ReviewProperty): Item[] {
 //
 // EVERY FIGURE TRACES TO THE GL (owner, 12/8/26: "if i tell randy to look at it
 // then he needs to know what the number is"). Each issue names the GL
-// account(s) and shows what POSTED, the budget and the difference; an issue
-// spanning several months is a total row (live SUMs) with a row per month
-// under it, so the total adds up from figures that can be found in the GL.
-const ISSUE_HEAD = ["✓", "#", "Property", "Line", "GL account", "Issue", "Month", "Posted in GL", "Budget", "Over / (under)", "Why", "What to do"];
-const ISSUE_WIDTHS = [4, 4, 24, 24, 13, 14, 14, 13, 12, 13, 52, 40];
+// account(s) and shows what POSTED that month, the budget and the difference
+// — for the month the Why is about. ONE LINE PER ISSUE (owner: a row per month
+// was "way too many lines"): any other months it was flagged go in one cell
+// with what posted in each, so they can be found in the GL too.
+const ISSUE_HEAD = ["✓", "#", "Property", "Line", "GL account", "Issue", "Month", "Posted in GL", "Budget", "Over / (under)", "Also flagged (posted in GL)", "Why", "What to do"];
+const ISSUE_WIDTHS = [4, 4, 24, 24, 13, 14, 9, 13, 12, 13, 26, 50, 40];
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const accountsText = (a?: string[]) => !a?.length ? "" : a.length <= 3 ? a.join("\n") : `${a.slice(0, 3).join("\n")}\n+${a.length - 3} more`;
@@ -157,41 +158,23 @@ function issueSheet(wb: ExcelJS.Workbook, name: string, title: string, meta: (st
       put(row, 4, x.line, undefined, { bold: true });
       put(row, 5, accountsText(x.items.find((i) => i.accounts?.length)?.accounts));
       put(row, 6, KIND_LABEL[x.kind], undefined, { bold: true, color: { argb: x.tier === "fix" ? COLOR.negative : COLOR.warn } });
-      put(row, 11, x.note && x.items.length === 1 ? `${x.why} — ${x.note}` : x.why);
-      put(row, 12, x.todo);
-      const months = x.kind === "gl-tie" ? [] : [...x.items].filter((i) => i.period != null).sort((a, b) => (a.period ?? 0) - (b.period ?? 0));
-      if (months.length <= 1) {
-        const i = months[0];
-        put(row, 7, x.monthsLabel);
-        if (i) {
-          put(row, 8, num(i.actual), FMT.money);
-          put(row, 9, num(i.budget), FMT.money);
-          put(row, 10, num(i.variance), FMT.money);
-        }
-        r++;
-        continue;
-      }
-      // Total row over the months listed under it.
-      put(row, 7, `${x.monthsLabel} (${x.months.length} mo)`, undefined, { bold: true });
-      const first = r + 1, last = r + months.length;
-      const col = (c: string, vals: (number | null)[]) => {
-        const v = vals.filter((z): z is number => z != null);
-        return v.length ? liveSum(`${c}${first}:${c}${last}`, v.reduce((a, b) => a + b, 0), v) : null;
-      };
-      put(row, 8, col("H", months.map((i) => num(i.actual))), FMT.money, { bold: true });
-      put(row, 9, col("I", months.map((i) => num(i.budget))), FMT.money, { bold: true });
-      put(row, 10, col("J", months.map((i) => num(i.variance))), FMT.money, { bold: true });
+      put(row, 12, x.note && x.items.length === 1 ? `${x.why} — ${x.note}` : x.why);
+      put(row, 13, x.todo);
+      // The month the Why is about (the issue's lead), and the rest beside it.
+      const lead = x.kind === "gl-tie" ? null : [...x.items].sort((a, b) => Math.abs(b.amount || 0) - Math.abs(a.amount || 0) || (b.period ?? 0) - (a.period ?? 0))[0];
+      const leadPeriod = x.why.match(/^(\w{3}): /)?.[1];
+      const shown = (leadPeriod ? x.items.find((i) => i.period != null && MON[i.period - 1] === leadPeriod) : null) ?? lead;
+      if (shown?.period != null) {
+        put(row, 7, MON[shown.period - 1]);
+        put(row, 8, num(shown.actual), FMT.money);
+        put(row, 9, num(shown.budget), FMT.money);
+        put(row, 10, num(shown.variance), FMT.money);
+        const others = [...new Map(x.items.filter((i) => i.period != null && i.period !== shown.period).map((i) => [i.period!, i])).values()]
+          .sort((a, b) => a.period! - b.period!)
+          .map((i) => `${MON[i.period! - 1]} ${i.actual == null ? "—" : Math.round(i.actual).toLocaleString("en-US")}`);
+        put(row, 11, others.join(" · "));
+      } else put(row, 7, x.monthsLabel);
       r++;
-      for (const i of months) {
-        const sub = ws.getRow(r);
-        const muted = { color: { argb: COLOR.muted } };
-        put(sub, 7, `   ${MON[(i.period ?? 1) - 1]}`, undefined, muted);
-        put(sub, 8, num(i.actual), FMT.money);
-        put(sub, 9, num(i.budget), FMT.money);
-        put(sub, 10, num(i.variance), FMT.money);
-        if (i.why && i.why !== x.why.replace(/^\w{3}: /, "")) put(sub, 11, i.why, undefined, muted);
-        r++;
-      }
     }
     if (byProp) r++;
   }
@@ -216,7 +199,7 @@ export async function buildReviewChecklistXlsx(data: ReviewResult): Promise<Buff
     `${issues.length} issues in all on the next tab`, prepared,
   ], top, false);
   footNote(t.ws, t.end + 1,
-    "Each issue is listed once. Posted in GL is the line's total in the GL account(s) shown for that month; an issue over several months has a row per month under its total. Known errors (red) weigh more than things that only look off (amber). " +
+    "Each issue is listed once. Posted in GL is the line's total in the GL account(s) shown, for the month the Why is about; other months it was flagged are listed with what posted in each. Known errors (red) weigh more than things that only look off (amber). " +
     "Dismissing an item on the statement or in Flags to Investigate drops it from the next list.", ISSUE_HEAD.length, 24);
   issueSheet(wb, "All Issues", `Operating Statements — every issue · ${data.year}`, [
     `${issues.length} issue${issues.length === 1 ? "" : "s"}`, `${fix} to fix · ${issues.length - fix} to look at`, prepared,
