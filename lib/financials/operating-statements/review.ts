@@ -158,14 +158,17 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
     return splitCache.get(M)!;
   };
 
-  for (const m of mappings) {
+  // Each property is reviewed on its own (the shared caches above are maps of
+  // promises, safe to share), FOUR AT A TIME: one after another the sweep ran
+  // past the 300-second limit once the GL-detail checks had to be recomputed,
+  // and a sweep that times out is never saved (12/8/26).
+  const reviewOne = async (m: (typeof mappings)[number]): Promise<ReviewProperty | null> => {
     const name = propertyName(m.key, m.entityName);
     // A fund shell is reviewed on its OWN figures — a roll-up upload would
     // repeat every building's items under the fund.
     const stored = ownGlFor(m.key, (k) => assembleGls(fulls.filter((g) => g.key === k && g.year === year)));
     if (!stored) {
-      properties.push({ key: m.key, propertyCode: m.propertyCode, propertyName: name, hasData: false, latestPeriod: 0, latestMonthLabel: "—", monthsCovered: 0, lines: [], flaggedMonthCount: 0, issues: [], tieOut: null, coverage: null });
-      continue;
+      return { key: m.key, propertyCode: m.propertyCode, propertyName: name, hasData: false, latestPeriod: 0, latestMonthLabel: "—", monthsCovered: 0, lines: [], flaggedMonthCount: 0, issues: [], tieOut: null, coverage: null };
     }
     const storedPY = ownGlFor(m.key, (k) => assembleGls(fulls.filter((g) => g.key === k && g.year === year - 1)));
     // Through the last month that is DUE (the 20th rule), never past it: a YTD
@@ -174,11 +177,10 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
     const dueM = expectedPostedThroughFor(m.propertyCode || m.key);
     const max = year > dueM.year ? 0 : year < dueM.year ? stored.maxPeriodInFile : Math.min(stored.maxPeriodInFile, dueM.period);
     if (max < 1) {
-      properties.push({ key: m.key, propertyCode: m.propertyCode, propertyName: name, hasData: false, latestPeriod: 0, latestMonthLabel: "—", monthsCovered: 0, lines: [], flaggedMonthCount: 0, issues: [], tieOut: null, coverage: null });
-      continue;
+      return { key: m.key, propertyCode: m.propertyCode, propertyName: name, hasData: false, latestPeriod: 0, latestMonthLabel: "—", monthsCovered: 0, lines: [], flaggedMonthCount: 0, issues: [], tieOut: null, coverage: null };
     }
     const mapping = await getMapping(m.key);
-    if (!mapping) continue;
+    if (!mapping) return null;
     const budget = await resolvePropertyBudget(m.propertyCode, year);
 
     // Enumerate the statement's lines (section ladder + masks) from the latest
@@ -448,12 +450,18 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
     // Most-flagged lines first, then alphabetical.
     lines.sort((a, b) => b.months.length - a.months.length || a.line.localeCompare(b.line));
 
-    properties.push({
+    return {
       key: m.key, propertyCode: m.propertyCode, propertyName: name, hasData: true,
       latestPeriod: max, latestMonthLabel: MONTHS[max - 1], monthsCovered: max,
       lines, flaggedMonthCount, issues, tieOut, coverage,
-    });
-  }
+    };
+  };
+  const reviewed: (ReviewProperty | null)[] = new Array(mappings.length).fill(null);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, mappings.length) }, async () => {
+    while (next < mappings.length) { const i = next++; reviewed[i] = await reviewOne(mappings[i]); }
+  }));
+  for (const r of reviewed) if (r) properties.push(r);
 
   const totals = {
     flaggedMonthCount: properties.reduce((s, p) => s + p.flaggedMonthCount, 0),
