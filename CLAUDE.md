@@ -4749,7 +4749,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     today's estimate does not carry at all (retail snow, a new capital
     project) is its "full share"; the **Catch-up** is today's estimate vs the
     2025 actual, NET of those lines ("apart from snow removal…" — snow had
-    been counted in both); every other line is "vs '25 actual"; whatever is
+    been counted in both); every other line is "vs '25" (Real Estate Taxes reads **RET** on the staff screen — owner — and back in full on the tenant's PDF via `tenantWhy`); a charge settled at reconciliation reads "Settled at recon — $39,299/yr"; whatever is
     left is "All other lines & rounding to $5". The tenant's PDF gets none of
     that arithmetic — only the no-figures catch-up sentence, and only when it
     is most of the change ($25+/mo, same direction, half or more). Same audit:

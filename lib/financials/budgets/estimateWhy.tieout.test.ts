@@ -36,7 +36,7 @@ describe("the staff why adds up to the change", () => {
     const w = plainWhy(e, 2025).map(whyPlain);
     expect(w[0]).toMatch(/^Snow \(\+\$100\/mo\) — new in '27/);
     expect(w[1]).toMatch(/^Catch-up \(−\$33\/mo\) — apart from snow, the 2026 estimate is \$33 a month above what 2025 actually cost/);
-    expect(w[2]).toMatch(/^Parking Lot Maintenance \(\+\$300\/mo vs '25 actual\)/);
+    expect(w[2]).toMatch(/^Parking Lot Maintenance \(\+\$300\/mo vs '25\)/);
     expect(Math.abs(sumOf(w) - e.change)).toBeLessThanOrEqual(1);
   });
 
@@ -44,7 +44,7 @@ describe("the staff why adds up to the change", () => {
     const e = row(600, 667, 967, [line("Parking Lot Maintenance", "6420-8502", 20_000, 56_000), line("Landscaping", "6380-8502", 60_000, 60_000)]);
     const w = plainWhy(e, 2025).map(whyPlain);
     expect(w[0]).toBe("Catch-up (+$67/mo) — the 2026 estimate is $67 a month below what 2025 actually cost; it was set too low.");
-    expect(w[1]).toBe("Parking Lot Maintenance (+$300/mo vs '25 actual).");
+    expect(w[1]).toBe("Parking Lot Maintenance (+$300/mo vs '25).");
     expect(Math.abs(sumOf(w) - e.change)).toBeLessThanOrEqual(1);
   });
 
@@ -60,6 +60,6 @@ describe("a mixed centre (7010) carries no catch-up", () => {
     const e = { ...row(600, 667, 967, [line("Parking Lot Maintenance", "6420-8502", 20_000, 56_000), line("Landscaping", "6380-8502", 60_000, 60_000)]), unitRef: "7010-12301", portion: "retail" } as EstimateRow;
     const w = plainWhy(e, 2025).map(whyPlain);
     expect(w.join(" ")).not.toMatch(/Catch-up|All other lines & rounding/);
-    expect(w[0]).toBe("Parking Lot Maintenance (+$300/mo vs '25 actual).");
+    expect(w[0]).toBe("Parking Lot Maintenance (+$300/mo vs '25).");
   });
 });

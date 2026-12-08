@@ -83,6 +83,7 @@ export function explainedOnly(why: string[]): string[] {
  *  Projects in Jul" goes. Idempotent, so it also cleans a kept support. */
 export function tenantWhy(s: string): string {
   let t = s
+    .replace(/^RET\b/, "Real Estate Taxes")
     .replace(/\s*\([+−-]?\$[\d,]+\/mo[^)]*\)/g, "")
     .replace(/(?:;\s*|\s*—\s*)includes \$.*?(?=\.?$)/, "")
     .replace(/\$[\d,]+ [^:;—$]+?: /g, "");

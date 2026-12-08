@@ -115,3 +115,9 @@ describe("tenantWhy spells snow out", () => {
     expect(tw("Snow (+$90/mo) — new in '27, half the 3-yr avg.")).toBe("Snow Removal — a portion now included in the monthly estimate.");
   });
 });
+
+describe("tenantWhy — RET reads in full for a tenant", () => {
+  it("RET → Real Estate Taxes", () => {
+    expect(tw("RET (+$60/mo vs '25) — budgeted for the 2027 reassessment.")).toMatch(/^Real Estate Taxes/);
+  });
+});

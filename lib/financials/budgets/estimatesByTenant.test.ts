@@ -171,7 +171,7 @@ describe("no new monthly charges for an existing tenant", () => {
     const r = rows.find((x) => x.unitRef === "4500-2851")!;
     expect(r.next).toEqual({ cam: 1600, ins: 0, ret: 0, total: 1600 }); // $1,602 → nearest $5
     expect(r.annual).toEqual({ ret: 693 * 12 });
-    expect(r.reason).toMatch(/^RET settled at reconciliation, not billed monthly/);
+    expect(r.reason).toMatch(/^Settled at recon — \$[\d,]+\/yr/);
     expect(skylineEstimateRows(rows, 2027).filter((x) => x.unit === "4500-2851-CU" && x.amount).map((x) => x.chargeCode)).toEqual(["CAM"]);
   });
   it("USPS gets no monthly RET estimate, and nothing in the import", () => {
