@@ -83,6 +83,8 @@ export type ReviewLine = {
   lineKey: string;
   section: string;
   line: string;
+  /** The GL accounts this line reads that carry activity — where to look. */
+  accounts?: string[];
   months: ReviewMonth[];
 };
 
@@ -443,7 +445,9 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
       }
       if (months.length) {
         months.sort((a, b) => a.period - b.period);
-        lines.push({ lineKey, section, line, months });
+        const accounts = [...lineOwnedAccounts(mapping, stored.monthly, section, line)]
+          .filter((a) => (stored.monthly[a] ?? []).some((v) => Math.abs(v) >= 0.5)).sort();
+        lines.push({ lineKey, section, line, accounts, months });
         flaggedMonthCount += months.length;
       }
     }
