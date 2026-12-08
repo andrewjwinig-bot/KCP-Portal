@@ -43,20 +43,20 @@ describe("why an estimate moved, for the tenant", () => {
     expect(plainWhy(row, 2025, budgetNoteIndex(sections, {})).map(whyPlain)).toEqual(["Parking Lot Maintenance (+$300/mo vs '25)."]);
   });
 
-  it("new snow leads, with its dollars", () => {
+  it("new snow is named with its dollars, biggest impact first", () => {
     const withSnow = { ...row, method: { ...row.method, basis: { cam: { ...(row.method as any).basis.cam,
       lines: [...(row.method as any).basis.cam.lines, line("Snow Removal", "6370-8502", 12_000, 12_000)] } } } } as unknown as EstimateRow;
     const w = plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain);
-    expect(w[0]).toBe("Snow (+$91/mo) — new in '27.");
-    expect(w[1]).toMatch(/^Parking Lot Maintenance \(\+\$\d+\/mo vs '25\)/);
+    expect(w[0]).toMatch(/^Parking Lot Maintenance \(\+\$256\/mo vs '25\)/);
+    expect(w[1]).toBe("Snow (+$91/mo) — new in '27.");
   });
 
   it("new snow budgeted on the 3-year average says so", () => {
     const snowLine = { ...line("Snow Removal", "6370-8502", 12_000, 12_000), from: "snow-avg" };
     const withSnow = { ...row, method: { ...row.method, basis: { cam: { ...(row.method as any).basis.cam,
       lines: [...(row.method as any).basis.cam.lines, snowLine] } } } } as unknown as EstimateRow;
-    expect(plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain)[0])
-      .toBe("Snow (+$91/mo) — new in '27, 3-yr avg.");
+    expect(plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain))
+      .toContain("Snow (+$91/mo) — new in '27, 3-yr avg.");
   });
 
   it("snow eased in at half the average says so", () => {
