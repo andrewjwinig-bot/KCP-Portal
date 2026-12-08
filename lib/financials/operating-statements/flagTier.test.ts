@@ -148,6 +148,11 @@ describe("one issue per problem, not one row per month (owner, 12/2026)", () => 
     expect(issues[0].kind).toBe("billing");
     expect(topIssues(issues, 1)).toHaveLength(1);
   });
+  it("a multi-month issue says its dollars are the months' sum before the worst month's reason", () => {
+    const b = issues.find((x) => x.kind === "billing")!;
+    expect(b.why).toMatch(/^\$2,000 off budget over 4 months · \w{3}: Suite 101 not billed \$500$/);
+    expect(issues.find((x) => x.kind === "trend")!.why).not.toMatch(/over \d+ months/);
+  });
   it("months read as runs", () => {
     expect(monthsLabel([1, 2, 3, 5, 7, 8])).toBe("Jan–Mar, May, Jul, Aug");
   });
