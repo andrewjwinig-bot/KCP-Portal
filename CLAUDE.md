@@ -4713,15 +4713,16 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     actually cost — 2027 starts from the actual."; the tenant's PDF the same
     without figures). **THE WINDOW READS AT A GLANCE** (owner: "simplify this
     even more … bolder and digestible at a glance"): the change big ("+$318 a
-    month", "$1,962 today → $2,280 in 2027"), THREE tiles — Billed now ·
-    2026, 2025 actual cost (± vs today), 2027 estimate (± vs 2025) — the why
-    as bullets, one table by CAM / INS / RET (Now · 2025 actual · 2027, a row
+    month", "$1,962 today → $2,280 in 2027"), THREE tiles IN YEAR ORDER
+    (owner: "sequential like 2025 2026 2027") — 2025 actual cost, 2026
+    estimate · billed now (± vs 2025), 2027 estimate (± vs 2026) — the why
+    as bullets, one table by CAM / INS / RET (2025 actual · 2026 now · 2027, a row
     no one pays dropped; no Calculated column — "calculated $x" shows under a
     typed-over figure), and the expense-by-expense table folded under
     "Expense by expense". The reason box and Save appear only once a figure is
     typed over (or it already was). The three tiles replaced the bridge.
     **"What makes up" carries 2026 TOO** (owner: "should also have 2026 not
-    just 2025 and 2027"): Expense · 2026 now · 2025 actual · 2027 · vs 2025,
+    just 2025 and 2027"): Expense · 2025 actual · 2026 now · 2027 · vs 2025,
     GROUPED by CAM / INS / RET. Today's estimate is one figure per category,
     so a category of one row shows it on that row; a category of several
     (retail CAM line by line) gets a bold subtotal row carrying it, its lines
