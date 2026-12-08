@@ -1886,6 +1886,24 @@ the month it just WROTE, not a re-read: the CDN serves a snapshot's old body
 for a minute, and composing from it wrote the pre-import roll back over
 "current". Pinned by `composeCurrentRoll.test.ts`.
 
+**ONCE A MONTH, HARRY AND NANCY ARE EMAILED WHAT TO FIX IN SKYLINE**
+(owner, 12/2026: "just known things for him to fix in skyline … rather than me
+comb through each property"; `lib/rentroll/rollReview.ts` pure, pinned by its
+test; `rollReviewEmail.ts`, `rollReviewSend.ts`). The FIRST import of a roll
+month that carries a group's properties — and only when that month is the
+newest (a backfill never sends) — checks the composed current roll and emails
+Harry (shopping centres, Korman Homes, land) or Nancy (office, The Office
+Works) in the portal look, FROM Drew, Bcc Drew (`ROLL_REVIEW_COPY_TO`,
+`ROLL_REVIEW_SC_TO` / `ROLL_REVIEW_OFFICE_TO` override), a band per property,
+each suite linking its unit page. Known Skyline fixes only: vacant but billing;
+billing with no lease dates; on the roll with no dates or rent; no expiration;
+a lease running with no base rent; a lease ended but still billing rent;
+expiring this month; a name that is not a tenant (Tesla); a vacant suite that
+is part of an occupied storefront (9510-400 / 404). Month-to-month properties
+(4900, residential) get only the money checks. One record per month per group
+(`rentroll-fix-emails/<YYYY-MM>-<group>`), kept even when nothing is found, so
+later imports that month send nothing. No budget cross-check.
+
 **AN IMPORT POPS UP WHAT IT CHANGED** (owner, 12/2026: "do the same for the
 rent roll import", after the Rent Schedule's; `lib/rentroll/importDiff.ts`,
 pinned by its test; `RentRollChangesModal`). Each property IN THE FILE
