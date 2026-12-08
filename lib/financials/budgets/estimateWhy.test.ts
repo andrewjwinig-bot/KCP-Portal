@@ -27,7 +27,7 @@ describe("why an estimate moved, for the tenant", () => {
     expect(plainWhy(row, 2025, notes).map(whyPlain)).toEqual(["Parking Lot Maint. (+$300/mo vs '25) — New parking lot expansion."]);
   });
 
-  it("reads a note left on the line's Big Projects row, with its size and month", () => {
+  it("reads a note left on the line's Big Projects row, with its size — no bucket, no month", () => {
     const months = new Array(12).fill(0); months[6] = 25_000;
     const withRows = [{ name: "Reimbursable Expenses", lines: [
       { label: "Parking Lot Maintenance", mask: "6420-8502", glAccounts: ["6420-8502"],
@@ -35,8 +35,8 @@ describe("why an estimate moved, for the tenant", () => {
     ] }];
     const notes = budgetNoteIndex(withRows, { "Reimbursable Expenses::Parking Lot Maintenance#Big Projects": { text: "new parking lot expansion" } });
     expect(plainWhy(row, 2025, notes).map(whyPlain)).toEqual(["Parking Lot Maint. (+$300/mo vs '25) — $25,000 for new parking lot expansion."]);
-    // No note: a Big Project that large is still named.
-    expect(plainWhy(row, 2025, budgetNoteIndex(withRows, {})).map(whyPlain)).toEqual(["Parking Lot Maint. (+$300/mo vs '25) — includes $25,000 Big Projects in Jul."]);
+    // No note: nothing is made up — no "includes $25,000 Big Projects in Jul".
+    expect(plainWhy(row, 2025, budgetNoteIndex(withRows, {})).map(whyPlain)).toEqual(["Parking Lot Maint. (+$300/mo vs '25)."]);
   });
 
   it("reads plainly without a note", () => {
