@@ -221,25 +221,11 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
     const gap = note || standing ? null : catchUpNote(e, ry, opts);
     return [...lead, ...(gap ? [gap] : []), ...rest];
   }
-  // STAFF: where the expense lines are named, the bullets are SIGNED PARTS OF
-  // THE CHANGE and add up to it — the catch-up, each line, and whatever is
-  // left (smaller lines, rounding to $5) said as its own bullet.
-  // A MIXED CENTRE (7010 — `portion` set) is estimated on each pot's POOL
-  // change, not line by line, so the catch-up there is no edit anyone made —
-  // only the arithmetic between today and the recon (owner, 12/2026: "dont
-  // know that we need this for 7010 since its not really a specific edit").
-  // Its named lines (snow, all other CAM, INS, RET) stand alone, with no
-  // catch-up and no "all other lines" remainder soaking it up instead.
-  if (body.shown == null || e.portion) return [...lead, ...rest];
-  const gap = catchUpNote(e, ry);
-  const c = catchUpOf(e, ry);
-  const shown = body.shown + (gap && c ? c.gap : 0);
-  const left = e.change - shown;
-  const other = Math.abs(left) >= 5 ? [`All other lines & rounding to $5 (${left > 0 ? "+" : "−"}$${Math.abs(Math.round(left)).toLocaleString("en-US")}/mo).`] : [];
-  // A line stated whole (snow, a new capital project) first — the catch-up
-  // reads "apart from snow" — then the catch-up, then the other lines.
-  const k = Math.min(body.whole, rest.length);
-  return [...lead, ...rest.slice(0, k), ...(gap ? [gap] : []), ...rest.slice(k), ...other];
+  // STAFF: only the named lines — no Catch-up and no "all other lines"
+  // remainder (owner, 12/2026: catch-up lines "arent specific to what the
+  // change is and i can compare to 2025 right there … that will clean it up
+  // more too"). The window's 2025 / 2026 / 2027 tiles show the gap itself.
+  return [...lead, ...rest];
 }
 
 /** The expense bullets, and (when lines are named) the monthly dollars they

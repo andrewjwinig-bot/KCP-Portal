@@ -4742,17 +4742,19 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     breakdown splits CAM into **Snow Removal** (share × snow × (1 + admin)) and
     **All other CAM**, adding to the same total. The window's CAM / INS / RET
     table has a **Total** row.
-    **THE STAFF WHY ADDS UP TO THE CHANGE** (audit 12/8/26; owner: "please be
-    clear and specific im catching too many errors and ambiguities"; pinned by
-    `estimateWhy.tieout.test.ts`). Every bullet carrying a figure is a SIGNED
-    PART of the change vs today, and says what it is measured against: a line
-    today's estimate does not carry at all (retail snow, a new capital
-    project) is its "full share"; the **Catch-up** is today's estimate vs the
-    2025 actual, NET of those lines ("apart from snow removal…" — snow had
-    been counted in both); every other line is "vs '25" (Real Estate Taxes reads **RET** and Insurance **INS** on the staff screen — owner — and back in full on the tenant's PDF via `tenantWhy`); a charge settled at reconciliation reads "Settled at recon — $39,299/yr"; whatever is
-    left is "All other lines & rounding to $5". The tenant's PDF gets none of
-    that arithmetic — only the no-figures catch-up sentence, and only when it
-    is most of the change ($25+/mo, same direction, half or more). Same audit:
+    **THE STAFF WHY NAMES THE LINES — NO CATCH-UP** (owner, 12/8/26: catch-up
+    lines "arent specific to what the change is and i can compare to 2025
+    right there … that will clean it up more too"; pinned by
+    `estimateWhy.tieout.test.ts`). Each bullet is a named line with its
+    dollars and what it is measured against: a line today's estimate does not
+    carry at all (retail snow, a new capital project) is its "full share";
+    every other line is "vs '25" (Real Estate Taxes reads **RET** and
+    Insurance **INS** on the staff screen — owner — and back in full on the
+    tenant's PDF via `tenantWhy`); a charge settled at reconciliation reads
+    "Settled at recon — $39,299/yr". There is NO "Catch-up" bullet and NO "All
+    other lines & rounding" remainder — the window's 2025 / 2026 / 2027 tiles
+    show the gap. The tenant's PDF still gets the no-figures catch-up sentence
+    when it is most of the change ($25+/mo, same direction, half or more). Same audit:
     office snow is never CLAIMED "left out of the '26 estimate" (it was a
     60–160% guess; only retail, where the owner confirmed the 2026 workbooks
     zeroed it); a new tenant's PDF line says how it is ACTUALLY estimated
