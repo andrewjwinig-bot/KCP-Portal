@@ -148,9 +148,6 @@ export function isVolatileLine(l: { label: string }): boolean {
   return /(legal|accounting|utilit|electric|water|sewer|\bgas\b|general\s*&\s*admin|\bg\s*&\s*a\b|marketing)/i.test(l.label);
 }
 
-/** Building / parking lot maintenance is flagged only past this month overrun. */
-export const AS_NEEDED_MAINT_MIN_DOLLARS = 10_000;
-
 /** Building / parking-lot maintenance — billed as needed, no standard month. */
 export function isAsNeededMaintenance(l: { label: string }): boolean {
   return /(building|bldg|parking\s*lot)\s*maint/i.test(l.label);
@@ -213,12 +210,12 @@ export function seasonalTrendFlags(
   // fluctuate". Their miscodes, double-pays and capital calls still surface
   // (`codingChecks.ts`); only the month-to-month / year-to-year "?" goes.
   if (isVolatileLine(line)) return [];
-  // BUILDING / PARKING LOT MAINTENANCE IS AS-NEEDED (owner, 12/2026: "doesnt
-  // follow a standard amount so dont worry if it jumps between months") — no
-  // comparison "?" — unless the month runs $10,000+ over budget (9510's
-  // $28,350 parking lot against $592). A big invoice also surfaces as
-  // "Capital?", a miscode / double-pay through `codingChecks.ts`.
-  if (isAsNeededMaintenance(line) && !(periodVariance != null && periodVariance >= AS_NEEDED_MAINT_MIN_DOLLARS)) return [];
+  // BUILDING / PARKING LOT MAINTENANCE FLUCTUATES — NEVER COMPARED (owner,
+  // 12/2026, more than once: "doesnt follow a standard amount so dont worry if
+  // it jumps between months"). No trend "?" at all, whatever the size; a big
+  // invoice still surfaces as "Capital?", a miscode / double-pay through
+  // `codingChecks.ts`.
+  if (isAsNeededMaintenance(line)) return [];
   // Other maintenance lines (salaries, contracts) are not held to the same
   // month last year either — the jump against their own run still counts.
   if (/maint/i.test(line.label)) baseFlags = baseFlags.filter((f) => !/same month last year/.test(f));
