@@ -27,6 +27,7 @@ import type { SkylineChargeRow } from "@/lib/cam/office/exports";
 import { monthlyEstimate, estimateJump, type EstimateJump } from "./estimateJump";
 import { ESTIMATE_PARTS, type EstimatePart } from "./estimateOverrides";
 import { expenseDrivers, driverText } from "./estimateBreakdown";
+import { isBilledQuarterly } from "@/lib/cam/retail/quarterly";
 
 export type Estimates = { cam: number; ins: number; ret: number; total: number };
 
@@ -85,6 +86,12 @@ export type EstimateRow = {
   /** Charges settled at reconciliation, not billed monthly — the year's
    *  recovery the budget carries for each (`reconOnlyParts`). */
   annual?: Partial<Record<EstimatePart, number>>;
+  /** Billed by the QUARTER (Wawa at 9510), not monthly and not at recon —
+   *  `annual` is then the year's quarterly billing. */
+  quarterly?: boolean;
+  /** The first month (0-based) carried by a leasing assumption — a renewal
+   *  past the lease's end, or an assumed lease-up. */
+  assumedFrom?: number;
 };
 
 const r0 = (n: number) => Math.round(n || 0);
@@ -248,6 +255,8 @@ export function estimateRows(rows: TenantRevenueRow[], est?: ReimbursementEstima
       jump: jumpFor(r),
       ...(anyAnnual ? { annual } : {}),
       assumed: r.assumed.some(Boolean),
+      ...(r.assumed.some(Boolean) ? { assumedFrom: r.assumed.findIndex(Boolean) } : {}),
+      ...(isBilledQuarterly(r.unitRef) ? { quarterly: true } : {}),
       overridden: !!r.overridden && Object.values(r.overridden).some(Boolean),
       overrideNote: r.overrideNote,
       ...(cur ? { billedFrom: cur.from, billedMonth: cur.month, differs: cur.differs } : {}),
@@ -263,8 +272,11 @@ function reasonFor(r: TenantRevenueRow, now: Estimates | null, recon: Estimates 
   const ann = why.filter((w) => w.annual);
   const base = reasonCore(r, now, recon, next, why.filter((w) => !w.annual), reconYear);
   if (!ann.length) return base;
-  // One figure (owner, 12/2026: "Settled at recon — $39,299/yr").
-  const note = `Settled at recon — ${money(ann.reduce((a, w) => a + w.annual!, 0))}/yr`;
+  // One figure (owner, 12/2026: "Settled at recon — $39,299/yr"). A tenant
+  // billed by the QUARTER is neither monthly nor settled at recon (owner:
+  // "wawa is billed quarterly") — its own quarterly statement is the bill.
+  const yr = money(ann.reduce((a, w) => a + w.annual!, 0));
+  const note = isBilledQuarterly(r.unitRef) ? `Billed quarterly — ${yr}/yr` : `Settled at recon — ${yr}/yr`;
   return next.total === 0 && (!now || now.total === 0) ? note : `${note} · ${base}`;
 }
 

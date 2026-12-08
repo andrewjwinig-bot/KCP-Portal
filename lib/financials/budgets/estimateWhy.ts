@@ -141,7 +141,7 @@ export function reconStanding(e: EstimateRow, ry: number | null): { kind: "new";
   const how = m.assumption === "gross" ? "gross lease, no recoveries"
     : m.assumption === "base-year" ? `${ry + 2} is its base year, nothing recovered until ${ry + 3}`
     : m.assumption === "held" ? "held at what it is billed today"
-    : m.assumption === "lease" ? `lease share${leaseShares(m)} of the ${ry + 2} budget`
+    : m.assumption === "lease" ? (leaseShares(m) ? `${leaseShares(m).trim().replace(/^\(|\)$/g, "")} per lease` : `lease share of the ${ry + 2} budget`)
     : `pro-rata share by SF of the ${ry + 2} budget`;
   // What the tenant's PDF may say — matched to how it is ACTUALLY estimated.
   const tenantHow = m.assumption === "gross" ? "As a gross lease, you carry no CAM, insurance or tax estimate"
@@ -149,7 +149,8 @@ export function reconStanding(e: EstimateRow, ry: number | null): { kind: "new";
     : m.assumption === "held" ? `Your ${ry + 2} estimate stays at what you are billed today`
     : m.assumption === "lease" ? `Your ${ry + 2} estimate is your lease share of the ${ry + 2} budget`
     : `Your ${ry + 2} estimate is your pro-rata share of the ${ry + 2} budget`;
-  return { kind: "new", label: "New", staff: `New tenant — ${how}.`, tenant: `${tenantHow}.` };
+  // Short form (owner: "New tenant — CAM 17.34% · RET 17.34% · 10% admin per lease").
+  return { kind: "new", label: "New", staff: `New tenant — ${how}`, tenant: `${tenantHow}.` };
 }
 
 /** When most of the move from today's bill is the gap between today's

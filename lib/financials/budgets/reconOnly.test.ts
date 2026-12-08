@@ -39,3 +39,19 @@ describe("at-recon recoveries land in May", () => {
     expect(landReconOnlyInMay(x, rows, null).tenants[0].ret).toEqual(m(693));
   });
 });
+
+describe("Wawa at 9510 is billed by the QUARTER, not at recon", () => {
+  it("its year lands a quarter at a time in Mar / Jun / Sep / Dec, not in May", () => {
+    const e: any = {
+      reconYear: 2025, budgetYear: 2027, ratios: { cam: 1, ins: 1, ret: 1 },
+      tenants: [{ unitRef: "9510-406", name: "Wawa", cam: m(2000), ins: m(0), ret: m(402.5), method: retail({ cam: 24000, ins: 0, ret: 4830 }, { cam: 0, ins: 0, ret: 0 }) }],
+      monthly: { cam: m(2000), ins: m(0), ret: m(402.5) }, totals: {},
+    };
+    const out = landReconOnlyInMay(e, [{ unitRef: "9510-406", billing: { cam: 0, ins: 0, ret: 0 } }] as any, null);
+    const w = out.tenants[0];
+    expect(w.cam).toEqual(m(0).map((_, i) => ([2, 5, 8, 11].includes(i) ? 6000 : 0)));
+    expect(w.ret.reduce((a: number, b: number) => a + b, 0)).toBe(4830);
+    expect(w.ret[RECON_COLLECTED_MONTH]).toBe(0);
+    expect(w.atRecon).toBeUndefined();
+  });
+});

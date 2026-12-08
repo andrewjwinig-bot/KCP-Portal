@@ -4693,9 +4693,13 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     (owner: "more specific and detailed … thats like 600%").
     **A TENANT ON NO RECONCILIATION JUST SAYS "NEW"** (`reconStanding`;
     owner, 12/2026: "can you just say new tenant … like simple … for all the
-    new tenants … just say new"): an amber "New" under the tenant, and the why
-    leads with one line — "New tenant — lease share (CAM 4.62% · RET 4.62% ·
-    10% admin) of the 2027 budget." — whenever its lease began. No "Not on
+    new tenants … just say new"): "new tenant" in the row's MUTED META LINE
+    after the suite (`metaOf` — no amber badge line; owner: it "doesnt fit any
+    of the formatting guidelines"), beside "renewal assumed from <Mon>" (a
+    renewal call past the lease's end — it read "assumed lease" under Hunan
+    Wok) / "assumed lease-up" / "billed quarterly", and the why leads with one
+    line — "New tenant — CAM 4.62% · RET 4.62% · 10% admin per lease" —
+    whenever its lease began. No "Not on
     <year> recon" / "check the recon roster" warning. The tenant's PDF gets a
     neutral line ("Your 2027 estimate is your lease share of the 2027
     budget"). Pinned by `estimateWhy.test.ts`.
@@ -5072,7 +5076,13 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     spread over twelve months it is never billed in — spread evenly, every
     month but May read short against the GL and May far over. The total is
     unchanged. The grid's recovery line tags its May cell **AT RECON**, and
-    the hover names those tenants and "Includes at-recon collections". (The McDonald's
+    the hover names those tenants and "Includes at-recon collections".
+    **A tenant billed by the QUARTER is not "at recon"** (owner: "wawa is
+    billed quarterly"; `isBilledQuarterly` in `lib/cam/retail/quarterly.ts`,
+    off `QUARTERLY_BILLINGS`): Wawa at 9510 carries no monthly estimate, its
+    why reads "Billed quarterly — $x/yr", and its year lands a quarter at a
+    time in March / June / September / December (`QUARTER_END_MONTHS`), never
+    in May. Pinned by `reconOnly.test.ts`. (The McDonald's
     $0 RET seed that preceded this removed the revenue too — retired.)
   - An office tenant on no reconciliation takes the BUDGET YEAR as its base
     year (owner's call), so it is listed at zero with that reason.

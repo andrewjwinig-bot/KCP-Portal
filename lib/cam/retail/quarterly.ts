@@ -55,6 +55,14 @@ export type QuarterlyBillingDef = {
   portalFrom: { year: number; quarter: Quarter };
 };
 
+/** A tenant billed CAM / RET by the quarter (Wawa at 9510): no monthly
+ *  estimate and no year-end true-up — each quarter's statement is its bill.
+ *  Client-safe (the budget's CAM Estimates card reads it). */
+export function isBilledQuarterly(unitRef: string): boolean {
+  const ref = String(unitRef || "").toUpperCase();
+  return Object.values(QUARTERLY_BILLINGS).some((d) => d.unitRef.toUpperCase() === ref);
+}
+
 /** Every year from the first through this one — the list never runs out. */
 function yearsFrom(first: number): number[] {
   const out: number[] = [];
