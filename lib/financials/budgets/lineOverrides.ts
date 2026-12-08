@@ -16,6 +16,9 @@ export type LineOverride = {
   months: (number | null)[];
   by?: string;
   at?: string;
+  /** A seeded figure's SOURCE (a policy, an invoice) — shown on the row's
+   *  hover so a seed reads as cited, not as an estimate. Seeds only. */
+  source?: string;
 };
 export type LineOverrides = Record<string, LineOverride>;
 
