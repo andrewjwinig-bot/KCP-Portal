@@ -56,4 +56,15 @@ describe("the Insurance line is seeded from it", () => {
     expect(Math.abs(sumOf("Reimbursable Expenses::Insurance") - 5_746.66)).toBeLessThan(40);
     expect(sumOf("Non-Reimbursable Expenses::Insurance")).toBe(0);
   });
+
+  it("cites the allocation on every renewal row, and a seeded flood row by its policies", () => {
+    const sections = [{ name: "Reimbursable Expenses", role: "reimbursable-expense" as const, lines: [{ label: "Insurance" }] }];
+    const doc = { "Reimbursable Expenses::Insurance#Other": { months: [null, null, null, null, null, null, null, null, 6725, null, null, null], source: "Flood · policy 0006262172" } };
+    const b = itemizedLines(null, sections, doc, insuranceRenewalFor(2027, "9000")).get("Reimbursable Expenses::Insurance")!;
+    const cite = "26-27 LIK Management Allocation";
+    expect(b.find((x) => x.name === "Liability")!.note).toContain(cite);
+    expect(b.find((x) => x.name === "Property")!.note).toContain(cite);
+    for (const it of b.find((x) => x.name === "Liability")!.items) expect(it.note).toContain(cite);
+    expect(b.find((x) => x.name === "Other")!.note).toContain("0006262172");
+  });
 });

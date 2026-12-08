@@ -137,7 +137,8 @@ export function resolveBuckets(section: string, label: string, seeds: SeedBucket
     const items: ResolvedItem[] = b.items.map((it) => {
       const key = `${b.name}/${it.name}`;
       const { months, typed } = mergeMonths(it.seed, doc[`${base}#${key}`]);
-      return { name: it.name, months, typed: typed.some(Boolean) ? typed : undefined, prior: it.prior, note: it.note, key };
+      const ov = doc[`${base}#${key}`];
+      return { name: it.name, months, typed: typed.some(Boolean) ? typed : undefined, prior: it.prior, note: ov?.source ?? it.note, key };
     });
     if (items.length) {
       const months = zero();
@@ -145,12 +146,20 @@ export function resolveBuckets(section: string, label: string, seeds: SeedBucket
       const typed = months.map((_, i) => items.some((it) => it.typed?.[i]));
       return { name: b.name, months, typed: typed.some(Boolean) ? typed : undefined, prior: b.prior, note: b.note, key: bKey, items };
     }
-    const { months, typed } = mergeMonths(b.seed ?? zero(), doc[`${base}#${bKey}`]);
-    return { name: b.name, months, typed: typed.some(Boolean) ? typed : undefined, prior: b.prior, note: b.note, key: bKey, items: [] };
+    const ov = doc[`${base}#${bKey}`];
+    const { months, typed } = mergeMonths(b.seed ?? zero(), ov);
+    return { name: b.name, months, typed: typed.some(Boolean) ? typed : undefined, prior: b.prior, note: ov?.source ?? b.note, key: bKey, items: [] };
   });
 }
 
 const isInsurance = (set: BucketSet) => set.buckets.includes("Liability");
+
+/** "26-27 LIK Management Allocation (bound renewal 11/1/26–11/1/27)" — the
+ *  broker's workbook the renewal premiums were keyed from. */
+export function renewalSourceLabel(policyYear: number): string {
+  const a = String(policyYear % 100).padStart(2, "0"), b = String((policyYear + 1) % 100).padStart(2, "0");
+  return `${a}-${b} LIK Management Allocation (bound renewal 11/1/${a}–11/1/${b})`;
+}
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
 /**
@@ -171,7 +180,9 @@ export function renewalBuckets(set: BucketSet, prior: BudgetLine | null | undefi
   const glPrior = pick(/gen|general|\bgl\b/i);
   const exPrior = pick(/umbrella|excess/i);
   const next = r.next;
-  const label = `${r.policyYear}-${String((r.policyYear + 1) % 100).padStart(2, "0")} renewal`;
+  // Cited by the document it came from (owner: "make sure all the insurance
+  // lines from that allocation doc are cited properly").
+  const label = renewalSourceLabel(r.policyYear);
   const nov = next ? `Nov ${r.policyYear + 1} renewal bound` : `Nov ${r.policyYear + 1} +3%`;
   const items: SeedItem[] = [];
   if (r.premium.gl || glPrior) items.push({
@@ -186,7 +197,10 @@ export function renewalBuckets(set: BucketSet, prior: BudgetLine | null | undefi
   });
   // Any other liability policy on last year's plan is inside the renewal now.
   for (const it of liabPrior) if (it !== glPrior && it !== exPrior) items.push({ ...it, seed: zero() });
-  const liability: SeedBucket = { name: "Liability", prior: was("Liability")?.prior ?? zero(), items };
+  const liability: SeedBucket = {
+    name: "Liability", prior: was("Liability")?.prior ?? zero(), items,
+    note: whole && (r.premium.gl || r.premium.excess) ? `${label} · GL ${usd(r.premium.gl)} + excess ${usd(r.premium.excess)} · ${nov}` : undefined,
+  };
   const property: SeedBucket = {
     name: "Property", prior: was("Property")?.prior ?? zero(), items: [],
     seed: whole ? renewalSpread(r.property, next ? next.property + next.terrorism : null) : zero(),

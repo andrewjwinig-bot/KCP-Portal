@@ -37,7 +37,7 @@ export const SEEDED_LINE_OVERRIDES: Record<string, LineOverrides> = {
     // (0006262172, $3,757 from 9/15/2026) and the EXCESS flood (Lloyd's
     // DNF002326 via Howden, 9/9/2026–9/9/2027, $2,771.78 incl. surplus lines
     // tax and fees — invoice 13581). Each +3% at renewal.
-    "Reimbursable Expenses::Insurance#Other": { months: sep(Math.round(3757 * 1.03) + Math.round(2771.78 * 1.03)), by: "Flood · primary 0006262172 $3,757 + excess DNF002326 $2,772 (9/2026), each +3% at renewal" },
+    "Reimbursable Expenses::Insurance#Other": { months: sep(Math.round(3757 * 1.03) + Math.round(2771.78 * 1.03)), by: "Flood policies", source: "Flood · primary policy 0006262172 $3,757 (paid 9/15/2026) + excess DNF002326 $2,771.78 (Howden invoice 13581, 9/9/2026) · each +3% at the Sep 2027 renewal" },
   },
 };
 

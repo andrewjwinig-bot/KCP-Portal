@@ -491,6 +491,10 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     if (l.source === "ret-default") return `${yy(draft.basisYear)} taxes +3%`;
     if (l.source === "snow-avg" && l.snowAverage) return `Trailing ${l.snowAverage.years.length}-year average, no growth: ${snowYearsText(l.snowAverage)} = ${money0(l.snowAverage.average)} a year, averaged month by month`;
     if (l.source === "schedule") return "Each filing in the month it is paid — type over any row";
+    if (l.source === "items") {
+      const cite = l.subLines?.map((x) => x.note ?? "").find((n) => n.includes("LIK Management Allocation"));
+      if (cite) return `Liability & property: ${cite.split(" · ")[0]} — each row's hover gives its premium`;
+    }
     if (l.source === "reproj-flat") return draft.growthBasis?.kind === "t12" ? `Carried flat from the last 12 months' actuals (${draft.growthBasis.span})` : `Carried flat from the ${yy(draft.basisYear)} reprojection`;
     return undefined;
   };

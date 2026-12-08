@@ -4182,7 +4182,10 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   at $0. The tenants' estimates follow (retail INS = the Property bucket,
   liability its CAM line, office inside CAM) once each draft is rebuilt
   (CAM / RET Estimates' Refresh). A new year's allocation is one more policy
-  year in that table. It replaced 9000's $10,000 underwriting placeholder.
+  year in that table. **Every renewal row CITES the workbook** (`renewalSourceLabel`:
+  "26-27 LIK Management Allocation (bound renewal 11/1/26–11/1/27)") on its
+  hover, and the line's comment says so — never read as an estimate; a seeded
+  row (9000's flood) carries its policy / invoice as `source`. It replaced 9000's $10,000 underwriting placeholder.
   The Office Works carries its contents only ($472) — Building 5's premium is
   NOT shared with it (owner, 12/7/26).
 - **ALISON EDITS THE WHOLE DRAFT, AS DREW AND ADMIN DO** (owner's call;
