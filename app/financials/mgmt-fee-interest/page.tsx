@@ -46,7 +46,7 @@ function EditCell({ value, typed, onSave }: { value: number | null; typed?: bool
       onChange={(e) => setText(e.target.value)}
       onBlur={() => { const before = value == null ? "" : value.toFixed(2); if (text.trim() !== before) onSave(text.trim().replace(/[$,]/g, "")); }}
       onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-      style={{ width: "100%", minWidth: 90, textAlign: "right", background: "var(--input-cell)", border: 0, borderRadius: 6, padding: "6px 8px",
+      style={{ width: "100%", minWidth: 80, textAlign: "right", background: "var(--input-cell)", border: 0, borderRadius: 6, padding: "6px 8px",
         fontVariantNumeric: "tabular-nums", fontWeight: typed ? 700 : 400, color: typed ? "var(--input-typed)" : undefined }} />
   );
 }
@@ -99,7 +99,7 @@ export default function MgmtFeeInterestPage() {
   for (const m of view?.missing ?? []) missingByAcct.set(m.last4, [...(missingByAcct.get(m.last4) ?? []), m.month]);
 
   return (
-    <main>
+    <main style={{ maxWidth: "none", width: "100%" }}>
       <PageHeader title="Mgmt Fees on Interest"
         info={<>LIK&apos;s management fee on the year&apos;s interest income in the Liberty Bank accounts — 6% (4% on NI LLC&apos;s security deposits), on the interest plus each property&apos;s U&amp;O income (GL 9190-8501). LIK&apos;s own accounts carry no fee. Each December, once the December statements are out: Liberty online banking → Reports → <b>Credit Interest</b>, for every account, January through December; save it as a PDF (or export it) and import it here.</>}
         pickers={<HeaderSelect value={String(year)} onChange={(v) => setYear(Number(v))} displayLabel={String(year)} ariaLabel="Year">
