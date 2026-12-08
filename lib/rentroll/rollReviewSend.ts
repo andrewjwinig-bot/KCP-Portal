@@ -60,7 +60,13 @@ export function reviewContext(month: string, group: ReviewGroup): ReviewContext 
 }
 
 type Roll = { properties?: { propertyCode: string; units?: any[] }[] } | null;
-type Sent = { month: string; group: ReviewGroup; at: string; to: string | null; items: number; error?: string };
+type Sent = {
+  month: string; group: ReviewGroup; at: string; to: string | null; items: number; error?: string;
+  /** Property codes already checked this month — a later import carrying
+   *  others of the person's properties (Korman Homes in its own file) is
+   *  checked for those alone. A record from before this field covered all. */
+  codes?: string[];
+};
 
 /** The first import of a month's roll emails each person whose properties it
  *  carries — once. `current` is the composed current roll (every property). */
@@ -71,10 +77,14 @@ export async function maybeSendRollReview(o: { month: string; importedCodes: str
   for (const group of groups) {
     const id = `${o.month}-${group}`;
     const prior = (await getJSON(PREFIX, id).catch(() => null)) as Sent | null;
-    if (prior && !prior.error) continue;
-    const props: PropertyIssues[] = rollIssues(o.current.properties ?? [], reviewContext(o.month, group));
+    if (prior && !prior.error && !prior.codes) continue; // sent before per-property records: covered
+    const done = new Set(prior && !prior.error ? prior.codes ?? [] : []);
+    const fresh = o.importedCodes.map((c) => c.toUpperCase()).filter((c) => reviewGroupOf(c) === group && !done.has(c));
+    if (!fresh.length) continue;
+    const only = new Set(fresh);
+    const props: PropertyIssues[] = rollIssues((o.current.properties ?? []).filter((p) => only.has(String(p.propertyCode ?? "").toUpperCase())), reviewContext(o.month, group));
     const items = props.reduce((a, p) => a + p.issues.length, 0);
-    const rec: Sent = { month: o.month, group, at: new Date().toISOString(), to: null, items };
+    const rec: Sent = { month: o.month, group, at: new Date().toISOString(), to: prior?.to ?? null, items: (prior && !prior.error ? prior.items : 0) + items, codes: [...done, ...fresh] };
     if (items) {
       const mail = rollReviewEmail(group, o.month, props);
       const r = await sendMailDetailed({
@@ -83,7 +93,7 @@ export async function maybeSendRollReview(o: { month: string; importedCodes: str
         headers: [{ Name: "Reply-To", Value: VERIFIED_FROM }],
       }).catch((e) => ({ ok: false, error: String(e?.message ?? e) } as any));
       if (r?.ok) rec.to = TO[group];
-      else rec.error = r?.error ?? "not sent";
+      else { rec.error = r?.error ?? "not sent"; rec.codes = [...done]; }
     }
     await storeJSON(PREFIX, id, rec);
     out.push(rec);

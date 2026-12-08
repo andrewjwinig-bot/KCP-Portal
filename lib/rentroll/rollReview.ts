@@ -59,9 +59,10 @@ const suiteOf = (code: string, ref: string) => (ref.toUpperCase().startsWith(`${
 const monthOf = (iso: string | null) => (iso ? iso.slice(0, 7) : "");
 
 /** What a vacant suite bills, in words: "$1,500/mo rent ($17.00/SF)". */
-function billingText(u: Unit): string {
+function billingText(u: Unit, perMonth = false): string {
   if (u.baseRent >= 0.5) {
-    const psf = u.sqft > 0 ? ` ($${((u.baseRent * 12) / u.sqft).toFixed(2)}/SF)` : "";
+    // A home or an office rents by the month — $/SF says nothing there.
+    const psf = !perMonth && u.sqft > 0 ? ` ($${((u.baseRent * 12) / u.sqft).toFixed(2)}/SF)` : "";
     return `${usd(u.baseRent)}/mo rent${psf}`;
   }
   return `${usd(charges(u))}/mo in charges`;
@@ -84,7 +85,7 @@ export function rollIssues(properties: Prop[], ctx: ReviewContext): PropertyIssu
       const billed = charges(u) >= 0.5;
 
       if (vacant(u)) {
-        if (billed) { add("vacant-billing", `Vacant but billing ${billingText(u)}`); continue; }
+        if (billed) { add("vacant-billing", `Vacant but billing ${billingText(u, ctx.noDateChecks(code))}`); continue; }
         // A suite drawn as part of a tenant's storefront, listed vacant.
         const front = (ctx.storefronts[code] ?? []).find((g) => g.some((s) => s.toUpperCase() === suite.toUpperCase()));
         const with_ = front?.map((s) => byRef.get(s.toUpperCase())).find((o) => o && !vacant(o));
