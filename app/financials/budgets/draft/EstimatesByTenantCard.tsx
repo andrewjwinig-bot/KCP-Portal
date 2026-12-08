@@ -16,7 +16,7 @@ import { CapexInfo } from "@/app/cam-recon/CapexInfo";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { useEffect, useMemo, useState } from "react";
 import { EstimateReviewPanel } from "./EstimateReviewPanel";
-import { estimateReview, gateOf, gateText, type SectionLite, type Signoffs } from "@/lib/financials/budgets/estimateReview";
+import { estimateReview, gateOf, reviewLabel, gateText, type SectionLite, type Signoffs } from "@/lib/financials/budgets/estimateReview";
 import { createPortal } from "react-dom";
 import { StatPill } from "@/app/components/Pill";
 import { HoverCard } from "@/app/components/HoverCard";
@@ -208,7 +208,8 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
           <tbody>
             {listed.map((e) => (
               <Row key={e.unitRef + e.tenant} e={e} why={why(e)} year={year} ry={ry} showPrs={showPrs} onOpen={() => setOpen(e)} onPdf={() => downloadSupport([e])}
-                review={(() => { const t = reviewOf.get(e.unitRef.toUpperCase()); return t ? { errors: t.items.some((i) => i.severity === "error"), signed: signoffs[t.key]?.fp === t.fp, n: t.items.length } : null; })()} />
+                review={(() => { const t = reviewOf.get(e.unitRef.toUpperCase()); return t && t.items.length ? { errors: t.items.some((i) => i.severity === "error"), signed: signoffs[t.key]?.fp === t.fp, n: t.items.length,
+                  label: reviewLabel(t.items.filter((i) => !t.items.some((x) => x.severity === "error") || i.severity === "error")) } : null; })()} />
             ))}
             <tr style={{ fontWeight: 800 }}>
               <td style={{ ...td, textAlign: "left", paddingLeft: 16, borderTop: DIVIDE }}>Total</td>
@@ -295,7 +296,7 @@ function PrsTotal({ rows, part }: { rows: EstimateRow[]; part: EstimatePart }) {
 
 function Row({ e, why, year, ry, showPrs, onOpen, onPdf, review }: { e: EstimateRow; why: string[]; year: number; ry: number | null; showPrs?: boolean; onOpen: () => void; onPdf: () => void;
   /** The tenant's review status (`estimateReview.ts`), when it has anything flagged. */
-  review?: { errors: boolean; signed: boolean; n: number } | null }) {
+  review?: { errors: boolean; signed: boolean; n: number; label: string } | null }) {
   const split = (x: EstimateRow["next"] | null) => x ? (["cam", "ins", "ret"] as const).filter((p) => Math.abs(x[p]) >= 0.5)
     .map((p) => ({ label: LABEL[p], value: money0(x[p]) })) : [];
   const atRecon = (["cam", "ins", "ret"] as const).filter((p) => e.annual?.[p]);
@@ -307,7 +308,7 @@ function Row({ e, why, year, ry, showPrs, onOpen, onPdf, review }: { e: Estimate
         {(() => { const st = reconStanding(e, ry); return st ? <div style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: st.kind === "missing" ? "var(--c-b42318)" : "var(--c-b54708)" }}>{st.label}</div> : null; })()}
         {review && (
           <div style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: review.signed ? "var(--c-067647)" : review.errors ? "var(--c-b42318)" : "var(--c-b54708)" }}>
-            {review.signed ? "Signed off" : review.errors ? "Check failed — review" : `To review (${review.n})`}
+            {review.signed ? "Signed off" : review.errors ? `Check failed: ${review.label}` : `To review: ${review.label}`}
           </div>
         )}
       </td>
