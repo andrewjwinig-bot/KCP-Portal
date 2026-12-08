@@ -4541,14 +4541,17 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   "scan for big changes and why … sort each property by biggest change … ready
   to share with ownership"; `estimateReviewSummary.ts`, pinned by its test):
   Export → Review summary (PDF / Excel), from the SAME kept figures the page
-  shows. Properties, then each property's tenants, sorted by the SIZE of the
-  monthly change (up or down); each tenant's reconciled actual, today, the
-  budget year, change $ / %, a FLAG — Big increase / Big decrease (the jump
-  test, 15% AND $100/mo) or New charge (nothing billed today) — tinted, and
-  the why. PDF: landscape, the tenant backup's letterhead, page 1 the
-  properties with their sign-off status, then a page per property. Excel: a
-  Properties sheet (each figure a reference to its subtotal) and a Tenants
-  sheet (live subtotals, a grand total over the subtotals).
+  shows. Properties in PROPERTY ORDER — shopping centres by code, then the
+  office buildings by code (owner) — each property's tenants sorted by the
+  SIZE of the monthly change (up or down); each tenant's reconciled actual,
+  today, the budget year, the change $ / % (the budget year against TODAY'S
+  estimate) and the why. NO sign-off status and NO Flag column (owner: "not
+  relevant"; "give the comments more room") — a big change (the jump test,
+  15% AND $100/mo, or a new charge) is the row's SHADING, explained in one
+  footnote. PDF: landscape, the tenant backup's letterhead, page 1 the
+  properties, then a page per property. Excel: a Properties sheet (each
+  figure a reference to its subtotal) and a Tenants sheet (live subtotals, a
+  grand total over the subtotals).
 - **THE CAM ESTIMATES CARD IS SIMPLE — FIVE COLUMNS** (owner, 12/2026: "its
   messy and overengineered and hard to read … make it as simple and easy to
   understand and relay to a tenant"): Tenant (suite under it) · Today / mo ·
