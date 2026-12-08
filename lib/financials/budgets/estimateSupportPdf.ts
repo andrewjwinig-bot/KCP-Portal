@@ -87,7 +87,9 @@ export function tenantWhy(s: string): string {
     .replace(/^INS\b/, "Insurance")
     .replace(/\s*\([+−-]?\$[\d,]+\/mo[^)]*\)/g, "")
     .replace(/(?:;\s*|\s*—\s*)includes \$.*?(?=\.?$)/, "")
-    .replace(/\$[\d,]+ [^:;—$]+?: /g, "");
+    .replace(/\$[\d,]+ [^:;—$]+?: /g, "")
+    .replace(/(— |; )\$[\d,]+ for /g, "$1")
+    .replace(/\bMaint\./g, "Maintenance");
   // Snow was never forgotten — it is now in the monthly estimate (owner: "it
   // makes it seem like we forgot it").
   const snow = /(left out of|not in the) ('\d{2} |this year's )?estimate(?:; now included at ((?:half |\d+% of )?(?:the 3-year average|its budget)))?/;
