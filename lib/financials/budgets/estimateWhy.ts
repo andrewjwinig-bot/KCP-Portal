@@ -268,7 +268,7 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
       // Parking Lot Maintenance) says so — not every capex with history.
       if (c?.recoveredSince) {
         const through = c.lastYear ? ` — billed through ${yy(c.lastYear)}` : "";
-        return `**${name}** (${whole(d.monthly)})${through}; was in Parking Lot Maint. at year-end, now monthly${tail}.`;
+        return `**${name}** (${whole(d.monthly)})${through}; was at year-end, now monthly${tail}.`;
       }
       const term = c?.firstYear && c?.lastYear ? `, billed ${yy(c.firstYear)}–${yy(c.lastYear)}` : "";
       return `**${name}** (${whole(d.monthly)}) — new capital amortization${term}${tail}.`;
