@@ -28,7 +28,7 @@ import { READ_ONLY_USERS } from "@/lib/users";
 import { duplicatePlan, possibleDuplicates } from "@/lib/checkRequests/duplicates";
 import { vendorDisplayName } from "@/lib/checkRequests/vendorName";
 import { submitterFullName, submitterInitials } from "@/lib/checkRequests/initials";
-import { nextRequestNumber, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestAttachment, type CheckRequestLine, type Vendor, ATTACHMENT_TYPES, CASH_ACCOUNTS, cashAccountOf, type CashAccount } from "@/lib/checkRequests/types";
+import { nextRequestNumber, requestTotal, glAccount, searchAccounts, splitAccount, statusOf, type AccountOption, type CheckRequest, type CheckRequestAttachment, type CheckRequestLine, type Vendor, ATTACHMENT_TYPES, CASH_ACCOUNTS, cashAccountOf, freeVariant, type CashAccount } from "@/lib/checkRequests/types";
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -98,12 +98,16 @@ export default function CheckRequestsPage() {
   const pastFiles = useRef<HTMLInputElement>(null);
   const [pastProgress, setPastProgress] = useState<{ done: number; total: number } | null>(null);
   const { startImport } = useImport();
+  // Every number ever issued — deleted and sent ones too — so a new request's
+  // preview never repeats one AvidXchange already has.
+  const [usedNumbers, setUsedNumbers] = useState<string[]>([]);
 
   const reload = useCallback(() => {
     fetch("/api/check-requests", { cache: "no-store" }).then(async (r) => {
       const b = await r.json();
       if (!r.ok) throw new Error(b.error ?? "Couldn't load check requests");
       setList(b.requests);
+      setUsedNumbers(b.usedNumbers ?? []);
     }).catch((e) => setError(e instanceof Error ? e.message : String(e)));
     fetch("/api/check-requests/vendors", { cache: "no-store" }).then((r) => r.json()).then(setMeta).catch(() => {});
   }, []);
@@ -391,7 +395,7 @@ export default function CheckRequestsPage() {
           onDone={() => { setRemoving(false); setOnlyDups(false); reload(); }} />
       )}
       {editing && (
-        <RequestModal existingNumbers={list.map((r) => r.number)} hasVendors={(meta?.count ?? 0) > 0} item={editing === "new" ? null : editing} onClose={() => setEditing(null)}
+        <RequestModal existingNumbers={[...list.map((r) => r.number), ...usedNumbers]} hasVendors={(meta?.count ?? 0) > 0} item={editing === "new" ? null : editing} onClose={() => setEditing(null)}
           onSaved={(r) => { setList((cur) => [r, ...(cur ?? []).filter((x) => x.id !== r.id)]); setEditing(r); reload(); }}
           onDeleted={(id) => { setList((cur) => (cur ?? []).filter((x) => x.id !== id)); setEditing(null); }} />
       )}
@@ -500,8 +504,14 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
   // under (owner: "why is Invoice # still an entry and not hardcoded?"). A new
   // request previews the number it will get; a change of entity re-numbers it.
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
-  const invoiceNo = item && item.entity === entity.trim().toUpperCase() ? item.number
+  const autoNo = item && item.entity === entity.trim().toUpperCase() ? item.number
     : entity ? nextRequestNumber(entity, today, existingNumbers) : "";
+  // The number can be typed over (owner: a voided request resubmitted as
+  // …01A); blank goes back to the automatic one.
+  const [typedNo, setTypedNo] = useState<string>("");
+  const invoiceNo = typedNo.trim().toUpperCase() || autoNo;
+  const noTaken = !!typedNo.trim() && typedNo.trim().toUpperCase() !== item?.number
+    && existingNumbers.some((n) => n.toUpperCase() === typedNo.trim().toUpperCase());
   const locked = status !== "pending";
   const [confirmSend, setConfirmSend] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "warning" | "danger"; title: string; text: string } | null>(null);
@@ -553,11 +563,12 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
         body: JSON.stringify({
           id: item?.id, entity, entityName: entityName(entity) || item?.entityName || "",
           vendorCode, vendorName, vendorAddress, dueDate, poNumber, purpose, cashAccount, attachments,
+          number: typedNo.trim() ? typedNo.trim().toUpperCase() : undefined,
           lines: lines.map((l) => ({ ...l, entity: entity.trim().toUpperCase(), amount: Number(l.amount.replace(/[$,]/g, "")) || 0 })),
         }),
       });
       const b = await r.json();
-      if (!r.ok) throw new Error(b.error ?? "Couldn't save");
+      if (!r.ok) { if (b.suggest) setTypedNo(b.suggest); throw new Error(b.error ?? "Couldn't save"); }
       dirty.current = false;
       setConfirmSend(false);
       setNotice(statusOf(b.request) === "sent"
@@ -612,9 +623,18 @@ function RequestModal({ item, existingNumbers, hasVendors, onClose, onSaved, onD
           )}
 
           <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "grid", gap: 14 }}>
-          <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr) 150px minmax(0, 1fr)" }}>
+          <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr) 200px 150px minmax(0, 1fr)" }}>
             <Field label="Entity paying">
               <EntitySelect brand ariaLabel="Entity paying" value={entity} onChange={(v) => { dirty.current = true; changeEntity(v); }} />
+            </Field>
+            <Field label="Request #">
+              <input value={typedNo || autoNo} aria-label="Request #" maxLength={20} placeholder="Pick the entity" style={{ width: "100%", fontFamily: "var(--font-mono, monospace)" }}
+                onChange={(e) => { dirty.current = true; setTypedNo(e.target.value === autoNo ? "" : e.target.value.toUpperCase()); }} />
+              {noTaken && (
+                <div style={{ fontSize: "var(--fs-13)", color: "var(--red-text, #B42318)", marginTop: 4 }}>
+                  Already used — <button type="button" className="text-link" style={{ fontSize: "inherit" }} onClick={() => setTypedNo(freeVariant(typedNo.trim().toUpperCase(), existingNumbers))}>use {freeVariant(typedNo.trim().toUpperCase(), existingNumbers)}</button>
+                </div>
+              )}
             </Field>
             <Field label="Cash account">
               <select value={cashAccount} aria-label="Cash account" style={{ width: "100%" }} onChange={(e) => { dirty.current = true; setCashAccount(cashAccountOf(e.target.value)); }}>
