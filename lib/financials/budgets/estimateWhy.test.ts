@@ -47,7 +47,7 @@ describe("why an estimate moved, for the tenant", () => {
     const withSnow = { ...row, method: { ...row.method, basis: { cam: { ...(row.method as any).basis.cam,
       lines: [...(row.method as any).basis.cam.lines, line("Snow Removal", "6370-8502", 12_000, 12_000)] } } } } as unknown as EstimateRow;
     const w = plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain);
-    expect(w[0]).toBe("Snow Removal (+$91/mo, full share) — left out of '26 estimate.");
+    expect(w[0]).toBe("Snow Removal (+$91/mo) — new in '27.");
     expect(w[1]).toMatch(/^Catch-up \(−\$\d+\/mo\) — apart from snow removal/);
     expect(w[2]).toMatch(/^Parking Lot Maintenance \(\+\$\d+\/mo vs '25 actual\)/);
   });
@@ -57,7 +57,7 @@ describe("why an estimate moved, for the tenant", () => {
     const withSnow = { ...row, method: { ...row.method, basis: { cam: { ...(row.method as any).basis.cam,
       lines: [...(row.method as any).basis.cam.lines, snowLine] } } } } as unknown as EstimateRow;
     expect(plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain)[0])
-      .toBe("Snow Removal (+$91/mo, full share) — left out of '26 estimate; now included at the 3-year average.");
+      .toBe("Snow Removal (+$91/mo) — new in '27, 3-yr avg.");
   });
 
   it("snow eased in at half the average says so", () => {
@@ -65,7 +65,7 @@ describe("why an estimate moved, for the tenant", () => {
     const withSnow = { ...row, method: { ...row.method, basis: { cam: { ...(row.method as any).basis.cam,
       lines: [...(row.method as any).basis.cam.lines, snowLine] } } } } as unknown as EstimateRow;
     expect(plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain).find((s) => /Snow/.test(s)))
-      .toMatch(/now included at half the 3-year average\.$/);
+      .toMatch(/new in '27, half the 3-yr avg\.$/);
   });
 
   it("snow not on the average, eased, says half its budget", () => {
@@ -73,7 +73,7 @@ describe("why an estimate moved, for the tenant", () => {
     const withSnow = { ...row, method: { ...row.method, basis: { cam: { ...(row.method as any).basis.cam,
       lines: [...(row.method as any).basis.cam.lines, snowLine] } } } } as unknown as EstimateRow;
     expect(plainWhy(withSnow, 2025, budgetNoteIndex(sections, {})).map(whyPlain).find((s) => /Snow/.test(s)))
-      .toMatch(/now included at half its budget\.$/);
+      .toMatch(/new in '27, half its budget\.$/);
   });
 
   it("a hand-set estimate gives its reason", () => {

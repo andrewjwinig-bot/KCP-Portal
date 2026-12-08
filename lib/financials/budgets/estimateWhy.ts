@@ -295,12 +295,11 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
         ?? (pooled ? { from: pooled.avg ? "snow-avg" : "account", budget: pooled.budget, ...(pooled.full > pooled.budget + 0.5 ? { fullBudget: pooled.full } : {}) } : undefined);
       const avg = line?.from === "snow-avg";
       const eased = line?.fullBudget != null;
-      // Eased in (`snowEstimateShare`): "now included at half the 3-year
-      // average" — or "at half its budget" where snow is not on the average.
-      const how = eased
-        ? `; now included at ${avg ? snowShareText(lineSnowShare(line!)) : snowShareText(lineSnowShare(line!)).replace("the 3-year average", "its budget")}`
-        : avg ? "; now included at the 3-year average" : "";
-      return `**${name}** (${whole(d.monthly)}) — left out of ${ry != null ? `${yy(ry + 1)} ` : "this year's "}estimate${how}${tail}.`;
+      // Tight (owner, 12/2026: "if you can just tighten this too"): "new in
+      // '27, half the 3-yr avg" — the +$ in brackets is already its whole share.
+      const share = line ? snowShareText(lineSnowShare(line)).replace("the 3-year average", "the 3-yr avg") : "";
+      const how = eased ? `, ${avg ? share : share.replace("the 3-yr avg", "its budget")}` : avg ? ", 3-yr avg" : "";
+      return `**${name}** (${mo(d.monthly)}) — new in ${ry != null ? yy(ry + 2) : "the budget year"}${how}${tail}.`;
     }
     // Dollars only, every line alike (owner: "either show all 'up XX%' or
     // none") — the dollars are what the tenant pays; a line's own % move is
