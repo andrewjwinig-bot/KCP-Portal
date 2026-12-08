@@ -134,7 +134,7 @@ export default function CamEstimatesPage() {
   // a tie-out not signed off holds the WHOLE master import — no tenant goes to
   // Skyline from a file part of which no one has checked.
   const held = unlocked.filter((p) => p.kept!.gate?.blocked);
-  const heldText = held.length ? `Held — ${held.map((p) => p.code).join(", ")} ${held.length === 1 ? "needs" : "need"} review on the budget's CAM Estimates card` : "";
+  const heldText = held.length ? `Not signed off yet — ${held.map((p) => p.code).join(", ")}` : "";
   const lockedCount = ready.length - unlocked.length;
   /** Download the master import and remember what it carried. */
   const exportImport = async (file: () => Promise<BlobPart> | BlobPart, name: string, type: string) => {
@@ -188,8 +188,8 @@ export default function CamEstimatesPage() {
       </StatusBanner>
 
       {!updating && held.length > 0 && (
-        <StatusBanner tone="danger" title={`Master import held — ${held.length} propert${held.length === 1 ? "y" : "ies"} to review`}>
-          {held.map((p) => `${p.code}: ${p.kept!.gate!.text}`).join(" · ")}. Sign off on each budget&rsquo;s CAM Estimates card.
+        <StatusBanner tone="warning" title={`${held.length} propert${held.length === 1 ? "y" : "ies"} not signed off yet`}>
+          {held.map((p) => `${p.code}: ${p.kept!.gate!.text}`).join(" · ")}. Sign off on each budget&rsquo;s CAM Estimates card to release the master import.
         </StatusBanner>
       )}
 

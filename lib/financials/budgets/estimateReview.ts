@@ -9,12 +9,13 @@
 //     produce (the draft's own figure for each GL account and insurance
 //     bucket, the rent roll's square feet). A difference over $5 a month is
 //     an ERROR, named with both figures.
-//  2. THE EXCEPTIONS (`tenantReview`) — what a person must look at before the
-//     import: a tenant not on the recon, an estimate
-//     set by hand, a tenant going to $0, a line estimated from the recon year
-//     because no budget line matched, a share the lease stipulates, a cap.
-//     Each is SIGNED OFF (`estimateSignoffStore.ts`) against a fingerprint of
-//     the figures it was signed on, so a later budget change reopens it.
+//  2. ONE SIGN-OFF PER PROPERTY (owner, 12/2026: "just a quick gut check and
+//     sign off … the budgets are made … i dont know why tenant estimates is
+//     the time to tell me something missing"). The budget is the decision, so
+//     nothing about IT is raised here — no per-tenant exceptions, no missing
+//     budget lines. A person looks over the table and signs the property off
+//     (`estimateSignoffStore.ts`, key `PROPERTY_KEY`) against a fingerprint of
+//     every estimate, so a later budget change reopens it.
 //  3. THE TIE-OUT (`estimateTie`): every tenant's estimate × the months it is
 //     billed, plus what is NOT imported (lease-ups, charges collected at
 //     reconciliation, rounding to $5), must add to the budget's CAM, insurance
@@ -30,25 +31,6 @@ import { reconStanding, speculative } from "./estimateWhy";
 
 export type ReviewSeverity = "error" | "review";
 export type ReviewItem = { kind: string; severity: ReviewSeverity; text: string };
-/** The short name of each kind, for the row's label ("To review: Set by
- *  hand · Lease share") — the item's own text says the detail. */
-export const REVIEW_LABEL: Record<string, string> = {
-  recompute: "Doesn't recompute", "line-budget": "Budget mismatch", sqft: "SF mismatch",
-  "recon-ret": "Recon RET", "not-on-recon": "Not on recon", "new-tenant": "New tenant",
-  "set-by-hand": "Set by hand", "to-zero": "Going to $0", "ratio-line": "No budget line",
-  stipulated: "Lease share", capped: "CAM cap",
-};
-
-/** The row's label: the kinds, named, once each. The recon standing (new /
- *  not on recon) already prints on its own line above it, so it is left out
- *  here unless it is the only thing. */
-export function reviewLabel(items: ReviewItem[]): string {
-  const kinds = [...new Set(items.map((i) => i.kind))];
-  const own = kinds.filter((k) => k !== "not-on-recon" && k !== "new-tenant");
-  const names = (own.length ? own : kinds).map((k) => REVIEW_LABEL[k] ?? k);
-  return names.join(" · ");
-}
-
 export type TenantReview = { key: string; unitRef: string; tenant: string; fp: string; items: ReviewItem[] };
 
 /** The draft as the checks read it — its sections and lines, loosely typed so
@@ -216,35 +198,10 @@ export function recomputeTenant(e: EstimateRow, sections?: SectionLite[], reconY
   return out;
 }
 
-/** CHECK 2's list — everything about one tenant a person must look at. */
-export function tenantReview(e: EstimateRow, ry: number | null, sections?: SectionLite[]): TenantReview {
-  const items: ReviewItem[] = [...recomputeTenant(e, sections, ry)];
-  const m = e.method;
-  // A big jump (15% & $100+) is NOT a review item (owner, 12/2026: "thats
-  // like going to happen" — snow alone moves most centres). The ▲ filter on
-  // the card still finds them; the review is for exceptions to check.
-  const st = e.overridden ? null : reconStanding(e, ry);
-  if (st) items.push({ kind: st.kind === "missing" ? "not-on-recon" : "new-tenant", severity: "review", text: st.staff });
-  if (e.overridden) items.push({ kind: "set-by-hand", severity: "review",
-    text: `Set by hand${e.overrideNote ? `: ${e.overrideNote}` : " (no reason given)"} — calculated ${usd(e.why.reduce((a, x) => a + (x.computed ?? x.next), 0))}/mo, set at ${usd(e.next.total)}/mo.` });
-  if ((e.now?.total ?? 0) >= 0.5 && e.next.total < 0.5) items.push({ kind: "to-zero", severity: "review",
-    text: `Billed ${usd(e.now!.total)}/mo today, $0 in ${ry != null ? ry + 2 : "the budget year"}: ${e.reason}` });
-  if (m?.kind === "retail" && m.basis) {
-    const ratio = (m.basis.cam?.lines ?? []).filter((l) => l.billed && l.from === "ratio");
-    for (const l of ratio) items.push({ kind: "ratio-line", severity: "review",
-      text: `${l.label}: no ${ry != null ? ry + 2 : "budget-year"} budget line matched it, so it is the ${ry ?? "recon"} actual (${usd(l.actual)}) × the pool change = ${usd(l.budget)}.` });
-    for (const p of PARTS) {
-      const b = m.basis[p];
-      if (!b || b.flat || !(b.gla > 0) || !(b.sf > 0)) continue;
-      const bySf = (b.sf / b.gla) * 100;
-      if (Math.abs(bySf - b.prs) >= 0.01) items.push({ kind: "stipulated", severity: "review",
-        text: `${NAME[p]} share ${pct(b.prs)} is set by the lease; by square feet it would be ${pct(bySf)} (${b.sf.toLocaleString("en-US")} ÷ ${b.gla.toLocaleString("en-US")} SF).` });
-    }
-    if (m.basis.cam?.capped) items.push({ kind: "capped", severity: "review",
-      text: `CAM cap applied${m.capPct != null ? ` (${m.capPct}% a year)` : ""} — the pool is held at ${usd(m.basis.cam.expense)}.` });
-    if (m.basis.ins && m.basis.ins.actual == null && (m.basis.ins.year ?? 0) > 0) items.push({ kind: "ratio-line", severity: "review",
-      text: `Insurance: no Property / Liability bucket on the budget, so it is the ${ry ?? "recon"} amount × the pool change.` });
-  }
+/** A tenant's FAILED CHECKS only — where the estimate does not follow the
+ *  budget it was built from (a bug, never a budget question). */
+export function tenantReview(e: EstimateRow, _ry: number | null, sections?: SectionLite[]): TenantReview {
+  const items = recomputeTenant(e, sections, _ry).filter((i) => i.severity === "error");
   return { key: e.unitRef.toUpperCase(), unitRef: e.unitRef, tenant: e.tenant, items, fp: fingerprint(e, items) };
 }
 
@@ -320,41 +277,55 @@ export function tieText(t: TiePart): string {
   return t.ties ? `${head}${Math.abs(t.unexplained) >= 1 ? ` (${usd(t.unexplained)} from splitting the line)` : ""} — ties.` : `${head} + ${usd(t.unexplained)} NOT EXPLAINED — doesn't tie.`;
 }
 
-/** The whole review for a property. */
-export type EstimateReview = { tenants: TenantReview[]; tie: EstimateTie };
+/** The whole review for a property: any tenant whose check failed, the
+ *  tie-out, and `fp` — every estimate shown, so a sign-off covers them all. */
+export type EstimateReview = { tenants: TenantReview[]; tie: EstimateTie; fp?: string };
 export function estimateReview(rows: EstimateRow[], revenue: RevenueLite[], sections: SectionLite[] | undefined, ry: number | null, kind: "retail" | "office" | undefined): EstimateReview {
-  const tenants = rows.filter((e) => !speculative(e)).map((e) => tenantReview(e, ry, sections)).filter((t) => t.items.length);
-  return { tenants, tie: estimateTie(rows, revenue, sections, kind) };
+  const shown = rows.filter((e) => !speculative(e));
+  const tenants = shown.map((e) => tenantReview(e, ry, sections)).filter((t) => t.items.length);
+  const tie = estimateTie(rows, revenue, sections, kind);
+  const fp = hash([...shown].sort((x, y) => x.unitRef.localeCompare(y.unitRef))
+    .map((e) => `${e.unitRef}:${r0(e.next.cam)}:${r0(e.next.ins)}:${r0(e.next.ret)}`).join("|") + "#" + tie.fp);
+  return { tenants, tie, fp };
+}
+
+/** What is actually wrong, one specific line each — empty on a normal
+ *  property. */
+export function propertyIssues(review: EstimateReview): string[] {
+  const out: string[] = [];
+  for (const t of review.tenants) for (const i of t.items) out.push(`${t.tenant || t.unitRef}: ${i.text}`);
+  for (const p of review.tie.parts) if (!p.ties) {
+    out.push(`${NAME[p.part]} estimates are ${usd(Math.abs(p.unexplained))} a year ${p.unexplained > 0 ? "short of" : "over"} the budget's ${NAME[p.part]} recovery line.`);
+  }
+  return out;
 }
 
 export type Signoff = { fp: string; by: string; at: string; note?: string };
 export type Signoffs = Record<string, Signoff>;
-/** The key the tie-out is signed under (accepting a gap, with a reason). */
-export const TIE_KEY = "__tie__";
+/** The key the property's one sign-off is kept under. */
+export const PROPERTY_KEY = "__property__";
 
 export type Gate = {
-  /** Tenants with something not yet signed off (or signed on other figures). */
-  open: TenantReview[];
-  /** Tenants signed off on the current figures. */
-  signed: TenantReview[];
-  /** The tie-out fails and no one has accepted the gap on these figures. */
-  tieOpen: boolean;
+  /** The sign-off on these figures, if any. */
+  signoff: Signoff | null;
+  /** Signed off, but on figures the budget has since moved. */
+  stale: Signoff | null;
+  issues: string[];
   blocked: boolean;
-  errors: number;
 };
 export function gateOf(review: EstimateReview, signoffs: Signoffs | null | undefined): Gate {
-  const s = signoffs ?? {};
-  const isSigned = (key: string, fp: string) => s[key]?.fp === fp;
-  const open = review.tenants.filter((t) => !isSigned(t.key, t.fp));
-  const signed = review.tenants.filter((t) => isSigned(t.key, t.fp));
-  const tieOpen = !review.tie.ties && !isSigned(TIE_KEY, review.tie.fp);
-  return { open, signed, tieOpen, blocked: open.length > 0 || tieOpen, errors: open.reduce((a, t) => a + t.items.filter((i) => i.severity === "error").length, 0) };
+  const s = (signoffs ?? {})[PROPERTY_KEY] ?? null;
+  const ok = !!s && !!review.fp && s.fp === review.fp;
+  return { signoff: ok ? s : null, stale: s && !ok ? s : null, issues: propertyIssues(review), blocked: !ok };
 }
 
-/** Why the import is blocked, in one line. */
+/** Why the import is held, in one line. */
 export function gateText(g: Gate): string {
-  const bits: string[] = [];
-  if (g.open.length) bits.push(`${g.open.length} tenant${g.open.length === 1 ? "" : "s"} to sign off${g.errors ? ` (${g.errors} failed check${g.errors === 1 ? "" : "s"})` : ""}`);
-  if (g.tieOpen) bits.push("estimates don't tie to the budget's recovery lines");
-  return bits.join(" · ");
+  return g.blocked ? (g.stale ? "the budget changed since it was signed off" : "not signed off yet") : "";
+}
+
+function hash(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
 }

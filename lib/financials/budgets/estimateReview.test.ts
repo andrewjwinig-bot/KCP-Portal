@@ -15,7 +15,7 @@ vi.mock("@/lib/rentroll/current", () => ({ resolveCurrentRentroll: async () => n
 
 import { estimateReimbursements, type ReimbursementEstimate } from "./reimbursementEstimate";
 import { estimateRows } from "./estimatesByTenant";
-import { estimateReview, gateOf, recomputeTenant, TIE_KEY, type SectionLite } from "./estimateReview";
+import { estimateReview, gateOf, recomputeTenant, propertyIssues, PROPERTY_KEY, type SectionLite } from "./estimateReview";
 import type { TenantRevenueRow } from "./draft";
 
 const flat = (n: number) => new Array(12).fill(n);
@@ -70,13 +70,15 @@ async function retailCase() {
 }
 
 describe("check 1 — the independent recompute", () => {
-  it("a clean retail tenant raises no error; the unmatched line is listed for review", async () => {
-    const { rows, sections } = await retailCase();
+  it("a clean retail tenant raises no error, and nothing about the budget is raised", async () => {
+    const { rows, revenue, sections } = await retailCase();
     const items = recomputeTenant(rows[0], sections);
     expect(items.filter((i) => i.severity === "error")).toEqual([]);
-    const review = estimateReview(rows, [], sections, 2025, "retail");
-    expect(review.tenants[0].items.map((i) => i.kind)).toContain("ratio-line");
-    expect(review.tenants[0].items.find((i) => i.kind === "ratio-line")!.text).toMatch(/^Misc Repairs: no 2027 budget line matched it/);
+    // "Misc Repairs" has no budget line — that is the budget's call, never
+    // raised on the estimates (owner: "the budgets are made").
+    const review = estimateReview(rows, revenue, sections, 2025, "retail");
+    expect(review.tenants).toEqual([]);
+    expect(propertyIssues(review)).toEqual([]);
   });
 
   it("catches an estimate that does not follow its own working", async () => {
@@ -173,37 +175,23 @@ describe("check 3 — the tie-out to the budget's recovery lines", () => {
   });
 });
 
-describe("check 2 — the gate", () => {
-  it("blocks until every exception is signed off on the current figures, and reopens when they move", async () => {
+describe("check 2 — one sign-off per property", () => {
+  it("held until signed off, released on these figures, reopened when the budget moves", async () => {
     const { rows, revenue, sections } = await retailCase();
     const review = estimateReview(rows, revenue, sections, 2025, "retail");
     expect(gateOf(review, {}).blocked).toBe(true);
-    const signed = Object.fromEntries(review.tenants.map((t) => [t.key, { fp: t.fp, by: "Drew", at: "2026-12-08" }]));
+    const signed = { [PROPERTY_KEY]: { fp: review.fp!, by: "Drew", at: "2026-12-08" } };
     expect(gateOf(review, signed).blocked).toBe(false);
-    // The budget moves the estimate: the sign-off no longer covers it.
     const moved = estimateReview(rows.map((e) => ({ ...e, next: { ...e.next, cam: e.next.cam + 5 } })), revenue, sections, 2025, "retail");
-    expect(gateOf(moved, signed).open.length).toBe(1);
+    const g = gateOf(moved, signed);
+    expect(g.blocked).toBe(true);
+    expect(g.stale?.by).toBe("Drew");
   });
 
-  it("a tie-out that fails blocks until someone accepts the gap on those figures", async () => {
+  it("a tie-out that fails is named, specifically", async () => {
     const { rows, revenue, sections } = await retailCase();
     const off = sections.map((s) => ({ ...s, lines: s.lines.map((l) => (l.label === "Real Estate Taxes" ? { ...l, total: l.total + 1200 } : l)) }));
-    const review = estimateReview(rows, revenue, off, 2025, "retail");
-    const tenants = Object.fromEntries(review.tenants.map((t) => [t.key, { fp: t.fp, by: "Drew", at: "x" }]));
-    expect(gateOf(review, tenants).tieOpen).toBe(true);
-    expect(gateOf(review, { ...tenants, [TIE_KEY]: { fp: review.tie.fp, by: "Drew", at: "x", note: "Billboard RET" } }).blocked).toBe(false);
-  });
-});
-
-import { reviewLabel } from "./estimateReview";
-describe("reviewLabel", () => {
-  it("names each kind once, leaving out the recon standing when others are there", () => {
-    expect(reviewLabel([
-      { kind: "set-by-hand", severity: "review", text: "" },
-      { kind: "new-tenant", severity: "review", text: "" },
-      { kind: "stipulated", severity: "review", text: "" },
-      { kind: "stipulated", severity: "review", text: "" },
-    ])).toBe("Set by hand · Lease share");
-    expect(reviewLabel([{ kind: "not-on-recon", severity: "review", text: "" }])).toBe("Not on recon");
+    expect(propertyIssues(estimateReview(rows, revenue, off, 2025, "retail")))
+      .toEqual(["Real Estate Taxes estimates are $1,200 a year short of the budget's Real Estate Taxes recovery line."]);
   });
 });
