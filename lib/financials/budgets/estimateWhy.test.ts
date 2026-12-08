@@ -111,6 +111,14 @@ describe("a tenant on no reconciliation just says New", async () => {
     expect(reconStanding(e, 2025)).toMatchObject({ kind: "new", label: "New" });
     expect(plainWhy(e, 2025).join(" ")).not.toMatch(/recon roster|Not on/);
   });
+  it("a new tenant's lines are never measured against the recon year", () => {
+    const e = { ...base, now: { cam: 500, ins: 0, ret: 80, total: 580 }, next: { cam: 560, ins: 0, ret: 90, total: 650 }, change: 70,
+      why: [{ part: "cam", now: 500, recon: 400, next: 560, catchUp: -100, budgetChange: 160, poolPct: 5, overridden: false, year: 6720, months: 12 }],
+      method: { kind: "new", sqft: 864, assumption: "lease", leaseFrom: "11/14/2025", camPrs: 4.62, retPrs: 4.62, adminFeePct: 10 } } as never;
+    const why = plainWhy(e, 2025);
+    expect(why).toEqual(["New tenant — CAM 4.62% · RET 4.62% · 10% admin per lease"]);
+    expect(why.join(" ")).not.toMatch(/vs '25/);
+  });
   it("a tenant on the reconciliation says nothing", () => {
     expect(reconStanding({ ...base, recon: { cam: 1, ins: 0, ret: 0, total: 1 }, method: { kind: "retail" } } as never, 2025)).toBeNull();
   });

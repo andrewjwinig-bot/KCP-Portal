@@ -4699,7 +4699,9 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     renewal call past the lease's end — it read "assumed lease" under Hunan
     Wok) / "assumed lease-up" / "billed quarterly", and the why leads with one
     line — "New tenant — CAM 4.62% · RET 4.62% · 10% admin per lease" —
-    whenever its lease began. No "Not on
+    whenever its lease began, and NOTHING ELSE: no line is measured "vs '25"
+    for a tenant who was not there in 2025 (owner: "thats so dumb they
+    obviously werent even there at the time"). No "Not on
     <year> recon" / "check the recon roster" warning. The tenant's PDF gets a
     neutral line ("Your 2027 estimate is your lease share of the 2027
     budget"). Pinned by `estimateWhy.test.ts`.
