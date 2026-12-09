@@ -3,6 +3,7 @@
 // ties. Both call `runRentCheck`; the route that serves the modal is a thin
 // wrapper over it.
 
+import { isQuarterlyCharge } from "@/lib/cam/retail/quarterly";
 import { getGl, getTransactions, assembledTransactions } from "./statementStore";
 import { accountMatchesMask } from "./mask";
 import { directoryFromRoll, canonicalUnitRef, type TenantDirectory } from "./tenants";
@@ -233,7 +234,10 @@ export function billingFlagReason(
   minDollars: number,
   maxNamed = 4,
 ): string | null {
-  const off = res.rows.filter((r) => MISMATCH.has(r.status));
+  // A tenant billed by the QUARTER off its own quarterly CAM rec (Wawa at
+  // 9510) is not on the rent roll's monthly columns — its quarter posts as one
+  // charge the month after, as the rec says. Not a billing error (owner).
+  const off = res.rows.filter((r) => MISMATCH.has(r.status) && !isQuarterlyCharge(r.unitRef, r.tenant));
   if (!off.length) return null;
   const total = off.reduce((s, r) => s + Math.abs(r.variance), 0);
   const floor = basis === "base" ? minDollars : Math.min(minDollars, RECOVERY_BILLING_MIN_DOLLARS);
