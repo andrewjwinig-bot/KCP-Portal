@@ -3518,6 +3518,12 @@ time — and the team does not have time to open the GL over $80.
     Where a month has both, `whatToCheck` shows the tenants AND the note.
   - The check never fails the statement or the review: no rent roll imported,
     or anything thrown, and it simply does not run.
+- **A QUARTERLY-BILLED TENANT IS NOT CHECKED AGAINST THE ROLL'S MONTHLY
+  COLUMNS** (owner, 12/2026: Wawa at 9510 read "unexpected $16,567" on April's
+  Common Area — "wawa is billed quarterly since they have their own quarterly
+  CAM rec"; `isQuarterlyCharge` in `lib/cam/retail/quarterly.ts`, by unit or by
+  name on the parent property). `billingFlagReason` leaves it out; its quarter
+  posts as one charge off the quarterly rec.
 - **THE BILLING CHECK RUNS ON REVENUE / REIMBURSEMENT LINES ONLY** (12/9/26:
   Spectrum Control 4080-401 read "not billed $2,330" every month while Skyline
   billed it monthly). `basisForLine` reads the LABEL first, so the EXPENSE

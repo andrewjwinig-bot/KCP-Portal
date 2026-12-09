@@ -58,6 +58,18 @@ export type QuarterlyBillingDef = {
 /** A tenant billed CAM / RET by the quarter (Wawa at 9510): no monthly
  *  estimate and no year-end true-up — each quarter's statement is its bill.
  *  Client-safe (the budget's CAM Estimates card reads it). */
+/** A charge belongs to a quarterly-billed tenant: by its unit ref, or — for a
+ *  GL charge the roll cannot place — by the tenant's name on the parent
+ *  property ("Wawa #97" at 9510). */
+export function isQuarterlyCharge(unitRef: string | null | undefined, tenant: string | null | undefined): boolean {
+  if (unitRef && isBilledQuarterly(unitRef)) return true;
+  const ref = String(unitRef || "").toUpperCase();
+  const who = String(tenant || "").toLowerCase();
+  if (!who) return false;
+  return Object.values(QUARTERLY_BILLINGS).some((d) =>
+    who.includes(d.name.toLowerCase()) && (!ref || ref.startsWith(d.parentProperty.toUpperCase() + "-")));
+}
+
 export function isBilledQuarterly(unitRef: string): boolean {
   const ref = String(unitRef || "").toUpperCase();
   return Object.values(QUARTERLY_BILLINGS).some((d) => d.unitRef.toUpperCase() === ref);

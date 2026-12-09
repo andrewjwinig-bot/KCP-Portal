@@ -30,30 +30,30 @@ describe("the billing '?' on a statement line", () => {
   it("names the tenants that don't tie, worst first, with the column", () => {
     const res = run(
       [
-        unit({ unitRef: "9510-406", tenant: "Wawa", opexMonth: 7917 }),
+        unit({ unitRef: "9510-408", tenant: "Anchor Grocer", opexMonth: 7917 }),
         unit({ unitRef: "9510-420", tenant: "Lafayette Hill Cleaners", opexMonth: 3668 }),
         unit({ unitRef: "9510-412", tenant: "Touch of Class", opexMonth: 2739 }),
       ],
-      { "9510-420": 1223, "9510-412": 854 }, // Wawa billed nothing at all
+      { "9510-420": 1223, "9510-412": 854 }, // the anchor billed nothing at all
     );
     const reason = billingFlagReason(res, "cam", FLAG_MIN_DOLLARS)!;
     expect(reason).toContain("3 suites do not tie");
     expect(reason).toContain("CAM column");
-    // Worst first: Wawa's whole charge is missing.
-    expect(reason.indexOf("Wawa")).toBeLessThan(reason.indexOf("Lafayette"));
-    expect(reason).toContain("Wawa (not billed $7,917)");
+    // Worst first: the anchor's whole charge is missing.
+    expect(reason.indexOf("Anchor Grocer")).toBeLessThan(reason.indexOf("Lafayette"));
+    expect(reason).toContain("Anchor Grocer (not billed $7,917)");
     expect(reason).toContain("Touch of Class (short $1,885)");
   });
 
   it("holds to the house floor, so a rounding difference is not a trip", () => {
-    const res = run([unit({ unitRef: "9510-406", tenant: "Wawa", opexMonth: 7917 })], { "9510-406": 7900 });
+    const res = run([unit({ unitRef: "9510-408", tenant: "Anchor Grocer", opexMonth: 7917 })], { "9510-408": 7900 });
     expect(billingFlagReason(res, "cam", FLAG_MIN_DOLLARS)).toBeNull();
   });
 
   it("clears the floor on the TOTAL, not per suite — a rate change nobody applied", () => {
     // Nine suites $60 short each is $540: no single one is worth a trip and
     // the pattern very much is. A per-suite floor would never see it.
-    const units = Array.from({ length: 9 }, (_, i) => unit({ unitRef: `9510-${400 + i}`, tenant: `T${i}`, opexMonth: 600 }));
+    const units = Array.from({ length: 9 }, (_, i) => unit({ unitRef: `9510-${500 + i}`, tenant: `T${i}`, opexMonth: 600 }));
     const billed = Object.fromEntries(units.map((u) => [u.unitRef, 540]));
     const reason = billingFlagReason(run(units, billed), "cam", FLAG_MIN_DOLLARS)!;
     expect(reason).toContain("9 suites do not tie");

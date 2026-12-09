@@ -56,3 +56,15 @@ describe("trend '?' — lines that move for a reason", () => {
     expect(trendFlags([500, 500, 500, 900, 900, 900, 920], [])).toEqual([]);
   });
 });
+
+import { billingFlagReason as _bfr } from "./rentCheckRun";
+describe("quarterly-billed tenants", () => {
+  it("Wawa's quarterly CAM charge is not a rent-roll billing error", () => {
+    const row = (unitRef: string, tenant: string, status: string, variance: number) =>
+      ({ unitRef, suite: unitRef.split("-")[1], tenant, status, variance, billed: variance, expected: 0 }) as never;
+    const res = { rows: [row("9510-406", "Wawa #97", "unexpected", 16567)] } as never;
+    expect(_bfr(res, "cam", 500)).toBeNull();
+    const other = { rows: [row("9510-410", "Other Tenant", "not-billed", -2000)] } as never;
+    expect(_bfr(other, "cam", 500)).not.toBeNull();
+  });
+});
