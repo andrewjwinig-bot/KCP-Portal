@@ -383,7 +383,7 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
           for (const { sec, l, basis } of billedLines) {
             const sign = sec.role === "revenue" || sec.role === "reimbursement" ? -1 : 1;
             for (let M = firstMonth; M <= max; M++) {
-              const res = runRentCheck(ctx, { property: m.propertyCode, year, period: M, scope: "month", mask: l.mask, sign, basis: basis! });
+              const res = runRentCheck(ctx, { property: m.propertyCode, year, period: M, scope: "month", mask: l.mask, sign, basis: basis!, judge: true });
               const reason = billingFlagReason(res, basis!, FLAG_MIN_DOLLARS, BILLING_NAMES_ON_CHECKLIST);
               if (!reason) continue;
               billingByLineMonth.set(`${sec.name}::${l.label}|${M}`, reason);

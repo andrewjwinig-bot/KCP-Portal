@@ -87,6 +87,17 @@ export function applyPrepaidCheck(statement: PropertyStatement, ledger: PrepaidL
     for (const l of sec.lines) {
       const kind = prepaidKindOf(l.label);
       if (!kind) continue;
+      // A $0 line whose same-kind SIBLING carries the month (a business
+      // park's reimbursable and non-reimbursable RET lines, insurance on one
+      // line and liability on another) is the one not used — booked, not
+      // missing, prepaid or no prepaid (12/9/26 audit).
+      if (l.expectedMissing?.scope === "period" && Math.abs(l.periodActual) < 0.5) {
+        const sib = statement.sections.filter((s2) => s2.role === sec.role || s2.role.endsWith("expense"))
+          .flatMap((s2) => s2.lines).filter((x) => x !== l && prepaidKindOf(x.label) === kind)
+          .reduce((t, x) => t + x.periodActual, 0);
+        const want = l.expectedMissing.expected || 0;
+        if (sib >= Math.max(1, want * 0.5)) { l.expectedMissing = null; continue; }
+      }
       const f = prepaidFacts(ledger, kind, period);
       if (!f || !f.any) continue;
       const key = `${sec.name}::${l.label}`;
@@ -107,6 +118,9 @@ export function applyPrepaidCheck(statement: PropertyStatement, ledger: PrepaidL
           amount: Math.round(-f.balance),
           text: `${label} (${acct}) is in credit ${money(f.balance)} at the end of ${mon} — more was amortized than paid in, or the premium was also expensed directly (counted twice).`,
         };
+        // The prepaid's own problem is the finding; a $0 month beside it is
+        // not a second one (it would read as the generic "not posted").
+        l.expectedMissing = null;
         continue;
       }
 
@@ -137,6 +151,11 @@ export function applyPrepaidCheck(statement: PropertyStatement, ledger: PrepaidL
         continue;
       }
 
+      // NOTHING TO AMORTIZE (12/9/26 audit): a prepaid empty going into the
+      // month with nothing paid in — the year's bill not yet paid, the renewal
+      // not yet invoiced — has no entry to book. The bill calendar asks about
+      // the payment itself; the month is not "not posted".
+      if (f.hasOpening && f.month < 1 && f.balance - f.month <= NEGATIVE_MIN) { l.expectedMissing = null; continue; }
       const expected = Math.round(f.expected) || em.expected;
       em.expected = expected;
       out[key] = {
@@ -199,14 +218,28 @@ export function missingBills(
     const mine = lines.filter((x) => x.kind === b.kind);
     if (!mine.length) continue;
     const prefix = PREPAID[b.kind].prefix;
-    const window = [b.dueMonth - 2, b.dueMonth - 1, b.dueMonth].filter((i) => i >= 0 && i < 12);
+    // Paid EARLY counts (12/9/26 audit): Bucks' April bill is usually paid in
+    // its February–March discount window, so the window opens three months
+    // before the due month.
+    const window = [b.dueMonth - 4, b.dueMonth - 3, b.dueMonth - 2, b.dueMonth - 1, b.dueMonth].filter((i) => i >= 0 && i < 12);
+    // A property with NOTHING of this kind all year — no prepaid, no expense —
+    // has its taxes / insurance paid elsewhere (a tenant who pays its own, a
+    // fund); the calendar has no evidence it was ours to pay.
+    const anyPrepaid = Object.entries(ledger.monthly).some(([a, n]) => a.startsWith(prefix) && n.slice(0, period).some((x) => Math.abs(x) >= 1))
+      || Object.entries(ledger.beginning ?? {}).some(([a, v]) => a.startsWith(prefix) && Math.abs(v) >= 1);
+    const anyExpense = mine.some((x) => Math.abs(x.l.ytdActual) >= 1);
+    if (!anyPrepaid && !anyExpense) continue;
+    // A bill due in the first quarter may have been paid the December before
+    // (Philadelphia's discount): the prepaid's opening balance carries it.
+    const opening = Object.entries(ledger.beginning ?? {}).filter(([a]) => a.startsWith(prefix)).reduce((t, [, v]) => t + v, 0);
+    if (b.dueMonth <= 3 && opening >= b.amount * PAID_SHARE) continue;
     const prepaidIn = window.reduce((s, i) => s + Object.entries(ledger.monthly)
       .filter(([a]) => a.startsWith(prefix)).reduce((t, [, n]) => t + Math.max(0, n[i] ?? 0), 0), 0);
     const expensed = Math.max(...window.map((i) => mine.reduce((s, x) => s + x.l.accounts.reduce((t, a) => t + (ledger.monthly[a]?.[i] ?? 0), 0), 0)));
     if (prepaidIn >= b.amount * PAID_SHARE || expensed >= b.amount * PAID_SHARE) continue;
     // The line that carries the expense (the most activity), else the first.
     const host = mine.slice().sort((x, y) => Math.abs(y.l.ytdActual) - Math.abs(x.l.ytdActual))[0];
-    const from = FULL_MONTHS[Math.max(0, b.dueMonth - 2)].slice(0, 3), to = FULL_MONTHS[Math.min(11, b.dueMonth)].slice(0, 3);
+    const from = FULL_MONTHS[Math.max(0, b.dueMonth - 5)].slice(0, 3), to = FULL_MONTHS[Math.min(11, b.dueMonth)].slice(0, 3);
     out.push({
       lineKey: `${host.s.name}::${host.l.label}`, section: host.s.name, line: host.l.label, dueMonth: b.dueMonth,
       finding: {

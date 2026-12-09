@@ -60,11 +60,20 @@ describe("the bill calendar", () => {
 
   it("a bill due with nothing paid into the prepaid or expensed → bill-missing, once the month after is in", () => {
     const st = stmt([ret()]);
-    const out = missingBills(st, { monthly: {} }, 5, [bill]);
+    const led = { monthly: {}, beginning: { "1920-0000": 3_000 } };
+    const out = missingBills(st, led, 5, [bill]);
     expect(out).toHaveLength(1);
     expect(out[0].finding.kind).toBe("bill-missing");
     expect(out[0].finding.text).toContain("due in April");
-    expect(missingBills(st, { monthly: {} }, 4, [bill])).toHaveLength(0); // April itself — not yet judged
+    expect(missingBills(st, led, 4, [bill])).toHaveLength(0); // April itself — not yet judged
+  });
+
+  it("nothing of the kind all year (a tenant pays its own taxes) is not ours to flag", () => {
+    expect(missingBills(stmt([ret()]), { monthly: {} }, 5, [bill])).toHaveLength(0);
+  });
+
+  it("paid early in the discount window counts", () => {
+    expect(missingBills(stmt([ret()]), { monthly: { "1920-0000": m({ 2: 11_800 }) } }, 6, [bill])).toHaveLength(0);
   });
 
   it("paid into the prepaid a month early or late counts", () => {

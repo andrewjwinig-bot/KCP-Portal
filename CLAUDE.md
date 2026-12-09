@@ -3527,6 +3527,24 @@ time — and the team does not have time to open the GL over $80.
   sections with role `revenue` / `reimbursement`. A suite billed MORE than
   the roll is not flagged (owner: "some tenants overpay … we keep track of the
   credits") — only not billed, short, or a suite the roll does not carry.
+- **THE 12/9/26 RULE AUDIT — classes of wrong flag removed** (owner: "im
+  finding a lot of flags that are wrong"; pinned by `auditRules.test.ts` /
+  `prepaidCheck.test.ts`): the billing check judges a month only where a rent
+  roll carrying the property is dated that month or the one before
+  (`checkableProperties`; January only by its own) — `rollAsOf` falls back to
+  the EARLIEST roll for a month before any snapshot, so escalations read as
+  "short" and departed tenants "unexpected"; year-end recon true-ups (YEC / RER
+  / YEI, "Year End … Adjustment") are not monthly billing
+  (`YEAR_END_ADJUSTMENT`); debt counts as posted on ANY non-revenue interest /
+  mortgage / principal line, and a payment booked a month early (YTD ≥ the
+  schedule) is not missing; "paid twice" needs the same DESCRIPTION too (a
+  check number pays several bills); a missing bill is never judged in the
+  latest month; a $0 RET / insurance line whose sibling carries the month is
+  not missing; an EMPTY prepaid is not "not amortized"; a credit-balance
+  prepaid is ONE finding, not two; the bill calendar counts a payment up to
+  four months EARLY (discount windows), skips a kind the property never pays
+  (no prepaid, no expense all year — the tenant pays it), and takes an opening
+  prepaid as an early-year bill paid in December.
 - **A REVENUE LINE UNDER BUDGET IS NOT FLAGGED — ONLY A SUITE THAT DOES NOT
   TIE** (owner, 12/2026: a CAM line read "?" for $4,490 under budget while every
   suite tied to the rent roll — "theres no real value in me knowing were below

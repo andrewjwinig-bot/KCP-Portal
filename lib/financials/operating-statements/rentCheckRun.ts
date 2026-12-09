@@ -10,6 +10,7 @@ import { identifyTx } from "./txUnits";
 import { rentCheck, basisForLine, BASIS_LABEL, type RentCheckUnit, type RentCheckBasis, type RentCheckResult, type RentCheckStatus } from "./rentCheck";
 import { getJSON, listJSON } from "@/lib/storage";
 import { rollAsOf } from "@/lib/rentroll/current";
+import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
 import type { RentRollData } from "@/lib/rentroll/parseRentRollExcel";
 
 /**
@@ -30,8 +31,32 @@ import type { RentRollData } from "@/lib/rentroll/parseRentRollExcel";
 export type RentCheckShared = {
   snapshots: RentRollData[];
   /** Per month key — the roll and its tenant directory, built once. */
-  byMonth: Map<string, { rentroll: RentRollData; dir: TenantDirectory } | null>;
+  byMonth: Map<string, { rentroll: RentRollData; dir: TenantDirectory; checkable: Set<string> } | null>;
 };
+
+/**
+ * A ROLL CAN ONLY JUDGE A MONTH IT IS CLOSE TO (12/9/26 audit). `rollAsOf`
+ * answers a month BEFORE any snapshot with the EARLIEST roll, so a January
+ * statement was checked against an October roll: every escalation since read
+ * as "short", every tenant gone since as "unexpected". A property is checked
+ * in a month only when a roll carrying it is dated that month or the month
+ * before — and a January only by a roll of that year, since the year's new
+ * CAM / RET estimates start in January.
+ */
+export function checkableProperties(snapshots: RentRollData[], monthKey: string): Set<string> {
+  const [y, m] = monthKey.split("-").map(Number);
+  const prior = m === 1 ? null : `${y}-${String(m - 1).padStart(2, "0")}`;
+  const ok = new Set<string>();
+  for (const s of snapshots) {
+    const k = snapshotMonthKey(s as any);
+    if (k !== monthKey && k !== prior) continue;
+    for (const p of s.properties ?? []) ok.add(String(p.propertyCode).toUpperCase());
+  }
+  return ok;
+}
+
+/** A recon true-up, not a monthly charge: the rent roll has no column for it. */
+export const YEAR_END_ADJUSTMENT = /year[\s-]*end|reconcil|\b(?:YEC|RER|YEI)\b|true[\s-]*up/i;
 
 /** Loaded once per request and handed to every line, rather than per line. */
 export type RentCheckContext = {
@@ -63,7 +88,7 @@ export function rollForMonth(shared: RentCheckShared, year: number, period: numb
   const key = `${year}-${String(period).padStart(2, "0")}`;
   if (!shared.byMonth.has(key)) {
     const rentroll = rollAsOf(shared.snapshots, key);
-    shared.byMonth.set(key, rentroll ? { rentroll, dir: directoryFromRoll(rentroll) } : null);
+    shared.byMonth.set(key, rentroll ? { rentroll, dir: directoryFromRoll(rentroll), checkable: checkableProperties(shared.snapshots, key) } : null);
   }
   return shared.byMonth.get(key)!;
 }
@@ -91,12 +116,14 @@ export function runRentCheck(ctx: RentCheckContext, opts: {
   mask: string;
   sign: 1 | -1;
   basis: RentCheckBasis;
+  /** Raising a flag: only months a roll is close to (`checkableProperties`). */
+  judge?: boolean;
 }): RentCheckResult & { properties: string[] } {
   const { property, year, period, scope, mask, sign, basis } = opts;
   const { byAccount } = ctx;
   const resolved = rollForMonth(ctx.shared, year, period);
   if (!resolved) return { ...rentCheck({ year, period, scope, units: [], billedByUnit: {}, basis }), properties: [] };
-  const { rentroll, dir } = resolved;
+  const { rentroll, dir, checkable } = resolved;
 
   // Bill the window, suite by suite. A charge that resolves to no suite is
   // totalled separately — dropping it would make the billed column short and
@@ -107,6 +134,7 @@ export function runRentCheck(ctx: RentCheckContext, opts: {
     if (!accountMatchesMask(mask, account)) continue;
     for (const t of byAccount[account]) {
       if (scope === "month" ? t.month !== period : t.month > period) continue;
+      if (YEAR_END_ADJUSTMENT.test(`${t.description ?? ""} ${t.ref ?? ""}`)) continue;
       const amount = t.amount * sign;
       const id = identifyTx(dir, account, t);
       // Only a suite the ACCOUNT or the charge text names is evidence; a
@@ -131,6 +159,9 @@ export function runRentCheck(ctx: RentCheckContext, opts: {
   const units: RentCheckUnit[] = [];
   for (const p of rentroll.properties) {
     if (!codes.has(p.propertyCode.toUpperCase())) continue;
+    // A month the roll is not close to is not judged — only for the "!"
+    // (scope "month"); the drill-down table still lists the suites.
+    if (opts.judge && !checkable.has(p.propertyCode.toUpperCase())) continue;
     for (const u of p.units) {
       // In-house amenity space (training room, conference centre) is occupied
       // for SF accounting but is not a rent-paying tenant.

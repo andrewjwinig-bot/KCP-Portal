@@ -53,11 +53,22 @@ export async function markMissingDebt(
   const debtByCode = preloaded ?? await mortgagePaymentsFor(year, period);
   const codeKey = debtByCode[key.toUpperCase()] != null ? key.toUpperCase() : (propertyCode || "").toUpperCase();
   const scheduled = debtByCode[codeKey] ?? 0;
-  let posted = 0;
+  // Debt posted ANYWHERE counts (12/9/26 audit): some ledgers carry the
+  // mortgage interest on an "Interest Expense" line in an expense section,
+  // which left the Debt Service section at $0 and read as not posted.
+  let posted = 0, ytdPosted = 0;
+  const isDebtLine = (l: StatementLine) => /interest|mortgage|amortiz|principal|debt\s*serv/i.test(l.label);
   for (const sec of statement.sections) {
-    if (sec.role === "debt-service") for (const l of sec.lines) posted += l.periodActual;
+    for (const l of sec.lines) {
+      if (sec.role !== "debt-service" && !(isDebtLine(l) && sec.role !== "revenue" && sec.role !== "reimbursement")) continue;
+      posted += l.periodActual;
+      ytdPosted += l.ytdActual;
+    }
   }
-  const missing = scheduled > 0 && Math.round(posted) === 0;
+  // Paid AHEAD: a payment posted the month before (two in one month, none the
+  // next) leaves the year to date at or past the schedule — timing, not a miss.
+  const paidAhead = scheduled > 0 && ytdPosted >= scheduled * period * 0.98;
+  const missing = scheduled > 0 && Math.round(posted) === 0 && !paidAhead;
   if (!missing) return { scheduled, posted, missing };
 
   const zero: { sec: StatementSection; line: StatementLine }[] = [];
