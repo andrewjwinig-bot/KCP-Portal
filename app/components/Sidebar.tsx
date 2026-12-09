@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { badgesByNav, useActionItems } from "./useActionItems";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -1156,8 +1157,9 @@ export default function Sidebar({ open, onToggle }: { open: boolean; onToggle: (
         }}
       >
         {/* The real Korman logo — shown by the new look only, the full width
-            of the sidebar (owner: "make the logo bigger to fill the width"). */}
-        {open && <img className="sb-logo" src="/site/Korman_CORPORATE_logo_WHT.png" alt="Korman Commercial Properties" width={1391} height={172} style={{ display: "none", width: "100%", height: "auto", objectFit: "contain", flexShrink: 0, padding: "2px 4px" }} />}
+            of the sidebar (owner: "make the logo bigger to fill the width").
+            A click goes to the dashboard (owner). */}
+        {open && <Link href="/dashboard" aria-label="Go to the dashboard" style={{ display: "block", flexShrink: 0 }}><img className="sb-logo" src="/site/Korman_CORPORATE_logo_WHT.png" alt="Korman Commercial Properties" width={1391} height={172} style={{ display: "none", width: "100%", height: "auto", objectFit: "contain", flexShrink: 0, padding: "2px 4px" }} /></Link>}
         <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: open ? "space-between" : "center" }}>
           {open && (
             <div className="sb-head-main" style={{ minWidth: 0, flex: 1 }}>
