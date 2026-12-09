@@ -3552,7 +3552,14 @@ time — and the team does not have time to open the GL over $80.
   month after (`establishedLevel` in `trendFlags`); a $0 management fee line
   whose sibling fee line carries the month is not missing; a payroll posted as
   one charge for its invoice total, or two payrolls posted as one entry, count
-  as posted.
+  as posted. **THE BILL CALENDAR IS A "?" AND STANDS DOWN ON EVIDENCE OF
+  PAYMENT** (owner, 12/9/26: Bensalem school bills at 2300 / 4060 / 4080 read
+  "nothing was paid" — "is this saying you think we didnt pay our tax bill?"):
+  where a bill posted (a lender's escrow, a fund, another account) can't be
+  known from the calendar, so it is skipped when the kind's lines carry half
+  their year-to-date share of the year's bills, or the prepaid still holds
+  40% of the bill; otherwise it is a To Look At "Worth confirming it was paid",
+  never a "!".
 - **A REVENUE LINE UNDER BUDGET IS NOT FLAGGED — ONLY A SUITE THAT DOES NOT
   TIE** (owner, 12/2026: a CAM line read "?" for $4,490 under budget while every
   suite tied to the rent roll — "theres no real value in me knowing were below

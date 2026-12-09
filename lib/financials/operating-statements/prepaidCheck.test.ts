@@ -85,8 +85,13 @@ describe("the bill calendar", () => {
     expect(missingBills(stmt([ret()]), { monthly: { "6410-8502": m({ 4: 12_100 }) } }, 6, [bill])).toHaveLength(0);
   });
 
-  it("a payment two months off does not", () => {
-    expect(missingBills(stmt([ret()]), { monthly: { "1920-0000": m({ 7: 12_000 }) } }, 8, [bill])).toHaveLength(1);
+  it("a payment made late but still held in the prepaid was paid", () => {
+    expect(missingBills(stmt([ret()]), { monthly: { "1920-0000": m({ 7: 12_000 }) } }, 8, [bill])).toHaveLength(0);
+  });
+
+  it("a line already recognizing its share of the year's bills was paid, wherever it posted", () => {
+    const l = { ...ret(), ytdActual: 8_000 };
+    expect(missingBills(stmt([l]), { monthly: {}, beginning: { "1920-0000": 3_000 } }, 8, [bill, { ...bill, dueMonth: 8 }])).toHaveLength(0);
   });
 
   it("the calendar: Building 1's 2026 bills are April + August at the 2026 values; insurance in November", () => {
