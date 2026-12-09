@@ -3518,6 +3518,13 @@ time — and the team does not have time to open the GL over $80.
     Where a month has both, `whatToCheck` shows the tenants AND the note.
   - The check never fails the statement or the review: no rent roll imported,
     or anything thrown, and it simply does not run.
+- **THE BILLING CHECK RUNS ON REVENUE / REIMBURSEMENT LINES ONLY** (12/9/26:
+  Spectrum Control 4080-401 read "not billed $2,330" every month while Skyline
+  billed it monthly). `basisForLine` reads the LABEL first, so the EXPENSE
+  line "Real Estate Taxes" (Reimbursable Expenses) was checked against the rent
+  roll's RE tax column too — it carries no tenant charges, so every NNN suite
+  read "not billed". The statement route and the Review now take only
+  sections with role `revenue` / `reimbursement`.
 - **A REVENUE LINE UNDER BUDGET IS NOT FLAGGED — ONLY A SUITE THAT DOES NOT
   TIE** (owner, 12/2026: a CAM line read "?" for $4,490 under budget while every
   suite tied to the rent roll — "theres no real value in me knowing were below

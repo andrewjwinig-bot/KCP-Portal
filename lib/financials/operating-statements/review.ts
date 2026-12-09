@@ -369,7 +369,12 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
     // the statement and the drill-down table call, so all three agree.
     const billingByLineMonth = new Map<string, string>();
     const billedLines = statementMax.sections.flatMap((sec) =>
-      sec.lines.map((l) => ({ sec, l, basis: checkBasisForLine(l.label, l.mask, m.key) }))
+      // Only what tenants are BILLED — revenue and reimbursement lines. The
+      // expense side carries the same names ("Real Estate Taxes" under
+      // Reimbursable Expenses) and has no tenant charges, so checked against
+      // the rent roll every suite read "not billed" (Spectrum Control 4080-401,
+      // billed $2,330 a month in Skyline, 12/2026).
+      (sec.role === "revenue" || sec.role === "reimbursement" ? sec.lines : []).map((l) => ({ sec, l, basis: checkBasisForLine(l.label, l.mask, m.key) }))
     ).filter((x) => !!x.basis);
     if (rentCheckShared && billedLines.length) {
       try {
