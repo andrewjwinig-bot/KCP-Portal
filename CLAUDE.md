@@ -3527,7 +3527,7 @@ time — and the team does not have time to open the GL over $80.
   "definitely note like differences but not sure we need to call it out as a
   flag … since we take care of that elsewhere"; "the unexpected in vacancy is a
   good call out"). `billingFlagReason` flags `unexpected` alone — billed on a
-  suite the roll shows vacant or does not carry ("Billed on vacant"). A tenant
+  suite the roll shows vacant or does not carry ("Billed on vacant"). A charge the roll does not price on an OCCUPIED suite (Petroski renting 7010-210 storage at $750 since 2/2026) is a difference, noted, not flagged. A tenant
   billed SHORT or NOT AT ALL is noted in the line's drill-down (the SHORT /
   NOT BILLED pills), never a flag; over was dropped earlier.
 - **A QUARTERLY-BILLED TENANT IS NOT CHECKED AGAINST THE ROLL'S MONTHLY
