@@ -35,3 +35,24 @@ describe("paid twice — two bills that say different things are two bills", () 
     expect(f.filter((x) => x.kind === "duplicate")).toHaveLength(1);
   });
 });
+
+import { seasonalTrendFlags } from "./flagRules";
+import { trendFlags } from "./trends";
+
+describe("trend '?' — lines that move for a reason", () => {
+  it("the management fee follows revenue — no trend '?'", () => {
+    expect(seasonalTrendFlags("non-reimbursable-expense", { label: "Management Fee", mask: "6610-*" }, 5, 9_000, ["Jumped: $9,000 vs ~$4,000 a month before"], 5_000)).toEqual([]);
+  });
+  it("a three-payroll month is not a jump", () => {
+    const h = [4_000, 4_000, 4_000, 4_000, 6_000];
+    expect(seasonalTrendFlags("non-reimbursable-expense", { label: "Salaries & Wages", mask: "6010-*" }, 5, 6_000, ["Jumped: $6,000 vs ~$4,000 a month before"], 2_000, h)).toEqual([]);
+  });
+  it("insurance at a new premium is the prepaid check's, a double expense is still flagged", () => {
+    const L = { label: "Insurance", mask: "6510-*" };
+    expect(seasonalTrendFlags("non-reimbursable-expense", L, 11, 1_400, ["Jumped: $1,400 vs ~$1,000 a month before"], 400, [1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000, 1_400])).toEqual([]);
+    expect(seasonalTrendFlags("non-reimbursable-expense", L, 5, 13_000, [], 12_000, [1_000, 1_000, 1_000, 1_000, 13_000])).toHaveLength(1);
+  });
+  it("a new level, once settled, is not 'jumped' every month after", () => {
+    expect(trendFlags([500, 500, 500, 900, 900, 900, 920], [])).toEqual([]);
+  });
+});

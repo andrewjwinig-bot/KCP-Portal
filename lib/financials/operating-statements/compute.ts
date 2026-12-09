@@ -7,7 +7,7 @@
 // importer, and budget wiring all layer on top.
 
 import { claimMapping } from "./mask";
-import { isDiscretionaryLine, isKnownObligation, isMonthlyBookedLine, isPrepaidMonthlyLine } from "./flagRules";
+import { isDiscretionaryLine, isKnownObligation, isManagementFeeLine, isMonthlyBookedLine, isPrepaidMonthlyLine } from "./flagRules";
 import {
   EXPENSE_ROLES,
   type GlSummaryRow,
@@ -280,6 +280,13 @@ export function computeStatement(input: ComputeInput): PropertyStatement {
   const sections = mapping.sections.map((s, si) =>
     computeSection(s, gl, claimed[si], budgetLookup, allMasks, si)
   );
+  // A $0 MANAGEMENT FEE LINE WHOSE SIBLING CARRIES THE MONTH IS NOT MISSING
+  // (12/9/26 audit): a business park's fee moves between the reimbursable
+  // (6610-8502) and non-reimbursable (6610-8501) lines — one fee, two lines.
+  const feeLines = sections.flatMap((sec) => sec.lines.filter((l) => isManagementFeeLine(l.label)));
+  if (feeLines.some((l) => Math.abs(l.periodActual) >= 0.5)) {
+    for (const l of feeLines) if (l.expectedMissing && l.expectedMissing.scope === "period" && Math.abs(l.periodActual) < 0.5) l.expectedMissing = null;
+  }
 
   const rollups = rollupsOf(sections);
 

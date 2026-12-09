@@ -82,7 +82,9 @@ export function establishedLevel(amounts: number[]): boolean {
  */
 export function trendFlags(amounts: number[], counts: number[], thisYearSameMonth: number | null = null, lastYearSameMonth: number | null = null): string[] {
   const out: string[] = [];
-  if (amountAnomaly(amounts)) {
+  // A line that has settled at a new level (a new contract, a rate change) is
+  // not "jumped" every month after: the month it landed was flagged.
+  if (amountAnomaly(amounts) && !establishedLevel(amounts)) {
     const last = amounts[amounts.length - 1];
     const prior = amounts.slice(0, -1);
     const avg = prior.reduce((x, y) => x + y, 0) / prior.length;

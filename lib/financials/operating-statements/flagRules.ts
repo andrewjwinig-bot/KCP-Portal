@@ -171,6 +171,8 @@ export function isRetLine(l: LineLike): boolean {
  * `period` is the month (1–12), `periodActual` that month's amount, and
  * `periodVariance` that month's actual-less-budget (null when unbudgeted).
  */
+const money0 = (n: number) => `${n < 0 ? "-" : ""}$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
+
 export function seasonalTrendFlags(
   role: SectionRole,
   line: LineLike,
@@ -216,6 +218,32 @@ export function seasonalTrendFlags(
   // invoice still surfaces as "Capital?", a miscode / double-pay through
   // `codingChecks.ts`.
   if (isAsNeededMaintenance(line)) return [];
+  // THE MANAGEMENT FEE FOLLOWS REVENUE (12/9/26 audit): a month the tenants
+  // were billed a reconciliation carries a bigger fee, by design. A $0 month
+  // and a negative month have their own findings; its trend is noise.
+  if (isManagementFeeLine(line.label)) return [];
+  // PAYROLL MOVES WITH THE PAY CALENDAR: a month with three biweekly payrolls
+  // reads 50% over the months with two, twice a year. A payroll missing from
+  // the GL is its own finding (`payrollPosting.ts`), invoice by invoice.
+  if (/salar|wages|payroll/i.test(line.label)) {
+    const prior = (history ?? []).slice(0, Math.max(0, period - 1));
+    const run = prior.length ? prior.reduce((a, b) => a + b, 0) / prior.length : 0;
+    // Only a jump well past a third payroll (×1.6) is still worth a look.
+    baseFlags = baseFlags.filter((f) => /^Jumped/.test(f) && !(run > 0 && periodActual <= run * 1.6));
+  }
+  // INSURANCE / RET ARE AMORTIZED FROM THE PREPAID: a $0 month, a short month
+  // and a renewal at a new premium are the prepaid check's to judge
+  // (`prepaidCheck.ts`). The trend keeps only a month posted at nearly twice
+  // its run — the premium or bill expensed AND amortized.
+  if (isPrepaidMonthlyLine(line.label)) {
+    const h = (history ?? []).slice(0, period);
+    const prior = h.slice(0, -1).filter((v) => Math.abs(v) >= 1);
+    if (prior.length < 3) return [];
+    const run = prior.reduce((a, b) => a + b, 0) / prior.length;
+    return periodActual >= run * 1.8 && periodActual - run >= FLAG_MIN_DOLLARS
+      ? [`Posted ${money0(periodActual)} vs ~${money0(run)} a month — expensed and amortized both?`]
+      : [];
+  }
   // Other maintenance lines (salaries, contracts) are not held to the same
   // month last year either — the jump against their own run still counts.
   if (/maint/i.test(line.label)) baseFlags = baseFlags.filter((f) => !/same month last year/.test(f));

@@ -3544,7 +3544,15 @@ time — and the team does not have time to open the GL over $80.
   prepaid is ONE finding, not two; the bill calendar counts a payment up to
   four months EARLY (discount windows), skips a kind the property never pays
   (no prepaid, no expense all year — the tenant pays it), and takes an opening
-  prepaid as an early-year bill paid in December.
+  prepaid as an early-year bill paid in December. Second pass: no trend "?" on
+  the management fee (it follows revenue) or on insurance / RET (the prepaid
+  check judges them — only a month at 1.8× its run, "expensed and amortized
+  both?", remains); a salary line's jump under 1.6× its run is a third
+  payroll, not a flag; a line settled at a new level is not "jumped" every
+  month after (`establishedLevel` in `trendFlags`); a $0 management fee line
+  whose sibling fee line carries the month is not missing; a payroll posted as
+  one charge for its invoice total, or two payrolls posted as one entry, count
+  as posted.
 - **A REVENUE LINE UNDER BUDGET IS NOT FLAGGED — ONLY A SUITE THAT DOES NOT
   TIE** (owner, 12/2026: a CAM line read "?" for $4,490 under budget while every
   suite tied to the rent roll — "theres no real value in me knowing were below

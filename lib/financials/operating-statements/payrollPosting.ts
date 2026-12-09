@@ -79,6 +79,10 @@ export function payrollFindings(input: {
     const hit = all.find((t) => !used.has(t) && !carriesANumber(t) && t.account === big.accCode
       && Math.abs(t.month - m) <= 1 && Math.abs(t.amount - big.amount) <= 1);
     if (hit) { used.add(hit); return true; }
+    // The invoice posted as ONE charge for its total (12/9/26 audit).
+    const whole = all.find((t) => !used.has(t) && !carriesANumber(t)
+      && Math.abs(t.month - m) <= 1 && Math.abs(t.amount - p.total) <= 1);
+    if (whole) { used.add(whole); return true; }
     return false;
   };
 
@@ -93,6 +97,19 @@ export function payrollFindings(input: {
   for (const p of [...inYear].sort((a, b) => a.payDate.localeCompare(b.payDate))) {
     const m = monthOf(p.payDate);
     (byMonth.get(m) ?? byMonth.set(m, []).get(m)!).push({ p, posted: isPosted(p) });
+  }
+
+  // TWO PAYROLLS POSTED AS ONE ENTRY (12/9/26 audit): the month's unposted
+  // payrolls whose largest lines add up to one charge on that account.
+  for (const [m, list] of byMonth) {
+    const open = list.filter((x) => !x.posted);
+    if (open.length < 2) continue;
+    const bigs = open.map((x) => [...x.p.lines].sort((a, b) => b.amount - a.amount)[0]);
+    if (bigs.some((b) => !b) || new Set(bigs.map((b) => b!.accCode)).size !== 1) continue;
+    const sum = bigs.reduce((a, b) => a + b!.amount, 0);
+    const hit = all.find((t) => !used.has(t) && t.account === bigs[0]!.accCode
+      && Math.abs(t.month - m) <= 1 && Math.abs(t.amount - sum) <= 2);
+    if (hit) { used.add(hit); open.forEach((x) => { x.posted = true; }); }
   }
 
   const out: CodingFinding[] = [];
