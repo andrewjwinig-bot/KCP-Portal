@@ -142,3 +142,66 @@ export function applyPrepaidCheck(statement: PropertyStatement, ledger: PrepaidL
   }
   return out;
 }
+
+// ─── The bill calendar ───────────────────────────────────────────────────
+// A bill that came due and was never paid leaves NOTHING to read in the
+// prepaid — no balance, no amortization — so the checks above cannot see it.
+// Every property pays its own taxes and is invoiced its own insurance (owner,
+// 12/2026), so the calendar says what should have been paid when: each tax
+// bill in its due month (`taxBillsFor`), the insurance premium at the
+// November 1st renewal (`INSURANCE_PREMIUMS`). A bill counts as paid when,
+// within a month either side of its due month, the prepaid took in — or the
+// expense line itself carried — 40% of it or more (rates and discounts move,
+// a payment can combine bills). Judged only once the month after it is in.
+
+export type CalendarBill = { kind: "ins" | "ret"; label: string; dueMonth: number; amount: number };
+
+const PAID_SHARE = 0.4;
+const BILL_MIN = 250;
+const FULL_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The bills a property should pay in `year` — the calendar. */
+export function billCalendar(code: string, year: number, taxes: (code: string, year: number) => { label: string; dueMonth: number; amount: number }[], premium: ((code: string, year: number) => number | null) | null): CalendarBill[] {
+  const out: CalendarBill[] = taxes(code, year).map((b) => ({ kind: "ret" as const, ...b }));
+  const ins = premium?.(code, year);
+  if (ins && ins > 0) out.push({ kind: "ins", label: "Insurance renewal (11/1)", dueMonth: 11, amount: Math.round(ins) });
+  return out.filter((b) => b.amount >= BILL_MIN);
+}
+
+/** Bills due by `period` with no payment found — each on the line it belongs to. */
+export function missingBills(
+  statement: PropertyStatement,
+  ledger: PrepaidLedger,
+  period: number,
+  bills: CalendarBill[],
+  firstMonth = 1,
+): { lineKey: string; section: string; line: string; finding: PrepaidFinding; dueMonth: number }[] {
+  const out: { lineKey: string; section: string; line: string; finding: PrepaidFinding; dueMonth: number }[] = [];
+  const lines = statement.sections
+    .filter((s) => s.role === "reimbursable-expense" || s.role === "non-reimbursable-expense" || s.role === "residential-expense")
+    .flatMap((s) => s.lines.map((l) => ({ s, l, kind: prepaidKindOf(l.label) })))
+    .filter((x) => x.kind);
+  for (const b of bills) {
+    if (b.dueMonth + 1 > period || b.dueMonth - 1 < firstMonth) continue;
+    const mine = lines.filter((x) => x.kind === b.kind);
+    if (!mine.length) continue;
+    const prefix = PREPAID[b.kind].prefix;
+    const window = [b.dueMonth - 2, b.dueMonth - 1, b.dueMonth].filter((i) => i >= 0 && i < 12);
+    const prepaidIn = window.reduce((s, i) => s + Object.entries(ledger.monthly)
+      .filter(([a]) => a.startsWith(prefix)).reduce((t, [, n]) => t + Math.max(0, n[i] ?? 0), 0), 0);
+    const expensed = Math.max(...window.map((i) => mine.reduce((s, x) => s + x.l.accounts.reduce((t, a) => t + (ledger.monthly[a]?.[i] ?? 0), 0), 0)));
+    if (prepaidIn >= b.amount * PAID_SHARE || expensed >= b.amount * PAID_SHARE) continue;
+    // The line that carries the expense (the most activity), else the first.
+    const host = mine.slice().sort((x, y) => Math.abs(y.l.ytdActual) - Math.abs(x.l.ytdActual))[0];
+    const from = FULL_MONTHS[Math.max(0, b.dueMonth - 2)].slice(0, 3), to = FULL_MONTHS[Math.min(11, b.dueMonth)].slice(0, 3);
+    out.push({
+      lineKey: `${host.s.name}::${host.l.label}`, section: host.s.name, line: host.l.label, dueMonth: b.dueMonth,
+      finding: {
+        kind: "bill-missing",
+        amount: b.amount,
+        text: `The ${b.label} bill (about ${money(b.amount)}) was due in ${FULL_MONTHS[b.dueMonth - 1]}, and nothing was paid into ${PREPAID[b.kind].label} (${prefix.slice(0, 4)}) or expensed ${from}–${to}. Has it been paid?`,
+      },
+    });
+  }
+  return out;
+}

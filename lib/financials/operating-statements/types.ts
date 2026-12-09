@@ -124,7 +124,7 @@ export type FullyFundedYtd = {
 
 /** Evidence that a $0 line is unposted rather than genuinely zero. */
 export type PrepaidFinding = {
-  kind: "elsewhere" | "not-amortized" | "negative";
+  kind: "elsewhere" | "not-amortized" | "negative" | "bill-missing";
   text: string;
   /** The dollars: the amortization, the month expected, or the credit balance. */
   amount: number;

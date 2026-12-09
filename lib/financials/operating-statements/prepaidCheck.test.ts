@@ -49,3 +49,41 @@ describe("prepaid insurance / RET", () => {
     expect(ins.expectedMissing).not.toBeNull();
   });
 });
+
+import { missingBills } from "./prepaidCheck";
+import { taxBillsFor } from "@/lib/financials/budgets/assessedTaxes";
+import { billsFor } from "./billCalendarLoad";
+
+describe("the bill calendar", () => {
+  const ret = (accts = ["6410-8502"]) => line("Real Estate Taxes", accts, false);
+  const bill = { kind: "ret" as const, label: "County + Bensalem Township", dueMonth: 4, amount: 12_000 };
+
+  it("a bill due with nothing paid into the prepaid or expensed → bill-missing, once the month after is in", () => {
+    const st = stmt([ret()]);
+    const out = missingBills(st, { monthly: {} }, 5, [bill]);
+    expect(out).toHaveLength(1);
+    expect(out[0].finding.kind).toBe("bill-missing");
+    expect(out[0].finding.text).toContain("due in April");
+    expect(missingBills(st, { monthly: {} }, 4, [bill])).toHaveLength(0); // April itself — not yet judged
+  });
+
+  it("paid into the prepaid a month early or late counts", () => {
+    expect(missingBills(stmt([ret()]), { monthly: { "1920-0000": m({ 3: 11_800 }) } }, 6, [bill])).toHaveLength(0);
+    expect(missingBills(stmt([ret()]), { monthly: { "1920-0000": m({ 5: 11_800 }) } }, 6, [bill])).toHaveLength(0);
+  });
+
+  it("paid straight to expense counts", () => {
+    expect(missingBills(stmt([ret()]), { monthly: { "6410-8502": m({ 4: 12_100 }) } }, 6, [bill])).toHaveLength(0);
+  });
+
+  it("a payment two months off does not", () => {
+    expect(missingBills(stmt([ret()]), { monthly: { "1920-0000": m({ 7: 12_000 }) } }, 8, [bill])).toHaveLength(1);
+  });
+
+  it("the calendar: Building 1's 2026 bills are April + August at the 2026 values; insurance in November", () => {
+    const bills = taxBillsFor("3610", 2026);
+    expect(bills.map((b) => b.dueMonth)).toEqual([4, 8]);
+    expect(bills.reduce((s, b) => s + b.amount, 0)).toBe(40598); // the reassessment schedule's 2026 tax
+    expect(billsFor("3610", "3610", 2026).find((b) => b.kind === "ins")?.dueMonth).toBe(11);
+  });
+});

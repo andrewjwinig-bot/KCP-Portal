@@ -469,3 +469,27 @@ export function withSeedComparison(stored: ExpenseInput, seed: ExpenseInput): Ex
     },
   };
 }
+
+// ─── The bill calendar (owner, 12/2026: "by going off the calendar youll be
+// able to flag it if its expected but missing"; read by prepaidCheck.ts) ───
+
+/** One bill a property should pay in a calendar year: its due month and about
+ *  how much. The YEAR's values — the budget year (2027) at its assessments
+ *  and rates, the year before at the prior values and today's adopted rates. */
+export type DueBill = { label: string; dueMonth: number; amount: number };
+export function taxBillsFor(code: string, year: number): DueBill[] {
+  const a = ASSESSED_TAXES.find((x) => x.code === String(code).toUpperCase());
+  if (!a || year > a.year || year < a.year - 1) return [];
+  const j = a.jurisdiction;
+  const now = year < a.year;
+  return j.bills.map((b) => ({
+    label: b.label,
+    dueMonth: b.dueMonth,
+    amount: Math.round(a.parcels.reduce((s, p) => {
+      const value = now ? (p.prior ?? null) : p.assessed;
+      if (value == null) return s;
+      const mills = now ? b.levies.reduce((m, l) => m + l.mills, 0) : billMills(b);
+      return s + (value * (p.share ?? 1) * mills * (1 - (j.discountPct ?? 0) / 100)) / 1000;
+    }, 0)),
+  })).filter((b) => b.amount > 0);
+}

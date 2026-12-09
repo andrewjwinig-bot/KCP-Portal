@@ -7,7 +7,8 @@
 // flagged months across the year sit together rather than in one flat list.
 
 import { ownGlFor, combineFundGls } from "./fundCombine";
-import { applyPrepaidCheck } from "./prepaidCheck";
+import { applyPrepaidCheck, missingBills } from "./prepaidCheck";
+import { billsFor } from "./billCalendarLoad";
 import type { PrepaidFinding } from "./types";
 import "server-only";
 import { monthlyStatements, getMapping } from "./mappingStore";
@@ -279,6 +280,18 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
       // Insurance / RET: the prepaid decides (amortized elsewhere / not
       // amortized / in credit) before a $0 month is called not posted.
       const prepaid = applyPrepaidCheck(st, stored, M);
+      // The bill calendar: a tax bill or premium due and never paid leaves
+      // nothing in the prepaid to read — asked once, at the latest month.
+      if (M === max && !FUND_BUILDINGS[m.key]) {
+        const dismissedMax = new Set(await getDismissedFlags(m.key, year, M).catch(() => [] as string[]));
+        for (const b of missingBills(st, stored, M, billsFor(m.key, m.propertyCode, year), firstMonth)) {
+          if (dismissedMax.has(b.lineKey)) continue;
+          issues.push({
+            type: "not-posted", lineKey: b.lineKey, section: b.section, line: b.line,
+            period: b.dueMonth, monthLabel: MONTHS[b.dueMonth - 1], expected: b.finding.amount, monthly: true, prepaid: b.finding,
+          });
+        }
+      }
       const dismissedM = new Set(await getDismissedFlags(m.key, year, M).catch(() => [] as string[]));
       for (const sec of st.sections) {
         for (const l of sec.lines) {

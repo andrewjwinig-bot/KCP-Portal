@@ -1,4 +1,5 @@
-import { applyPrepaidCheck } from "@/lib/financials/operating-statements/prepaidCheck";
+import { applyPrepaidCheck, missingBills } from "@/lib/financials/operating-statements/prepaidCheck";
+import { billsFor } from "@/lib/financials/operating-statements/billCalendarLoad";
 import { NextResponse } from "next/server";
 import { get as getBlob, del as delBlob } from "@vercel/blob";
 import { isGlUploadUrl } from "@/lib/financials/operating-statements/glUpload";
@@ -202,6 +203,14 @@ export async function GET(req: Request) {
   // called not posted — amortized elsewhere is a "?", not amortized or a
   // prepaid in credit a "!" (prepaidCheck.ts).
   const prepaidFindings = applyPrepaidCheck(statement, stored, period);
+  // A bill due by this month with no payment (the bill calendar) — a "!" on
+  // the line it belongs to.
+  const missedBills: Record<string, string[]> = {};
+  if (!fundParts && !versionId) {
+    for (const b of missingBills(statement, stored, period, billsFor(key, mapping.propertyCode, year), Math.max(1, stored.coverageStartMonth ?? 1))) {
+      (missedBills[b.lineKey] ??= []).push(b.finding.text);
+    }
+  }
   // An AI note written when the line read differently (a month posted in two
   // passes) is gone; the next auto-explain writes it fresh.
   {
@@ -280,9 +289,10 @@ export async function GET(req: Request) {
       const coding = codingByLine[`${sec.name}::${l.label}`];
       const pf = prepaidFindings[`${sec.name}::${l.label}`];
       const prepaidReason = pf && pf.kind !== "not-amortized" ? pf.text : null;
-      const all = [...(billing ? [billing] : []), ...(prepaidReason ? [prepaidReason] : []), ...(coding?.reasons ?? []), ...(negative ? [negative] : []), ...flags];
+      const billsMissed = missedBills[`${sec.name}::${l.label}`] ?? [];
+      const all = [...(billing ? [billing] : []), ...billsMissed, ...(prepaidReason ? [prepaidReason] : []), ...(coding?.reasons ?? []), ...(negative ? [negative] : []), ...flags];
       if (all.length) l.flags = all;
-      if (all.length && (billing || pf?.kind === "negative" || coding?.fix || verdicts[`${sec.name}::${l.label}`] === "fix")) fixLines.push(`${sec.name}::${l.label}`);
+      if (all.length && (billing || billsMissed.length || pf?.kind === "negative" || coding?.fix || verdicts[`${sec.name}::${l.label}`] === "fix")) fixLines.push(`${sec.name}::${l.label}`);
     }
   }
 
