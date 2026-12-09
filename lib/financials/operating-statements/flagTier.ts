@@ -237,7 +237,7 @@ export function flagItems(r: ReviewResult): FlagItem[] {
       }
     }
   }
-  return out;
+  return foldMonths(out);
 }
 
 /** Biggest dollars first, a GL that doesn't tie leading its property. */
@@ -367,3 +367,58 @@ export const TIER_HELP: Record<FlagTier, string> = {
   fix: "Known errors — there is evidence something is wrong. Correct these first.",
   look: "Looks off against its own history — may well be fine. Confirm or dismiss.",
 };
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dollars = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+
+/** Month runs in words: "May–Sep", "Jan, Mar–Apr". */
+export function monthRuns(months: number[]): string {
+  const runs: [number, number][] = [];
+  for (const m of [...months].sort((a, b) => a - b)) {
+    const last = runs[runs.length - 1];
+    if (last && m === last[1] + 1) last[1] = m; else runs.push([m, m]);
+  }
+  return runs.map(([a, b]) => (a === b ? SHORT_MONTHS[a - 1] : `${SHORT_MONTHS[a - 1]}–${SHORT_MONTHS[b - 1]}`)).join(", ");
+}
+
+/**
+ * ONE ITEM PER LINE, NOT PER MONTH (owner, 12/2026: 58 "to fix" at Building 8,
+ * mostly Real Estate Taxes not posted May, Jun, Jul … each its own row). A
+ * line's "not posted" / "not amortized" months fold into one item naming the
+ * months and the dollars across them — one fix (book the missing entries).
+ */
+export function foldMonths(items: FlagItem[]): FlagItem[] {
+  const foldable = (x: FlagItem) => x.period != null && (x.kind === "not-posted" || (x.kind === "prepaid" && x.id.includes("|prepaid|not-amortized|")));
+  const keyOf = (x: FlagItem) => `${x.propertyKey}|${x.kind}|${x.lineKey}`;
+  const groups = new Map<string, FlagItem[]>();
+  for (const x of items) if (foldable(x)) groups.set(keyOf(x), [...(groups.get(keyOf(x)) ?? []), x]);
+  const done = new Set<string>();
+  const out: FlagItem[] = [];
+  for (const x of items) {
+    if (!foldable(x)) { out.push(x); continue; }
+    const k = keyOf(x);
+    const g = groups.get(k)!;
+    if (g.length < 2) { out.push(x); continue; }
+    if (done.has(k)) continue;
+    done.add(k);
+    const latest = g.reduce((a, b) => ((b.period ?? 0) > (a.period ?? 0) ? b : a));
+    const total = g.reduce((t, y) => t + y.amount, 0);
+    const span = monthRuns(g.map((y) => y.period as number));
+    const prepaid = x.kind === "prepaid";
+    out.push({
+      ...latest,
+      id: `${x.propertyKey}|${prepaid ? "prepaid|not-amortized" : x.kind}|${x.lineKey}|months`,
+      amount: total,
+      budget: latest.budget == null ? null : total,
+      variance: latest.variance == null ? null : -total,
+      monthLabel: span,
+      why: prepaid
+        ? `Nothing was amortized to ${x.line} in ${span} (${g.length} months) — about ${dollars(total / g.length)} a month, ${dollars(total)} in all. ${latest.why}`
+        : `${x.line} is $0 in ${span} (${g.length} months) — about ${dollars(total)} in all. ${latest.why}`,
+      todo: prepaid
+        ? `Book the ${g.length} missing amortization entries (${span}): debit ${x.line}, credit the prepaid account.`
+        : latest.todo,
+    });
+  }
+  return out;
+}
