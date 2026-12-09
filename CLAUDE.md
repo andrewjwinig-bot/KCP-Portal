@@ -3213,6 +3213,11 @@ time — and the team does not have time to open the GL over $80.
     **Randy's dashboard card** (`FlagsToFixCard.tsx`, under his Orientation)
     reads it (`?snapshot=1`) without sweeping: errors left, the first five
     with why, Print List, Open Flags.
+    **A kept sweep older than the newest GL upload for its year is NOT served**
+    (`getReviewSweep`, 12/9/26: a full-year GL re-import still read "debt not
+    posted" off the sweep kept before it) — Randy's card and the Errors to Fix /
+    Checklist downloads run a fresh one; only the Flags page (`behind=1`) shows
+    it at once while it refreshes behind.
   - **A $0 MANAGEMENT FEE MONTH IS NOT POSTED** (owner: "if a management fee
     is 0 then its clearly not posted"; `isManagementFeeLine`, `feeMonthMissing`
     in `compute.ts`): LIK bills every building every month, so unlike taxes /

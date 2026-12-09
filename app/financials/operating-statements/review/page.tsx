@@ -173,7 +173,7 @@ export default function OperatingStatementsReviewPage() {
   useEffect(() => {
     let live = true;
     setLoading(true);
-    fetch(`/api/financials/operating-statements/review?year=${year}&snapshot=1`)
+    fetch(`/api/financials/operating-statements/review?year=${year}&snapshot=1&behind=1`)
       .then((r) => r.json())
       .then((j) => {
         if (!live) return;

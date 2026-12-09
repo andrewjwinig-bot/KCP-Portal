@@ -16,7 +16,12 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const year = Number(url.searchParams.get("year")) || new Date().getFullYear();
   try {
-    const kept = url.searchParams.get("snapshot") === "1" ? await getReviewSweep(year, { anyRules: true }) : null;
+    // The page passes `behind=1`: it shows a kept sweep at once (even one older
+    // than the last GL import) and refreshes behind it. Randy's card does not
+    // refresh, so it never gets a sweep taken before the newest import.
+    const kept = url.searchParams.get("snapshot") === "1"
+      ? await getReviewSweep(year, { anyRules: true, allowStale: url.searchParams.get("behind") === "1" })
+      : null;
     const r = kept ?? await reviewFlaggedLines(year);
     const [marks] = await Promise.all([getFixMarks(year)]);
     return NextResponse.json({ ...r, items: flagItems(r), marks, fromSnapshot: !!kept });
