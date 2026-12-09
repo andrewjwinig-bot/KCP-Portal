@@ -49,3 +49,15 @@ describe("shellOwnGl", () => {
     expect(shellOwnGl(cashOnly, [b1, b2])).toBe(cashOnly);
   });
 });
+
+describe("a fund's debt is read consolidated, not off the shell's own figures", () => {
+  // PNIPLX May 2026: the roll-up month carried the fund's interest, and the
+  // buildings' GLs carried the same interest — the shell's OWN figures netted it
+  // to $0, so Flags read "debt not posted" while the statement showed it.
+  const b = gl("4050", { "4230-0000": m({ 5: -100 }), "9210-0000": m({ 5: 93 }) });
+  const shell = gl("PNIPLX", { "4230-0000": m({ 5: -100 }), "9210-0000": m({ 5: 93 }) });
+  it("own figures zero it; consolidated keeps it", () => {
+    expect(shellOwnGl(shell, [b]).monthly["9210-0000"][4]).toBe(0);
+    expect(combineFundGls(shell, [b])!.monthly["9210-0000"][4]).toBe(93);
+  });
+});

@@ -1,6 +1,7 @@
 import "server-only";
 import { expectedPostedThroughFor } from "./postingSchedule";
-import { ownGlFor } from "./fundCombine";
+import { ownGlFor, combineFundGls } from "./fundCombine";
+import { FUND_BUILDINGS } from "@/lib/financials/cash-analysis/funds";
 import { monthlyStatements, getMapping } from "./mappingStore";
 import { listFullGls } from "./statementStore";
 import { assembleGls } from "./glAssemble";
@@ -94,7 +95,25 @@ export async function collectNotPosted(year: number, key?: string): Promise<NotP
       gl: summaryForPeriod(stored.monthly, max),
       budgetLookup: sameYearBudget ? makeBudgetLookup(sameYearBudget, max) : undefined,
     });
-    await markMissingDebt(statement, m.key, m.propertyCode, year, max);
+    // A fund's debt is judged on its CONSOLIDATED ledger, as the statement and
+    // Reprojections show it (the shell's own figures can zero its mortgage
+    // lines in a roll-up month).
+    const members = FUND_BUILDINGS[m.key] ?? FUND_BUILDINGS[m.key.toUpperCase()];
+    const combined = members
+      ? combineFundGls(
+          assembleGls(fulls.filter((g) => g.key === m.key && g.year === year)),
+          members.map((k) => assembleGls(fulls.filter((g) => g.key === k && g.year === year))).filter((x): x is NonNullable<typeof x> => !!x),
+        )
+      : null;
+    if (combined) {
+      const dst = computeStatement({ mapping, propertyName: name, year, period: max, gl: summaryForPeriod(combined.monthly, max) });
+      await markMissingDebt(dst, m.key, m.propertyCode, year, max);
+      const found = new Map<string, (typeof dst.sections)[number]["lines"][number]["expectedMissing"]>();
+      for (const sec of dst.sections) if (sec.role === "debt-service") for (const l of sec.lines) if (l.expectedMissing?.basis === "debt") found.set(`${sec.name}::${l.label}`, l.expectedMissing);
+      for (const sec of statement.sections) for (const l of sec.lines) { const f = found.get(`${sec.name}::${l.label}`); if (f) l.expectedMissing = f; }
+    } else {
+      await markMissingDebt(statement, m.key, m.propertyCode, year, max);
+    }
     for (const sec of statement.sections) {
       for (const l of sec.lines) {
         if (!l.expectedMissing) continue;
