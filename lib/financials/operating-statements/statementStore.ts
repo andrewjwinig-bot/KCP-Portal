@@ -242,6 +242,13 @@ type NoteLineRecord = { key: string; year: number; period: number; lineKey: stri
  *  the next run writes them fresh. */
 const BROKEN_IMPORT_WINDOW = ["2026-12-03T17:00:00Z", "2026-12-03T20:20:00Z"] as const;
 
+/** AI notes written before the 12/9/26 rule audit explained flags under rules
+ *  since corrected (the billing check on expense lines, "over" read as an
+ *  error, prepaid / bill-calendar findings) — "9 suites do not tie" beside a
+ *  table showing 3 (owner). They read as absent; the next auto-explain writes
+ *  them again against today's rules. A person's note is kept. */
+export const AI_NOTES_VALID_FROM = "2026-12-09T19:54:08Z";
+
 /** An AI note is STALE once the line it explained has moved — a month posted in
  *  two passes kept the note written on its first half (owner, 12/2026: "audit …
  *  data that might not have updated from the updated GLs"). A person's note is
@@ -301,6 +308,7 @@ export async function getNotesBundle(key: string, year: number, period: number):
   const bases: Record<string, number> = {};
   for (const r of recs) {
     if (!r?.lineKey || !r.note) continue;
+    if ((r.source ?? "ai") === "ai" && (!r.editedAt || r.editedAt < AI_NOTES_VALID_FROM)) continue;
     if ((r.source ?? "ai") === "ai" && r.basis == null && r.editedAt >= BROKEN_IMPORT_WINDOW[0] && r.editedAt < BROKEN_IMPORT_WINDOW[1]) continue;
     if (r.basis != null) bases[r.lineKey] = r.basis;
     notes[r.lineKey] = r.note;
