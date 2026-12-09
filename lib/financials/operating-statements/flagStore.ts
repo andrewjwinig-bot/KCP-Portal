@@ -12,6 +12,7 @@
 
 import "server-only";
 import { getJSON, storeJSON } from "@/lib/storage";
+import { listGls } from "./statementStore";
 import type { ReviewResult } from "./review";
 import type { FixMarks } from "./fixListPdf";
 
@@ -27,13 +28,26 @@ export async function saveReviewSweep(r: ReviewResult): Promise<void> {
   await storeJSON(SWEEP, String(r.year), { ...r, rulesVersion: REVIEW_RULES_VERSION });
 }
 
+/** The newest GL upload for a year — a sweep taken before it is out of date. */
+async function newestUploadFor(year: number): Promise<string | null> {
+  const gls = await listGls().catch(() => []);
+  return gls.filter((g) => g.year === year).map((g) => g.uploadedAt).sort().pop() ?? null;
+}
+
 /** `anyRules`: the page may open on a sweep kept under older rules — it shows
  *  at once and the page refreshes it behind (a full sweep takes minutes). A
- *  download never does. */
-export async function getReviewSweep(year: number, opts?: { anyRules?: boolean }): Promise<ReviewResult | null> {
+ *  download never does. `allowStale`: the same for a sweep taken BEFORE the
+ *  newest GL import — only the page, which refreshes behind it, may show one
+ *  (12/9/26: a full-year GL re-import still read "debt not posted" on
+ *  Randy's card and the Errors to Fix PDF, both off the sweep kept before it). */
+export async function getReviewSweep(year: number, opts?: { anyRules?: boolean; allowStale?: boolean }): Promise<(ReviewResult & { stale?: boolean }) | null> {
   const kept = ((await getJSON(SWEEP, String(year)).catch(() => null)) as (ReviewResult & { rulesVersion?: number }) | null) ?? null;
   if (!kept) return null;
-  return opts?.anyRules || kept.rulesVersion === REVIEW_RULES_VERSION ? kept : null;
+  if (!(opts?.anyRules || kept.rulesVersion === REVIEW_RULES_VERSION)) return null;
+  const newest = await newestUploadFor(year);
+  const stale = !!newest && (!kept.generatedAt || newest > kept.generatedAt);
+  if (stale && !opts?.allowStale) return null;
+  return { ...kept, stale };
 }
 
 export async function getFixMarks(year: number): Promise<FixMarks> {
