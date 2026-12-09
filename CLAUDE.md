@@ -3559,7 +3559,12 @@ time — and the team does not have time to open the GL over $80.
   known from the calendar, so it is skipped when the kind's lines carry half
   their year-to-date share of the year's bills, or the prepaid still holds
   40% of the bill; otherwise it is a To Look At "Worth confirming it was paid",
-  never a "!".
+  never a "!". **Bensalem's tax bills are paid by LIBERTY BANK out of the
+  loan escrow** (owner, 12/9/26; the bills sit in "Sent to Liberty" under
+  `Data\Shared\Real Estate Tax\<year>\…\Bensalem County Taxes`), so no
+  payment posts to those properties' books: `TAXES_PAID_FROM_ESCROW` in
+  `billCalendarLoad.ts` (0900, the condo, 2300, JV III, NI LLC) takes their
+  tax bills off the calendar — insurance is still checked.
 - **A REVENUE LINE UNDER BUDGET IS NOT FLAGGED — ONLY A SUITE THAT DOES NOT
   TIE** (owner, 12/2026: a CAM line read "?" for $4,490 under budget while every
   suite tied to the rent roll — "theres no real value in me knowing were below
