@@ -247,7 +247,7 @@ export async function GET(req: Request) {
       if (ctx) {
         for (const { sec, l, basis } of billedLines) {
           const sign = sec.role === "revenue" || sec.role === "reimbursement" ? -1 : 1;
-          const res = runRentCheck(ctx, { property: statement.propertyCode ?? null, year, period, scope: "month", mask: l.mask, sign, basis: basis! });
+          const res = runRentCheck(ctx, { property: statement.propertyCode ?? null, year, period, scope: "month", mask: l.mask, sign, basis: basis!, judge: true });
           const reason = billingFlagReason(res, basis!, FLAG_MIN_DOLLARS);
           if (reason) billingReasons[`${sec.name}::${l.label}`] = reason;
         }

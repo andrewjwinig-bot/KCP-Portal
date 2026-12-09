@@ -399,6 +399,9 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
         for (let M = 1; M <= period; M++) {
           const i = 11 + M;
           if (i < 4 || postedAnywhere(v, M)) continue;
+          // The month just posted is not judged (12/9/26 audit): bills for it
+          // keep arriving after it is first imported — it is asked next month.
+          if (M === period) continue;
           if (![1, 2, 3].every((k) => amt[i - k] >= MOVED_MIN_DOLLARS)) continue;
           const first = amt.findIndex((a) => a >= MOVED_MIN_DOLLARS);
           const span = amt.slice(first, i);
@@ -472,6 +475,11 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
           const sameRef = !!x.ref && x.ref === y.ref;
           const days = x.date && y.date ? Math.abs(Date.parse(y.date) - Date.parse(x.date)) / 86_400_000 : 99;
           if (!sameRef && days > 3) continue;
+          // Two charges that SAY different things are two bills (12/9/26
+          // audit): the ref can be a check / batch number, so two months'
+          // fees paid on one check shared it and read as "paid twice".
+          const what = (t: GlTransaction) => foldVendor((t.description ?? "").split(" — ").slice(1).join(" ") || t.description);
+          if (what(x) && what(y) && what(x) !== what(y)) continue;
           const l = lineByAcct.get(acct);
           if (!l) continue;
           const d = (t: GlTransaction) => t.date ? new Date(`${t.date}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : MON[t.month - 1];
