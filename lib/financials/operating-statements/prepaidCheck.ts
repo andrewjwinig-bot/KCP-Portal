@@ -94,7 +94,13 @@ export function applyPrepaidCheck(statement: PropertyStatement, ledger: PrepaidL
       const acct = f.accounts[0].split("-")[0];
 
       // A prepaid in credit — once per prepaid, on the first line that reads it.
-      if (f.hasOpening && f.balance <= -NEGATIVE_MIN && !negDone.has(kind)) {
+      // Insurance renews 11/1: the recurring amortization runs on into
+      // November while the new premium's invoice is still to come (owner,
+      // 12/2026: "we should receive individual invoices soon"), so a prepaid
+      // that only went into credit after October is that timing, not an error.
+      const octEnd = f.hasOpening ? f.balance - f.nets.slice(10, period).reduce((t, n) => t + n, 0) : 0;
+      const renewalTiming = kind === "ins" && period >= 11 && octEnd > -NEGATIVE_MIN;
+      if (f.hasOpening && f.balance <= -NEGATIVE_MIN && !negDone.has(kind) && !renewalTiming) {
         negDone.add(kind);
         out[key] = {
           kind: "negative",

@@ -157,3 +157,20 @@ describe("one issue per problem, not one row per month (owner, 12/2026)", () => 
     expect(monthsLabel([1, 2, 3, 5, 7, 8])).toBe("Jan–Mar, May, Jul, Aug");
   });
 });
+
+import { foldMonths, monthRuns } from "./flagTier";
+describe("foldMonths", () => {
+  const item = (period: number) => ({
+    id: `4080|prepaid|not-amortized|Reimb::Real Estate Taxes|${period}`, tier: "fix" as const, kind: "prepaid" as const,
+    propertyKey: "4080", propertyCode: "4080", propertyName: "Building 8", section: "Reimb", line: "Real Estate Taxes",
+    lineKey: "Reimb::Real Estate Taxes", period, monthLabel: "x", amount: 13138, actual: 0, budget: 13138, variance: -13138,
+    why: "w", todo: "t", note: null, noteSource: null,
+  });
+  it("folds a line's months into one item", () => {
+    const out = foldMonths([5, 6, 7, 8, 9].map(item));
+    expect(out).toHaveLength(1);
+    expect(out[0].amount).toBe(65690);
+    expect(out[0].monthLabel).toBe("May–Sep");
+  });
+  it("month runs", () => expect(monthRuns([1, 3, 4])).toBe("Jan, Mar–Apr"));
+});

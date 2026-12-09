@@ -3272,6 +3272,12 @@ time — and the team does not have time to open the GL over $80.
     And a $0 insurance / RET line whose same-kind sibling (the other of a
     business park's two lines) carries 90%+ of the month's amortization is not
     "not posted".
+  - **ONE ITEM PER LINE, NOT PER MONTH** (`foldMonths` in `flagTier.ts`):
+    a line's "not posted" / "not amortized" months fold into one item —
+    "Nothing was amortized to Real Estate Taxes in May–Sep (5 months) — about
+    $13,138 a month, $65,690 in all" — keyed `…|months`. A prepaid INSURANCE
+    in credit only since October is the 11/1 renewal still to be invoiced, not
+    an error (`renewalTiming` in `prepaidCheck.ts`).
   - **PREPAID HISTORY** (`/financials/prepaid-history`, Report Center →
     Financial; `prepaidHistory.ts` pure, pinned by its test): each property's
     1910 / 1920 month by month — paid in, amortized, balance — with the months
