@@ -116,14 +116,15 @@ export function flagItems(r: ReviewResult): FlagItem[] {
         const pf = i.prepaid;
         out.push({
           ...base, id: `${p.key}|prepaid|${pf.kind}|${i.lineKey}|${pf.kind === "negative" ? "" : i.period}${pf.kind === "bill-missing" ? `|${pf.amount}` : ""}`,
-          tier: pf.kind === "elsewhere" ? "look" : "fix", kind: "prepaid",
+          // A bill the calendar can't find is an inference, not evidence — a "?".
+          tier: pf.kind === "elsewhere" || pf.kind === "bill-missing" ? "look" : "fix", kind: "prepaid",
           section: i.section, line: i.line, lineKey: i.lineKey, period: i.period, monthLabel: i.monthLabel,
           amount: Math.abs(i.expected), actual: 0,
           budget: pf.kind === "not-amortized" || pf.kind === "bill-missing" ? i.expected || null : null,
           variance: (pf.kind === "not-amortized" || pf.kind === "bill-missing") && i.expected ? -i.expected : null,
           why: pf.text,
           todo: pf.kind === "bill-missing"
-            ? "Look for the bill in AvidXchange / Skyline AP. If it was paid, find where it posted and move it to the prepaid; if not, get it paid — a late tax bill loses its discount and draws a penalty."
+            ? "Confirm in AvidXchange / Skyline AP that it was paid. If it was, dismiss this; if it posted to an unusual account, move it to the prepaid."
             : pf.kind === "elsewhere"
             ? `Open the amortization entry. If the expense belongs on ${i.line}, reclass it there; if the other account is right, dismiss it.`
             : pf.kind === "negative"

@@ -229,6 +229,20 @@ export function missingBills(
       || Object.entries(ledger.beginning ?? {}).some(([a, v]) => a.startsWith(prefix) && Math.abs(v) >= 1);
     const anyExpense = mine.some((x) => Math.abs(x.l.ytdActual) >= 1);
     if (!anyPrepaid && !anyExpense) continue;
+    // THE EXPENSE IS BEING RECOGNIZED, SO THE BILL WAS PAID (owner, 12/9/26,
+    // on Bensalem school bills flagged at 2300 / 4060 / 4080: "is this saying
+    // you think we didnt pay our tax bill?"). Where the payment POSTED is not
+    // knowable from the calendar — a fund, an escrow, another account — but a
+    // line carrying its year-to-date share of the year's bills is evidence it
+    // was paid. Only a line recognizing well under that is asked about.
+    const yearOfKind = bills.filter((x) => x.kind === b.kind).reduce((t, x) => t + x.amount, 0);
+    const ytdOfKind = mine.reduce((t, x) => t + x.l.ytdActual, 0);
+    if (yearOfKind > 0 && ytdOfKind >= yearOfKind * (period / 12) * 0.5) continue;
+    // A prepaid still holding money at the latest month was funded.
+    const prepaidBal = Object.entries(ledger.monthly).filter(([a]) => a.startsWith(prefix))
+      .reduce((t, [a, n]) => t + (ledger.beginning?.[a] ?? 0) + n.slice(0, period).reduce((x, y) => x + y, 0), 0)
+      + Object.entries(ledger.beginning ?? {}).filter(([a]) => a.startsWith(prefix) && !ledger.monthly[a]).reduce((t, [, v]) => t + v, 0);
+    if (prepaidBal >= b.amount * PAID_SHARE) continue;
     // A bill due in the first quarter may have been paid the December before
     // (Philadelphia's discount): the prepaid's opening balance carries it.
     const opening = Object.entries(ledger.beginning ?? {}).filter(([a]) => a.startsWith(prefix)).reduce((t, [, v]) => t + v, 0);
@@ -245,7 +259,7 @@ export function missingBills(
       finding: {
         kind: "bill-missing",
         amount: b.amount,
-        text: `The ${b.label} bill (about ${money(b.amount)}) was due in ${FULL_MONTHS[b.dueMonth - 1]}, and nothing was paid into ${PREPAID[b.kind].label} (${prefix.slice(0, 4)}) or expensed ${from}–${to}. Has it been paid?`,
+        text: `The ${b.label} bill (about ${money(b.amount)}) was due in ${FULL_MONTHS[b.dueMonth - 1]}, and nothing was paid into ${PREPAID[b.kind].label} (${prefix.slice(0, 4)}) or expensed ${from}–${to}. Worth confirming it was paid.`,
       },
     });
   }
