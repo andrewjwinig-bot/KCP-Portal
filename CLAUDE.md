@@ -3218,6 +3218,12 @@ time — and the team does not have time to open the GL over $80.
     posted" off the sweep kept before it) — Randy's card and the Errors to Fix /
     Checklist downloads run a fresh one; only the Flags page (`behind=1`) shows
     it at once while it refreshes behind.
+  - **A FUND'S DEBT IS JUDGED CONSOLIDATED** (12/9/26: Flags read PNIPLX May
+    "debt not posted" while Reprojections showed $93,058 of interest). The
+    Review and the not-posted digest read a fund shell's OWN figures
+    (`ownGlFor`), which in a roll-up month subtract the buildings and can zero
+    the mortgage lines; the debt check alone runs on `combineFundGls` (what the
+    statement shows) and its finding is carried onto the shell's lines.
   - **A $0 MANAGEMENT FEE MONTH IS NOT POSTED** (owner: "if a management fee
     is 0 then its clearly not posted"; `isManagementFeeLine`, `feeMonthMissing`
     in `compute.ts`): LIK bills every building every month, so unlike taxes /

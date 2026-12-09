@@ -6,7 +6,7 @@
 // have dismissed. The result is organized property → line → month, so a line's
 // flagged months across the year sit together rather than in one flat list.
 
-import { ownGlFor } from "./fundCombine";
+import { ownGlFor, combineFundGls } from "./fundCombine";
 import "server-only";
 import { monthlyStatements, getMapping } from "./mappingStore";
 import { listFullGls, getDismissedFlags, getNotesBundle, dropStaleAiNotes } from "./statementStore";
@@ -234,11 +234,44 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
     // checked and ruled out ("no insurance bill this month, it's annual") sat
     // on it for good. The page is meant to be chipped down to nothing.
     const issues: ReviewIssue[] = [];
+    // A FUND'S DEBT IS JUDGED ON ITS CONSOLIDATED LEDGER — what the statement
+    // and Reprojections show. The shell's OWN figures subtract the buildings in
+    // a roll-up month, which can zero the fund's mortgage lines and read
+    // "debt not posted" for a month whose interest is plainly there
+    // (PNIPLX May 2026, 12/9/26).
+    const fundMembers = FUND_BUILDINGS[m.key] ?? FUND_BUILDINGS[m.key.toUpperCase()];
+    const consolidated = fundMembers
+      ? combineFundGls(
+          assembleGls(fulls.filter((g) => g.key === m.key && g.year === year)),
+          fundMembers.map((k) => assembleGls(fulls.filter((g) => g.key === k && g.year === year))).filter((x): x is NonNullable<typeof x> => !!x),
+        )
+      : null;
+    const debtStatement = (P: number) => {
+      if (!consolidated) return null;
+      const st = computeStatement({ mapping, propertyName: name, year, period: P, gl: summaryForPeriod(consolidated.monthly, P) });
+      return st;
+    };
     // Every month is asked: debt is scheduled monthly, and so is the management
     // fee (a $0 month is a missing entry).
     for (let M = firstMonth; M <= max; M++) {
       const st = monthStatement(M);
-      await markMissingDebt(st, m.key, m.propertyCode, year, M, await debtFor(M), undefined, await splitsFor(M));
+      const dst = debtStatement(M);
+      if (dst) {
+        await markMissingDebt(dst, m.key, m.propertyCode, year, M, await debtFor(M), undefined, await splitsFor(M));
+        // Carry the consolidated verdict onto the shell's statement (the
+        // shell's own debt lines are never judged).
+        const found = new Map<string, (typeof dst.sections)[number]["lines"][number]["expectedMissing"]>();
+        for (const sec of dst.sections) {
+          if (sec.role !== "debt-service") continue;
+          for (const l of sec.lines) if (l.expectedMissing?.basis === "debt") found.set(`${sec.name}::${l.label}`, l.expectedMissing);
+        }
+        for (const sec of st.sections) for (const l of sec.lines) {
+          const f = found.get(`${sec.name}::${l.label}`);
+          if (f) l.expectedMissing = f;
+        }
+      } else {
+        await markMissingDebt(st, m.key, m.propertyCode, year, M, await debtFor(M), undefined, await splitsFor(M));
+      }
       const dismissedM = new Set(await getDismissedFlags(m.key, year, M).catch(() => [] as string[]));
       for (const sec of st.sections) {
         for (const l of sec.lines) {
