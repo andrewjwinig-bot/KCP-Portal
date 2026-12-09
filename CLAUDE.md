@@ -3254,6 +3254,17 @@ time — and the team does not have time to open the GL over $80.
     "!" (amortized more than paid in, or expensed twice — Building 8's 1910
     read -$6,210), asked at the latest month only. A property with no prepaid
     account keeps the old rule. Flag kind `prepaid`.
+    **THE BILL CALENDAR CATCHES A BILL NEVER PAID** (owner: "by going off
+    the calendar youll be able to flag it if its expected but missing";
+    every property pays its own taxes and is invoiced its own insurance):
+    `missingBills` + `billsFor` (`billCalendarLoad.ts`) — each tax bill in
+    its due month (`taxBillsFor` in `assessedTaxes.ts`: the year's values,
+    2026 at the prior assessments and adopted rates, 2027 at the budget's)
+    and the bound premium at the November 1st renewal. Paid = 40% of it into
+    the prepaid, or on the expense line, within a month either side; judged
+    once the month after is in, at the latest month in the Review, a "!"
+    ("The County + Bensalem Township bill (about $12,000) was due in April,
+    and nothing was paid … Has it been paid?"). Not on fund shells.
   - **RECOVERIES OFF THE TENANTS' ESTIMATES ARE TO FIX AT $100** (owner: "if
     the sum of recoveries doesnt match the tenant estimates that would be a !";
     `RECOVERY_BILLING_MIN_DOLLARS` in `rentCheckRun.ts`): the billing check on a
