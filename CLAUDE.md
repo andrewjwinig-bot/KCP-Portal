@@ -3518,6 +3518,11 @@ time — and the team does not have time to open the GL over $80.
     Where a month has both, `whatToCheck` shows the tenants AND the note.
   - The check never fails the statement or the review: no rent roll imported,
     or anything thrown, and it simply does not run.
+- **A CASH-BASIS PROPERTY IS NEVER BILLING-CHECKED** (owner, 12/9/26: 8200
+  Trust #4 read "Four Seasons Diner not billed $18,750" — "8200 is a cash basis
+  property. The revenue will not be recognized until paid"). `CASH_BASIS_PROPERTIES`
+  in `rentCheckRun.ts` (8200): its GL shows what was PAID, so it is never
+  judged against the rent roll; the drill-down table still lists the suites.
 - **ONLY MONEY ON A VACANT SUITE IS A BILLING FLAG** (owner, 12/9/26:
   "definitely note like differences but not sure we need to call it out as a
   flag … since we take care of that elsewhere"; "the unexpected in vacancy is a
