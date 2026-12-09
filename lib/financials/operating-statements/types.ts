@@ -101,6 +101,10 @@ export type StatementLine = {
    *  debt this month but none posted). Highlights the actual cell(s) so an
    *  unposted line isn't mistaken for a complete $0. Not a trend "?" flag. */
   expectedMissing?: ExpectedMissing | null;
+  /** What the prepaid account (1910 / 1920) says about an insurance / RET
+   *  line this month (`applyPrepaidCheck`): amortized but expensed elsewhere,
+   *  not amortized, or the prepaid in credit. */
+  prepaid?: PrepaidFinding | null;
   /** The reassurance counterpart: this month reads ~$0 (so it looks short vs an
    *  evenly-spread monthly budget), but the FULL-YEAR budget is already booked
    *  year-to-date — e.g. real-estate taxes or insurance paid up front. Marks the
@@ -119,6 +123,13 @@ export type FullyFundedYtd = {
 };
 
 /** Evidence that a $0 line is unposted rather than genuinely zero. */
+export type PrepaidFinding = {
+  kind: "elsewhere" | "not-amortized" | "negative";
+  text: string;
+  /** The dollars: the amortization, the month expected, or the credit balance. */
+  amount: number;
+};
+
 export type ExpectedMissing = {
   /** Roughly how much is expected (budgeted YTD, or scheduled debt). */
   expected: number;

@@ -7,6 +7,8 @@
 // flagged months across the year sit together rather than in one flat list.
 
 import { ownGlFor, combineFundGls } from "./fundCombine";
+import { applyPrepaidCheck } from "./prepaidCheck";
+import type { PrepaidFinding } from "./types";
 import "server-only";
 import { monthlyStatements, getMapping } from "./mappingStore";
 import { listFullGls, getDismissedFlags, getNotesBundle, dropStaleAiNotes } from "./statementStore";
@@ -103,6 +105,8 @@ export type ReviewIssue = {
   expected: number;
   /** A monthly obligation (the management fee) with nothing posted THIS month. */
   monthly?: boolean;
+  /** What the prepaid account (1910 / 1920) says — prepaidCheck.ts. */
+  prepaid?: PrepaidFinding;
 };
 
 /** A property with its flagged lines (each carrying its flagged months). */
@@ -272,9 +276,22 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
       } else {
         await markMissingDebt(st, m.key, m.propertyCode, year, M, await debtFor(M), undefined, await splitsFor(M));
       }
+      // Insurance / RET: the prepaid decides (amortized elsewhere / not
+      // amortized / in credit) before a $0 month is called not posted.
+      const prepaid = applyPrepaidCheck(st, stored, M);
       const dismissedM = new Set(await getDismissedFlags(m.key, year, M).catch(() => [] as string[]));
       for (const sec of st.sections) {
         for (const l of sec.lines) {
+          const pf = prepaid[`${sec.name}::${l.label}`];
+          if (pf && pf.kind !== "not-amortized" && !dismissedM.has(`${sec.name}::${l.label}`)) {
+            // A credit balance is the year's state — asked at the latest month only.
+            if (pf.kind === "elsewhere" || M === max) {
+              issues.push({
+                type: "not-posted", lineKey: `${sec.name}::${l.label}`, section: sec.name, line: l.label,
+                period: M, monthLabel: MONTHS[M - 1], expected: pf.amount, monthly: true, prepaid: pf,
+              });
+            }
+          }
           const em = l.expectedMissing;
           if (!em) continue;
           // Earlier months: the monthly kinds only (debt, the management fee) —
@@ -286,6 +303,7 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
             lineKey: `${sec.name}::${l.label}`, section: sec.name, line: l.label,
             period: M, monthLabel: MONTHS[M - 1], expected: em.expected,
             ...(em.basis === "budget" && em.scope === "period" ? { monthly: true } : {}),
+            ...(pf?.kind === "not-amortized" ? { prepaid: pf } : {}),
           });
         }
       }

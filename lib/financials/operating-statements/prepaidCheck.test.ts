@@ -1,0 +1,51 @@
+import { describe, it, expect } from "vitest";
+import { applyPrepaidCheck, prepaidFacts } from "./prepaidCheck";
+import type { PropertyStatement, StatementLine } from "./types";
+
+const m = (vals: Record<number, number>) => Array.from({ length: 12 }, (_, i) => vals[i + 1] ?? 0);
+const t = { periodActual: 0, ytdActual: 0, periodBudget: null, ytdBudget: null, annualBudget: null, periodVariance: null, ytdVariance: null } as any;
+const line = (label: string, accounts: string[], missing = true): StatementLine =>
+  ({ label, mask: accounts.join(","), accounts, ...t, expectedMissing: missing ? { expected: 500, basis: "budget", scope: "period" } : null }) as any;
+const stmt = (lines: StatementLine[]): PropertyStatement =>
+  ({ sections: [{ name: "Reimbursable Expenses", role: "reimbursable-expense", lines, subtotal: t }] }) as any;
+
+describe("prepaid insurance / RET", () => {
+  it("amortized in the month but expensed to another account → a ? naming it, no not-posted", () => {
+    const ins = line("Insurance", ["6510-8502"]);
+    const st = stmt([ins, line("Building Maintenance", ["6220-8502"], false)]);
+    const ledger = { monthly: { "1910-0000": m({ 3: 6000, 4: -500 }), "6220-8502": m({ 4: 500 }) }, beginning: { "1910-0000": 0 } };
+    const f = applyPrepaidCheck(st, ledger, 4)["Reimbursable Expenses::Insurance"];
+    expect(f.kind).toBe("elsewhere");
+    expect(f.text).toContain("6220-8502 (Building Maintenance)");
+    expect(ins.expectedMissing).toBeNull();
+  });
+
+  it("not amortized while the prepaid holds a balance → stays not posted, expecting 1/12 of what was paid in", () => {
+    const ins = line("Insurance", ["6510-8502"]);
+    const ledger = { monthly: { "1910-0000": m({ 3: 6000 }) }, beginning: { "1910-0000": 0 } };
+    const f = applyPrepaidCheck(stmt([ins]), ledger, 5)["Reimbursable Expenses::Insurance"];
+    expect(f.kind).toBe("not-amortized");
+    expect(ins.expectedMissing?.expected).toBe(500);
+    expect(f.text).toContain("1/12 of the $6,000 paid in");
+  });
+
+  it("the regular amortization credit sets the expected month", () => {
+    const facts = prepaidFacts({ monthly: { "1920-0000": m({ 1: -1400, 2: -1400, 3: 16800, 4: -1400 }) } }, "ret", 5)!;
+    expect(facts.expected).toBe(1400);
+  });
+
+  it("a prepaid in credit is its own finding — Building 8's -$6,210", () => {
+    const ins = line("Insurance", ["6510-8502"], false);
+    const ledger = { monthly: { "1910-0000": m({ 1: -1000 }) }, beginning: { "1910-0000": -5210 } };
+    const f = applyPrepaidCheck(stmt([ins]), ledger, 11)["Reimbursable Expenses::Insurance"];
+    expect(f.kind).toBe("negative");
+    expect(f.amount).toBe(6210);
+  });
+
+  it("no prepaid account at all → the old rule stands", () => {
+    const ins = line("Real Estate Taxes", ["6410-8502"]);
+    const out = applyPrepaidCheck(stmt([ins]), { monthly: {} }, 4);
+    expect(out).toEqual({});
+    expect(ins.expectedMissing).not.toBeNull();
+  });
+});

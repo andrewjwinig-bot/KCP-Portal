@@ -1572,7 +1572,7 @@ function SectionCard({ sec, nf, monthLabel, view, thresh, onOpenDetail, filterCl
                   ) : null}
                   {view.showGL && <div className="muted" style={{ fontSize: "var(--fs-11)", fontVariantNumeric: "tabular-nums", marginTop: 1 }}>{l.mask}</div>}
                 </td>
-                {figureCells(l, { psf: view.psf, sqft: view.sqft, varMode: view.varMode, flag: thresh, drill: (tab, scope) => onOpenDetail(sec, l, tab, scope), expectedMissing: nf.dismissedFlags.has(lineKeyOf(sec.name, l.label)) ? null : l.expectedMissing, fullyFunded: l.fullyFundedYtd })}
+                {figureCells(l, { psf: view.psf, sqft: view.sqft, varMode: view.varMode, flag: thresh, drill: (tab, scope) => onOpenDetail(sec, l, tab, scope), expectedMissing: nf.dismissedFlags.has(lineKeyOf(sec.name, l.label)) ? null : l.expectedMissing, missNote: l.prepaid?.kind === "not-amortized" ? l.prepaid.text : null, fullyFunded: l.fullyFundedYtd })}
                 <NoteCell lineKey={lineKeyOf(sec.name, l.label)} compact={!view.notesCol} {...nf} />
               </tr>
             ))}
@@ -1612,15 +1612,16 @@ function RollupCard({ label, t, view, strong }: { label: string; t: StatementTot
 /** The seven figure cells (Period A/B/Var% · YTD A/B/Var% · Annual). When
  *  `flag` (the thresholds) is supplied, the month/YTD Var % cells that are
  *  high-variance get a green (favorable) / red (unfavorable) highlight. */
-function figureCells(t: StatementTotals, opts: { bold?: boolean; color?: string; noBorder?: boolean; psf?: boolean; sqft?: number; varMode?: VarMode; flag?: Thresh; drill?: (tab: "gl" | "budget", scope: "month" | "ytd" | "annual") => void; expectedMissing?: { expected: number; basis: "budget" | "debt"; scope: "ytd" | "period"; anticipated?: number } | null; fullyFunded?: { ytdActual: number; annualBudget: number; paidPeriod?: number | null } | null } = {}) {
-  const { bold, color, noBorder, psf = false, sqft = 0, varMode = "pct", flag, drill, expectedMissing, fullyFunded } = opts;
+function figureCells(t: StatementTotals, opts: { bold?: boolean; color?: string; noBorder?: boolean; psf?: boolean; sqft?: number; varMode?: VarMode; flag?: Thresh; drill?: (tab: "gl" | "budget", scope: "month" | "ytd" | "annual") => void; expectedMissing?: { expected: number; basis: "budget" | "debt"; scope: "ytd" | "period"; anticipated?: number } | null; missNote?: string | null; fullyFunded?: { ytdActual: number; annualBudget: number; paidPeriod?: number | null } | null } = {}) {
+  const { bold, color, noBorder, psf = false, sqft = 0, varMode = "pct", flag, drill, expectedMissing, missNote, fullyFunded } = opts;
   // Amber highlight on an actual cell that reads ~$0 but has evidence it should
   // carry a figure — i.e. nothing posted to the GL yet. Which cell that is lives
   // in flagRules (shared with the Excel + PDF exports, which each used to decide
   // it themselves and each got it wrong the same way).
   const anticipated = expectedMissing?.anticipated ?? 0;
   const missTitle = expectedMissing
-    ? anticipated
+    ? missNote ? missNote
+    : anticipated
       ? `Not posted to the GL yet — ${money0(anticipated)} is the Debt Tracker's scheduled payment for this month, filled in so Debt Service and Cash Flow aren't overstated. It will be replaced by the actual posting.`
       : expectedMissing.basis === "debt"
       ? `Debt service isn't posted — the Debt Tracker schedules ~${money0(expectedMissing.expected)}/mo P&I on this property. This $0 is unposted, not final.`
