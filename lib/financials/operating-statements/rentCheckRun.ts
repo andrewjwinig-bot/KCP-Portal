@@ -3,6 +3,9 @@
 // ties. Both call `runRentCheck`; the route that serves the modal is a thin
 // wrapper over it.
 
+/** Properties kept on the CASH basis: revenue posts when paid, so the
+ *  billing check never judges them. 8200 Trust #4 (owner, 12/9/26). */
+export const CASH_BASIS_PROPERTIES: ReadonlySet<string> = new Set(["8200"]);
 import { isQuarterlyCharge } from "@/lib/cam/retail/quarterly";
 import { getGl, getTransactions, assembledTransactions } from "./statementStore";
 import { accountMatchesMask } from "./mask";
@@ -163,6 +166,10 @@ export function runRentCheck(ctx: RentCheckContext, opts: {
     // A month the roll is not close to is not judged — only for the "!"
     // (scope "month"); the drill-down table still lists the suites.
     if (opts.judge && !checkable.has(p.propertyCode.toUpperCase())) continue;
+    // A CASH-BASIS property books revenue only when it is PAID, so its GL can
+    // never be read against the rent roll's billing (owner, 12/9/26: 8200 —
+    // "revenue will not be recognized until paid").
+    if (opts.judge && CASH_BASIS_PROPERTIES.has(p.propertyCode.toUpperCase())) continue;
     for (const u of p.units) {
       // In-house amenity space (training room, conference centre) is occupied
       // for SF accounting but is not a rent-paying tenant.
