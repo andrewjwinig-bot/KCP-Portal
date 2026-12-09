@@ -163,7 +163,10 @@ export function runRentCheck(ctx: RentCheckContext, opts: {
  * exactly — flagging them would put a "?" on every new lease. `idle` is
  * nothing due and nothing billed, which is the quiet correct case.
  */
-const MISMATCH: ReadonlySet<RentCheckStatus> = new Set<RentCheckStatus>(["not-billed", "short", "over", "unexpected"]);
+// Billed MORE than the rent roll is not an error on its own (owner, 12/2026:
+// "some tenants overpay … we keep track of the credits") — only a suite billed
+// short, not at all, or one the roll does not carry.
+const MISMATCH: ReadonlySet<RentCheckStatus> = new Set<RentCheckStatus>(["not-billed", "short", "unexpected"]);
 
 const STATUS_WORD: Partial<Record<RentCheckStatus, string>> = {
   "not-billed": "not billed", short: "short", over: "over", unexpected: "unexpected",

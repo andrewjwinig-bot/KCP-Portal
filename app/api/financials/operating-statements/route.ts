@@ -234,7 +234,12 @@ export async function GET(req: Request) {
   // No rent roll imported → no context → the check simply doesn't run.
   const billingReasons: Record<string, string> = {};
   const billedLines = statement.sections.flatMap((sec) =>
-    sec.lines.map((l) => ({ sec, l, basis: checkBasisForLine(l.label, l.mask, key) }))
+    // Only what tenants are BILLED — revenue and reimbursement lines. The
+      // expense side carries the same names ("Real Estate Taxes" under
+      // Reimbursable Expenses) and has no tenant charges, so checked against
+      // the rent roll every suite read "not billed" (Spectrum Control 4080-401,
+      // billed $2,330 a month in Skyline, 12/2026).
+      (sec.role === "revenue" || sec.role === "reimbursement" ? sec.lines : []).map((l) => ({ sec, l, basis: checkBasisForLine(l.label, l.mask, key) }))
   ).filter((x) => !!x.basis && !dismissed.has(`${x.sec.name}::${x.l.label}`));
   if (billedLines.length) {
     try {
