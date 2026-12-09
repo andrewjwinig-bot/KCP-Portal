@@ -20,7 +20,7 @@ export async function GET(req: Request) {
     // than the last GL import) and refreshes behind it. Randy's card does not
     // refresh, so it never gets a sweep taken before the newest import.
     const kept = url.searchParams.get("snapshot") === "1"
-      ? await getReviewSweep(year, { anyRules: true, allowStale: url.searchParams.get("behind") === "1" })
+      ? await getReviewSweep(year, { allowStale: url.searchParams.get("behind") === "1" })
       : null;
     const r = kept ?? await reviewFlaggedLines(year);
     const [marks] = await Promise.all([getFixMarks(year)]);

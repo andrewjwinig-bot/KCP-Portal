@@ -3265,6 +3265,19 @@ time — and the team does not have time to open the GL over $80.
     once the month after is in, at the latest month in the Review, a "!"
     ("The County + Bensalem Township bill (about $12,000) was due in April,
     and nothing was paid … Has it been paid?"). Not on fund shells.
+  - **A SWEEP UNDER OLDER RULES IS NEVER SHOWN** (12/9/26: the Flags page kept
+    reading 511 items after the prepaid check shipped — it served the kept sweep
+    whatever its rules and refreshed behind, which could fail quietly). The page
+    now runs a fresh sweep when the kept one predates `REVIEW_RULES_VERSION`.
+    And a $0 insurance / RET line whose same-kind sibling (the other of a
+    business park's two lines) carries 90%+ of the month's amortization is not
+    "not posted".
+  - **PREPAID HISTORY** (`/financials/prepaid-history`, Report Center →
+    Financial; `prepaidHistory.ts` pure, pinned by its test): each property's
+    1910 / 1920 month by month — paid in, amortized, balance — with the months
+    credited ("Jul–Jun", "Every month"), the usual credit, months with no
+    credit and any credit balance. Read-only; the evidence for how each
+    property amortizes before the portal books the prepaids itself.
   - **RECOVERIES OFF THE TENANTS' ESTIMATES ARE TO FIX AT $100** (owner: "if
     the sum of recoveries doesnt match the tenant estimates that would be a !";
     `RECOVERY_BILLING_MIN_DOLLARS` in `rentCheckRun.ts`): the billing check on a

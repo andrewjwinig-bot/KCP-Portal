@@ -87,3 +87,14 @@ describe("the bill calendar", () => {
     expect(billsFor("3610", "3610", 2026).find((b) => b.kind === "ins")?.dueMonth).toBe(11);
   });
 });
+
+describe("two lines of one kind", () => {
+  it("amortization on the sibling RET line clears the empty one with no finding", () => {
+    const reimb = line("Real Estate Taxes", ["6410-8502"]);
+    const nonReimb = line("Real Estate Taxes - Non Reimb", ["6410-8501"], false);
+    const st = stmt([reimb, nonReimb]);
+    const ledger = { monthly: { "1920-0000": m({ 4: -1400 }), "6410-8501": m({ 4: 1400 }) }, beginning: { "1920-0000": 10_000 } };
+    expect(applyPrepaidCheck(st, ledger, 4)).toEqual({});
+    expect(reimb.expectedMissing).toBeNull();
+  });
+});

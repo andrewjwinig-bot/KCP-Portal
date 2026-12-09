@@ -109,6 +109,13 @@ export function applyPrepaidCheck(statement: PropertyStatement, ledger: PrepaidL
 
       if (f.month <= -1) {
         const amt = -f.month;
+        // Landed on a SIBLING line of the same kind (a property carrying a
+        // reimbursable and a non-reimbursable RET line) — booked right, the
+        // empty one is simply not used. No finding.
+        const sameKind = new Set(statement.sections.flatMap((s2) => s2.lines.filter((x) => x !== l && prepaidKindOf(x.label) === kind).flatMap((x) => x.accounts)));
+        const sibling = sameKind.size ? statement.sections.flatMap((s2) => s2.lines.filter((x) => x !== l && prepaidKindOf(x.label) === kind))
+          .reduce((t, x) => t + x.accounts.reduce((u, a) => u + (ledger.monthly[a]?.[period - 1] ?? 0), 0), 0) : 0;
+        if (sibling >= amt * 0.9) { l.expectedMissing = null; continue; }
         const went = debitsFor(ledger, amt, period, new Set(l.accounts));
         const where = went.length
           ? went.map((a) => `${a}${lineOf.get(a) ? ` (${lineOf.get(a)})` : " (on no statement line)"}`).join(", ")
