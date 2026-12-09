@@ -388,7 +388,7 @@ export function monthRuns(months: number[]): string {
  * months and the dollars across them — one fix (book the missing entries).
  */
 export function foldMonths(items: FlagItem[]): FlagItem[] {
-  const foldable = (x: FlagItem) => x.period != null && (x.kind === "not-posted" || x.kind === "billing" || (x.kind === "prepaid" && x.id.includes("|prepaid|not-amortized|")));
+  const foldable = (x: FlagItem) => x.period != null && (x.kind === "not-posted" || (x.kind === "prepaid" && x.id.includes("|prepaid|not-amortized|")));
   const keyOf = (x: FlagItem) => `${x.propertyKey}|${x.kind}|${x.lineKey}`;
   const groups = new Map<string, FlagItem[]>();
   for (const x of items) if (foldable(x)) groups.set(keyOf(x), [...(groups.get(keyOf(x)) ?? []), x]);
