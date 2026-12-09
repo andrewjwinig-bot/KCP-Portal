@@ -3524,7 +3524,9 @@ time — and the team does not have time to open the GL over $80.
   line "Real Estate Taxes" (Reimbursable Expenses) was checked against the rent
   roll's RE tax column too — it carries no tenant charges, so every NNN suite
   read "not billed". The statement route and the Review now take only
-  sections with role `revenue` / `reimbursement`.
+  sections with role `revenue` / `reimbursement`. A suite billed MORE than
+  the roll is not flagged (owner: "some tenants overpay … we keep track of the
+  credits") — only not billed, short, or a suite the roll does not carry.
 - **A REVENUE LINE UNDER BUDGET IS NOT FLAGGED — ONLY A SUITE THAT DOES NOT
   TIE** (owner, 12/2026: a CAM line read "?" for $4,490 under budget while every
   suite tied to the rent roll — "theres no real value in me knowing were below
