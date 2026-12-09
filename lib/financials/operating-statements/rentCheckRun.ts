@@ -247,7 +247,11 @@ export function billingFlagReason(
   // A tenant billed by the QUARTER off its own quarterly CAM rec (Wawa at
   // 9510) is not on the rent roll's monthly columns — its quarter posts as one
   // charge the month after, as the rec says. Not a billing error (owner).
-  const off = res.rows.filter((r) => MISMATCH.has(r.status) && !isQuarterlyCharge(r.unitRef, r.tenant));
+  // Only a suite with NO tenant on the roll (vacant, or not carried) is
+  // flagged — a charge the roll does not price on an OCCUPIED suite (Petroski
+  // renting 7010-210 storage at $750 since 2/2026, owner) is a difference the
+  // drill-down notes, not a flag.
+  const off = res.rows.filter((r) => MISMATCH.has(r.status) && !r.tenant && !isQuarterlyCharge(r.unitRef, r.tenant));
   if (!off.length) return null;
   const total = off.reduce((s, r) => s + Math.abs(r.variance), 0);
   const floor = basis === "base" ? minDollars : Math.min(minDollars, RECOVERY_BILLING_MIN_DOLLARS);
