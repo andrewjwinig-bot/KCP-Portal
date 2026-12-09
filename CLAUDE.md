@@ -3240,6 +3240,20 @@ time — and the team does not have time to open the GL over $80.
     and those lines never carry the green "✓ paid <month>" (a year expensed in
     one month is itself the error; `fullyFundedYtd` stays for other annual
     bills). Business taxes are not prepaid and are not matched.
+  - **THE PREPAID DECIDES A $0 INSURANCE / RET MONTH** (owner, 12/2026:
+    "we only pay those in the month theyre due then have the prepaids
+    amoritze the costs … its throwing off like hundreds of errors";
+    `prepaidCheck.ts`, pinned by its test; run by the statement route, the
+    Review and the not-posted digest). Before the "!" above stands, Prepaid
+    Insurance (1910-*) / Prepaid R.E. Taxes (1920-*) are read for the month:
+    CREDITED → it was amortized, so the not-posted finding goes and a "?"
+    (To Look At) names where the debit landed ("posted to 6220-8502 (Building
+    Maintenance), not Insurance"); NOT credited while the prepaid holds a
+    balance → the "!" stays, expecting the regular amortization (else what
+    was paid in ÷ 12); a prepaid IN CREDIT at month end ($100+) is its own
+    "!" (amortized more than paid in, or expensed twice — Building 8's 1910
+    read -$6,210), asked at the latest month only. A property with no prepaid
+    account keeps the old rule. Flag kind `prepaid`.
   - **RECOVERIES OFF THE TENANTS' ESTIMATES ARE TO FIX AT $100** (owner: "if
     the sum of recoveries doesnt match the tenant estimates that would be a !";
     `RECOVERY_BILLING_MIN_DOLLARS` in `rentCheckRun.ts`): the billing check on a

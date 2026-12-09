@@ -37,7 +37,7 @@ import type { ReviewResult } from "./review";
 import type { CodingFindingKind } from "./codingChecks";
 
 export type FlagTier = "fix" | "look";
-export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "negative" | "coding" | "unposted" | "capital" | "duplicate" | "missing-bill" | "price-change" | "payroll";
+export type FlagKind = "not-posted" | "missing-debt" | "billing" | "gl-tie" | "verdict" | "trend" | "negative" | "coding" | "unposted" | "capital" | "duplicate" | "missing-bill" | "price-change" | "payroll" | "prepaid";
 
 export type FlagItem = {
   /** Stable across re-runs — what a "marked fixed" tick is keyed by. */
@@ -83,6 +83,7 @@ export const KIND_LABEL: Record<FlagKind, string> = {
   "missing-bill": "Missing bill?",
   "price-change": "Price change",
   payroll: "Payroll not posted",
+  prepaid: "Prepaid",
 };
 
 /** The GL-detail findings (codingChecks.ts) → the list's kind and its to-do —
@@ -111,6 +112,25 @@ export function flagItems(r: ReviewResult): FlagItem[] {
     const base = { propertyKey: p.key, propertyCode: p.propertyCode, propertyName: p.propertyName };
 
     for (const i of p.issues) {
+      if (i.prepaid) {
+        const pf = i.prepaid;
+        out.push({
+          ...base, id: `${p.key}|prepaid|${pf.kind}|${i.lineKey}|${pf.kind === "negative" ? "" : i.period}`,
+          tier: pf.kind === "elsewhere" ? "look" : "fix", kind: "prepaid",
+          section: i.section, line: i.line, lineKey: i.lineKey, period: i.period, monthLabel: i.monthLabel,
+          amount: Math.abs(i.expected), actual: 0,
+          budget: pf.kind === "not-amortized" ? i.expected || null : null,
+          variance: pf.kind === "not-amortized" && i.expected ? -i.expected : null,
+          why: pf.text,
+          todo: pf.kind === "elsewhere"
+            ? `Open the amortization entry. If the expense belongs on ${i.line}, reclass it there; if the other account is right, dismiss it.`
+            : pf.kind === "negative"
+              ? "Pull the prepaid's activity for the year: if the premium or bill was charged straight to expense AND amortized, reverse one; otherwise true up the amortization schedule."
+              : `Book ${i.monthLabel}'s amortization: debit ${i.line}, credit the prepaid account.`,
+          note: null, noteSource: null,
+        });
+        continue;
+      }
       const debt = i.type === "missing-debt";
       out.push({
         ...base, id: `${p.key}|${i.type}|${i.lineKey}|${i.period}`,
@@ -251,7 +271,7 @@ const CONFIDENCE: Record<FlagKind, number> = {
   "missing-debt": 1, "not-posted": 1, billing: 1, "gl-tie": 1,
   verdict: 0.9, duplicate: 0.9, coding: 0.8,
   unposted: 0.6, "missing-bill": 0.6, negative: 0.5, capital: 0.5,
-  "price-change": 0.35, trend: 0.25, payroll: 1,
+  "price-change": 0.35, trend: 0.25, payroll: 1, prepaid: 0.9,
 };
 export const WORTH_YOUR_TIME = 10;
 export function scoreOf(it: FlagItem): number {

@@ -52,11 +52,11 @@ function itemsFor(p: ReviewProperty): Item[] {
 
   for (const i of p.issues) {
     items.push({
-      kind: "MISSING",
+      kind: i.prepaid?.kind === "elsewhere" ? "REVIEW" : "MISSING",
       month: i.monthLabel,
       section: i.section,
       line: i.line,
-      whatToCheck: i.type === "missing-debt"
+      whatToCheck: i.prepaid ? i.prepaid.text : i.type === "missing-debt"
         ? `The debt schedule has a payment due this month and nothing is posted. Post it or confirm the loan is paid off.`
         : `Budgeted but nothing posted. Post the charge, or confirm it doesn't apply this year.`,
       actual: 0,

@@ -1,3 +1,4 @@
+import { applyPrepaidCheck } from "@/lib/financials/operating-statements/prepaidCheck";
 import { NextResponse } from "next/server";
 import { get as getBlob, del as delBlob } from "@vercel/blob";
 import { isGlUploadUrl } from "@/lib/financials/operating-statements/glUpload";
@@ -197,6 +198,10 @@ export async function GET(req: Request) {
     gl,
     budgetLookup,
   });
+  // Insurance / RET: read the prepaid (1910 / 1920) before a $0 month is
+  // called not posted — amortized elsewhere is a "?", not amortized or a
+  // prepaid in credit a "!" (prepaidCheck.ts).
+  const prepaidFindings = applyPrepaidCheck(statement, stored, period);
   // An AI note written when the line read differently (a month posted in two
   // passes) is gone; the next auto-explain writes it fresh.
   {
@@ -273,9 +278,11 @@ export async function GET(req: Request) {
       // A management fee month below zero (negativeFeeReason).
       const negative = negativeFeeReason(sec.role, l, l.periodActual);
       const coding = codingByLine[`${sec.name}::${l.label}`];
-      const all = [...(billing ? [billing] : []), ...(coding?.reasons ?? []), ...(negative ? [negative] : []), ...flags];
+      const pf = prepaidFindings[`${sec.name}::${l.label}`];
+      const prepaidReason = pf && pf.kind !== "not-amortized" ? pf.text : null;
+      const all = [...(billing ? [billing] : []), ...(prepaidReason ? [prepaidReason] : []), ...(coding?.reasons ?? []), ...(negative ? [negative] : []), ...flags];
       if (all.length) l.flags = all;
-      if (all.length && (billing || coding?.fix || verdicts[`${sec.name}::${l.label}`] === "fix")) fixLines.push(`${sec.name}::${l.label}`);
+      if (all.length && (billing || pf?.kind === "negative" || coding?.fix || verdicts[`${sec.name}::${l.label}`] === "fix")) fixLines.push(`${sec.name}::${l.label}`);
     }
   }
 
