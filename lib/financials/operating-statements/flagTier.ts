@@ -388,7 +388,7 @@ export function monthRuns(months: number[]): string {
  * months and the dollars across them — one fix (book the missing entries).
  */
 export function foldMonths(items: FlagItem[]): FlagItem[] {
-  const foldable = (x: FlagItem) => x.period != null && (x.kind === "not-posted" || (x.kind === "prepaid" && x.id.includes("|prepaid|not-amortized|")));
+  const foldable = (x: FlagItem) => x.period != null && (x.kind === "not-posted" || x.kind === "billing" || (x.kind === "prepaid" && x.id.includes("|prepaid|not-amortized|")));
   const keyOf = (x: FlagItem) => `${x.propertyKey}|${x.kind}|${x.lineKey}`;
   const groups = new Map<string, FlagItem[]>();
   for (const x of items) if (foldable(x)) groups.set(keyOf(x), [...(groups.get(keyOf(x)) ?? []), x]);
@@ -414,7 +414,9 @@ export function foldMonths(items: FlagItem[]): FlagItem[] {
       monthLabel: span,
       why: prepaid
         ? `Nothing was amortized to ${x.line} in ${span} (${g.length} months) — about ${dollars(total / g.length)} a month, ${dollars(total)} in all. ${latest.why}`
-        : `${x.line} is $0 in ${span} (${g.length} months) — about ${dollars(total)} in all. ${latest.why}`,
+        : x.kind === "billing"
+          ? `Off the rent roll in ${span} (${g.length} months), ${dollars(total)} in all. Latest: ${latest.why}`
+          : `${x.line} is $0 in ${span} (${g.length} months) — about ${dollars(total)} in all. ${latest.why}`,
       todo: prepaid
         ? `Book the ${g.length} missing amortization entries (${span}): debit ${x.line}, credit the prepaid account.`
         : latest.todo,
