@@ -65,6 +65,6 @@ describe("quarterly-billed tenants", () => {
     const res = { rows: [row("9510-406", "Wawa #97", "unexpected", 16567)] } as never;
     expect(_bfr(res, "cam", 500)).toBeNull();
     const other = { rows: [row("9510-410", "Other Tenant", "not-billed", -2000)] } as never;
-    expect(_bfr(other, "cam", 500)).not.toBeNull();
+    expect(_bfr(other, "cam", 500)).toBeNull();
   });
 });

@@ -27,37 +27,25 @@ describe("the billing '?' on a statement line", () => {
     expect(billingFlagReason(res, "cam", FLAG_MIN_DOLLARS)).toBeNull();
   });
 
-  it("names the tenants that don't tie, worst first, with the column", () => {
+  it("does NOT flag a tenant billed short or not at all — that is noted, not flagged", () => {
     const res = run(
       [
         unit({ unitRef: "9510-408", tenant: "Anchor Grocer", opexMonth: 7917 }),
-        unit({ unitRef: "9510-420", tenant: "Lafayette Hill Cleaners", opexMonth: 3668 }),
         unit({ unitRef: "9510-412", tenant: "Touch of Class", opexMonth: 2739 }),
       ],
-      { "9510-420": 1223, "9510-412": 854 }, // the anchor billed nothing at all
+      { "9510-412": 854 },
     );
-    const reason = billingFlagReason(res, "cam", FLAG_MIN_DOLLARS)!;
-    expect(reason).toContain("3 suites do not tie");
-    expect(reason).toContain("CAM column");
-    // Worst first: the anchor's whole charge is missing.
-    expect(reason.indexOf("Anchor Grocer")).toBeLessThan(reason.indexOf("Lafayette"));
-    expect(reason).toContain("Anchor Grocer (not billed $7,917)");
-    expect(reason).toContain("Touch of Class (short $1,885)");
-  });
-
-  it("holds to the house floor, so a rounding difference is not a trip", () => {
-    const res = run([unit({ unitRef: "9510-408", tenant: "Anchor Grocer", opexMonth: 7917 })], { "9510-408": 7900 });
     expect(billingFlagReason(res, "cam", FLAG_MIN_DOLLARS)).toBeNull();
   });
 
-  it("clears the floor on the TOTAL, not per suite — a rate change nobody applied", () => {
-    // Nine suites $60 short each is $540: no single one is worth a trip and
-    // the pattern very much is. A per-suite floor would never see it.
-    const units = Array.from({ length: 9 }, (_, i) => unit({ unitRef: `9510-${500 + i}`, tenant: `T${i}`, opexMonth: 600 }));
-    const billed = Object.fromEntries(units.map((u) => [u.unitRef, 540]));
-    const reason = billingFlagReason(run(units, billed), "cam", FLAG_MIN_DOLLARS)!;
-    expect(reason).toContain("9 suites do not tie");
-    expect(reason).toContain("and 5 more");
+  it("flags money billed on a vacant suite", () => {
+    const res = run(
+      [unit({ unitRef: "9510-500C", tenant: null, isVacant: true })],
+      { "9510-500C": 3000 },
+    );
+    const reason = billingFlagReason(res, "cam", FLAG_MIN_DOLLARS)!;
+    expect(reason).toContain("rent roll shows vacant");
+    expect(reason).toContain("9510-500C (vacant) $3,000");
   });
 
   it("does not flag a lease that starts mid-window — that charge is prorated", () => {
@@ -71,10 +59,6 @@ describe("the billing '?' on a statement line", () => {
 });
 
 describe("recoveries off the tenants' estimates are a known error at $100", () => {
-  it("flags $150 of untied CAM estimates, which base rent's floor would not", () => {
-    const res = run([unit({ unitRef: "1100-30", tenant: "Ferry Good", opexMonth: 400 })], { "1100-30": 250 });
-    expect(billingFlagReason(res, "cam", FLAG_MIN_DOLLARS)).toContain("1 suite does not tie");
-  });
   it("leaves under $100 alone", () => {
     const res = run([unit({ unitRef: "1100-30", tenant: "Ferry Good", opexMonth: 400 })], { "1100-30": 350 });
     expect(billingFlagReason(res, "cam", FLAG_MIN_DOLLARS)).toBeNull();

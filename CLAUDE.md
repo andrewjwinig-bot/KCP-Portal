@@ -3518,6 +3518,13 @@ time — and the team does not have time to open the GL over $80.
     Where a month has both, `whatToCheck` shows the tenants AND the note.
   - The check never fails the statement or the review: no rent roll imported,
     or anything thrown, and it simply does not run.
+- **ONLY MONEY ON A VACANT SUITE IS A BILLING FLAG** (owner, 12/9/26:
+  "definitely note like differences but not sure we need to call it out as a
+  flag … since we take care of that elsewhere"; "the unexpected in vacancy is a
+  good call out"). `billingFlagReason` flags `unexpected` alone — billed on a
+  suite the roll shows vacant or does not carry ("Billed on vacant"). A tenant
+  billed SHORT or NOT AT ALL is noted in the line's drill-down (the SHORT /
+  NOT BILLED pills), never a flag; over was dropped earlier.
 - **A QUARTERLY-BILLED TENANT IS NOT CHECKED AGAINST THE ROLL'S MONTHLY
   COLUMNS** (owner, 12/2026: Wawa at 9510 read "unexpected $16,567" on April's
   Common Area — "wawa is billed quarterly since they have their own quarterly

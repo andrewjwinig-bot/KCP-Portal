@@ -198,11 +198,14 @@ export function runRentCheck(ctx: RentCheckContext, opts: {
 // Billed MORE than the rent roll is not an error on its own (owner, 12/2026:
 // "some tenants overpay … we keep track of the credits") — only a suite billed
 // short, not at all, or one the roll does not carry.
-const MISMATCH: ReadonlySet<RentCheckStatus> = new Set<RentCheckStatus>(["not-billed", "short", "unexpected"]);
+// A tenant billed SHORT or not at all is NOTED in the line's drill-down, not
+// flagged (owner, 12/9/26: "definitely note like differences but not sure we
+// need to call it out as a flag … since we take care of that elsewhere" —
+// Receivables and Open Credits). Only money posted to a suite the roll shows
+// VACANT or does not carry is a flag ("the unexpected in vacancy is a good
+// call out").
+const MISMATCH: ReadonlySet<RentCheckStatus> = new Set<RentCheckStatus>(["unexpected"]);
 
-const STATUS_WORD: Partial<Record<RentCheckStatus, string>> = {
-  "not-billed": "not billed", short: "short", over: "over", unexpected: "unexpected",
-};
 
 const dollars = (v: number) => `$${Math.round(Math.abs(v)).toLocaleString("en-US")}`;
 
@@ -244,11 +247,11 @@ export function billingFlagReason(
   if (total < floor) return null;
   const worst = [...off].sort((a, b) => Math.abs(b.variance) - Math.abs(a.variance));
   const named = worst.slice(0, maxNamed)
-    .map((r) => `${r.tenant || r.unitRef} (${STATUS_WORD[r.status] ?? r.status} ${dollars(r.variance)})`);
+    .map((r) => `${r.tenant ? `${r.tenant} · ${r.unitRef}` : `${r.unitRef} (vacant)`} ${dollars(r.variance)}`);
   const rest = worst.length - named.length;
   const who = named.join(", ") + (rest > 0 ? `, and ${rest} more` : "");
   const column = BASIS_LABEL[basis].replace(/^Rent roll(\s·\s)?/, "") || "base rent";
-  return `${off.length} suite${off.length === 1 ? "" : "s"} do${off.length === 1 ? "es" : ""} not tie to the rent roll's ${column} column: ${who}`;
+  return `Billed on ${off.length === 1 ? "a suite" : `${off.length} suites`} the rent roll shows vacant or doesn't carry (${column}): ${who}`;
 }
 
 export { basisForLine };

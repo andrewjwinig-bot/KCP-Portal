@@ -71,7 +71,7 @@ export type FlagItem = {
 export const KIND_LABEL: Record<FlagKind, string> = {
   "not-posted": "Not posted",
   "missing-debt": "Debt not posted",
-  billing: "Billed wrong",
+  billing: "Billed on vacant",
   "gl-tie": "GL doesn't tie",
   verdict: "Coding error",
   trend: "Looks off",
@@ -214,7 +214,7 @@ export function flagItems(r: ReviewResult): FlagItem[] {
           out.push({
             ...common, id: `${p.key}|billing|${l.lineKey}|${mo.period}`, tier: "fix", kind: "billing", amount,
             why: mo.billing,
-            todo: "Open the line's GL detail and compare each named tenant's charge with the rent roll. Correct the recurring charge in Skyline and post the difference.",
+            todo: "Find what posted to the vacant suite in the line's GL detail — a charge on the wrong suite, a former tenant's, or one to reverse.",
           });
         } else if (mo.verdict === "fix") {
           out.push({
