@@ -26,6 +26,9 @@ describe("placing a bill by its file name", () => {
 describe("reading the amounts", () => {
   it("money, OCR-tolerant", () => {
     expect(moneyIn("FACE 12,345.67 DISC 12.098,76 $ 1,234.50")).toEqual([12345.67, 12098.76, 1234.5]);
+    // Plain amounts with no thousands separator, as the Bensalem bills print them;
+    // the millage (188.9474) is not money.
+    expect(moneyIn("MILLAGE 188.9474 ASSESSMENT 178730 33095.16 33770.57 37147.63")).toEqual([33095.16, 33770.57, 37147.63]);
   });
   it("the discount / face / penalty that agree ARE the bill, whatever else is on the page", () => {
     // Assessed 168,000.00, mills 181.3315 (as money-ish), last year's 31,000.00.
@@ -34,6 +37,8 @@ describe("reading the amounts", () => {
     expect(r).toMatchObject({ face: 30467.15, discount: 29857.81, penalty: 33513.87, read: "bill" });
   });
   it("Philadelphia: 1% discount and face", () => {
+    const sch = pickBillAmounts("2026 SCHOOL REAL ESTATE TAXES ASSESSMENT 178730 MILLAGE 188.9474 DISCOUNT 08/31/26 33095.16 FACE 10/31/26 33770.57 PENALTY 37147.63 INSTALLMENT 11256.85 11256.86 12382.54", { discountPct: 2 });
+    expect(sch).toMatchObject({ face: 33770.57, discount: 33095.16, penalty: 37147.63, read: "bill" });
     const r = pickBillAmounts("PAY BY FEB 28 187,342.61 PAY BY MAR 31 189,235.00", { discountPct: 1 });
     expect(r).toMatchObject({ face: 189235, discount: 187342.61, read: "bill" });
   });
