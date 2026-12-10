@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { reviewFlaggedLines } from "@/lib/financials/operating-statements/review";
+import { sweepStep } from "@/lib/financials/operating-statements/reviewRun";
 import { buildReviewChecklistXlsx } from "@/lib/financials/operating-statements/reviewWorkbook";
 import { sendMail, isMailConfigured, VERIFIED_FROM } from "@/lib/mail";
 import { canReadChecklist } from "@/lib/financials/operating-statements/reviewAuth";
@@ -37,7 +37,11 @@ export async function POST(req: Request) {
   const year = Number(body.year) || new Date().getFullYear();
 
   try {
-    const data = await reviewFlaggedLines(year);
+    // One STEP at most (`sweepStep`): a sweep still building answers
+    // `partial` and the caller asks again, so the email never times out.
+    const step = await sweepStep(year);
+    if (!step.result) return NextResponse.json({ sent: false, partial: true, done: step.done, total: step.total });
+    const data = step.result;
     const totals = data.totals;
     const items = totals.flaggedMonthCount + totals.issueCount;
 

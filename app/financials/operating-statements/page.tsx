@@ -664,10 +664,14 @@ export default function OperatingStatementsPage() {
                       // `keepalive` so a tab closed in the seconds after the
                       // request goes out does not cancel it in flight.
                       try {
-                        await fetch("/api/financials/operating-statements/review/email", {
-                          method: "POST", headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ year: y }), keepalive: true,
-                        });
+                        // One step of the sweep per call; ask again while it builds.
+                        for (let i = 0; i < 12; i++) {
+                          const j = await fetch("/api/financials/operating-statements/review/email", {
+                            method: "POST", headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ year: y }), keepalive: true,
+                          }).then((r) => r.json()).catch(() => ({}));
+                          if (!j?.partial) break;
+                        }
                       } catch { /* a checklist that didn't send is not a failed import */ }
                     }
                     return outcome;

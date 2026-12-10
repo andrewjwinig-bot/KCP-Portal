@@ -1191,6 +1191,34 @@ rules and the newest GL (`getReviewSweep`, `REVIEW_RULES_VERSION`). A check
 that throws reads "Couldn't run" — never ok. A new check is one
 `run(...)` in `load.ts`. Never an email.
 
+**EVERY SCHEDULED JOB IS WATCHED** (owner, 12/2026: "behind the scenes make
+sure it's all working properly"; `lib/jobs/`). Each cron route's GET is
+wrapped in `recordedJob(path, handler)` (`runStore.ts`): the START is saved
+first (`job-runs/<id>`), then the finish, status, error and duration — so a
+run cut off at its time limit shows as a start with no finish. `JOBS`
+(`schedule.ts`) mirrors vercel.json — `jobs.test.ts` fails when a cron is
+added there without being listed AND wrapped. `judgeJob` (`watch.ts`, pure):
+missed (not run since it was last due, 20 minutes' grace), cut off, failed,
+or SLOW (over 80% of its limit — the next busy day cuts it off); jobs due
+before `RECORDED_FROM` read pending. Data Health's **Scheduled jobs ran**.
+
+**SAME NUMBER, EVERY PAGE** (`consistency.ts`, pure, pinned by its test):
+Data Health compares two INDEPENDENT computations of one figure —
+**Statement = Reprojections** (YTD revenue, op ex and NOI, every monthly
+statement), **Occupancy agrees across pages** (the rent-roll parser's totals,
+which the Portfolio Occupancy card reads, vs the units by `occupancyOf`, which
+the Monthly Review and the rent roll read; and the Review's business-park /
+shopping-centre % vs the card's) and **CAM estimates tie to the budget** (each
+unlocked property's kept estimate review, `propertyIssues`). A difference is a
+bug in one of them, never data entry.
+
+**NO REQUEST RUNS THE WHOLE FLAGS SWEEP** (`sweepStep`,
+`reviewRun.ts`): the review page, the checklist download and the checklist
+email each take the kept sweep when current, else ONE step of the run; the
+page and the import keep asking while `partial`, and the download shows a page
+that reloads itself until the file is ready. Vercel's logs showed only the
+review route timing out (four times, week of 12/3/26).
+
 # Security rules from the 11/2026 audit — keep them
 
 - **`/api/blob` serves UPLOADED FILES only** (`lib/blobAccess.ts`): a full
