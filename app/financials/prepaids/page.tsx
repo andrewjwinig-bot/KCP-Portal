@@ -54,7 +54,7 @@ export default function PrepaidsPage() {
   const [busy, setBusy] = useState("");
   const [edit, setEdit] = useState<{ key: string; name: string; bill: Draft } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [pull, setPull] = useState<{ tone: "info" | "success" | "warning" | "danger"; title: string; detail?: string } | null>(null);
+  const [pull, setPull] = useState<{ tone: "info" | "success" | "warning" | "danger"; title: string; detail?: string; pick?: boolean } | null>(null);
 
   // Each property's view is kept on the server and rebuilt on its GL import;
   // a read builds only what is missing (or stale, after Refresh) in steps,
@@ -106,14 +106,19 @@ export default function PrepaidsPage() {
   // PULL BILLS: the year's tax bills scanned into the share drive, read in the
   // browser (the PDF's own text, else OCR) and sent up for the server to place
   // by parcel and match to the GL. Files already read are skipped.
-  const pullBills = async () => {
+  // `pick`: choose the folder again — the one remembered is another part of
+  // the share drive (picked for another import), with no Real Estate Tax in it.
+  const pullBills = async (pick = false) => {
     setBusy("pull"); setPull(null); setError("");
     try {
-      const root = (await connectedFolder(SHARE_ID)) ?? (await connectFolder(SHARE_ID));
+      const root = pick ? await connectFolder(SHARE_ID) : ((await connectedFolder(SHARE_ID)) ?? (await connectFolder(SHARE_ID)));
       if (!root) { setBusy(""); return; }
       const segs = ["Data", "Shared", "Real Estate Tax", String(year)];
       const dir = await resolvePath(root, segs);
-      if (!dir) throw new Error(`Couldn't find Data\\Shared\\Real Estate Tax\\${year} under the connected folder.`);
+      if (!dir) {
+        setPull({ tone: "warning", title: `The connected folder is "${root.name}"`, detail: `Real Estate Tax\\${year} isn't inside it. Choose KCP - Documents (or the Real Estate Tax folder) instead.`, pick: true });
+        return;
+      }
       const index = parcelIndex();
       const all = (await filesUnder(dir, 6)).filter((f) => /\.pdf$/i.test(f.path) && !SKIP_PATH.test(f.path) && parcelOf(f.path.split("/").pop() ?? "", index));
       const known = new Set<string>(((await fetch(`/api/financials/prepaids?bills=1&year=${year}`).then((r) => r.json()).catch(() => ({}))) as { read?: string[] }).read ?? []);
@@ -166,7 +171,7 @@ export default function PrepaidsPage() {
           {[now + 1, now, now - 1].map((y) => <option key={y} value={y}>{y}</option>)}
         </HeaderSelect>}
         actions={<>
-          {folderAccessSupported() && <button type="button" className="btn import" disabled={!!busy || !data} onClick={pullBills}>
+          {folderAccessSupported() && <button type="button" className="btn import" disabled={!!busy || !data} onClick={() => pullBills()}>
             <FolderDown size={16} strokeWidth={1.75} aria-hidden /> {busy === "pull" ? "Reading Bills…" : "Pull Bills"}</button>}
           <button type="button" className="btn icon-tip" data-tip="Re-read every GL" aria-label="Refresh" disabled={!!staleBefore || !data}
             onClick={() => setStaleBefore(new Date().toISOString())}><RefreshCw size={16} strokeWidth={1.75} /></button>
@@ -178,7 +183,8 @@ export default function PrepaidsPage() {
         meta={data ? <MetaLine label="Read from the GL" at={data.computedAt}>{data.remaining ? ` · reading ${data.remaining} more propert${data.remaining === 1 ? "y" : "ies"}…` : ""}</MetaLine> : null}
       />
       {error && <StatusBanner tone="danger" title="Something went wrong">{error}</StatusBanner>}
-      {pull && <StatusBanner tone={pull.tone} title={pull.title} compact>{pull.detail}</StatusBanner>}
+      {pull && <StatusBanner tone={pull.tone} title={pull.title} compact
+        actions={pull.pick ? <button type="button" className="btn sm" onClick={() => pullBills(true)}><FolderDown size={16} strokeWidth={1.75} aria-hidden /> Choose Folder</button> : undefined}>{pull.detail}</StatusBanner>}
       {!data && !error && <LoadingState status="Reading every property's prepaids…" />}
       {t && tally && (
         <div className="pills">
