@@ -262,6 +262,12 @@ would also fire the Allocated Expenses send to AvidXchange. No Debt Tracker
 (its PUT is open to anyone with the page), bank recs, investors, payroll or
 invoicers. To give him real work: widen his profile and take him out of
 `READ_ONLY_USERS`. Pinned by `authz.test.ts`.
+**HE SEES THE FILING TRACKER** (owner, 12/2026: "he needs to be able to"):
+the `tracker` nav key and `/tracker/taxes` exactly — not `/tracker`, the Task
+Tracker he does not have — so the Sidebar shows the Filing Tracker to him at
+all times (it is otherwise a sub-page shown only inside the Task Tracker). Its
+ticks are kept in the browser and the K-1 "sent" read is open to any login, so
+he needs no write.
 **HE SUBMITS CHECK REQUESTS, AND MARIE IS EMAILED EACH ONE** (owner,
 12/2026). `/check-requests` is on his profile, and `READ_ONLY_EXTRA_WRITES`
 lets him POST `/api/check-requests` EXACTLY — submit (straight to

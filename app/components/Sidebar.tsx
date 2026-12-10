@@ -1112,6 +1112,9 @@ export default function Sidebar({ open, onToggle }: { open: boolean; onToggle: (
 
     // Existing context-based visibility (e.g. show child item only on parent route)
     if (item.showFor === null) return true;
+    // A sub-page whose parent this person cannot open is shown always — Randy
+    // has the Filing Tracker but no Task Tracker (owner, 12/2026).
+    if (item.label === "Filing Tracker" && !user.navKeys.has("all") && !user.navKeys.has("task-tracker")) return true;
     if (item.showFor === "/") return pathname === "/" || pathname.startsWith("/history");
     return pathname === item.showFor || pathname.startsWith(item.showFor + "/");
   }

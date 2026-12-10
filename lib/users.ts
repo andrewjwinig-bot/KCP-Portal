@@ -316,12 +316,15 @@ export const USERS: Record<UserId, UserDef> = {
   randy: {
     id: "randy",
     label: "RANDY",
-    navKeys: new Set([...universalNav, "onboarding", "financials-statements", "financials-budgets", "bank-balances", "tenant-statements", "check-requests", "mgmt-fee-interest"]),
+    navKeys: new Set([...universalNav, "onboarding", "financials-statements", "financials-budgets", "bank-balances", "tenant-statements", "check-requests", "mgmt-fee-interest", "tracker"]),
+    // "tracker" + "/tracker/taxes": the Filing Tracker (owner, 12/2026: "he
+    // needs to be able to") — NOT /tracker, which is the Task Tracker. Its
+    // ticks are kept in the browser, so nothing there writes to the server.
     // /onboarding: his orientation (modules built from the New Accountant
     // Handbook, the 90-day checklist, the handbook itself).
     // CHECK_REQUESTS_PAGE: he SUBMITS check requests (owner, 12/2026) — his
     // one write (READ_ONLY_EXTRA_WRITES), each copied to Marie.
-    allowedPathPrefixes: ["/dashboard", "/onboarding", "/properties", "/rentroll", "/units", "/financials", "/tenant-statements", "/reports", CHECK_REQUESTS_PAGE],
+    allowedPathPrefixes: ["/dashboard", "/onboarding", "/properties", "/rentroll", "/units", "/financials", "/tenant-statements", "/reports", CHECK_REQUESTS_PAGE, "/tracker/taxes"],
     defaultRentRollCategory: "All",
     defaultPropertyType: "all",
     dashboardScope: "groups",
