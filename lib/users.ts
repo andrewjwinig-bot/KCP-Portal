@@ -146,7 +146,6 @@ export const USERS: Record<UserId, UserDef> = {
       "uo-tax",
       "invoice-history",
       "backups",
-      "data-health",
       "check-requests",
     ]),
     allowedPathPrefixes: [

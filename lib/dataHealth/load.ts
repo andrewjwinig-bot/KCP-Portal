@@ -14,6 +14,7 @@ import { allAgingSnapshots } from "@/lib/statements/agingStore";
 import { quarterlyObligations } from "@/lib/cam/retail/quarterlySend";
 import { listBankTransfers } from "@/lib/bankTransfers/storage";
 import { openAdvances } from "@/lib/bankTransfers/advances";
+import { getReviewSweep, REVIEW_RULES_VERSION } from "@/lib/financials/operating-statements/flagStore";
 
 const money = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
@@ -141,7 +142,22 @@ export async function loadDataHealth(now = new Date()): Promise<{ checks: Health
       };
     }),
 
-    // 9. Advances that should have come back.
+    // 9. The kept Flags to Investigate sweep is on the current rules and the
+    //    newest GL — the downloads, Randy's card and the checklist read it.
+    run("flags-fresh", "Flags list on current data", "/financials/operating-statements/review", async () => {
+      const kept = (await getReviewSweep(year, { anyRules: true, allowStale: true })) as (Awaited<ReturnType<typeof getReviewSweep>> & { rulesVersion?: number }) | null;
+      if (!kept) return { status: "warn" as HealthStatus, summary: `No ${year} review kept yet`, todo: "Open Flags to Investigate to run one", items: [] };
+      const oldRules = kept.rulesVersion !== REVIEW_RULES_VERSION;
+      const off = oldRules || kept.stale;
+      return {
+        status: (off ? "warn" : "ok") as HealthStatus,
+        summary: oldRules ? "Kept review predates the current flag rules" : kept.stale ? "Kept review predates the newest GL import" : "Kept review is on the current rules and the newest GL",
+        todo: off ? "Open Flags to Investigate — it re-runs the review" : undefined,
+        items: [],
+      };
+    }),
+
+    // 10. Advances that should have come back.
     run("advances", "Advances repaid", "/bank-transfers", async () => {
       const open = openAdvances((await listBankTransfers()).transfers, todayET(now)).filter((a) => a.overdue);
       return {
