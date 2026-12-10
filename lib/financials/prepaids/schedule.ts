@@ -37,6 +37,8 @@ export type PrepaidBill = {
   prepaidAccount: string;
   /** The GL payment this bill records, when it came from the ledger. */
   paymentId?: string | null;
+  /** The tax bill (Pull Bills) it paid — its name and months come from it. */
+  invoiceId?: string | null;
   /** Last month already sent to Skyline as part of an import (YYYY-MM). */
   exportedThrough?: string | null;
   note?: string;

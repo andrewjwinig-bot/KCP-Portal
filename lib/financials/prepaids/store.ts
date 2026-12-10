@@ -3,6 +3,7 @@
 import "server-only";
 import { getJSON, storeJSON } from "@/lib/storage";
 import type { PrepaidBill, PrepaidKind } from "./schedule";
+import { applyInvoicesToBills, type TaxInvoice } from "./billFiles";
 
 const PREFIX = "prepaid-bills";
 
@@ -14,7 +15,16 @@ export type PrepaidDoc = {
   /** GL payment ids that are not bills (a reclass, a refund) — never asked again. */
   dismissed: string[];
   trueUps: TrueUpRecord[];
+  /** The tax bills read from the share drive (Pull Bills), by file. */
+  invoices?: TaxInvoice[];
 };
+
+/** Let each tax bill name and date the payment that paid it (an automatic
+ *  bill takes the bill's name and months; one payment for two bills splits). */
+export function withInvoices(d: PrepaidDoc): PrepaidDoc {
+  if (!d.invoices?.length) return d;
+  return { ...d, bills: applyInvoicesToBills(d.bills, d.invoices).bills };
+}
 
 export const emptyPrepaidDoc = (key: string): PrepaidDoc => ({ key, bills: [], dismissed: [], trueUps: [] });
 
