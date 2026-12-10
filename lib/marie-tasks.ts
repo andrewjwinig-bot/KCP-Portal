@@ -252,6 +252,7 @@ export const DREW_TASKS: MarieTask[] = [
   { id: "drew-jan-1099due",   title: "1099 Due (Jan)",                       frequency: "annual", owner: "drew" },
   { id: "drew-jan-alloc",     title: "Reconcile Allocated Expenses (Jan)",   frequency: "annual", owner: "drew", instructions: "9301, 9302, 9303 expenses in 2000 account." },
   { id: "drew-feb-wp",        title: "Start Workpapers (Feb)",                frequency: "annual", owner: "drew", instructions: "Once January is closed." },
+  { id: "drew-feb-phl-ret",   title: "Pay Philadelphia RE Taxes — 1% Discount (Feb)", frequency: "annual", owner: "drew", instructions: "Pay by the last day of February: 1100, 1500, 5600, 7200, 7300, 8200, 9200 directly; ask Liberty to pay 4500 and 7010 from escrow by then." },
   { id: "drew-mar-wak",       title: "Wakefern CAM Rec Due (Mar)",            frequency: "annual", owner: "drew" },
   { id: "drew-mar-ret",       title: "Single-Tenant RET Bills (Mar)",         frequency: "annual", owner: "drew", instructions: "Add RET bills to charges. Include copy of actual RET bill." },
   { id: "drew-apr-cam",       title: "CAM Recs Due (Apr)",                    frequency: "annual", owner: "drew" },

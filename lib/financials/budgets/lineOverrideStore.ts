@@ -17,7 +17,18 @@ const sep = (amount: number) => { const m: (number | null)[] = new Array(12).fil
  *  business 9/15/2026 at $3,757.00 (receipt 188060) — the 2027 renewal in
  *  September at +3%, on the Insurance line's Other bucket — with the EXCESS
  *  flood policy DNF002326 ($2,771.78, 9/9/2026), also +3% in September. */
+const OUTSIDE_CONSULTANTS = { months: new Array(12).fill(10000), by: "Catch-all · $10,000/mo kept (owner, 12/2026) — most outside consultants post to 2000" };
+
 export const SEEDED_LINE_OVERRIDES: Record<string, LineOverrides> = {
+  // 2010 Outside Consultants: $10,000 a month as a catch-all (owner, 12/2026:
+  // "lets leave in the budget 10k/mo though just as like a catch all"), though
+  // Randy notes most of it is charged to 2000. Seeded under both the line's
+  // key and its whole-line override, so it holds whether or not the line
+  // splits into GL sub-lines (8030 / 8320); ↺ hands it back to the T-12.
+  "2027-2010": {
+    "Expenses::Outside Consultants": OUTSIDE_CONSULTANTS,
+    "Expenses::Outside Consultants#@line": OUTSIDE_CONSULTANTS,
+  },
   "2027-9000": {
     // Parking lot (owner: "somewhere between 1100 and 9510 sized … closer to
     // 1100"): 1100 budgets $3,600 sweeping / $5,000 maintenance, 9510 $16,583 /

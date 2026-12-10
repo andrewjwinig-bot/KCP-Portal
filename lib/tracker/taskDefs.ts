@@ -680,6 +680,31 @@ export const TASK_DEFS: TaskDef[] = [
     months: [2],
     notes: "Once January is closed",
   },
+  {
+    // Philadelphia takes 1% off a real estate tax bill paid by the last day of
+    // February (owner, 12/2026: "if the early-pay discount is real then lets
+    // apply it" — the 2026 bills were paid in March, in full). The budget
+    // already assumes it (assessedTaxes.ts, discountPct 1, budgeted in Feb).
+    id: "feb-phl-ret",
+    label: "Pay Philadelphia RE Taxes (1% Discount)",
+    category: "seasonal",
+    dueDay: 20,
+    months: [2],
+    notes: "Paid by the last day of February takes 1% off",
+    instructions: {
+      intro: "Philadelphia's real estate tax is due March 31, but a bill paid by the last day of February takes 1% off. The budget assumes the discount.",
+      steps: [
+        { title: "Pay the bills we pay directly", items: [
+          "1100, 1500, 5600, 7200, 7300, 8200 (Four Seasons — McDonald's pays its own) and 9200",
+          "Pay by the last day of February — the bill shows the discounted amount",
+        ] },
+        { title: "Ask Liberty Bank to pay the escrowed ones early", items: [
+          "4500 Gray's Ferry (three parcels) and 7010 Parkwood are paid by Liberty from the loan escrow",
+          "Ask them to pay by the last day of February so the 1% is taken",
+        ] },
+      ],
+    },
+  },
 
   // March
   {
