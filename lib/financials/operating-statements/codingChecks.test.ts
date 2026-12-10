@@ -96,6 +96,13 @@ describe("codingChecks — should this be capitalized?", () => {
     const res = codingChecks({ period: 5, lines, cy, py: null });
     expect(res.map((f) => f.month)).toEqual([4]);
   });
+  it("an invoice already reclassed to capital — split in two — is not asked about", () => {
+    const cy = { [REPAIRS]: [
+      tx(1, "HDL Servicing LLC", 121_000, "Parking lot work", "HDL1"),
+      tx(3, "", -60_500, "Reclass to 1430", "JE1"), tx(3, "", -60_500, "Reclass to 1440", "JE2"),
+    ] };
+    expect(codingChecks({ period: 10, lines, cy, py: null }).filter((f) => f.kind === "capitalize")).toHaveLength(0);
+  });
   it("a contract that bills that much every month is not a project", () => {
     const cy = { [REPAIRS]: [1, 2, 3, 4].map((m) => tx(m, "Big Janitorial", 12_000, "Monthly service", `J${m}`)) };
     expect(codingChecks({ period: 4, lines, cy, py: null })).toHaveLength(0);
