@@ -102,6 +102,10 @@ describe("Randy — the staff accountant, read-only", () => {
     expect(authorizeRequest("randy", "/api/check-requests/accounts", "GET")).toBe(true);
     expect(authorizeRequest("randy", "/api/check-requests", "POST")).toBe(true);
     expect(authorizeRequest("randy", "/api/check-requests", "DELETE")).toBe(false);
+    // Prepaids is his to work (owner, 12/2026).
+    expect(authorizeRequest("randy", "/financials/prepaids")).toBe(true);
+    expect(authorizeRequest("randy", "/api/financials/prepaids", "POST")).toBe(true);
+    expect(authorizeRequest("randy", "/api/financials/operating-statements", "POST")).toBe(false);
     for (const p of ["/api/check-requests/import", "/api/check-requests/duplicates", "/api/check-requests/vendors"]) {
       expect(authorizeRequest("randy", p, "POST")).toBe(false);
     }

@@ -461,6 +461,18 @@ export const TASK_DEFS: TaskDef[] = [
     notes: "File and pay each property's UO1 (and UO3 for delinquents) on the City's site — the figures are on the U&O page. Due the 25th.",
   },
   {
+    // Randy's monthly prepaids (owner, 12/2026): every RE tax / insurance bill
+    // spread over the months it covers; bills paid into 1910 / 1920 record
+    // themselves on the GL import, he checks them and imports the schedule.
+    id: "m-prepaids",
+    label: "Prepaids",
+    category: "routine",
+    dueDay: 22,
+    owner: "randy",
+    link: "/financials/prepaids",
+    notes: "Check the bills recorded from the GL, then download the Skyline Import (the schedule's months + any true-up) and post it in Skyline.",
+  },
+  {
     id: "m-tenant",
     label: "Tenant Group Setup",
     category: "routine",

@@ -29,6 +29,18 @@ describe("prepaid insurance / RET", () => {
     expect(f.text).toContain("1/12 of the $6,000 paid in");
   });
 
+  it("with bills recorded on Prepaids, the schedule sets the month — and a month it leaves empty is not missing", () => {
+    const ledger = { monthly: { "1910-0000": m({ 3: 6000 }) }, beginning: { "1910-0000": 0 } };
+    const ins = line("Insurance", ["6510-8502"]);
+    const f = applyPrepaidCheck(stmt([ins]), ledger, 5, { ins: m({ 5: 430 }) })["Reimbursable Expenses::Insurance"];
+    expect(f.kind).toBe("not-amortized");
+    expect(ins.expectedMissing?.expected).toBe(430);
+    expect(f.text).toContain("schedule on Prepaids");
+    const ins2 = line("Insurance", ["6510-8502"]);
+    expect(applyPrepaidCheck(stmt([ins2]), ledger, 5, { ins: m({}) })["Reimbursable Expenses::Insurance"]).toBeUndefined();
+    expect(ins2.expectedMissing).toBeNull();
+  });
+
   it("the regular amortization credit sets the expected month", () => {
     const facts = prepaidFacts({ monthly: { "1920-0000": m({ 1: -1400, 2: -1400, 3: 16800, 4: -1400 }) } }, "ret", 5)!;
     expect(facts.expected).toBe(1400);
