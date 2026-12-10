@@ -47,12 +47,15 @@ export type TaxInvoice = {
   /** The reader that read it (`BILL_READER_VERSION`) — a bill read by an
    *  older one is read again on the next Pull Bills. */
   v?: number;
+  /** When the bill was saved to the share drive (YYYY-MM-DD) — about when
+   *  it was received (owner). Dates a bill the lender paid from escrow. */
+  receivedOn?: string | null;
 };
 
 /** Bump when reading a bill changes, so bills already read are read again
  *  (2: "SCL" in a file name is a SCHOOL bill, a parcel written with an extra
  *  zero is placed by the property code the file name starts with). */
-export const BILL_READER_VERSION = 2;
+export const BILL_READER_VERSION = 3;
 
 const digits = (s: string) => s.replace(/\D/g, "");
 
@@ -169,7 +172,7 @@ export function expectedBill(code: string, body: TaxBody, year: number): { label
 /** One file → a bill per property on its parcel (null: not a tax bill we
  *  can place). `text` is the PDF's text (its own layer, else OCR). */
 export function readBillFile(
-  file: { path: string; text: string }, taxYear: number, by: string, at = new Date().toISOString(), index = parcelIndex(),
+  file: { path: string; text: string; saved?: string | null }, taxYear: number, by: string, at = new Date().toISOString(), index = parcelIndex(),
 ): TaxInvoice[] | null {
   const name = file.path.split(/[\\/]/).pop() ?? file.path;
   if (!/\.pdf$/i.test(name) || SKIP_PATH.test(file.path)) return null;
@@ -202,6 +205,7 @@ export function readBillFile(
     readAt: at,
     readBy: by,
     v: BILL_READER_VERSION,
+    receivedOn: /^\d{4}-\d{2}-\d{2}/.test(file.saved ?? "") ? file.saved!.slice(0, 10) : null,
   }));
 }
 

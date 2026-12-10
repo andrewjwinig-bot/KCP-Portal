@@ -135,7 +135,7 @@ export default function PrepaidsPage() {
           scans.forEach((j, n) => { texts[j] = ocr[n] ?? ""; });
         }
         setPull({ tone: "info", title: `Reading bills · ${Math.min(todo.length, i + batch.length)} of ${todo.length}` });
-        const r = await fetch("/api/financials/prepaids", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "bills", year, files: batch.map((f, j) => ({ path: f.path, text: texts[j] })) }) });
+        const r = await fetch("/api/financials/prepaids", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "bills", year, files: batch.map((f, j) => ({ path: f.path, text: texts[j], saved: files[j].lastModified ? new Date(files[j].lastModified).toISOString() : null })) }) });
         const j = await r.json();
         if (!r.ok) throw new Error(j.error ?? `Couldn't save the bills (${r.status})`);
         read += j.read ?? 0; unread += j.unread ?? 0; unplaced.push(...(j.unplaced ?? []));
@@ -363,7 +363,7 @@ function Detail({ p, year, onAdd, onEdit, onDelete }: {
                           : <><button type="button" className="row-quiet-action icon-tip" data-tip="Edit" aria-label="Edit" style={icon} onClick={() => onEdit(b)}><Pencil size={16} strokeWidth={1.75} /></button>
                               <button type="button" className="row-quiet-action icon-tip" data-tip="Remove" aria-label="Remove" style={icon} onClick={() => setRemoving(b.id)}><Trash2 size={16} strokeWidth={1.75} /></button></>}
                       </div>
-                      <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{b.escrow ? `${dollars(b.amount)} paid by Liberty from escrow` : `${dollars(b.amount)} paid ${shortDate(b.paidOn)}`} · {b.coverage} · {dollars(b.monthly)}/mo</div>
+                      <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{b.escrow ? `${dollars(b.amount)} paid by Liberty from escrow · received ${shortDate(b.paidOn)}` : `${dollars(b.amount)} paid ${shortDate(b.paidOn)}`} · {b.coverage} · {dollars(b.monthly)}/mo</div>
                     </td>
                     {perBill[n].map((v, i) => fig(Math.abs(v) < 0.5 ? null : v))}
                     {fig(sum(perBill[n]))}
@@ -408,7 +408,7 @@ function Detail({ p, year, onAdd, onEdit, onDelete }: {
                   const w = INVOICE_WORD[i.status](i);
                   return (
                     <div key={i.id} className="task-row" style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 2px", borderBottom: "1px solid var(--hairline)", fontSize: "var(--fs-14)" }}>
-                      <span className="muted">{i.label}{i.face != null ? ` · bill ${dollars(i.face)}` : " · amount not readable"}</span>
+                      <span className="muted">{i.label}{i.face != null ? ` · bill ${dollars(i.face)}` : " · amount not readable"}{i.receivedOn ? ` · received ${shortDate(i.receivedOn)}` : ""}</span>
                       <span style={{ color: w.color ?? "var(--muted)", fontWeight: w.color ? 600 : 400 }}>{w.text}</span>
                     </div>
                   );
