@@ -6176,14 +6176,17 @@ schedule IS the bills (`lib/financials/prepaids/`):
   hover), ONE status in words (Bill not paid · Paid at the wrong amount ·
   True-up $x · No bill on file · On schedule), worst first; a click opens the
   bills, the tax bills not yet settled and the tie-out line. **The opened
-  detail is ONE compact table per kind** (owner: "clean this up and simplify
-  it to tighten"): a bill per line — name · paid · covers · monthly · amount,
-  Edit / Remove only on hover (`row-quiet-action`); a bill recorded from the
-  GL is NAMED by what it is (`billTitle`: "School taxes", "County + township
-  taxes", "Insurance 25–26" — its raw GL text on hover), a repeated vendor
-  reads once; bills not yet paid and expected ones muted under it; the
-  tie-out is the table's foot ("Through Nov 2026 · GL $x vs schedule $y" —
-  Ties / True-up $x).
+  detail is the SCHEDULE SPELLED OUT, month by month** (owner: "spell it out
+  more clearly what the pieces are and the subtotals and the breakdown of each
+  bills amortization"): per kind, a row per bill (`billTitle` — "School taxes",
+  "County + township taxes", "Insurance 25–26", its raw GL text on hover;
+  under it "$x paid 7/21/25 · Jul 25 – Jun 26 · $y/mo") with what it puts
+  into each month of the year and its year total (`amortizationOf`), then
+  **Schedule** (the bills added up), **GL booked** (posted months) and
+  **Difference** (a tick where it ties, amber where not; the year's
+  differences ARE the true-up), a sentence under it saying so, and the bills
+  not yet on the schedule (unpaid / expected / escrow) below. Edit / Remove
+  show on hover.
 - **Randy works it** (`prepaids` nav key, `READ_ONLY_EXTRA_WRITES` exactly
   `/api/financials/prepaids`), his monthly task `m-prepaids` (the 22nd) and an
   Action Item (true-ups due) off the kept summary
