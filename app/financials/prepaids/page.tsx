@@ -9,7 +9,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronRight, FolderDown, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleCheck, FolderDown, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { HoverCard } from "@/app/components/HoverCard";
 import { PageHeader } from "@/app/components/PageHeader";
 import { HeaderSelect } from "@/app/components/HeaderSelect";
@@ -24,7 +24,7 @@ import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import type { PrepaidProperty, PrepaidView, ScheduledBill, KindView, InvoiceView } from "@/lib/financials/prepaids/load";
 import { connectedFolder, connectFolder, filesUnder, folderAccessSupported, resolvePath, SHARE_ID } from "@/app/components/shareFolder";
 import { parcelIndex, parcelOf, SKIP_PATH } from "@/lib/financials/prepaids/billFiles";
-import type { PrepaidKind } from "@/lib/financials/prepaids/schedule";
+import { amortizationOf, type PrepaidKind } from "@/lib/financials/prepaids/schedule";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const KIND_NAME: Record<PrepaidKind, string> = { ret: "Real Estate Taxes", ins: "Insurance" };
@@ -299,76 +299,126 @@ function billTitle(b: ScheduledBill): string {
   return [...new Set(parts)].join(" · ") || KIND_NAME[b.kind];
 }
 
-/** A property opened: per kind, ONE compact table — each bill on one line
- *  (what, paid, months, a month, amount), the bills not yet paid muted under
- *  it, and where the GL stands as its foot. Edit / remove show on hover. */
+/** A property opened: per kind, the SCHEDULE spelled out month by month
+ *  (owner: "spell it out more clearly what the pieces are and the subtotals and
+ *  the breakdown of each bills amortization that go into the monthly
+ *  prepaids"). A row per bill — what it puts into each month of the year (its
+ *  amount ÷ the months it covers) — then the Schedule (the bills added up: what
+ *  should be expensed each month), what the GL Booked, and the Difference.
+ *  The year's differences add up to the true-up. */
 function Detail({ p, year, onAdd, onEdit, onDelete }: {
   p: PrepaidProperty; year: number; onAdd: () => void; onEdit: (b: Draft) => void; onDelete: (b: ScheduledBill) => void;
 }) {
   const [removing, setRemoving] = useState<string | null>(null);
   const invoices = p.invoices ?? [];
   const kinds = (["ret", "ins"] as PrepaidKind[]).filter((k) => p.kinds[k] || p.bills.some((b) => b.kind === k) || p.expected.some((e) => e.kind === k) || (k === "ret" && invoices.length));
-  const muted: React.CSSProperties = { ...tdL, color: "var(--muted)" };
-  const icon: React.CSSProperties = { padding: "0 4px", textTransform: "none" };
+  const cell: React.CSSProperties = { ...td, padding: "8px 6px", fontSize: "var(--fs-13)" };
+  const head: React.CSSProperties = { ...th, padding: "8px 6px" };
+  const icon: React.CSSProperties = { padding: "0 3px", textTransform: "none" };
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
   return (
-    <div style={{ display: "grid", gap: 18, paddingTop: 6 }}>
+    <div style={{ display: "grid", gap: 22, paddingTop: 6 }}>
+      <div className="muted" style={{ fontSize: "var(--fs-14)" }}>
+        Each bill is spread evenly over the months it covers. <b>Schedule</b> adds the bills up — what should be expensed each month. <b>GL booked</b> is what the books actually expensed. A <b>difference</b> is a month booked off schedule; the year&apos;s differences add up to the true-up.
+      </div>
       {kinds.map((kind) => {
         const k = p.kinds[kind];
         const bills = p.bills.filter((b) => b.kind === kind);
         const invs = (kind === "ret" ? invoices : []).filter((i) => i.status !== "paid");
         const expected = p.expected.filter((e) => e.kind === kind);
+        const through = k?.through ?? 0;
+        const perBill = bills.map((b) => {
+          const m = new Array(12).fill(0);
+          for (const a of amortizationOf(b)) if (Number(a.month.slice(0, 4)) === year) m[Number(a.month.slice(5)) - 1] += a.amount;
+          return m as number[];
+        });
+        const sched = k?.scheduled ?? MONTHS.map((_, i) => sum(perBill.map((m) => m[i])));
+        const booked = MONTHS.map((_, i) => (k && i < through ? k.booked[i] ?? 0 : null));
+        const diff = MONTHS.map((_, i) => (booked[i] == null ? null : (booked[i] as number) - (sched[i] ?? 0)));
+        const toDate = (a: (number | null)[]) => sum(a.slice(0, through).map((x) => x ?? 0));
+        const fig = (n: number | null, opts: { bold?: boolean; color?: string } = {}) =>
+          <td style={{ ...cell, fontWeight: opts.bold ? 700 : undefined, color: opts.color }}>{n == null ? "" : money(n)}</td>;
         return (
-          <table key={kind} style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead><tr>
-              <th style={thL}>{KIND_NAME[kind]}</th><th style={thL}>Paid</th><th style={thL}>Covers</th>
-              <th style={th}>Monthly</th><th style={th}>Amount</th><th style={{ ...th, width: 96 }} />
-            </tr></thead>
-            <tbody>
-              {bills.map((b) => (
-                <tr key={b.id} className="task-row">
-                  <td style={{ ...tdL, fontWeight: 600 }}>
-                    {b.note || b.description !== billTitle(b)
-                      ? <HoverCard title={billTitle(b)} rows={[{ label: "In the GL", value: b.note || b.description }]}><span>{billTitle(b)}</span></HoverCard>
-                      : billTitle(b)}
-                  </td>
-                  <td style={tdL}>{shortDate(b.paidOn)}</td>
-                  <td style={tdL}>{b.coverage}</td>
-                  <td style={td}>{money(b.monthly)}</td>
-                  <td style={{ ...td, fontWeight: 600 }}>{money(b.amount)}</td>
-                  <td style={{ ...td, whiteSpace: "nowrap" }}>
-                    {removing === b.id
-                      ? <><button type="button" className="row-quiet-action" style={{ opacity: 1, color: RED }} onClick={() => { setRemoving(null); onDelete(b); }}>Remove</button>
-                          <button type="button" className="row-quiet-action" style={{ opacity: 1 }} onClick={() => setRemoving(null)}>Keep</button></>
-                      : <><button type="button" className="row-quiet-action icon-tip" data-tip="Edit" aria-label="Edit" style={icon} onClick={() => onEdit(b)}><Pencil size={16} strokeWidth={1.75} /></button>
-                          <button type="button" className="row-quiet-action icon-tip" data-tip="Remove" aria-label="Remove" style={icon} onClick={() => setRemoving(b.id)}><Trash2 size={16} strokeWidth={1.75} /></button></>}
-                  </td>
-                </tr>
-              ))}
-              {invs.map((i) => {
-                const w = INVOICE_WORD[i.status](i);
-                return (
-                  <tr key={i.id} className="task-row">
-                    <td style={muted}>{i.label}{i.read === "unread" ? " · amount not readable" : ""}</td>
-                    <td colSpan={3} style={{ ...tdL, color: w.color ?? "var(--muted)", fontWeight: w.color ? 600 : 400 }}>{w.text}</td>
-                    <td style={{ ...td, color: "var(--muted)" }}>{i.face != null ? money(i.face) : "—"}</td>
-                    <td />
+          <div key={kind} style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 980 }}>
+              <thead><tr>
+                <th style={{ ...thL, padding: "8px 6px", minWidth: 220 }}>{KIND_NAME[kind]}</th>
+                {MONTHS.map((m) => <th key={m} style={head}>{m}</th>)}
+                <th style={head}>{year}</th>
+              </tr></thead>
+              <tbody>
+                {bills.map((b, n) => (
+                  <tr key={b.id} className="task-row">
+                    <td style={{ ...tdL, padding: "8px 6px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                        <span style={{ fontWeight: 600 }}>
+                          {b.note || b.description !== billTitle(b)
+                            ? <HoverCard title={billTitle(b)} rows={[{ label: "In the GL", value: b.note || b.description }]}><span>{billTitle(b)}</span></HoverCard>
+                            : billTitle(b)}
+                        </span>
+                        {removing === b.id
+                          ? <><button type="button" className="row-quiet-action" style={{ opacity: 1, color: RED }} onClick={() => { setRemoving(null); onDelete(b); }}>Remove</button>
+                              <button type="button" className="row-quiet-action" style={{ opacity: 1 }} onClick={() => setRemoving(null)}>Keep</button></>
+                          : <><button type="button" className="row-quiet-action icon-tip" data-tip="Edit" aria-label="Edit" style={icon} onClick={() => onEdit(b)}><Pencil size={16} strokeWidth={1.75} /></button>
+                              <button type="button" className="row-quiet-action icon-tip" data-tip="Remove" aria-label="Remove" style={icon} onClick={() => setRemoving(b.id)}><Trash2 size={16} strokeWidth={1.75} /></button></>}
+                      </div>
+                      <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{dollars(b.amount)} paid {shortDate(b.paidOn)} · {b.coverage} · {dollars(b.monthly)}/mo</div>
+                    </td>
+                    {perBill[n].map((v, i) => fig(Math.abs(v) < 0.5 ? null : v))}
+                    {fig(sum(perBill[n]))}
                   </tr>
-                );
-              })}
-              {expected.map((e, n) => (
-                <tr key={`e-${n}`} className="task-row">
-                  <td style={muted}>{e.label}</td>
-                  <td colSpan={3} style={muted}>{e.escrow ? "Paid by Liberty from escrow" : `Expected in ${MONTHS[e.dueMonth - 1]}`}</td>
-                  <td style={{ ...td, color: "var(--muted)" }}>{e.escrow ? "" : `~${money(e.amount)}`}</td>
-                  <td />
+                ))}
+                {!bills.length && (
+                  <tr><td colSpan={14} style={{ ...tdL, color: "var(--muted)" }}>No bill on file — the GL amortizes {KIND_NAME[kind].toLowerCase()} with nothing to schedule it against.</td></tr>
+                )}
+                <tr>
+                  <td style={{ ...tdL, padding: "8px 6px", fontWeight: 700, borderTop: "2px solid var(--border)" }}>Schedule</td>
+                  {sched.map((v, i) => <td key={i} style={{ ...cell, fontWeight: 700, borderTop: "2px solid var(--border)" }}>{money(v)}</td>)}
+                  <td style={{ ...cell, fontWeight: 700, borderTop: "2px solid var(--border)" }}>{money(sum(sched))}</td>
                 </tr>
-              ))}
-              {!bills.length && !invs.length && !expected.length && (
-                <tr><td colSpan={6} style={muted}>No bill on file — the GL amortizes {KIND_NAME[kind].toLowerCase()} with nothing to schedule it against.</td></tr>
-              )}
-              {k?.hasBills && k.through > 0 && <TieOut k={k} year={year} />}
-            </tbody>
-          </table>
+                {k && (
+                  <tr>
+                    <td style={{ ...tdL, padding: "8px 6px" }}>GL booked</td>
+                    {booked.map((v, i) => fig(v))}
+                    {fig(toDate(booked))}
+                  </tr>
+                )}
+                {k && through > 0 && (
+                  <tr>
+                    <td style={{ ...tdL, padding: "8px 6px" }}>Difference</td>
+                    {diff.map((v, i) => (
+                      <td key={i} style={{ ...cell, color: v != null && Math.abs(v) >= 1 ? AMBER : GREEN, fontWeight: 600 }}>
+                        {v == null ? "" : Math.abs(v) < 1 ? <CircleCheck size={16} strokeWidth={1.75} /> : money(v)}
+                      </td>
+                    ))}
+                    <td style={{ ...cell, fontWeight: 700, color: Math.abs(k.trueUp) >= 100 ? AMBER : GREEN }}>
+                      {Math.abs(toDate(diff)) < 1 ? "Ties" : money(toDate(diff))}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            {k && through > 0 && <TieOut k={k} year={year} />}
+            {(invs.length > 0 || expected.length > 0) && (
+              <div style={{ marginTop: 8 }}>
+                {invs.map((i) => {
+                  const w = INVOICE_WORD[i.status](i);
+                  return (
+                    <div key={i.id} className="task-row" style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 2px", borderBottom: "1px solid var(--hairline)", fontSize: "var(--fs-14)" }}>
+                      <span className="muted">{i.label}{i.face != null ? ` · bill ${dollars(i.face)}` : " · amount not readable"}</span>
+                      <span style={{ color: w.color ?? "var(--muted)", fontWeight: w.color ? 600 : 400 }}>{w.text}</span>
+                    </div>
+                  );
+                })}
+                {expected.map((e, n) => (
+                  <div key={`e-${n}`} className="task-row" style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "8px 2px", borderBottom: "1px solid var(--hairline)", fontSize: "var(--fs-14)", color: "var(--muted)" }}>
+                    <span>{e.label} · not on the schedule yet</span>
+                    <span>{e.escrow ? "Paid by Liberty from escrow" : `Expected ~${dollars(e.amount)} in ${MONTHS[e.dueMonth - 1]}`}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         );
       })}
       <div><button type="button" className="btn sm" onClick={onAdd}><Plus size={16} strokeWidth={1.75} /> Add Bill</button></div>
@@ -376,23 +426,20 @@ function Detail({ p, year, onAdd, onEdit, onDelete }: {
   );
 }
 
-/** The table's foot: the GL against the schedule to date, and the one thing
- *  it means — ties, or the true-up the import books. */
+/** Under the grid: the year to date in one sentence, and what it means. */
 function TieOut({ k, year }: { k: KindView; year: number }) {
   const sched = k.scheduled.slice(0, k.through).reduce((s, n) => s + n, 0);
   const booked = k.booked.slice(0, k.through).reduce((s, n) => s + n, 0);
   const off = Math.abs(k.trueUp) >= 100;
-  const status = k.pendingTrueUp
-    ? <span className="muted">True-up {dollars(k.pendingTrueUp.amount)} sent {shortDate(k.pendingTrueUp.at.slice(0, 10))}</span>
-    : off ? <span style={{ color: AMBER, fontWeight: 700 }}>True-up {dollars(k.trueUp)}</span>
-      : <span style={{ color: GREEN, fontWeight: 700 }}>Ties</span>;
   return (
-    <tr>
-      <td colSpan={4} style={{ ...tdL, borderTop: "2px solid var(--border)", color: "var(--muted)" }}>
-        Through {MONTHS[k.through - 1]} {year} · GL {dollars(booked)} vs schedule {dollars(sched)}
-      </td>
-      <td colSpan={2} style={{ ...td, borderTop: "2px solid var(--border)", whiteSpace: "nowrap" }}>{status}</td>
-    </tr>
+    <div style={{ padding: "8px 6px 0", fontSize: "var(--fs-14)" }}>
+      <span className="muted">Through {MONTHS[k.through - 1]} {year}: the schedule says {dollars(sched)}, the GL booked {dollars(booked)}. </span>
+      {k.pendingTrueUp
+        ? <span className="muted">A true-up of {dollars(k.pendingTrueUp.amount)} was sent {shortDate(k.pendingTrueUp.at.slice(0, 10))} and is waiting on the next GL.</span>
+        : off
+          ? <span style={{ color: AMBER, fontWeight: 600 }}>The True-ups import books the {dollars(Math.abs(k.trueUp))} {k.trueUp > 0 ? "under-booked" : "over-booked"}.</span>
+          : <span style={{ color: GREEN, fontWeight: 600 }}>It ties.</span>}
+    </div>
   );
 }
 
