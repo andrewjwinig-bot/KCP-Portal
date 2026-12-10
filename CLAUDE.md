@@ -1128,6 +1128,25 @@ audit-logged), never committed. NEVER add a sensitive file to `data/` or
 - NEXT: push each night's snapshot to SharePoint automatically once the
   Microsoft Graph app registration exists.
 
+# The data audit — Claude reads the portal, read-only (/api/data-audit)
+
+Owner, 12/2026: "build a skill or routine audit of all the data here … a whole
+team of agents working on this". An audit agent had no way to SEE the data, so
+every wrong flag waited on the owner to find it. `GET /api/data-audit?path=
+/api/<route>?<query>` with `Authorization: Bearer <key>` reads that portal API
+AS DREW'S LOGIN, GET ONLY (`app/api/data-audit/route.ts` signs a session cookie
+and fetches the page's own API), so an agent sees exactly what the pages show
+and can change nothing. `auditPathAllowed` (`lib/dataAudit/paths.ts`, pinned by
+its test) REFUSES security / sign-in, payroll by employee (`/api/allocation`
+exactly, `/api/payroll`, the payroll budget), investors (K-1s, ownership, PA
+withholding), stored files and backups, scheduled jobs and the public token
+pages — add a path there before it can leak. ONE key, created / replaced /
+revoked by the admin on **Security → Data Audit Key** (`AuditKeyCard`,
+`/api/site/audit-key`, admin cookie via `ADMIN_PATH_PREFIXES`), shown once,
+only its SHA-256 kept (`data-audit-key/current`); a wrong key is rate-limited
+per IP across servers. The middleware's matcher lets exactly `/api/data-audit`
+through to the route's own check. Each read is logged (`[data-audit] GET …`).
+
 # Security rules from the 11/2026 audit — keep them
 
 - **`/api/blob` serves UPLOADED FILES only** (`lib/blobAccess.ts`): a full

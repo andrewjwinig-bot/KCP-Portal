@@ -9,6 +9,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Pill, TONE_GREEN, TONE_NEUTRAL } from "@/app/components/Pill";
 import { PasswordCard, PasswordResetCard } from "./PasswordCards";
+import { AuditKeyCard } from "./AuditKeyCard";
 import { USERS, type UserId } from "@/lib/users";
 
 type Status = { user: string | null; enabled: boolean; required: boolean; disabled: boolean };
@@ -175,6 +176,8 @@ export default function SecurityPage() {
       )}
 
       <PasswordResetCard />
+
+      <AuditKeyCard />
 
       <p className="muted small" style={{ margin: 0 }}>Lost your device? Ask an admin to reset your two-factor, then set it up again.</p>
     </main>
