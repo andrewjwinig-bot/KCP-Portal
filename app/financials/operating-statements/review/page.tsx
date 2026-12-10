@@ -38,7 +38,7 @@ import { useUser } from "@/app/components/UserProvider";
 import { groupByRentRoll, type RentRollGroup } from "@/lib/financials/operating-statements/propertyGroups";
 import { TabButton } from "@/app/components/TabButton";
 import { READ_ONLY_USERS, type UserId } from "@/lib/users";
-import { TIER_HELP, worthYourTime, WORTH_YOUR_TIME, type FlagItem } from "@/lib/financials/operating-statements/flagTier";
+import { KIND_LABEL, TIER_HELP, worthYourTime, WORTH_YOUR_TIME, type FlagItem, type FlagKind } from "@/lib/financials/operating-statements/flagTier";
 import { FixList, type FixMarks } from "./FixList";
 
 type ReviewMonth = {
@@ -143,6 +143,10 @@ export default function OperatingStatementsReviewPage() {
   const [emailMsg, setEmailMsg] = useState<string | null>(null);
   // The list leads with what must be FIXED, portfolio-wide.
   const [view, setView] = useState<"top" | "fix" | "look" | "property">("top");
+  // ONE KIND OF FLAG ACROSS EVERY PROPERTY (owner, 12/2026: "filter or sort by
+  // error type … sometimes the same error type is one solution across all
+  // properties"). Applies to To Fix and To Look At; the property bands stay.
+  const [kindFilter, setKindFilter] = useState<FlagKind | "all">("all");
   const [marks, setMarks] = useState<FixMarks>({});
   const [marking, setMarking] = useState<Set<string>>(new Set());
   // Randy is read-only while onboarding: he can tick an item fixed, but not
@@ -370,7 +374,15 @@ export default function OperatingStatementsReviewPage() {
     }
   }, [year]);
 
-  const allItems = data?.items ?? [];
+  const everyItem = data?.items ?? [];
+  // The types present in this view's tier, most common first, for the picker.
+  const kindCounts = useMemo(() => {
+    const tierItems = view === "fix" || view === "look" ? everyItem.filter((i) => i.tier === view) : everyItem;
+    const m = new Map<FlagKind, number>();
+    for (const i of tierItems) m.set(i.kind, (m.get(i.kind) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [everyItem, view]);
+  const allItems = kindFilter === "all" ? everyItem : everyItem.filter((i) => i.kind === kindFilter);
   const fixCount = allItems.filter((i) => i.tier === "fix").length;
   const lookCount = allItems.filter((i) => i.tier === "look").length;
   const fixedCount = allItems.filter((i) => i.tier === "fix" && marks[i.id]).length;
@@ -446,6 +458,14 @@ export default function OperatingStatementsReviewPage() {
             <TabButton active={view === "fix"} onClick={() => setView("fix")}>To Fix · {fixCount}</TabButton>
             <TabButton active={view === "look"} onClick={() => setView("look")}>To Look At · {lookCount}</TabButton>
             <TabButton active={view === "property"} onClick={() => setView("property")}>By Property</TabButton>
+            {view !== "property" && (
+              <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value as FlagKind | "all")}
+                aria-label="Type of flag" className="select-sm" style={{ marginLeft: "auto", alignSelf: "center" }}>
+                <option value="all">All types</option>
+                {kindCounts.map(([k, n]) => <option key={k} value={k}>{KIND_LABEL[k]} · {n}</option>)}
+                {kindFilter !== "all" && !kindCounts.some(([k]) => k === kindFilter) && <option value={kindFilter}>{KIND_LABEL[kindFilter]} · 0</option>}
+              </select>
+            )}
           </div>
           {view === "top" && (
             <>

@@ -3840,6 +3840,11 @@ time — and the team does not have time to open the GL over $80.
 - **AI NOTES FROM BEFORE THE 12/9/26 RULE AUDIT READ AS ABSENT** (`AI_NOTES_VALID_FROM` in `statementStore.ts`; owner: a note said "9 suites do not tie" beside a drill-down showing 3): they explained flags under rules since corrected. Auto-explain writes them again; a person's note is kept.
 - **AN AI NOTE KNOWS THE FIGURE IT EXPLAINED** (12/3/26; owner: "audit … data that might not have updated from the updated GLs"). Auto-explain stamps each note — and each "nothing to do" dismissal — with the line's month actual (`basis`). Once the line moves $1+ (a month posted in two passes, a GL re-imported whole) the note is STALE: not shown on the statement, the exports or Flags to Investigate (`dropStaleAiNotes`), and rewritten by the next auto-explain (which no longer skips it); a stale auto-dismissal is restored (`restoreStaleAutoDismissals`). A person's note or dismissal never goes stale. Notes written in the broken import's window (12/3/26 17:00–20:20 UTC, before `basis`) read as absent (`BROKEN_IMPORT_WINDOW`). Pinned by `staleNotes.test.ts`.
 - **NOTHING IS "NOT POSTED" BEFORE IT IS DUE** (12/3/26: Marie was emailed November and December lines as not posted off a YTD file run in early December). `collectNotPosted` (the import's digest, the weekly alert, the dashboard) and the Review (Flags to Investigate, Randy's list, the checklist) judge each property only through `expectedPostedThroughFor` — the 20th rule, quarter ends for the land — never the file's last month.
+- **FLAGS TO INVESTIGATE FILTERS BY TYPE** (owner, 12/2026: "sometimes the same
+  error type is one solution across all properties"): a type select beside the
+  tabs (Prepaid, Billed on vacant, Paid twice? …, each with its count, most common
+  first) narrows Worth Your Time, To Fix and To Look At — and the tiles — to that
+  kind across every property, still banded by property.
 - **FLAGS TO INVESTIGATE OPENS ON "WORTH YOUR TIME"** (owner: "so i dont get
   overwhelmed … unless its a real area of concern"; "im going to give randy
   all these things … i dont want to waste his time"; `worthYourTime` in
