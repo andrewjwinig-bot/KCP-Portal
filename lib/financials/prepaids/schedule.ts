@@ -230,3 +230,23 @@ export function trueUpJe(property: string, kind: PrepaidKind, amount: number, th
 export function jeRows(lines: JeLine[], initials: string): (string | number)[][] {
   return lines.map((l) => ["JRNL", l.property, l.account, initials || "RL", l.date, l.description, l.reference, l.amount]);
 }
+
+/** The months of `year` a known bill covers that nothing on the schedule
+ *  does (owner, 12/2026: the Bensalem buildings read over-booked from July —
+ *  the 2026–27 school bill was paid by Liberty from escrow, so it is not in
+ *  1920 and the schedule ran out with last year's in June). Such a month is
+ *  WAITING ON ITS BILL: it is not judged, so it can never read as a true-up.
+ *  A bill counts for the months it covers by its BODY — a school bill does
+ *  not stand in for the county bill, nor the reverse. Pure. */
+export function pendingMonths(
+  year: number,
+  waiting: { coverFrom: string; months: number; school: boolean }[],
+  onSchedule: { coverFrom: string; months: number; school: boolean }[],
+): boolean[] {
+  const covers = (b: { coverFrom: string; months: number }, i: number) => {
+    const m = year * 12 + i, s = monthIndex(b.coverFrom);
+    return m >= s && m < s + Math.max(1, Math.round(b.months));
+  };
+  return Array.from({ length: 12 }, (_, i) =>
+    waiting.some((w) => covers(w, i) && !onSchedule.some((b) => b.school === w.school && covers(b, i))));
+}

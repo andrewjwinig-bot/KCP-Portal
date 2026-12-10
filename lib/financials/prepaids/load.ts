@@ -14,7 +14,7 @@ import { glKeysFor } from "@/lib/financials/cash-analysis/funds";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import {
   amortizationOf, coverageLabel, defaultCoverage, detectPayments, glAmortization, labelFor, monthIndex, monthKey,
-  scheduleForYear, tieOut, DEFAULT_EXPENSE, PREPAID_ACCOUNT, type GlPayment, type PrepaidBill, type PrepaidKind,
+  pendingMonths, scheduleForYear, tieOut, DEFAULT_EXPENSE, PREPAID_ACCOUNT, type GlPayment, type PrepaidBill, type PrepaidKind,
 } from "./schedule";
 import { getPrepaidDoc, updatePrepaidDoc, withInvoices, type TrueUpRecord } from "./store";
 import { dueOf, matchInvoices, type InvoiceMatch, type TaxInvoice } from "./billFiles";
@@ -30,7 +30,11 @@ const premium = (code: string, year: number): number | null => {
   return p ? p.gl + p.excess + p.property + p.terrorism : null;
 };
 
-export type ScheduledBill = PrepaidBill & { coverage: string; monthly: number; inYear: number; remaining: number };
+export type ScheduledBill = PrepaidBill & { coverage: string; monthly: number; inYear: number; remaining: number;
+  /** A tax bill the lender paid from escrow (read by Pull Bills): on the
+   *  schedule so the months are judged against it, but not a saved bill — it
+   *  is never edited, removed or sent in the schedule import. */
+  escrow?: boolean };
 export type UnrecordedPayment = GlPayment & { label: string; suggested: Pick<PrepaidBill, "description" | "coverFrom" | "months" | "expenseAccount" | "prepaidAccount"> };
 export type ExpectedBill = CalendarBill & { escrow: boolean };
 /** A tax bill read from the share drive, with what became of it: paid (at its
@@ -51,6 +55,11 @@ export type KindView = {
   hasActivity: boolean;
   /** A true-up already sent to Skyline that the GL does not show yet. */
   pendingTrueUp: TrueUpRecord | null;
+  /** Months a known bill covers that the schedule does not have yet (a bill
+   *  the lender paid from escrow, not in the prepaid) — not judged. */
+  pending: boolean[];
+  /** What those months wait on ("Bensalem Township SD"). */
+  waitingOn: string[];
 };
 export type PrepaidProperty = {
   key: string;
@@ -145,7 +154,37 @@ export async function loadPrepaidProperty(key: string, name: string, propertyCod
   const billed = new Set(invs.filter((i) => i.taxYear === year).map((i) => i.label));
   const expected: ExpectedBill[] = calendar.filter((c) => !seen(c) && !(c.kind === "ret" && billed.has(c.label))).map((c) => ({ ...c, escrow: escrow && c.kind === "ret" }));
 
-  const scheduled = scheduleForYear(doc.bills, year);
+  // A bill the lender paid from escrow is never paid into 1920 (Marie books
+  // the escrow in December), so the GL cannot record it. Read from the share
+  // drive it is the bill all the same: on the schedule at its discount
+  // (the face where no discount reads).
+  const escrowBills: PrepaidBill[] = invoices
+    .filter((i) => i.status === "escrow" && (i.discount ?? i.face) != null && !i.billId)
+    .map((i) => ({
+      id: `escrow:${i.id}`, kind: "ret", description: i.label, amount: (i.discount ?? i.face) as number,
+      paidOn: `${i.due}-15`, coverFrom: i.coverFrom, months: i.months,
+      expenseAccount: expense.ret, prepaidAccount: PREPAID_ACCOUNT.ret, invoiceId: i.id, auto: true,
+    }));
+  const allBills = [...doc.bills, ...escrowBills];
+  const scheduled = scheduleForYear(allBills, year);
+  // The months still waiting on a bill: an escrow-paid property's calendar
+  // bills (this year's and last year's school bill, which runs into this
+  // year) and any escrow bill whose amount did not read — wherever no bill of
+  // that body is on the schedule.
+  const schoolOf = (coverFrom: string) => coverFrom.endsWith("-07");
+  const waitingRet: { coverFrom: string; months: number; school: boolean; label: string }[] = [];
+  if (escrow) {
+    for (const [y, cal] of [[year - 1, calPrev], [year, calendar]] as const) {
+      for (const c of cal) {
+        if (c.kind !== "ret") continue;
+        const cov = defaultCoverage("ret", c.label, `${y}-${String(c.dueMonth).padStart(2, "0")}-15`);
+        waitingRet.push({ ...cov, school: schoolOf(cov.coverFrom), label: c.label });
+      }
+    }
+  }
+  for (const i of invoices) {
+    if (i.status === "escrow" && (i.discount ?? i.face) == null) waitingRet.push({ coverFrom: i.coverFrom, months: i.months, school: schoolOf(i.coverFrom), label: i.label });
+  }
   const newestUpload = uploads?.get(`${key}|${year}`) ?? "";
   const kinds: Partial<Record<PrepaidKind, KindView>> = {};
   for (const kind of KINDS) {
@@ -153,7 +192,7 @@ export async function loadPrepaidProperty(key: string, name: string, propertyCod
     const begAccts = Object.keys(beginning).filter((a) => a.startsWith(PREFIX[kind]));
     const nets = new Array(12).fill(0);
     for (const a of accts) for (let i = 0; i < 12; i++) nets[i] += monthly[a]?.[i] ?? 0;
-    const hasBills = doc.bills.some((b) => b.kind === kind && coversInto(b.coverFrom, b.months, year));
+    const hasBills = allBills.some((b) => b.kind === kind && coversInto(b.coverFrom, b.months, year));
     const hasActivity = nets.some((n) => Math.abs(n) >= 1) || begAccts.some((a) => Math.abs(beginning[a] ?? 0) >= 1);
     if (!hasBills && !hasActivity) continue;
     const paidIn = new Array(12).fill(0);
@@ -163,20 +202,27 @@ export async function loadPrepaidProperty(key: string, name: string, propertyCod
       for (let i = 0; i < 12; i++) paidIn[i] = Math.max(0, nets[i]);
     }
     const booked = glAmortization(nets, paidIn).map((b, i) => (i < through ? b : 0));
-    const t = tieOut(scheduled[kind], booked, through);
+    const onSchedule = allBills.filter((b) => b.kind === kind).map((b) => ({ coverFrom: b.coverFrom, months: b.months, school: kind === "ret" && schoolOf(b.coverFrom) }));
+    const pending = kind === "ret" ? pendingMonths(year, waitingRet, onSchedule) : new Array(12).fill(false);
+    const waitingOn = kind === "ret"
+      ? [...new Set(waitingRet.filter((w) => pendingMonths(year, [w], onSchedule).some(Boolean)).map((w) => w.label))]
+      : [];
+    const t0 = tieOut(scheduled[kind], booked, through);
+    // A month waiting on its bill is not judged, so it adds nothing to the true-up.
+    const t = { ...t0, trueUp: r2(t0.diff.slice(0, through).reduce((s, d, i) => s + (pending[i] ? 0 : d), 0)) };
     const opening = begAccts.length ? r2(begAccts.reduce((s, a) => s + (beginning[a] ?? 0), 0)) : null;
     const glBalance = opening == null ? null : r2(opening + nets.slice(0, through).reduce((s, n) => s + n, 0));
     const pendingTrueUp = doc.trueUps
       .filter((x) => x.kind === kind && Number(x.through.slice(0, 4)) === year && x.at > newestUpload)
       .sort((a, b) => (a.at < b.at ? 1 : -1))[0] ?? null;
     kinds[kind] = {
-      ...t, opening, glBalance, hasBills, hasActivity, pendingTrueUp,
+      ...t, opening, glBalance, hasBills, hasActivity, pendingTrueUp, pending, waitingOn,
       expenseAccount: doc.bills.find((b) => b.kind === kind)?.expenseAccount ?? expense[kind],
       prepaidAccount: doc.bills.find((b) => b.kind === kind)?.prepaidAccount ?? accts[0] ?? PREPAID_ACCOUNT[kind],
     };
   }
 
-  const bills: ScheduledBill[] = doc.bills
+  const bills: ScheduledBill[] = allBills
     .filter((b) => coversInto(b.coverFrom, b.months, year) || Number(b.paidOn.slice(0, 4)) === year)
     .sort((a, b) => a.paidOn.localeCompare(b.paidOn))
     .map((b) => {
@@ -184,7 +230,7 @@ export async function loadPrepaidProperty(key: string, name: string, propertyCod
       const inYear = r2(a.filter((x) => Number(x.month.slice(0, 4)) === year).reduce((s, x) => s + x.amount, 0));
       const after = year * 12 + through - 1;
       const remaining = r2(a.filter((x) => monthIndex(x.month) > after).reduce((s, x) => s + x.amount, 0));
-      return { ...b, coverage: coverageLabel(b), monthly: a[0]?.amount ?? 0, inYear, remaining };
+      return { ...b, coverage: coverageLabel(b), monthly: a[0]?.amount ?? 0, inYear, remaining, ...(b.id.startsWith("escrow:") ? { escrow: true } : {}) };
     });
 
   if (!bills.length && !unrecorded.length && !expected.length && !invoices.length && !Object.keys(kinds).length) return null;
@@ -243,7 +289,7 @@ export async function autoRecordPrepaids(key: string, propertyCode: string, year
 // time budget, asking again until none are left.
 
 const VIEW_PREFIX = "prepaid-view";
-type KeptView = { key: string; year: number; property: PrepaidProperty | null; computedAt: string };
+type KeptView = { key: string; year: number; property: PrepaidProperty | null; computedAt: string; version?: number };
 const viewId = (year: number, key: string) => `${year}-${key}`;
 
 /** Build one property's view — recording any new GL payment as a bill on the
@@ -260,9 +306,12 @@ export async function refreshPrepaidView(key: string, year: number, by = "portal
     const added = await autoRecordPrepaids(key, code, year, by, gls).catch(() => 0);
     if (added) p = await loadPrepaidProperty(key, name, code, year, uploads, gls);
   }
-  await storeJSON(VIEW_PREFIX, viewId(year, key), { key, year, property: p, computedAt: new Date().toISOString() } satisfies KeptView).catch(() => undefined);
+  await storeJSON(VIEW_PREFIX, viewId(year, key), { key, year, property: p, computedAt: new Date().toISOString(), version: VIEW_VERSION } satisfies KeptView).catch(() => undefined);
   return p;
 }
+
+/** Bump when what a kept view holds changes — every property rebuilds once. */
+const VIEW_VERSION = 2;
 
 const totalsOf = (out: PrepaidProperty[]): PrepaidView["totals"] => ({
   toRecord: out.reduce((s, p) => s + p.toRecord, 0),
@@ -289,7 +338,7 @@ export async function loadPrepaids(year: number, onlyKey?: string, opts: { stale
   for (const v of (await listJSON(VIEW_PREFIX, { fresh: true }).catch(() => [])) as KeptView[]) {
     if (v?.year === year) kept.set(v.key, v);
   }
-  const todo = maps.filter((m) => !kept.has(m.key) || (opts.staleBefore && kept.get(m.key)!.computedAt < opts.staleBefore));
+  const todo = maps.filter((m) => !kept.has(m.key) || (kept.get(m.key)!.version ?? 0) < VIEW_VERSION || (opts.staleBefore && kept.get(m.key)!.computedAt < opts.staleBefore));
   let gls: StoredGl[] | null = null;
   const queue = [...todo];
   let done = 0;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
+import { pendingMonths,
   amortizationOf, coverageLabel, defaultCoverage, detectPayments, glAmortization, jeRows, labelFor,
   scheduleForYear, scheduleJe, tieOut, trueUpJe, type PrepaidBill,
 } from "./schedule";
@@ -88,5 +88,21 @@ describe("the Skyline import", () => {
     expect(through.s).toBe("2027-06");
     expect(scheduleJe("4080", [{ ...b, exportedThrough: "2027-06" }], 0).lines).toHaveLength(0);
     expect(jeRows(lines.slice(0, 1), "RL")[0]).toEqual(["JRNL", "4080", "6410-8502", "RL", "12/31/2026", "School tax amort 12/26", "PPD1226", 100]);
+  });
+});
+
+describe("pendingMonths — a month waiting on its bill is not judged", () => {
+  const school25 = { coverFrom: "2025-07", months: 12, school: true };
+  const school26 = { coverFrom: "2026-07", months: 12, school: true };
+  const county26 = { coverFrom: "2026-01", months: 12, school: false };
+  it("the 2026–27 school bill not on the schedule leaves Jul–Dec waiting", () => {
+    const p = pendingMonths(2026, [school25, school26, county26], [school25, county26]);
+    expect(p).toEqual([false, false, false, false, false, false, true, true, true, true, true, true]);
+  });
+  it("nothing waits once every bill is on the schedule", () => {
+    expect(pendingMonths(2026, [school25, school26, county26], [school25, school26, county26]).some(Boolean)).toBe(false);
+  });
+  it("a county bill on the schedule never stands in for a missing school bill", () => {
+    expect(pendingMonths(2026, [school26], [county26]).filter(Boolean).length).toBe(6);
   });
 });

@@ -6191,8 +6191,21 @@ schedule IS the bills (`lib/financials/prepaids/`):
   `/api/financials/prepaids`), his monthly task `m-prepaids` (the 22nd) and an
   Action Item (true-ups due) off the kept summary
   (`prepaid-summary/<year>`). Drew has it too. Report Center → Financial.
-- Escrow-paid taxes (Liberty) show as expected bills "Paid by Liberty from
-  escrow" until the escrow payment is booked into 1920.
+- **A LIBERTY-PAID BILL IS NOT IN 1920, SO ITS MONTHS WAIT, NEVER A
+  TRUE-UP** (owner, 12/2026: the Bensalem buildings read over-booked from
+  July — the 2026–27 school bill, paid by Liberty from escrow, was missing,
+  so the schedule ran out with last year's in June). For an escrow-paid
+  property (`TAXES_PAID_FROM_ESCROW`) each calendar tax bill (this year's
+  and last year's school bill) whose months no bill OF THE SAME BODY covers
+  is `pending` on the kind (`pendingMonths` in `schedule.ts`, pinned by its
+  test): those months read grey "Waiting" (dots, the Difference row, a line
+  under the grid naming the bill), are left OUT of the true-up, and the
+  property reads "Waiting on bill". A Liberty bill Pull Bills READ (an
+  amount) goes ON the schedule at its discount (face where none reads) as an
+  `escrow` bill — judged like any other, never edited / removed / sent in
+  the schedule import (Marie books the escrow into 1920 in December). Kept
+  views carry `VIEW_VERSION` (bump it when a view's shape changes — every
+  property rebuilds once).
 
 # Quarterly Workpapers — the balance sheet, proven (/financials/workpapers)
 
