@@ -3639,6 +3639,15 @@ time — and the team does not have time to open the GL over $80.
   CAM rec"; `isQuarterlyCharge` in `lib/cam/retail/quarterly.ts`, by unit or by
   name on the parent property). `billingFlagReason` leaves it out; its quarter
   posts as one charge off the quarterly rec.
+- **A NEW LEASE BILLED BEFORE THE ROLL CAUGHT UP IS NOT A FLAG** (Marie,
+  12/2026: 9510-428 Boostin' Bowls billed from July, first on the August roll;
+  `leasedNext` in `runRentCheck`): a suite billed this month that the NEXT
+  month's roll shows occupied is a lease starting, not money on a vacant suite.
+- **9510's HOUSE TAX (3051 Edmonds Rd, 6410-8501) IS ITS OWN NON-REIMBURSABLE
+  LINE** — "House Taxes (3051 Edmonds Rd)" — not on the reimbursable Real
+  Estate Taxes line (6410-*), which is the centre's (6410-8502) and feeds the
+  tenants' RET pool (Marie, 12/2026). Named so it is not a prepaid / Budget
+  Inputs RET line.
 - **THE BILLING CHECK RUNS ON REVENUE / REIMBURSEMENT LINES ONLY** (12/9/26:
   Spectrum Control 4080-401 read "not billed $2,330" every month while Skyline
   billed it monthly). `basisForLine` reads the LABEL first, so the EXPENSE

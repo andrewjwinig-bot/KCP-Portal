@@ -48,6 +48,15 @@ describe("the billing '?' on a statement line", () => {
     expect(reason).toContain("9510-500C (vacant) $3,000");
   });
 
+  it("does not flag a suite the NEXT month's roll shows leased (the roll caught up late)", () => {
+    const res = run(
+      [unit({ unitRef: "9510-428", tenant: null, isVacant: true })],
+      { "9510-428": 900 },
+    );
+    expect(billingFlagReason({ ...res, leasedNext: ["9510-428"] }, "cam", FLAG_MIN_DOLLARS)).toBeNull();
+    expect(billingFlagReason(res, "cam", FLAG_MIN_DOLLARS)).not.toBeNull();
+  });
+
   it("does not flag a lease that starts mid-window — that charge is prorated", () => {
     const res = rentCheck({
       year: 2026, period: 7, scope: "month", basis: "cam",

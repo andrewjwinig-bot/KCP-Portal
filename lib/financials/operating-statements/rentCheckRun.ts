@@ -122,7 +122,7 @@ export function runRentCheck(ctx: RentCheckContext, opts: {
   basis: RentCheckBasis;
   /** Raising a flag: only months a roll is close to (`checkableProperties`). */
   judge?: boolean;
-}): RentCheckResult & { properties: string[] } {
+}): RentCheckResult & { properties: string[]; leasedNext?: string[] } {
   const { property, year, period, scope, mask, sign, basis } = opts;
   const { byAccount } = ctx;
   const resolved = rollForMonth(ctx.shared, year, period);
@@ -189,7 +189,23 @@ export function runRentCheck(ctx: RentCheckContext, opts: {
     }
   }
 
-  return { ...rentCheck({ year, period, scope, units, billedByUnit, unplacedBilled, basis }), properties: [...codes].sort() };
+  // A NEW LEASE BILLED BEFORE THE ROLL CAUGHT UP (Marie, 12/2026: 9510-428
+  // Boostin' Bowls was billed from July but first appears on the August roll).
+  // A suite billed this month that the NEXT month's roll shows occupied is a
+  // lease starting, not money on a vacant suite — never flagged.
+  const leasedNext: string[] = [];
+  if (opts.judge) {
+    const next = period === 12 ? rollForMonth(ctx.shared, year + 1, 1) : rollForMonth(ctx.shared, year, period + 1);
+    if (next && next.rentroll !== rentroll) {
+      const occupied = new Set<string>();
+      for (const p of next.rentroll.properties) for (const u of p.units) {
+        if (!u.isVacant && (u.occupantName || "").trim()) occupied.add(canonicalUnitRef(u.unitRef));
+      }
+      for (const ref of Object.keys(billedByUnit)) if (occupied.has(ref)) leasedNext.push(ref);
+    }
+  }
+
+  return { ...rentCheck({ year, period, scope, units, billedByUnit, unplacedBilled, basis }), properties: [...codes].sort(), leasedNext };
 }
 
 // ── The "?" ─────────────────────────────────────────────────────────────────
@@ -239,7 +255,7 @@ const dollars = (v: number) => `$${Math.round(Math.abs(v)).toLocaleString("en-US
 export const RECOVERY_BILLING_MIN_DOLLARS = 100;
 
 export function billingFlagReason(
-  res: RentCheckResult,
+  res: RentCheckResult & { leasedNext?: string[] },
   basis: RentCheckBasis,
   minDollars: number,
   maxNamed = 4,
@@ -251,7 +267,8 @@ export function billingFlagReason(
   // flagged — a charge the roll does not price on an OCCUPIED suite (Petroski
   // renting 7010-210 storage at $750 since 2/2026, owner) is a difference the
   // drill-down notes, not a flag.
-  const off = res.rows.filter((r) => MISMATCH.has(r.status) && !r.tenant && !isQuarterlyCharge(r.unitRef, r.tenant));
+  const leasedNext = new Set(res.leasedNext ?? []);
+  const off = res.rows.filter((r) => MISMATCH.has(r.status) && !r.tenant && !isQuarterlyCharge(r.unitRef, r.tenant) && !leasedNext.has(r.unitRef));
   if (!off.length) return null;
   const total = off.reduce((s, r) => s + Math.abs(r.variance), 0);
   const floor = basis === "base" ? minDollars : Math.min(minDollars, RECOVERY_BILLING_MIN_DOLLARS);
