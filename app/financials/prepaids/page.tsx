@@ -39,6 +39,7 @@ function statusOf(p: PrepaidProperty): { word: string; color: string; order: num
   if (p.unpaid) return { word: `Bill not paid`, color: RED, order: 0 };
   if (Math.abs(p.trueUpTotal) >= 100) return { word: `True-up ${dollars(p.trueUpTotal)}`, color: AMBER, order: 2 };
   if (p.status === "not-scheduled") return { word: "No bill on file", color: "var(--muted)", order: 3 };
+  if (Object.values(p.kinds).some((k) => k?.pending?.slice(0, p.through).some(Boolean))) return { word: "Waiting on bill", color: "var(--muted)", order: 4 };
   return { word: "On schedule", color: GREEN, order: 5 };
 }
 
@@ -228,9 +229,10 @@ export default function PrepaidsPage() {
 
 /** A month ties when the GL booked the schedule's figure to the dollar. */
 const TIE = 1;
-type MonthState = "tied" | "off" | "open" | "empty";
+type MonthState = "tied" | "off" | "open" | "empty" | "waiting";
 const monthState = (k: KindView, i: number): MonthState => {
   const sched = k.scheduled[i] ?? 0, booked = k.booked[i] ?? 0;
+  if (k.pending?.[i]) return "waiting";
   if (i >= k.through) return Math.abs(sched) < TIE ? "empty" : "open";
   if (Math.abs(sched) < TIE && Math.abs(booked) < TIE) return "empty";
   return Math.abs(booked - sched) < TIE ? "tied" : "off";
@@ -254,7 +256,7 @@ function Dots({ k, year, kind }: { k?: KindView; year: number; kind: PrepaidKind
   if (!k) return <span className="muted">—</span>;
   if (!k.hasBills) return <span className="muted" style={{ fontSize: "var(--fs-13)" }}>No bill on file</span>;
   const states = MONTHS.map((_, i) => monthState(k, i));
-  const color: Record<MonthState, string> = { tied: GREEN, off: AMBER, open: "transparent", empty: "transparent" };
+  const color: Record<MonthState, string> = { tied: GREEN, off: AMBER, open: "transparent", empty: "transparent", waiting: "var(--border)" };
   const strip = (
     <span style={{ display: "inline-flex", gap: 3, alignItems: "center" }} aria-label={`${KIND_NAME[kind]} by month`}>
       {states.map((st, i) => (
@@ -266,13 +268,15 @@ function Dots({ k, year, kind }: { k?: KindView; year: number; kind: PrepaidKind
     </span>
   );
   const off = states.map((st, i) => (st === "off" ? i : -1)).filter((i) => i >= 0);
+  const waiting = states.map((st, i) => (st === "waiting" ? i : -1)).filter((i) => i >= 0);
+  const waitRow = waiting.length ? [{ label: `${MONTHS[waiting[0]]}${waiting.length > 1 ? `–${MONTHS[waiting[waiting.length - 1]]}` : ""}`, value: `waiting on ${k.waitingOn?.[0] ?? "the bill"}` }] : [];
   const sched = k.scheduled.slice(0, k.through).reduce((s, n) => s + n, 0);
   const booked = k.booked.slice(0, k.through).reduce((s, n) => s + n, 0);
   return (
     <HoverCard title={`${KIND_NAME[kind]} ${year}`}
       rows={off.length
-        ? off.slice(0, 8).map((i) => ({ label: MONTHS[i], value: `${dollars(k.booked[i])} vs ${dollars(k.scheduled[i])}`, color: AMBER }))
-        : [{ label: "Every posted month", value: "ties", color: GREEN }]}
+        ? [...off.slice(0, 8).map((i) => ({ label: MONTHS[i], value: `${dollars(k.booked[i])} vs ${dollars(k.scheduled[i])}`, color: AMBER })), ...waitRow]
+        : waitRow.length ? waitRow : [{ label: "Every posted month", value: "ties", color: GREEN }]}
       footer={k.through ? { label: `Through ${MONTHS[k.through - 1]}`, value: `${dollars(booked)} vs ${dollars(sched)}` } : undefined}>
       {strip}
     </HoverCard>
@@ -324,7 +328,7 @@ function Detail({ p, year, onAdd, onEdit, onDelete }: {
       {kinds.map((kind) => {
         const k = p.kinds[kind];
         const bills = p.bills.filter((b) => b.kind === kind);
-        const invs = (kind === "ret" ? invoices : []).filter((i) => i.status !== "paid");
+        const invs = (kind === "ret" ? invoices : []).filter((i) => i.status !== "paid" && !(i.status === "escrow" && (i.discount ?? i.face) != null));
         const expected = p.expected.filter((e) => e.kind === kind);
         const through = k?.through ?? 0;
         const perBill = bills.map((b) => {
@@ -356,13 +360,13 @@ function Detail({ p, year, onAdd, onEdit, onDelete }: {
                             ? <HoverCard title={billTitle(b)} rows={[{ label: "In the GL", value: b.note || b.description }]}><span>{billTitle(b)}</span></HoverCard>
                             : billTitle(b)}
                         </span>
-                        {removing === b.id
+                        {b.escrow ? null : removing === b.id
                           ? <><button type="button" className="row-quiet-action" style={{ opacity: 1, color: RED }} onClick={() => { setRemoving(null); onDelete(b); }}>Remove</button>
                               <button type="button" className="row-quiet-action" style={{ opacity: 1 }} onClick={() => setRemoving(null)}>Keep</button></>
                           : <><button type="button" className="row-quiet-action icon-tip" data-tip="Edit" aria-label="Edit" style={icon} onClick={() => onEdit(b)}><Pencil size={16} strokeWidth={1.75} /></button>
                               <button type="button" className="row-quiet-action icon-tip" data-tip="Remove" aria-label="Remove" style={icon} onClick={() => setRemoving(b.id)}><Trash2 size={16} strokeWidth={1.75} /></button></>}
                       </div>
-                      <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{dollars(b.amount)} paid {shortDate(b.paidOn)} · {b.coverage} · {dollars(b.monthly)}/mo</div>
+                      <div className="muted" style={{ fontSize: "var(--fs-13)" }}>{b.escrow ? `${dollars(b.amount)} paid by Liberty from escrow` : `${dollars(b.amount)} paid ${shortDate(b.paidOn)}`} · {b.coverage} · {dollars(b.monthly)}/mo</div>
                     </td>
                     {perBill[n].map((v, i) => fig(Math.abs(v) < 0.5 ? null : v))}
                     {fig(sum(perBill[n]))}
@@ -387,12 +391,14 @@ function Detail({ p, year, onAdd, onEdit, onDelete }: {
                   <tr>
                     <td style={{ ...tdL, padding: "8px 6px" }}>Difference</td>
                     {diff.map((v, i) => (
-                      <td key={i} style={{ ...cell, color: v != null && Math.abs(v) >= 1 ? AMBER : GREEN, fontWeight: 600 }}>
-                        {v == null ? "" : Math.abs(v) < 1 ? <CircleCheck size={16} strokeWidth={1.75} /> : money(v)}
-                      </td>
+                      k.pending?.[i] && v != null
+                        ? <td key={i} style={{ ...cell, color: "var(--muted)" }}>Waiting</td>
+                        : <td key={i} style={{ ...cell, color: v != null && Math.abs(v) >= 1 ? AMBER : GREEN, fontWeight: 600 }}>
+                            {v == null ? "" : Math.abs(v) < 1 ? <CircleCheck size={16} strokeWidth={1.75} /> : money(v)}
+                          </td>
                     ))}
                     <td style={{ ...cell, fontWeight: 700, color: Math.abs(k.trueUp) >= 100 ? AMBER : GREEN }}>
-                      {Math.abs(toDate(diff)) < 1 ? "Ties" : money(toDate(diff))}
+                      {Math.abs(k.trueUp) < 1 ? "Ties" : money(-k.trueUp)}
                     </td>
                   </tr>
                 )}
@@ -431,8 +437,14 @@ function TieOut({ k, year }: { k: KindView; year: number }) {
   const sched = k.scheduled.slice(0, k.through).reduce((s, n) => s + n, 0);
   const booked = k.booked.slice(0, k.through).reduce((s, n) => s + n, 0);
   const off = Math.abs(k.trueUp) >= 100;
+  const w = (k.pending ?? []).map((p, i) => (p && i < k.through ? i : -1)).filter((i) => i >= 0);
   return (
     <div style={{ padding: "8px 6px 0", fontSize: "var(--fs-14)" }}>
+      {w.length > 0 && (
+        <div className="muted" style={{ marginBottom: 4 }}>
+          {MONTHS[w[0]]}{w.length > 1 ? `–${MONTHS[w[w.length - 1]]}` : ""} wait on {k.waitingOn?.join(", ") || "a bill"}, paid by Liberty from escrow and not in the prepaid. Pull Bills reads it from the share drive; until then those months are not judged.
+        </div>
+      )}
       <span className="muted">Through {MONTHS[k.through - 1]} {year}: the schedule says {dollars(sched)}, the GL booked {dollars(booked)}. </span>
       {k.pendingTrueUp
         ? <span className="muted">A true-up of {dollars(k.pendingTrueUp.amount)} was sent {shortDate(k.pendingTrueUp.at.slice(0, 10))} and is waiting on the next GL.</span>

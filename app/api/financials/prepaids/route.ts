@@ -152,7 +152,7 @@ async function exportImport(year: number, key: string | null, me: { id: string |
       lines.push(...trueUpJe(p.key, kind, k.trueUp, throughYm, k.expenseAccount, k.prepaidAccount));
       trueUps.push({ kind, amount: k.trueUp });
     }
-    const sched = part === "schedule" ? scheduleJe(p.key, p.bills, postedIdx) : { lines: [] as JeLine[], through: {} as Record<string, string> };
+    const sched = part === "schedule" ? scheduleJe(p.key, p.bills.filter((b) => !b.escrow), postedIdx) : { lines: [] as JeLine[], through: {} as Record<string, string> };
     lines.push(...sched.lines);
     if (lines.length === before) continue;
     props++;
