@@ -9,6 +9,17 @@ The owner's complaint that started this: "I'm doing everything so inefficient by
 asking you to fix things one at a time." The job is to find every CLASS of
 wrong flag and fix the rule once, so every flag of that kind clears.
 
+## 0. Production errors first
+
+Vercel's own logs need no key: `mcp__Vercel__get_runtime_errors` (project
+prj_4Dwj6zM3FwIsqvCqRAFCOCLFt6Ak, team team_e5MBJJ0SMIRKNXW0ppg1ydmK,
+`since: "7d"`). Every error group is a portal bug — fix the cause (a timeout
+→ make the work resumable or cheaper; a crash → the read or input it
+didn't expect), never just retry. Then read `/api/data-health` through the
+audit endpoint: anything "off" that is the PORTAL'S (a stale kept result, a
+check that can't run) is fixed; data still to be imported is left to the
+existing reminders — the owner does not want a list.
+
 ## 1. Read the data (read-only)
 
 Everything goes through the portal's own APIs, as Drew's login, GET only:
