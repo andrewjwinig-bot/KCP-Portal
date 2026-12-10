@@ -118,3 +118,11 @@ describe("the share drive's own file names (Sent to Liberty, 12/2026)", () => {
     expect(parcelOf("2300 P# 02-043-999 - SCL.pdf", ix)).toBeNull();
   });
 });
+
+describe("the date a bill was saved is when it was received", () => {
+  it("is kept on the bill", () => {
+    const r = readBillFile({ path: "Sent to Liberty/3610 P#02-001-002-004-001 - SCL.pdf", text: "", saved: "2026-07-08T14:00:00.000Z" }, 2026, "Drew")!;
+    expect(r[0].receivedOn).toBe("2026-07-08");
+    expect(r[0].body).toBe("school");
+  });
+});

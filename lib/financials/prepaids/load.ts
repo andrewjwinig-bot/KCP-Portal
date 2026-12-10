@@ -162,7 +162,7 @@ export async function loadPrepaidProperty(key: string, name: string, propertyCod
     .filter((i) => i.status === "escrow" && (i.discount ?? i.face) != null && !i.billId)
     .map((i) => ({
       id: `escrow:${i.id}`, kind: "ret", description: i.label, amount: (i.discount ?? i.face) as number,
-      paidOn: `${i.due}-15`, coverFrom: i.coverFrom, months: i.months,
+      paidOn: i.receivedOn ?? `${i.due}-15`, coverFrom: i.coverFrom, months: i.months,
       expenseAccount: expense.ret, prepaidAccount: PREPAID_ACCOUNT.ret, invoiceId: i.id, auto: true,
     }));
   const allBills = [...doc.bills, ...escrowBills];

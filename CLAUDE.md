@@ -6206,7 +6206,11 @@ schedule IS the bills (`lib/financials/prepaids/`):
   typed by hand with an extra zero (3620's "02001002-004-0002") is placed by
   the property code the name starts with, where that property has ONE parcel
   (`parcelOf`). A bill read by an older reader (`BILL_READER_VERSION` on the
-  invoice) is read again on the next Pull Bills. A Liberty bill Pull Bills READ (an
+  invoice) is read again on the next Pull Bills. **A bill's SAVED DATE is
+  when it was received** (owner: "the date they were saved … generally ties
+  with when we received them"): Pull Bills sends each file's last-modified
+  date (`receivedOn` on the invoice), shown as "received <date>", and a
+  Liberty-paid bill on the schedule is dated by it. A Liberty bill Pull Bills READ (an
   amount) goes ON the schedule at its discount (face where none reads) as an
   `escrow` bill — judged like any other, never edited / removed / sent in
   the schedule import (Marie books the escrow into 1920 in December). Kept

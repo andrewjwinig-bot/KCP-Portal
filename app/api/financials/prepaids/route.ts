@@ -185,7 +185,7 @@ async function exportImport(year: number, key: string | null, me: { id: string |
  * the property's prepaid record; an automatic bill it paid takes its name and
  * months. A re-read of the same file replaces it.
  */
-async function pullBills(year: number, files: { path?: string; text?: string }[], me: { id: string | null; name: string }) {
+async function pullBills(year: number, files: { path?: string; text?: string; saved?: string }[], me: { id: string | null; name: string }) {
   const at = new Date().toISOString();
   const index = parcelIndex();
   const maps = await monthlyStatements();
@@ -196,7 +196,7 @@ async function pullBills(year: number, files: { path?: string; text?: string }[]
   for (const f of files.slice(0, 40)) {
     const path = String(f.path ?? "").slice(0, 400);
     if (!path) continue;
-    const invs = readBillFile({ path, text: String(f.text ?? "").slice(0, 40_000) }, year, me.name, at, index);
+    const invs = readBillFile({ path, text: String(f.text ?? "").slice(0, 40_000), saved: typeof f.saved === "string" ? f.saved : null }, year, me.name, at, index);
     if (!invs) { unplaced.push(path); continue; }
     for (const inv of invs) {
       const key = keyFor(inv.code);
