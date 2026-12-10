@@ -6136,6 +6136,11 @@ schedule IS the bills (`lib/financials/prepaids/`):
   Future months must be open in Skyline to take them. ONE file for every
   property — the header button only (owner: "we can do one import for
   everything"); no per-property import.
+  **TWO IMPORTS, TWO JOBS** (owner: "isnt there a difference between … the
+  prepaid schedule vs … the true ups"): the header's Skyline Import menu
+  offers the **Amortization Schedule** (`part: "schedule"` — every recorded
+  bill's months still to come, run when new bills come in) and the
+  **True-ups** (`part: "trueups"` — posted months the GL booked off schedule).
 - **The flag check reads the schedule** (`scheduledAmortization`,
   `scheduled.ts` → `applyPrepaidCheck`'s 4th argument, in the statement
   route, the Review and the not-posted digest): a month the schedule leaves
