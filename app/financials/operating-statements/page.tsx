@@ -1,4 +1,6 @@
 "use client";
+import { DismissReasonPicker } from "@/app/components/DismissReasonPicker";
+import type { DismissReasonId } from "@/lib/financials/operating-statements/dismissReasons";
 import { RecoveriesCard } from "@/app/components/RecoveriesCard";
 import { SharePullButton } from "@/app/components/SharePullButton";
 import { GL_PULL } from "@/lib/shareDrive/pullSpecs";
@@ -210,12 +212,13 @@ const flagTint = (f: "fav" | "unf" | null) =>
  * to look at. The reasons are in the shared hover card, not a native tooltip;
  * a click dismisses it once checked.
  */
-function FlagMark({ fix, reasons, title, onDismiss }: { fix: boolean; reasons: string[]; title?: string; onDismiss: () => void }) {
+function FlagMark({ fix, reasons, title, onDismiss }: { fix: boolean; reasons: string[]; title?: string; onDismiss: (reason: DismissReasonId, note: string, flag: string) => void }) {
   return (
+    <DismissReasonPicker onPick={(r, n) => onDismiss(r, n, reasons.join("; "))}>{(open) => (
     <HoverCard width={340} title={title ?? (fix ? "To fix" : "Worth a look")}
       rows={reasons.slice(0, 4).map((r, i) => ({ label: reasons.length > 1 ? `${i + 1}` : "Why", value: r }))}
       footer={{ label: "Click", value: "dismiss once checked" }}>
-      <button type="button" onClick={onDismiss} aria-label={`${fix ? "To fix" : "Worth a look"} — click to dismiss`}
+      <button type="button" onClick={open} aria-label={`${fix ? "To fix" : "Worth a look"} — click to dismiss`}
         style={{
           marginLeft: 6, display: "inline-flex", alignItems: "center", justifyContent: "center",
           width: 18, height: 18, borderRadius: "50%", border: "none", padding: 0, cursor: "pointer",
@@ -223,6 +226,7 @@ function FlagMark({ fix, reasons, title, onDismiss }: { fix: boolean; reasons: s
           fontSize: "var(--fs-12)", fontWeight: 900, lineHeight: 1, verticalAlign: "middle", fontFamily: "inherit",
         }}>{fix ? "!" : "?"}</button>
     </HoverCard>
+    )}</DismissReasonPicker>
   );
 }
 
@@ -700,12 +704,12 @@ export default function OperatingStatementsPage() {
     }).catch(() => {});
   }, [key, year, period, statement?.period, user.label]);
 
-  const onDismissFlag = useCallback((lineKey: string) => {
+  const onDismissFlag = useCallback((lineKey: string, reason?: DismissReasonId, note?: string, flag?: string) => {
     setDismissedFlags((s) => new Set(s).add(lineKey)); // hide immediately
     fetch("/api/financials/operating-statements/dismiss-flag", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key, year, period: period || statement?.period, lineKey, dismissed: true }),
+      body: JSON.stringify({ key, year, period: period || statement?.period, lineKey, dismissed: true, reason, note, flag }),
       keepalive: true,
     })
       .then((res) => { if (!res.ok) throw new Error("save failed"); })
@@ -1120,7 +1124,7 @@ export default function OperatingStatementsPage() {
 
 // ── Statement (one card per section, like the Budgets page) ──────────────────
 
-type NoteFns = { fixLines?: Set<string>; notes: Record<string, string>; noteSources: Record<string, "user" | "ai">; noteMeta: Record<string, { editedAt: string; editedBy: string }>; editorLabel: string; onSaveNote: (lineKey: string, note: string) => void; dismissedFlags: Set<string>; onDismissFlag: (lineKey: string) => void };
+type NoteFns = { fixLines?: Set<string>; notes: Record<string, string>; noteSources: Record<string, "user" | "ai">; noteMeta: Record<string, { editedAt: string; editedBy: string }>; editorLabel: string; onSaveNote: (lineKey: string, note: string) => void; dismissedFlags: Set<string>; onDismissFlag: (lineKey: string, reason?: DismissReasonId, note?: string, flag?: string) => void };
 
 // "Jun 1, 2026 at 10:19 AM" — matches the rent roll's last-imported stamp.
 function fmtNoteEdited(iso: string): string {
@@ -1562,13 +1566,13 @@ function SectionCard({ sec, nf, monthLabel, view, thresh, onOpenDetail, filterCl
                   <Abbr text={l.label} />
                   {l.flags?.length && !l.fullyFundedYtd && !l.expectedMissing && !nf.dismissedFlags.has(lineKeyOf(sec.name, l.label)) ? (
                     <FlagMark fix={!!nf.fixLines?.has(lineKeyOf(sec.name, l.label))} reasons={l.flags}
-                      onDismiss={() => nf.onDismissFlag(lineKeyOf(sec.name, l.label))} />
+                      onDismiss={(r, n, f) => nf.onDismissFlag(lineKeyOf(sec.name, l.label), r, n, f)} />
                   ) : null}
                   {/* A not-posted known obligation: the ⚠ in its cells says
                       what is wrong; this is the way to clear it once checked. */}
                   {showsUnposted(l) && !nf.dismissedFlags.has(lineKeyOf(sec.name, l.label)) ? (
                     <FlagMark fix reasons={["Not posted — a bill that always comes reads $0."]} title="Not posted"
-                      onDismiss={() => nf.onDismissFlag(lineKeyOf(sec.name, l.label))} />
+                      onDismiss={(r, n, f) => nf.onDismissFlag(lineKeyOf(sec.name, l.label), r, n, f)} />
                   ) : null}
                   {view.showGL && <div className="muted" style={{ fontSize: "var(--fs-11)", fontVariantNumeric: "tabular-nums", marginTop: 1 }}>{l.mask}</div>}
                 </td>

@@ -1147,6 +1147,25 @@ only its SHA-256 kept (`data-audit-key/current`); a wrong key is rate-limited
 per IP across servers. The middleware's matcher lets exactly `/api/data-audit`
 through to the route's own check. Each read is logged (`[data-audit] GET …`).
 
+**EVERY DISMISSAL CARRIES A REASON** (owner, 12/2026: "I'm doing everything
+so inefficient by asking you to fix things one at a time";
+`dismissReasons.ts`, pinned by its test; `DismissReasonPicker`,
+`app/components/`). Dismissing a flag — the statement's "!" / "?" or Flags to
+Investigate's Dismiss — opens a short list: Flag is wrong · Posted elsewhere ·
+How it's billed · Timing · Real but fine · Fixed in Skyline, plus an optional
+note. The reason, note and who are kept on the dismissal and appended to a log
+(`financials-flag-dismiss-log`, one doc per dismissal or undo), read by `GET
+/api/financials/operating-statements/dismiss-flag?since=` (a tally by reason
+and property + the log). That is the audit's first read: a kind of flag
+dismissed again and again as "Flag is wrong" / "Posted elsewhere" is a RULE to
+fix. Auto-explain's own dismissals carry no reason.
+
+**REPO SKILLS** (`.claude/skills/`): `audit-flags` (read the sweep and the
+dismissal reasons through `/api/data-audit`, group, verify against the GL, fix
+by rule), `trace-a-number` (one figure across every page that shows it) and
+`property-exception` (the named lists a property fact goes in — cash basis,
+escrow-paid taxes, quarterly billing …). Keep them current when a list moves.
+
 # Security rules from the 11/2026 audit — keep them
 
 - **`/api/blob` serves UPLOADED FILES only** (`lib/blobAccess.ts`): a full

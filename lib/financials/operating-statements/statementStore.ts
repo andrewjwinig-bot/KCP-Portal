@@ -389,7 +389,9 @@ export async function clearAiNotes(key: string, year: number, period: number): P
 const FLAG_DISMISS_PREFIX = "financials-operating-statements-flagdismiss";
 type DismissRecord = { key: string; year: number; period: number; lineKey: string; dismissedAt: string;
   /** Auto-explain's "nothing to do" — the line's figure then. A person's dismissal has none. */
-  basis?: number };
+  basis?: number;
+  /** A person's reason (`DISMISS_REASONS`), note and name — read in bulk by the audit. */
+  reason?: string; reasonNote?: string; by?: string };
 
 // Legacy single-blob id ({ lineKeys: [...] } per period) — migrated on read.
 const dismissId = (key: string, year: number, period: number): string =>
@@ -420,11 +422,16 @@ export async function getDismissedFlags(key: string, year: number, period: numbe
   return recs.filter((r) => r?.lineKey).map((r) => currentLineKey(key, r.lineKey));
 }
 
-export async function setFlagDismissed(key: string, year: number, period: number, lineKey: string, dismissed: boolean, basis?: number): Promise<string[]> {
+export async function setFlagDismissed(key: string, year: number, period: number, lineKey: string, dismissed: boolean, basis?: number,
+  why?: { reason?: string | null; note?: string; by?: string }): Promise<string[]> {
   const scope = dismissScope(key, year, period);
   const slug = dismissSlug(lineKey);
   if (dismissed) {
-    await storeJSON(scope, slug, { key, year, period, lineKey, dismissedAt: new Date().toISOString(), ...(basis != null ? { basis: Math.round(basis * 100) / 100 } : {}) } satisfies DismissRecord);
+    await storeJSON(scope, slug, {
+      key, year, period, lineKey, dismissedAt: new Date().toISOString(),
+      ...(basis != null ? { basis: Math.round(basis * 100) / 100 } : {}),
+      ...(why?.reason ? { reason: why.reason } : {}), ...(why?.note ? { reasonNote: why.note } : {}), ...(why?.by ? { by: why.by } : {}),
+    } satisfies DismissRecord);
   } else {
     await deleteJSON(scope, slug);
   }
@@ -481,3 +488,18 @@ export async function listNoteEdits(): Promise<NoteEdit[]> {
   return all.sort((a, b) => (b.editedAt || "").localeCompare(a.editedAt || ""));
 }
 
+
+// ── Dismissal log — every person's dismissal with its reason, for the audit ──
+// One document per dismissal (append-only; an undo is its own entry), so the
+// audit can read every reason across every property in one list.
+const DISMISS_LOG_PREFIX = "financials-flag-dismiss-log";
+
+export async function logDismissal(entry: import("./dismissReasons").DismissLogEntry & { dismissed: boolean }): Promise<void> {
+  const id = `${entry.at.replace(/[^0-9]/g, "")}-${`${entry.key}-${entry.period}-${entry.lineKey}`.replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 120)}`;
+  await storeJSON(DISMISS_LOG_PREFIX, id, entry);
+}
+
+export async function listDismissals(sinceISO?: string): Promise<(import("./dismissReasons").DismissLogEntry & { dismissed: boolean })[]> {
+  const all = (await listJSON(DISMISS_LOG_PREFIX, { fresh: true })) as (import("./dismissReasons").DismissLogEntry & { dismissed: boolean })[];
+  return all.filter((e) => e?.at && (!sinceISO || e.at >= sinceISO)).sort((a, b) => b.at.localeCompare(a.at));
+}

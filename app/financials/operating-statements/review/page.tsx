@@ -1,4 +1,6 @@
 "use client";
+import { DismissReasonPicker } from "@/app/components/DismissReasonPicker";
+import type { DismissReasonId } from "@/lib/financials/operating-statements/dismissReasons";
 import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 
 // Flags to Investigate — KNOWN ERRORS FIRST (owner, 11/2026: "separate known
@@ -245,13 +247,14 @@ export default function OperatingStatementsReviewPage() {
 
   // Dismiss (or restore) one item — the same dismissal the ✕
   // on the statement writes, so it drops off the statement and the checklist.
-  const setDismissed = useCallback(async (it: Item, dismissed: boolean) => {
+  const setDismissed = useCallback(async (it: Item, dismissed: boolean, reason?: DismissReasonId, note?: string) => {
     if (!prop) return;
     setBusy((s) => new Set(s).add(it.id));
     try {
       const res = await fetch("/api/financials/operating-statements/dismiss-flag", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key: prop.key, year, period: it.period, lineKey: it.lineKey, dismissed }),
+        body: JSON.stringify({ key: prop.key, year, period: it.period, lineKey: it.lineKey, dismissed, reason, note,
+          flag: [it.billing, ...it.reasons].filter(Boolean).join("; ") || it.note }),
       });
       if (!res.ok) throw new Error("save failed");
       // One dismissal per (line, month) on the server, so a NOT POSTED row and
@@ -535,7 +538,7 @@ export default function OperatingStatementsReviewPage() {
                             editing={editing?.id === it.id ? editing.text : null}
                             onEdit={(text) => setEditing(text == null ? null : { id: it.id, text })}
                             onSaveNote={(text) => saveNote(it, text)}
-                            onResolve={(v) => setDismissed(it, v)}
+                            onResolve={(v, r, n) => setDismissed(it, v, r, n)}
                             href={statementHref(it.period)} />
                         ))}
                       </Fragment>
@@ -568,7 +571,7 @@ export default function OperatingStatementsReviewPage() {
 function ItemRow({ it, resolved, busy, editing, onEdit, onSaveNote, onResolve, href, readOnly }: {
   it: Item; resolved: boolean; busy: boolean; editing: string | null; readOnly?: boolean;
   onEdit: (text: string | null) => void; onSaveNote: (text: string) => void;
-  onResolve: (dismissed: boolean) => void; href: string;
+  onResolve: (dismissed: boolean, reason?: DismissReasonId, note?: string) => void; href: string;
 }) {
   const missing = it.kind === "missing";
   const varColor = it.variance == null ? undefined : it.variance >= 0 ? "var(--c-15803d)" : "var(--c-b91c1c)";
@@ -630,10 +633,12 @@ function ItemRow({ it, resolved, busy, editing, onEdit, onSaveNote, onResolve, h
             {resolved ? (
               <button className="btn" disabled={busy} onClick={() => onResolve(false)} style={{ fontSize: "var(--fs-12)", padding: "4px 10px" }}>Undo</button>
             ) : (
-              <button className="btn primary" disabled={busy} onClick={() => onResolve(true)} style={{ fontSize: "var(--fs-12)", padding: "4px 12px" }}
+              <DismissReasonPicker onPick={(r, n) => onResolve(true, r, n)}>{(open) => (
+              <button className="btn primary" disabled={busy} onClick={open} style={{ fontSize: "var(--fs-12)", padding: "4px 12px" }}
                 title={missing ? "Checked — it doesn't apply this month. Drops it off the list and the checklist" : "Investigated and fine — clears the ? on the statement and drops it off the checklist"}>
                 {busy ? "…" : "Dismiss"}
               </button>
+              )}</DismissReasonPicker>
             )}
           </div>
         )}
