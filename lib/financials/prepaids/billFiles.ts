@@ -55,7 +55,7 @@ export type TaxInvoice = {
 /** Bump when reading a bill changes, so bills already read are read again
  *  (2: "SCL" in a file name is a SCHOOL bill, a parcel written with an extra
  *  zero is placed by the property code the file name starts with). */
-export const BILL_READER_VERSION = 3;
+export const BILL_READER_VERSION = 4;
 
 const digits = (s: string) => s.replace(/\D/g, "");
 
@@ -113,7 +113,9 @@ export function coverageOf(body: TaxBody, taxYear: number): { coverFrom: string;
 /** Money on the page, OCR-tolerant: "12,345.67", "12.345,67", "$ 1,234.50". */
 export function moneyIn(text: string): number[] {
   const out: number[] = [];
-  for (const m of text.matchAll(/(?<![\d.,])\d{1,3}(?:[,.]\d{3})*[.,]\d{2}(?![\d])/g)) {
+  // Grouped ("33,770.57") or plain ("33770.57" — the Bensalem bills print
+  // their amounts with no commas, which the grouped form alone never read).
+  for (const m of text.matchAll(/(?<![\d.,])(?:\d{1,3}(?:[,.]\d{3})+|\d+)[.,]\d{2}(?![\d])/g)) {
     const s = m[0];
     const cents = s.slice(-2);
     const whole = digits(s.slice(0, -3));
