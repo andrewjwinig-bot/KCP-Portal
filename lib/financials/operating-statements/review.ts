@@ -147,6 +147,22 @@ function propertyName(key: string, fallback: string): string {
 
 /** Collect every active "?" flagged line, per month, across all properties. */
 export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
+  const step = await reviewStep(year);
+  return step.result!;
+}
+
+/**
+ * ONE STEP of a sweep (12/10/26: the full sweep ran past Vercel's 300-second
+ * limit four times in a week, and a sweep that times out is never saved — so
+ * the page kept showing the old list). `done` carries the properties an
+ * earlier step already reviewed; `deadlineAt` stops STARTING new properties
+ * (one under way finishes). While any are left the step returns them as
+ * `remaining` and saves nothing; the step that finishes assembles and keeps
+ * the sweep exactly as a one-shot run did.
+ */
+export async function reviewStep(year: number, opts: { done?: Record<string, ReviewProperty | null>; deadlineAt?: number } = {}): Promise<{
+  result: ReviewResult | null; done: Record<string, ReviewProperty | null>; remaining: number; total: number;
+}> {
   const [mappings, fulls] = await Promise.all([monthlyStatements(), listFullGls()]);
   const properties: ReviewProperty[] = [];
   // The rent roll and the tenant directory are the same for every property, so
@@ -525,12 +541,18 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
       lines, flaggedMonthCount, issues, tieOut, coverage,
     };
   };
-  const reviewed: (ReviewProperty | null)[] = new Array(mappings.length).fill(null);
+  const done: Record<string, ReviewProperty | null> = { ...(opts.done ?? {}) };
+  const todo = mappings.filter((m) => !(m.key in done));
   let next = 0;
-  await Promise.all(Array.from({ length: Math.min(4, mappings.length) }, async () => {
-    while (next < mappings.length) { const i = next++; reviewed[i] = await reviewOne(mappings[i]); }
+  await Promise.all(Array.from({ length: Math.min(4, todo.length) }, async () => {
+    while (next < todo.length && !(opts.deadlineAt && Date.now() > opts.deadlineAt)) {
+      const m = todo[next++];
+      done[m.key] = await reviewOne(m);
+    }
   }));
-  for (const r of reviewed) if (r) properties.push(r);
+  const remaining = mappings.filter((m) => !(m.key in done)).length;
+  if (remaining > 0) return { result: null, done, remaining, total: mappings.length };
+  for (const m of mappings) { const r = done[m.key]; if (r) properties.push(r); }
 
   const totals = {
     flaggedMonthCount: properties.reduce((s, p) => s + p.flaggedMonthCount, 0),
@@ -542,5 +564,5 @@ export async function reviewFlaggedLines(year: number): Promise<ReviewResult> {
   const result: ReviewResult = { year, generatedAt: new Date().toISOString(), properties, totals };
   // Kept, so a dashboard card can read the last sweep without running one.
   await saveReviewSweep(result).catch(() => {});
-  return result;
+  return { result, done, remaining: 0, total: mappings.length };
 }

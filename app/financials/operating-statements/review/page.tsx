@@ -155,6 +155,9 @@ export default function OperatingStatementsReviewPage() {
   // auto-explain or a dismissal it reads fresh (`quiet`).
   const [refreshing, setRefreshing] = useState(false);
   const [sweptAt, setSweptAt] = useState<string | null>(null);
+  // A sweep runs in steps (the server stops near its time limit and keeps
+  // its progress); the page calls again until it finishes.
+  const [sweepProgress, setSweepProgress] = useState<{ done: number; total: number } | null>(null);
   const apply = useCallback((j: ReviewResult & { error?: string }) => {
     if (j.error) { setError(j.error); return false; }
     // Fresh data already leaves out everything dismissed on the server, so
@@ -166,11 +169,18 @@ export default function OperatingStatementsReviewPage() {
   const load = useCallback((quiet = false) => {
     if (!quiet) setLoading(true);
     setRefreshing(true);
-    return fetch(`/api/financials/operating-statements/review?year=${year}`)
-      .then((r) => r.json())
+    const step = async (): Promise<ReviewResult & { error?: string }> => {
+      for (let i = 0; i < 12; i++) {
+        const j = await fetch(`/api/financials/operating-statements/review?year=${year}`).then((r) => r.json());
+        if (!j?.partial) return j;
+        setSweepProgress({ done: j.done, total: j.total });
+      }
+      throw new Error("The review is taking longer than expected — try again in a minute.");
+    };
+    return step()
       .then((j) => { if (!apply(j) && !quiet) setData(null); })
       .catch((e) => setError(e?.message ?? "Failed to load"))
-      .finally(() => { setLoading(false); setRefreshing(false); });
+      .finally(() => { setLoading(false); setRefreshing(false); setSweepProgress(null); });
   }, [year, apply]);
   useEffect(() => {
     let live = true;
@@ -419,7 +429,7 @@ export default function OperatingStatementsReviewPage() {
       ) : (
         <>
           <div className="muted" style={{ fontSize: "var(--fs-13)", marginBottom: -6 }}>
-            {refreshing ? "Showing the last check — re-checking every property now…" : sweptAt ? `Checked ${new Date(sweptAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })}` : null}
+            {refreshing ? `Showing the last check — re-checking every property now${sweepProgress ? ` (${sweepProgress.done} of ${sweepProgress.total})` : ""}…` : sweptAt ? `Checked ${new Date(sweptAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })}` : null}
           </div>
           <div className="pills" style={{ justifyContent: "flex-start" }}>
             <StatPill label="To fix" value={fixCount - fixedCount} sub={fixedCount ? `${fixedCount} marked fixed` : "known errors"} accent={fixCount - fixedCount ? "var(--c-b91c1c)" : "var(--c-15803d)"} />

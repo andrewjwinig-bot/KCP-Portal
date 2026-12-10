@@ -3328,6 +3328,18 @@ time — and the team does not have time to open the GL over $80.
     once the month after is in, at the latest month in the Review, a "!"
     ("The County + Bensalem Township bill (about $12,000) was due in April,
     and nothing was paid … Has it been paid?"). Not on fund shells.
+  - **A SWEEP RUNS IN STEPS** (12/10/26, Vercel's errors: the review route
+    timed out at 300 s four times in a week, and a timed-out sweep is never
+    kept — so the page kept the old list). `reviewStep` reviews properties
+    until a deadline (~230 s) and returns `remaining`; the route keeps the
+    progress (`flags-review-run/<year>`, continued only under the same rules
+    and within 20 minutes) and answers `{ partial, done, total }`; the page
+    calls again (up to 12 steps, "n of m" on its meta line) and the step that
+    finishes keeps the sweep. `reviewFlaggedLines` is one unbounded step (the
+    checklist / email). **A storage read that 404s after the list re-lists**
+    (`getJSON`): gone reads as null, still listed and unreadable throws — it
+    never reads as empty (`/api/expenses/working` 500'd on a statement
+    cleared mid-read).
   - **A SWEEP UNDER OLDER RULES IS NEVER SHOWN** (12/9/26: the Flags page kept
     reading 511 items after the prepaid check shipped — it served the kept sweep
     whatever its rules and refreshed behind, which could fail quietly). The page

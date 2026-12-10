@@ -11,7 +11,7 @@
 // (`flagTier.ts`), per year.
 
 import "server-only";
-import { getJSON, storeJSON } from "@/lib/storage";
+import { getJSON, storeJSON, deleteJSON } from "@/lib/storage";
 import { listGls } from "./statementStore";
 import type { ReviewResult } from "./review";
 import type { FixMarks } from "./fixListPdf";
@@ -61,4 +61,25 @@ export async function setFixMark(year: number, id: string, by: string | null): P
   else delete marks[id];
   await storeJSON(MARKS, String(year), marks);
   return marks;
+}
+
+// ── A sweep in progress, carried between steps (`reviewStep`) ──────────────
+// Only a run started in the last 20 minutes under the current rules is
+// continued; anything older starts over, so a resumed sweep is never built
+// from figures read long ago.
+const RUN = "flags-review-run";
+const RUN_MAX_AGE_MS = 20 * 60_000;
+export type ReviewRun = { rulesVersion: number; startedAt: string; done: Record<string, unknown> };
+
+export async function getReviewRun(year: number, now = Date.now()): Promise<ReviewRun | null> {
+  const r = (await getJSON(RUN, String(year)).catch(() => null)) as ReviewRun | null;
+  if (!r || r.rulesVersion !== REVIEW_RULES_VERSION) return null;
+  if (!(now - Date.parse(r.startedAt) < RUN_MAX_AGE_MS)) return null;
+  return r;
+}
+export async function saveReviewRun(year: number, run: ReviewRun): Promise<void> {
+  await storeJSON(RUN, String(year), run);
+}
+export async function clearReviewRun(year: number): Promise<void> {
+  await deleteJSON(RUN, String(year)).catch(() => {});
 }

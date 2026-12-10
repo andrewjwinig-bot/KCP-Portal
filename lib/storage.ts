@@ -65,10 +65,13 @@ async function fetchBlobJson(url: string, attempts = 3, fresh = false): Promise<
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         cache: "no-store",
       });
-      if (!res.ok) throw new Error(`Blob fetch failed: ${res.status} ${res.statusText}`);
+      if (!res.ok) throw Object.assign(new Error(`Blob fetch failed: ${res.status} ${res.statusText}`), { status: res.status });
       return await res.json();
     } catch (e) {
       lastErr = e;
+      // A 404 is not a blip: the document was deleted between the list and
+      // the read. Let the caller decide (getJSON re-lists) instead of waiting.
+      if ((e as { status?: number })?.status === 404) break;
       if (i < attempts - 1) await new Promise((r) => setTimeout(r, 150 * (i + 1)));
     }
   }
@@ -171,7 +174,18 @@ export async function getJSON(prefix: string, id: string, opts?: { retryOnMiss?:
       const blob = blobs.find((b) => b.pathname === target);
       // A single document is what a read-modify-write reads first, so it is
       // always read FRESH (see fetchBlobJson).
-      if (blob) return fetchBlobJson(blob.url, 3, true);
+      // A 404 here means it was deleted (or replaced) after the list: list
+      // again — gone is a real miss (null), still listed is read again. A
+      // document that stays listed and unreadable THROWS, never reads as
+      // empty, so a read-modify-write cannot write over it (12/9/26:
+      // /api/expenses/working 500'd on a statement cleared mid-read).
+      if (blob) {
+        try { return await fetchBlobJson(blob.url, 3, true); }
+        catch (e) {
+          if ((e as { status?: number })?.status === 404 && i < maxAttempts - 1) { await new Promise((r) => setTimeout(r, 150 * (i + 1))); continue; }
+          throw e;
+        }
+      }
       // Empty result. Treat as a real miss unless the caller asked us to absorb
       // a possible transient empty (then retry with backoff).
       if (opts?.retryOnMiss && i < maxAttempts - 1) { await new Promise((r) => setTimeout(r, 150 * (i + 1))); continue; }
