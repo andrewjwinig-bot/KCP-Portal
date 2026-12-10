@@ -3699,8 +3699,12 @@ time — and the team does not have time to open the GL over $80.
   loan escrow** (owner, 12/9/26; the bills sit in "Sent to Liberty" under
   `Data\Shared\Real Estate Tax\<year>\…\Bensalem County Taxes`), so no
   payment posts to those properties' books: `TAXES_PAID_FROM_ESCROW` in
-  `billCalendarLoad.ts` (0900, the condo, 2300, JV III, NI LLC) takes their
-  tax bills off the calendar — insurance is still checked.
+  `billCalendarLoad.ts` takes their tax bills off the calendar — insurance is
+  still checked. Per Tanya's 2026 Real Estate Tax Billings Summary (owner,
+  12/2026): Liberty pays JV III, NI LLC (incl. Kor Center), 2300, AND in
+  Philadelphia 4500 and 7010; 0900 and the JV III condo are paid by CHECK, so
+  their bills are looked for. The summary's due / pay-month notes may be
+  stale (owner) — the budget's bill months were NOT moved off it.
 - **A REVENUE LINE UNDER BUDGET IS NOT FLAGGED — ONLY A SUITE THAT DOES NOT
   TIE** (owner, 12/2026: a CAM line read "?" for $4,490 under budget while every
   suite tied to the rent roll — "theres no real value in me knowing were below

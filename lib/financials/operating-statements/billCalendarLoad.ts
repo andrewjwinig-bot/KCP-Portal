@@ -20,8 +20,14 @@ const premium = (code: string, year: number): number | null => {
  * The calendar has nothing to look for there. Insurance is still checked.
  */
 export const TAXES_PAID_FROM_ESCROW = new Set([
-  "0900", "PIIICO", "CONDO", "3610A", "2300", "3610", "3620", "3640",
-  "4050", "4060", "4070", "4080", "40A0", "40B0", "40C0", "PJV3", "PNIPLX",
+  // Tanya's 2026 Real Estate Tax Billings Summary (owner, 12/2026): Liberty
+  // pays the Bensalem business parks (JV III, NI LLC, Kor Center) and, in
+  // Philadelphia, Grays Ferry (4500) and Parkwood (7010). The 2-acre lot (0900)
+  // and the JV III condo are paid by CHECK (4/8/2026), so their bills are
+  // looked for like any other. 2300 is not on the summary; its bills sit in
+  // "Sent to Liberty".
+  "2300", "3610", "3620", "3640", "4050", "4060", "4070", "4080",
+  "40A0", "40B0", "40C0", "PJV3", "PNIPLX", "4500", "7010",
 ]);
 
 export function billsFor(key: string, propertyCode: string | null | undefined, year: number): CalendarBill[] {
