@@ -4023,12 +4023,17 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     EARLY-PAYMENT DISCOUNT** (`discountPct` on the jurisdiction; owner's
     call — "assume early payment discounts, just make note"): Bucks 2% (as
     the business parks' 2026 reassessment schedule does), Montgomery 2%,
-    Philadelphia 1%. The method text, footnote and the dialog's discount
+    Philadelphia 1% (REAL — taken only when paid by the last day of
+    February; the 2026 bills were paid in March, in full, so the February
+    task `feb-phl-ret` reminds Drew to pay 1100 / 1500 / 5600 / 7200 / 7300 /
+    8200 / 9200 and ask Liberty to pay 4500 / 7010 by then). The method text, footnote and the dialog's discount
     tile say so. Montgomery's bill months stay the Tax Tracker's; if a
     school discount window closes before September, move the month.
   - **The business parks were reassessed on appeal, effective 1/1/2026** (the
     owner's "Bucks County 2026 RET Reassessments" schedule: JV III $1,399,380
-    → $603,580, NI LLC $3,244,570 → $1,978,890). The county's records carry
+    → $603,580, NI LLC $3,244,570 → $1,978,890) — BILLED FROM 2027: Tanya's 2026 county /
+    township bills were on the old values (Building 1 $431,120), and the owner
+    confirmed the new values only came in for 2027, so no 2026 refund is owed. The county's records carry
     the new values, and every one matches the schedule (`schedule` on the
     parcel; pinned by the test, which also reproduces the schedule's Building
     1 tax of $40,597.78 at its rates less 2%). **The budget uses the
@@ -4181,6 +4186,11 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   PA Dept of State $50 in August, NJ Div of Taxation $100 in December — $2,250.
   Each is a typeable row under the line (`section::label#<name>`); the rows
   carry no reprojection column.
+  **Outside Consultants is a $10,000-a-month CATCH-ALL in 2027**
+  (`SEEDED_LINE_OVERRIDES` "2027-2010", owner, 12/2026: "leave in the budget
+  10k/mo … as like a catch all" — Randy notes most consultants post to 2000).
+  Seeded under the line's key and its `#@line`, so it holds split or not; ↺
+  hands it back to the T-12.
   **Rockwood Wealth Management is $5,000 a quarter on Legal & Accounting**
   (owner, 12/7/26; `LIK_ROCKWOOD` in `draft.ts`): January / April / July /
   October, its own typeable row ADDED to the line's figure off the GL (which
