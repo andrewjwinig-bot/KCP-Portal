@@ -98,7 +98,7 @@ export default function PrepaidsPage() {
         title="Prepaids"
         info={<>
           <p style={{ margin: 0 }}>Every real estate tax and insurance bill, spread over the months it covers — county, township and Philadelphia bills over the calendar year, school bills July–June, insurance from the November 1 renewal.</p>
-          <p style={{ margin: "8px 0 0" }}>A bill paid into Prepaid (1910 / 1920) is recorded here on its own when the GL is imported, and each month ticks itself off when the GL&apos;s amortization matches the schedule — a month that doesn&apos;t is flagged with both figures. <b>Skyline Import</b> gives one journal-entry file: the rest of every bill&apos;s months, plus a true-up of anything booked off schedule. It replaces the monthly recurring entry — end that entry in Skyline once the first import is posted.</p>
+          <p style={{ margin: "8px 0 0" }}>A bill paid into Prepaid (1910 / 1920) is recorded here on its own when the GL is imported, and each month ticks itself off when the GL&apos;s amortization matches the schedule — a month that doesn&apos;t is flagged with both figures. <b>Skyline Import</b> gives ONE journal-entry file for every property: the rest of every bill&apos;s months, plus a true-up of anything booked off schedule. It replaces the monthly recurring entry — end that entry in Skyline once the first import is posted.</p>
         </>}
         pickers={<HeaderSelect value={String(year)} onChange={(v) => setYear(Number(v))} displayLabel={String(year)} ariaLabel="Year">
           {[now + 1, now, now - 1].map((y) => <option key={y} value={y}>{y}</option>)}
@@ -124,8 +124,7 @@ export default function PrepaidsPage() {
       {data && data.properties.map((p) => (
         <PropertyCard key={p.key} p={p} year={year} busy={busy}
           onEdit={(bill) => setEdit({ key: p.key, name: p.name, bill })}
-          onDelete={(bill) => post({ action: "delete", key: p.key, id: bill.id })}
-          onExport={() => exportImport(p.key)} />
+          onDelete={(bill) => post({ action: "delete", key: p.key, id: bill.id })} />
       ))}
       {edit && <BillModal draft={edit} busy={busy === "save"} onClose={() => setEdit(null)}
         onSave={async (bill) => { if (await post({ action: "save", key: edit.key, bill })) setEdit(null); }} />}
@@ -133,9 +132,9 @@ export default function PrepaidsPage() {
   );
 }
 
-function PropertyCard({ p, year, busy, onEdit, onDelete, onExport }: {
+function PropertyCard({ p, year, busy, onEdit, onDelete }: {
   p: PrepaidProperty; year: number; busy: string;
-  onEdit: (b: Draft) => void; onDelete: (b: ScheduledBill) => void; onExport: () => void;
+  onEdit: (b: Draft) => void; onDelete: (b: ScheduledBill) => void;
 }) {
   const s = STATUS[p.status];
   const [removing, setRemoving] = useState<string | null>(null);
@@ -153,9 +152,7 @@ function PropertyCard({ p, year, busy, onEdit, onDelete, onExport }: {
         </div>
         <div style={{ display: "flex", gap: 8 }}>
           <button type="button" className="btn sm" onClick={() => onEdit({ kind: "ret" })}><Plus size={16} strokeWidth={1.75} /> Add Bill</button>
-          <button type="button" className="btn sm" disabled={!!busy || !p.bills.length} onClick={onExport}>
-            <Download size={16} strokeWidth={1.75} /> {busy === `export-${p.key}` ? "Building…" : "Skyline Import"}
-          </button>
+
         </div>
       </div>
       {kinds.map((kind) => {
