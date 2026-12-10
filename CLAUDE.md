@@ -1166,6 +1166,24 @@ by rule), `trace-a-number` (one figure across every page that shows it) and
 `property-exception` (the named lists a property fact goes in — cash basis,
 escrow-paid taxes, quarterly billing …). Keep them current when a list moves.
 
+# Data Health — the portal checks its own data (/data-health)
+
+Owner, 12/2026: "constantly digging through the data … just fix what's broken"
+— and NO email ("I get enough emails"). `/data-health` (Drew + admin,
+`DATA_HEALTH_PAGE`, sidebar under Two-Factor Auth / Backups) runs the
+cross-checks the portal can make on its own stores (`lib/dataHealth/load.ts`,
+pure parts in `health.ts`, pinned by its test) and lists what is OFF first,
+each with the one thing to do and a link to the page that does it; what holds
+folds into one line. Checks: GLs in through the month due
+(`outstandingGlUploads`), each property's GL tying to its own balances
+(`reconcileGlFiles`), management fees 6610 = 4510 by month
+(`loadManagementFees().intercompany`), processed batches not sent to
+AvidXchange (`loadUnsent`, `lib/invoicing/unsentLoad.ts` — the AP Outbox reads
+the same), bank balances / Laser Statement / Credit Balance Report freshness,
+Wawa's quarterly CAM past due (`quarterlyObligations`) and advances out over a
+week. A check that throws reads "Couldn't run" — never ok. A new check is one
+`run(...)` in `load.ts`. Never an email.
+
 # Security rules from the 11/2026 audit — keep them
 
 - **`/api/blob` serves UPLOADED FILES only** (`lib/blobAccess.ts`): a full

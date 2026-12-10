@@ -68,6 +68,9 @@ export const WEBSITE_LEADS_PAGE = "/website-leads";
 /** Backups of the portal's data (lib/backup) — Drew and admin only: a snapshot
  *  holds every document in the store, K-1s and payroll included. */
 export const BACKUPS_PAGE = "/backups";
+/** Data Health (owner, 12/2026) — the portal's own cross-checks on one page:
+ *  GLs in and tying, management fees, unsent invoices, freshness. Drew + admin. */
+export const DATA_HEALTH_PAGE = "/data-health";
 /** Check requests (owner, 12/2026) — the "Request for Check" form as a PDF in
  *  the invoice look, with a vendor search over Skyline's vendor list. */
 export const CHECK_REQUESTS_PAGE = "/check-requests";
@@ -143,12 +146,14 @@ export const USERS: Record<UserId, UserDef> = {
       "uo-tax",
       "invoice-history",
       "backups",
+      "data-health",
       "check-requests",
     ]),
     allowedPathPrefixes: [
       "/dashboard",
       "/budget-inputs",
       BACKUPS_PAGE,
+      DATA_HEALTH_PAGE,
       UO_PAGE,
       INVOICE_HISTORY_PAGE,
       CHECK_REQUESTS_PAGE,
@@ -516,6 +521,7 @@ export const SENSITIVE_API_PREFIXES: [apiPrefix: string, pagePrefix: string | st
   ["/api/invoice-history", INVOICE_HISTORY_PAGE],
   ["/api/website-leads", WEBSITE_LEADS_PAGE],
   ["/api/backups", BACKUPS_PAGE],
+  ["/api/data-health", DATA_HEALTH_PAGE],
   ["/api/commissions/retail", "/commissions/retail"],
   // The quarter's sent-log (dates only) — Harry's retail reminder reads it too.
   ["/api/commissions/avidbill-sent", ["/commissions", "/commissions/retail"]],
