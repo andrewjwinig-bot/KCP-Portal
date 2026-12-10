@@ -12,7 +12,7 @@ import { titleCase } from "@/lib/email/portalEmail";
 import { submitterFullName, submitterInitials } from "@/lib/checkRequests/initials";
 import { loadPrepaids, prepaidSummary, refreshPrepaidView, TRUE_UP_MIN } from "@/lib/financials/prepaids/load";
 import { updatePrepaidDoc, withInvoices, type PrepaidDoc } from "@/lib/financials/prepaids/store";
-import { readBillFile, parcelIndex, type TaxInvoice } from "@/lib/financials/prepaids/billFiles";
+import { readBillFile, parcelIndex, type TaxInvoice, BILL_READER_VERSION } from "@/lib/financials/prepaids/billFiles";
 import { monthlyStatements } from "@/lib/financials/operating-statements/mappingStore";
 import { listJSON } from "@/lib/storage";
 import {
@@ -44,7 +44,7 @@ export async function GET(req: Request) {
     // The bills already read for the year, so Pull Bills reads only new files.
     if (url.searchParams.get("bills")) {
       const docs = (await listJSON("prepaid-bills", { fresh: true }).catch(() => [])) as PrepaidDoc[];
-      const read = docs.flatMap((d) => (d?.invoices ?? []).filter((i) => i.taxYear === year && i.read !== "unread").map((i) => i.id.split("#")[0]));
+      const read = docs.flatMap((d) => (d?.invoices ?? []).filter((i) => i.taxYear === year && i.read !== "unread" && (i.v ?? 1) >= BILL_READER_VERSION).map((i) => i.id.split("#")[0]));
       return NextResponse.json({ year, read: [...new Set(read)] });
     }
     const me = await who();

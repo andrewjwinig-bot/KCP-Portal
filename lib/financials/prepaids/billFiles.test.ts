@@ -100,3 +100,21 @@ describe("the bill names the payment", () => {
     expect(bills[0].description).toBe("Real estate taxes");
   });
 });
+
+describe("the share drive's own file names (Sent to Liberty, 12/2026)", () => {
+  const ix = parcelIndex();
+  it("'SCL' is a school bill, read July–June", () => {
+    const p = parcelOf("3610 P#02-001-002-004-001 - SCL.pdf", ix)!;
+    expect(bodyOf("2026 Bensalem County Taxes/Sent to Liberty/3610 P#02-001-002-004-001 - SCL.pdf", p)).toBe("school");
+    expect(bodyOf("2026 Bensalem County Taxes/Sent to Liberty/3610 P#02-001-002-004-001.pdf", p)).toBe("county");
+  });
+  it("the bill's own words say school too", () => {
+    expect(bodyOf("x/3610 P# 02-001-002-004-001.pdf", "02001002004001", "2026 SCHOOL REAL ESTATE TAXES")).toBe("school");
+  });
+  it("a parcel typed with an extra zero is placed by the property the name starts with", () => {
+    expect(ix.get(parcelOf("3620 P# 02001002-004-0002 - SCL.pdf", ix)!)!.map((o) => o.code)).toEqual(["3620"]);
+  });
+  it("a property with two parcels is never guessed", () => {
+    expect(parcelOf("2300 P# 02-043-999 - SCL.pdf", ix)).toBeNull();
+  });
+});

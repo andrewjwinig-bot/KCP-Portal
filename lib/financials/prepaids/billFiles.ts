@@ -44,7 +44,15 @@ export type TaxInvoice = {
   read: "bill" | "expected" | "unread";
   readAt: string;
   readBy: string;
+  /** The reader that read it (`BILL_READER_VERSION`) — a bill read by an
+   *  older one is read again on the next Pull Bills. */
+  v?: number;
 };
+
+/** Bump when reading a bill changes, so bills already read are read again
+ *  (2: "SCL" in a file name is a SCHOOL bill, a parcel written with an extra
+ *  zero is placed by the property code the file name starts with). */
+export const BILL_READER_VERSION = 2;
 
 const digits = (s: string) => s.replace(/\D/g, "");
 
@@ -68,14 +76,24 @@ export function parcelOf(name: string, index = parcelIndex()): string | null {
     const d = digits(tok);
     if (index.has(d)) return d;
   }
+  // The share drive names each bill "<property> P# <parcel>", the parcel
+  // typed by hand ("3620 P# 02001002-004-0002" — an extra zero). A file that
+  // names a property with ONE parcel is that parcel.
+  const code = (name.split(/[\\/]/).pop() ?? name).match(/^\s*([0-9A-Z]{4})\b/i)?.[1]?.toUpperCase();
+  if (code) {
+    const mine = [...index.entries()].filter(([, owners]) => owners.some((o) => o.code === code));
+    if (mine.length === 1) return mine[0][0];
+  }
   return null;
 }
 
 /** Which bill a file is: a school bill says so in its name or folder;
  *  Philadelphia's one bill is the city's; everything else is the county +
  *  township / borough bill. */
-export function bodyOf(path: string, parcelDigits: string): TaxBody {
-  if (/school/i.test(path)) return "school";
+export function bodyOf(path: string, parcelDigits: string, text = ""): TaxBody {
+  // "SCL" is how the share drive marks a school bill ("3610 P# … - SCL.pdf");
+  // the bill itself says "SCHOOL REAL ESTATE TAXES".
+  if (/school|\bSCL\b/i.test(path) || /school (real estate|district)/i.test(text)) return "school";
   if (/^\d{9}$/.test(parcelDigits)) return "city";
   return "county";
 }
@@ -158,7 +176,7 @@ export function readBillFile(
   const parcel = parcelOf(name, index) ?? parcelOf(file.path, index);
   if (!parcel) return null;
   const owners = index.get(parcel)!;
-  const body = bodyOf(file.path, parcel);
+  const body = bodyOf(file.path, parcel, file.text);
   const escrow = /liberty|escrow/i.test(file.path);
   const cov = coverageOf(body, taxYear);
   // The amounts are read for the WHOLE parcel, then split by share.
@@ -183,6 +201,7 @@ export function readBillFile(
     read: amt.read,
     readAt: at,
     readBy: by,
+    v: BILL_READER_VERSION,
   }));
 }
 

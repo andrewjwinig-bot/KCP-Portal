@@ -6200,7 +6200,13 @@ schedule IS the bills (`lib/financials/prepaids/`):
   is `pending` on the kind (`pendingMonths` in `schedule.ts`, pinned by its
   test): those months read grey "Waiting" (dots, the Difference row, a line
   under the grid naming the bill), are left OUT of the true-up, and the
-  property reads "Waiting on bill". A Liberty bill Pull Bills READ (an
+  property reads "Waiting on bill". **The share drive names a bill "<property>
+  P# <parcel>[ - SCL]"** (owner, 12/2026): "SCL" is a SCHOOL bill (July–June),
+  as is a bill whose text says "SCHOOL REAL ESTATE TAXES" (`bodyOf`); a parcel
+  typed by hand with an extra zero (3620's "02001002-004-0002") is placed by
+  the property code the name starts with, where that property has ONE parcel
+  (`parcelOf`). A bill read by an older reader (`BILL_READER_VERSION` on the
+  invoice) is read again on the next Pull Bills. A Liberty bill Pull Bills READ (an
   amount) goes ON the schedule at its discount (face where none reads) as an
   `escrow` bill — judged like any other, never edited / removed / sent in
   the schedule import (Marie books the escrow into 1920 in December). Kept
