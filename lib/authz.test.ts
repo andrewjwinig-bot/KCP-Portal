@@ -107,6 +107,12 @@ describe("Randy — the staff accountant, read-only", () => {
     }
   });
 
+  it("opens the Filing Tracker but not the Task Tracker", () => {
+    expect(authorizeRequest("randy", "/tracker/taxes")).toBe(true);
+    expect(authorizeRequest("randy", "/tracker")).toBe(false);
+    expect(authorizeRequest("randy", "/api/investor-k1/sent", "GET")).toBe(true);
+  });
+
   it("can still sign in and out, set up 2FA and ask the assistant", () => {
     for (const p of ["/api/site/logout", "/api/2fa/enroll", "/api/search/agent"]) expect(authorizeRequest("randy", p, "POST")).toBe(true);
     expect(authorizeRequest("randy", "/api/search/preferences", "POST")).toBe(false);
