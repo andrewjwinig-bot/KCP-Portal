@@ -625,7 +625,7 @@ export const OPEN_API = [
   "/api/maintenance/submit", "/api/reservations/submit", "/api/reservations/tenants", "/api/tenants/lookup",
   "/api/tenants/companies",
   // Check the caller inside the route
-  "/api/blob", "/api/investor-k1", "/api/todos", "/api/avid-send", "/api/property-tax-docs", "/api/search",
+  "/api/blob", "/api/data-audit", "/api/investor-k1", "/api/todos", "/api/avid-send", "/api/property-tax-docs", "/api/search",
   "/api/expenses/receipt", "/api/expenses/working", "/api/centers", "/api/properties",
   // Shared by every staff dashboard / page
   "/api/avid-sends", "/api/leasing-activity", "/api/leasing", "/api/marie-tasks", "/api/tracker", "/api/share-links",
