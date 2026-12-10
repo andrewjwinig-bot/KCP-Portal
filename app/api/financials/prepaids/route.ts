@@ -103,7 +103,7 @@ export async function POST(req: Request) {
       const id = String(body.id ?? "");
       await updatePrepaidDoc(key, (d) => ({ ...d, bills: d.bills.map((b) => (b.id === id ? { ...b, exportedThrough: null } : b)) }));
     } else if (action === "export") {
-      return exportImport(yearOf(body.year), key || null, me);
+      return exportImport(yearOf(body.year), key || null, me, body.part === "trueups" ? "trueups" : "schedule");
     } else {
       return NextResponse.json({ error: "Unknown action." }, { status: 400 });
     }
@@ -121,7 +121,10 @@ export async function POST(req: Request) {
  * months still to come. Bills remember the months sent, and the true-up is
  * recorded until a GL import shows it, so a second export never books twice.
  */
-async function exportImport(year: number, key: string | null, me: { id: string | null; name: string; initials: string }) {
+/** Two imports, two jobs (owner): the SCHEDULE books every recorded bill's
+ *  months still to come — run when new bills come in; the TRUE-UPS correct
+ *  months already posted that the GL booked off the schedule. */
+async function exportImport(year: number, key: string | null, me: { id: string | null; name: string; initials: string }, part: "schedule" | "trueups") {
   const view = await loadPrepaids(year, key ?? undefined, { by: me.name, budgetMs: 60_000 });
   const lines: JeLine[] = [];
   const at = new Date().toISOString();
@@ -134,11 +137,11 @@ async function exportImport(year: number, key: string | null, me: { id: string |
     const trueUps: { kind: PrepaidKind; amount: number }[] = [];
     for (const kind of ["ret", "ins"] as PrepaidKind[]) {
       const k = p.kinds[kind];
-      if (!k || !k.hasBills || k.pendingTrueUp || p.through < 1 || Math.abs(k.trueUp) < TRUE_UP_MIN) continue;
+      if (part !== "trueups" || !k || !k.hasBills || k.pendingTrueUp || p.through < 1 || Math.abs(k.trueUp) < TRUE_UP_MIN) continue;
       lines.push(...trueUpJe(p.key, kind, k.trueUp, throughYm, k.expenseAccount, k.prepaidAccount));
       trueUps.push({ kind, amount: k.trueUp });
     }
-    const sched = scheduleJe(p.key, p.bills, postedIdx);
+    const sched = part === "schedule" ? scheduleJe(p.key, p.bills, postedIdx) : { lines: [] as JeLine[], through: {} as Record<string, string> };
     lines.push(...sched.lines);
     if (lines.length === before) continue;
     props++;
@@ -150,7 +153,7 @@ async function exportImport(year: number, key: string | null, me: { id: string |
     }));
   }
   for (const k of touched) await refreshPrepaidView(k, year, me.name).catch(() => null);
-  if (!lines.length) return NextResponse.json({ error: "Nothing to import — every bill's months are already sent and nothing is owed." }, { status: 409 });
+  if (!lines.length) return NextResponse.json({ error: `${part === "trueups" ? "No true-ups due — every posted month ties to the schedule, or its true-up is already sent." : "Nothing new to schedule — every bill's months are already in a Skyline import."}` }, { status: 409 });
   const ws = XLSX.utils.aoa_to_sheet(jeRows(lines, me.initials));
   ws["!cols"] = [{ wch: 6 }, { wch: 7 }, { wch: 12 }, { wch: 4 }, { wch: 11 }, { wch: 26 }, { wch: 9 }, { wch: 12 }];
   const wb = XLSX.utils.book_new();
@@ -159,6 +162,6 @@ async function exportImport(year: number, key: string | null, me: { id: string |
   await logAudit({ event: "prepaids.export", user: me.id ?? me.name, ip: null, detail: `${year} · ${key ?? "all"} · ${props} properties · ${lines.length} lines` }).catch(() => undefined);
   return new NextResponse(new Uint8Array(buf), { headers: {
     "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "Content-Disposition": `attachment; filename="Prepaid Amortization ${key ?? "All"} ${year}.xlsx"`,
+    "Content-Disposition": `attachment; filename="Prepaid ${part === "trueups" ? "True-ups" : "Amortization Schedule"} ${year}.xlsx"`,
   } });
 }

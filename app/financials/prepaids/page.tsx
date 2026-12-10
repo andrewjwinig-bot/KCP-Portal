@@ -7,7 +7,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { CircleCheck, Download, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { CircleCheck, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { HoverCard } from "@/app/components/HoverCard";
 import { PageHeader } from "@/app/components/PageHeader";
 import { HeaderSelect } from "@/app/components/HeaderSelect";
@@ -15,6 +15,7 @@ import LoadingState from "@/app/components/LoadingState";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { StatPill } from "@/app/components/Pill";
 import { MetaLine } from "@/app/components/LastImported";
+import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { Calendar } from "@/app/components/Calendar";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import type { PrepaidProperty, PrepaidView, ScheduledBill, KindView } from "@/lib/financials/prepaids/load";
@@ -75,15 +76,15 @@ export default function PrepaidsPage() {
     finally { setBusy(""); }
   };
 
-  const exportImport = async (key?: string) => {
-    setBusy(`export-${key ?? "all"}`); setError("");
+  const exportImport = async (part: "schedule" | "trueups") => {
+    setBusy(`export-${part}`); setError("");
     try {
-      const r = await fetch("/api/financials/prepaids", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "export", year, key }) });
+      const r = await fetch("/api/financials/prepaids", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "export", year, part }) });
       if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error ?? `Couldn't build the import (${r.status})`); }
       const blob = await r.blob();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `Prepaid Amortization ${key ?? "All"} ${year}.xlsx`;
+      a.download = `Prepaid ${part === "trueups" ? "True-ups" : "Amortization Schedule"} ${year}.xlsx`;
       a.click();
       URL.revokeObjectURL(a.href);
       load();
@@ -98,16 +99,17 @@ export default function PrepaidsPage() {
         title="Prepaids"
         info={<>
           <p style={{ margin: 0 }}>Every real estate tax and insurance bill, spread over the months it covers — county, township and Philadelphia bills over the calendar year, school bills July–June, insurance from the November 1 renewal.</p>
-          <p style={{ margin: "8px 0 0" }}>A bill paid into Prepaid (1910 / 1920) is recorded here on its own when the GL is imported, and each month ticks itself off when the GL&apos;s amortization matches the schedule — a month that doesn&apos;t is flagged with both figures. <b>Skyline Import</b> gives ONE journal-entry file for every property: the rest of every bill&apos;s months, plus a true-up of anything booked off schedule. It replaces the monthly recurring entry — end that entry in Skyline once the first import is posted.</p>
+          <p style={{ margin: "8px 0 0" }}>A bill paid into Prepaid (1910 / 1920) is recorded here on its own when the GL is imported, and each month ticks itself off when the GL&apos;s amortization matches the schedule — a month that doesn&apos;t is flagged with both figures. <b>Skyline Import</b> gives two files, each ONE for every property: the <b>Amortization Schedule</b> (every new bill&apos;s months still to come — run when bills come in) and the <b>True-ups</b> (posted months the GL booked off schedule). It replaces the monthly recurring entry — end that entry in Skyline once the first import is posted.</p>
         </>}
         pickers={<HeaderSelect value={String(year)} onChange={(v) => setYear(Number(v))} displayLabel={String(year)} ariaLabel="Year">
           {[now + 1, now, now - 1].map((y) => <option key={y} value={y}>{y}</option>)}
         </HeaderSelect>}
         actions={<><button type="button" className="btn icon-tip" data-tip="Re-read every GL" aria-label="Refresh" disabled={!!staleBefore || !data}
           onClick={() => setStaleBefore(new Date().toISOString())}><RefreshCw size={16} strokeWidth={1.75} /></button>
-          <button type="button" className="btn primary" disabled={!!busy || !data} onClick={() => exportImport()}>
-          <Download size={16} strokeWidth={1.75} /> {busy === "export-all" ? "Building…" : "Skyline Import"}
-        </button></>}
+          <DownloadMenu label="Skyline Import" disabled={!!busy || !data} items={[
+            { label: "Amortization Schedule", description: "New bills' months still to come — run when bills come in", onClick: () => exportImport("schedule") },
+            { label: "True-ups", description: "Posted months the GL booked off schedule", onClick: () => exportImport("trueups") },
+          ]} /></>}
         meta={data ? <MetaLine label="Read from the GL" at={data.computedAt}>{data.remaining ? ` · reading ${data.remaining} more propert${data.remaining === 1 ? "y" : "ies"}…` : ""}</MetaLine> : null}
       />
       {error && <StatusBanner tone="danger" title="Something went wrong">{error}</StatusBanner>}
@@ -276,7 +278,7 @@ function TieOut({ k, year }: { k: KindView; year: number }) {
       {k.pendingTrueUp
         ? <span className="muted">· true-up of {dollars(k.pendingTrueUp.amount)} sent {shortDate(k.pendingTrueUp.at.slice(0, 10))}, waiting on the next GL</span>
         : off
-          ? <span style={{ color: "var(--c-b54708)", fontWeight: 600 }}>· true-up {dollars(k.trueUp)} ({k.trueUp > 0 ? "under-booked" : "over-booked"}) — in the Skyline Import</span>
+          ? <span style={{ color: "var(--c-b54708)", fontWeight: 600 }}>· true-up {dollars(k.trueUp)} ({k.trueUp > 0 ? "under-booked" : "over-booked"}) — in the True-ups import</span>
           : <span style={{ color: "var(--c-067647)" }}>· ties</span>}
       {k.glBalance != null && <span className="muted">· {k.prepaidAccount} balance {dollars(k.glBalance)}</span>}
     </div>
