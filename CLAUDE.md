@@ -6175,7 +6175,15 @@ schedule IS the bills (`lib/financials/prepaids/`):
   schedule, amber it didn't, grey still to come; the months off in the
   hover), ONE status in words (Bill not paid · Paid at the wrong amount ·
   True-up $x · No bill on file · On schedule), worst first; a click opens the
-  bills, the tax bills not yet settled and the tie-out line.
+  bills, the tax bills not yet settled and the tie-out line. **The opened
+  detail is ONE compact table per kind** (owner: "clean this up and simplify
+  it to tighten"): a bill per line — name · paid · covers · monthly · amount,
+  Edit / Remove only on hover (`row-quiet-action`); a bill recorded from the
+  GL is NAMED by what it is (`billTitle`: "School taxes", "County + township
+  taxes", "Insurance 25–26" — its raw GL text on hover), a repeated vendor
+  reads once; bills not yet paid and expected ones muted under it; the
+  tie-out is the table's foot ("Through Nov 2026 · GL $x vs schedule $y" —
+  Ties / True-up $x).
 - **Randy works it** (`prepaids` nav key, `READ_ONLY_EXTRA_WRITES` exactly
   `/api/financials/prepaids`), his monthly task `m-prepaids` (the 22nd) and an
   Action Item (true-ups due) off the kept summary
