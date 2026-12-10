@@ -470,7 +470,7 @@ export const TASK_DEFS: TaskDef[] = [
     dueDay: 22,
     owner: "randy",
     link: "/financials/prepaids",
-    notes: "Check the bills recorded from the GL, then download the Skyline Import (the schedule's months + any true-up) and post it in Skyline.",
+    notes: "Bills record themselves from the GL and each month ticks off when it ties. Look at any month flagged off schedule, then download the Skyline Import (the schedule's months + any true-up) and post it in Skyline.",
   },
   {
     id: "m-tenant",

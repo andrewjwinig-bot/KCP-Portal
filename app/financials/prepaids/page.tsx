@@ -7,7 +7,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { CircleCheck, Download, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CircleCheck, Download, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { HoverCard } from "@/app/components/HoverCard";
 import { PageHeader } from "@/app/components/PageHeader";
 import { HeaderSelect } from "@/app/components/HeaderSelect";
 import LoadingState from "@/app/components/LoadingState";
@@ -37,19 +38,30 @@ type Draft = Partial<ScheduledBill> & { kind: PrepaidKind };
 export default function PrepaidsPage() {
   const now = new Date().getFullYear();
   const [year, setYear] = useState(now);
-  const [data, setData] = useState<PrepaidView | null>(null);
+  const [data, setData] = useState<(PrepaidView & { remaining?: number }) | null>(null);
+  const [staleBefore, setStaleBefore] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [edit, setEdit] = useState<{ key: string; name: string; bill: Draft } | null>(null);
 
+  // Each property's view is kept on the server and rebuilt on its GL import;
+  // a read builds only what is missing (or stale, after Refresh) in steps,
+  // and the page asks again until nothing is left.
   const load = useCallback(() => {
     setError("");
-    fetch(`/api/financials/prepaids?year=${year}`)
+    const q = `/api/financials/prepaids?year=${year}${staleBefore ? `&staleBefore=${encodeURIComponent(staleBefore)}` : ""}`;
+    fetch(q)
       .then((r) => (r.ok ? r.json() : r.json().then((j) => Promise.reject(new Error(j.error ?? `Couldn't load (${r.status})`)))))
-      .then(setData)
+      .then((j) => { setData(j); if (!j.remaining) setStaleBefore(null); })
       .catch((e) => setError(String(e.message ?? e)));
-  }, [year]);
-  useEffect(() => { setData(null); load(); }, [load]);
+  }, [year, staleBefore]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setData(null); }, [year]);
+  useEffect(() => {
+    if (!data?.remaining) return;
+    const t = setTimeout(load, 500);
+    return () => clearTimeout(t);
+  }, [data, load]);
 
   const post = async (body: Record<string, unknown>) => {
     setBusy(String(body.action)); setError("");
@@ -86,35 +98,32 @@ export default function PrepaidsPage() {
         title="Prepaids"
         info={<>
           <p style={{ margin: 0 }}>Every real estate tax and insurance bill, spread over the months it covers — county, township and Philadelphia bills over the calendar year, school bills July–June, insurance from the November 1 renewal.</p>
-          <p style={{ margin: "8px 0 0" }}>A bill paid into Prepaid (1910 / 1920) is recorded here on its own when the GL is imported — check it (amount, months, expense account). <b>Skyline Import</b> gives one journal-entry file: the rest of every bill&apos;s months, plus a true-up of anything booked off schedule. It replaces the monthly recurring entry — end that entry in Skyline once the first import is posted.</p>
+          <p style={{ margin: "8px 0 0" }}>A bill paid into Prepaid (1910 / 1920) is recorded here on its own when the GL is imported, and each month ticks itself off when the GL&apos;s amortization matches the schedule — a month that doesn&apos;t is flagged with both figures. <b>Skyline Import</b> gives one journal-entry file: the rest of every bill&apos;s months, plus a true-up of anything booked off schedule. It replaces the monthly recurring entry — end that entry in Skyline once the first import is posted.</p>
         </>}
         pickers={<HeaderSelect value={String(year)} onChange={(v) => setYear(Number(v))} displayLabel={String(year)} ariaLabel="Year">
           {[now + 1, now, now - 1].map((y) => <option key={y} value={y}>{y}</option>)}
         </HeaderSelect>}
-        actions={<button type="button" className="btn primary" disabled={!!busy || !data} onClick={() => exportImport()}>
+        actions={<><button type="button" className="btn icon-tip" data-tip="Re-read every GL" aria-label="Refresh" disabled={!!staleBefore || !data}
+          onClick={() => setStaleBefore(new Date().toISOString())}><RefreshCw size={16} strokeWidth={1.75} /></button>
+          <button type="button" className="btn primary" disabled={!!busy || !data} onClick={() => exportImport()}>
           <Download size={16} strokeWidth={1.75} /> {busy === "export-all" ? "Building…" : "Skyline Import"}
-        </button>}
-        meta={data ? <MetaLine label="Checked" at={data.computedAt} /> : null}
+        </button></>}
+        meta={data ? <MetaLine label="Read from the GL" at={data.computedAt}>{data.remaining ? ` · reading ${data.remaining} more propert${data.remaining === 1 ? "y" : "ies"}…` : ""}</MetaLine> : null}
       />
       {error && <StatusBanner tone="danger" title="Something went wrong">{error}</StatusBanner>}
       {!data && !error && <LoadingState status="Reading every property's prepaids…" />}
       {t && (
         <div className="pills">
-          <StatPill label="Bills to Check" value={t.toCheck} sub={t.toCheck ? "recorded from the GL" : "all checked"} />
+          <StatPill label="Months Amortized" value={`${monthsTally(data!.properties).tied}`} sub={`of ${monthsTally(data!.properties).judged} posted months tie`} />
+          <StatPill label="Months Off" value={monthsTally(data!.properties).off} sub={monthsTally(data!.properties).off ? "GL differs from the schedule" : "every month ties"} />
           <StatPill label="True-ups Due" value={t.trueUps} sub={t.trueUps ? `${dollars(t.trueUpTotal)} in all` : "booked on schedule"} />
           <StatPill label="On Schedule" value={t.onSchedule} sub={`of ${data!.properties.length} properties`} />
           <StatPill label="No Bills Recorded" value={t.notScheduled} sub="amortizing with no bill on file" />
         </div>
       )}
-      {t && t.toCheck > 0 && (
-        <StatusBanner tone="warning" title={`${t.toCheck} bill${t.toCheck === 1 ? "" : "s"} recorded from the GL to check`}>
-          Confirm the amount, the months it covers and the expense account against the invoice, then press the tick.
-        </StatusBanner>
-      )}
       {data && data.properties.map((p) => (
         <PropertyCard key={p.key} p={p} year={year} busy={busy}
           onEdit={(bill) => setEdit({ key: p.key, name: p.name, bill })}
-          onCheck={(bill) => post({ action: "save", key: p.key, bill })}
           onDelete={(bill) => post({ action: "delete", key: p.key, id: bill.id })}
           onExport={() => exportImport(p.key)} />
       ))}
@@ -124,9 +133,9 @@ export default function PrepaidsPage() {
   );
 }
 
-function PropertyCard({ p, year, busy, onEdit, onCheck, onDelete, onExport }: {
+function PropertyCard({ p, year, busy, onEdit, onDelete, onExport }: {
   p: PrepaidProperty; year: number; busy: string;
-  onEdit: (b: Draft) => void; onCheck: (b: ScheduledBill) => void; onDelete: (b: ScheduledBill) => void; onExport: () => void;
+  onEdit: (b: Draft) => void; onDelete: (b: ScheduledBill) => void; onExport: () => void;
 }) {
   const s = STATUS[p.status];
   const [removing, setRemoving] = useState<string | null>(null);
@@ -166,7 +175,7 @@ function PropertyCard({ p, year, busy, onEdit, onCheck, onDelete, onExport }: {
                   <tr key={b.id} className="task-row">
                     <td style={tdL}>
                       <div style={{ fontWeight: 600 }}>{b.description}</div>
-                      {b.auto && <div style={{ color: "var(--c-b54708)", fontSize: "var(--fs-13)" }}>Recorded from the GL — check it</div>}
+                      {b.paymentId && <div className="muted" style={{ fontSize: "var(--fs-13)" }}>From the GL{b.note ? ` · ${b.note}` : ""}</div>}
                       {b.exportedThrough && <div className="muted" style={{ fontSize: "var(--fs-13)" }}>Sent to Skyline through {MONTHS[Number(b.exportedThrough.slice(5)) - 1]} {b.exportedThrough.slice(2, 4)}</div>}
                     </td>
                     <td style={tdL}>{shortDate(b.paidOn)}</td>
@@ -177,7 +186,6 @@ function PropertyCard({ p, year, busy, onEdit, onCheck, onDelete, onExport }: {
                     <td style={td}>{money(b.remaining)}</td>
                     <td style={tdL}><code>{b.expenseAccount}</code></td>
                     <td style={{ ...td, whiteSpace: "nowrap" }}>
-                      {b.auto && <button type="button" className="btn sm" title="Checked" aria-label="Mark checked" onClick={() => onCheck(b)}><CircleCheck size={16} strokeWidth={1.75} /></button>}{" "}
                       <button type="button" className="btn sm" aria-label="Edit" onClick={() => onEdit(b)}><Pencil size={16} strokeWidth={1.75} /></button>{" "}
                       {removing === b.id
                         ? <><button type="button" className="btn sm" onClick={() => { setRemoving(null); onDelete(b); }} style={{ color: "var(--c-b42318)" }}>Remove</button>{" "}
@@ -201,8 +209,58 @@ function PropertyCard({ p, year, busy, onEdit, onCheck, onDelete, onExport }: {
                 )}
               </tbody>
             </table>
+            {k && k.hasBills && <MonthStrip k={k} year={year} />}
             {k && k.hasBills && <TieOut k={k} year={year} />}
           </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A month ties when the GL booked the schedule's figure to the dollar. */
+const TIE = 1;
+type MonthState = "tied" | "off" | "open";
+const monthState = (k: KindView, i: number): MonthState =>
+  i >= k.through ? "open" : Math.abs((k.booked[i] ?? 0) - (k.scheduled[i] ?? 0)) < TIE ? "tied" : "off";
+
+function monthsTally(props: PrepaidProperty[]) {
+  let tied = 0, off = 0;
+  for (const p of props) for (const k of Object.values(p.kinds)) {
+    if (!k?.hasBills) continue;
+    for (let i = 0; i < k.through; i++) {
+      if (Math.abs(k.scheduled[i] ?? 0) < TIE && Math.abs(k.booked[i] ?? 0) < TIE) continue;
+      if (monthState(k, i) === "tied") tied++; else off++;
+    }
+  }
+  return { tied, off, judged: tied + off };
+}
+
+/** The schedule month by month: a posted month the GL booked to the dollar
+ *  is ticked; one it booked differently shows the GL's figure, in amber, with
+ *  both on hover; a month still to come shows what it will carry. */
+function MonthStrip({ k, year }: { k: KindView; year: number }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gap: 4, marginTop: 10 }}>
+      {MONTHS.map((m, i) => {
+        const st = monthState(k, i);
+        const sched = k.scheduled[i] ?? 0, booked = k.booked[i] ?? 0;
+        const empty = Math.abs(sched) < TIE && Math.abs(booked) < TIE;
+        const cell = (
+          <div style={{ border: "1px solid var(--hairline)", borderRadius: 8, padding: "6px 6px", textAlign: "center", fontSize: "var(--fs-13)" }}>
+            <div className="muted" style={{ fontSize: "var(--fs-12)" }}>{m}</div>
+            <div style={{ fontWeight: 600, color: st === "off" && !empty ? "var(--c-b54708)" : st === "open" ? "var(--muted)" : undefined, display: "flex", alignItems: "center", justifyContent: "center", gap: 3 }}>
+              {st === "tied" && !empty && <CircleCheck size={16} strokeWidth={1.75} style={{ color: "var(--c-067647)" }} />}
+              {empty ? "—" : money(st === "open" ? sched : booked)}
+            </div>
+          </div>
+        );
+        if (st !== "off" || empty) return <div key={m}>{cell}</div>;
+        return (
+          <HoverCard key={m} title={`${m} ${year}`} rows={[
+            { label: "Schedule", value: dollars(sched) },
+            { label: "GL booked", value: dollars(booked), color: "var(--c-b54708)" },
+          ]} footer={{ label: "Difference", value: dollars(booked - sched) }}>{cell}</HoverCard>
         );
       })}
     </div>
