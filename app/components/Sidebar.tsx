@@ -38,7 +38,6 @@ const NAV_ROLE_KEY: Record<string, string> = {
   // Randy's December task (owner: "add it to randy's sidebar").
   "Mgmt Fees on Interest": "mgmt-fee-interest",
   "Backups":          "backups",
-  "Data Health":      "data-health",
   "CAM Reconciliation": "base-years",
   "Estimates":          "base-years",
   "Commissions":        "commissions",
@@ -871,20 +870,6 @@ const NAV = [
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="11" width="18" height="11" rx="2" />
         <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-      </svg>
-    ),
-  },
-  {
-    // The portal's own cross-checks (lib/dataHealth) — Drew and admin.
-    label: "Data Health",
-    href: "/data-health",
-    external: false,
-    indent: false,
-    showFor: null as string | null,
-    groupId: "security",
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
       </svg>
     ),
   },
