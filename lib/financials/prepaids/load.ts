@@ -2,9 +2,9 @@
 // recorded as bills, the calendar's bills not seen yet, and per kind the
 // schedule against what the GL booked — the true-up owed to date.
 import "server-only";
-import { getJSON, storeJSON } from "@/lib/storage";
+import { getJSON, listJSON, storeJSON } from "@/lib/storage";
 import { monthlyStatements } from "@/lib/financials/operating-statements/mappingStore";
-import { assembledGl, assembledTransactions, listFullGls } from "@/lib/financials/operating-statements/statementStore";
+import { assembledGl, assembledTransactions, listFullGls, type StoredGl } from "@/lib/financials/operating-statements/statementStore";
 import { postedThrough } from "@/lib/financials/operating-statements/glAssemble";
 import { billCalendar, debitsFor, type CalendarBill } from "@/lib/financials/operating-statements/prepaidCheck";
 import { TAXES_PAID_FROM_ESCROW } from "@/lib/financials/operating-statements/billCalendarLoad";
@@ -86,12 +86,13 @@ function expenseAccountOf(ledger: { monthly: Record<string, number[]> }, kind: P
 const coversInto = (coverFrom: string, months: number, year: number) =>
   monthIndex(coverFrom) + months - 1 >= year * 12 && monthIndex(coverFrom) <= year * 12 + 11;
 
-export async function loadPrepaidProperty(key: string, name: string, propertyCode: string, year: number, uploads?: Map<string, string>): Promise<PrepaidProperty | null> {
+export async function loadPrepaidProperty(key: string, name: string, propertyCode: string, year: number, uploads?: Map<string, string>, all?: StoredGl[]): Promise<PrepaidProperty | null> {
+  const gls = all ?? await listFullGls();
   const [gl, doc, txThis, txPrev] = await Promise.all([
-    assembledGl(key, year).catch(() => null),
+    assembledGl(key, year, gls).catch(() => null),
     getPrepaidDoc(key),
-    assembledTransactions(key, year).catch(() => ({})),
-    assembledTransactions(key, year - 1).catch(() => ({})),
+    assembledTransactions(key, year, gls).catch(() => ({})),
+    assembledTransactions(key, year - 1, gls).catch(() => ({})),
   ]);
   const monthly: Record<string, number[]> = (gl?.monthly as Record<string, number[]>) ?? {};
   const beginning: Record<string, number> = (gl?.beginning as Record<string, number> | null) ?? {};
@@ -168,8 +169,10 @@ export async function loadPrepaidProperty(key: string, name: string, propertyCod
   const owed = Object.values(kinds).filter((k) => k!.hasBills && !k!.pendingTrueUp && Math.abs(k!.trueUp) >= TRUE_UP_MIN);
   const trueUpTotal = r2(owed.reduce((s, k) => s + k!.trueUp, 0));
   const notScheduled = Object.values(kinds).some((k) => k!.hasActivity && !k!.hasBills);
-  const toCheck = bills.filter((b) => b.auto).length;
-  const status: PrepaidProperty["status"] = unrecorded.length ? "to-record" : toCheck ? "to-check" : owed.length ? "true-up" : notScheduled ? "not-scheduled" : "on-schedule";
+  // A bill recorded from the GL is the payment itself — nobody checks it
+  // (owner: "cant you tell from the GL if it ties?"). The months tie or not.
+  const toCheck = 0;
+  const status: PrepaidProperty["status"] = unrecorded.length ? "to-record" : owed.length ? "true-up" : notScheduled ? "not-scheduled" : "on-schedule";
   return { key, name, through, hasDetail, bills, unrecorded, expected, kinds, status, toRecord: unrecorded.length, toCheck, trueUpTotal };
 }
 
@@ -183,9 +186,9 @@ export async function loadPrepaidProperty(key: string, name: string, propertyCod
  * already amortizes to. Marked `auto` until a person checks it. Run on every
  * GL import of the property and whenever the page is read.
  */
-export async function autoRecordPrepaids(key: string, propertyCode: string, year: number, by: string): Promise<number> {
+export async function autoRecordPrepaids(key: string, propertyCode: string, year: number, by: string, all?: StoredGl[]): Promise<number> {
   const name = PROPERTY_DEFS.find((p) => p.id === key || p.id === propertyCode)?.name ?? key;
-  const view = await loadPrepaidProperty(key, name, propertyCode, year);
+  const view = await loadPrepaidProperty(key, name, propertyCode, year, undefined, all);
   if (!view?.unrecorded.length) return 0;
   const at = new Date().toISOString();
   const adds: PrepaidBill[] = view.unrecorded.map((p) => ({
@@ -207,44 +210,80 @@ export async function autoRecordPrepaids(key: string, propertyCode: string, year
   return adds.length;
 }
 
-/** Every monthly statement that is a single ledger (a fund's buildings carry
- *  their own prepaids; the fund's consolidated view would count them twice). */
-export async function loadPrepaids(year: number, onlyKey?: string, opts: { autoRecord?: boolean; by?: string } = {}): Promise<PrepaidView> {
-  const maps = (await monthlyStatements()).filter((m) => glKeysFor(m.key).length <= 1 && (!onlyKey || m.key === onlyKey));
+// ─── THE KEPT VIEW ───────────────────────────────────────────────────────
+// Building a property's view reads its GL and two years of transactions, so
+// the page never builds them all on a read (owner, 12/2026: "taking forever to
+// load"). Each property's view is KEPT (`prepaid-view/<year>-<key>`) and
+// rebuilt when its GL is imported, when a bill on it changes, or on Refresh;
+// the page reads the kept views and builds only the ones never built, within a
+// time budget, asking again until none are left.
+
+const VIEW_PREFIX = "prepaid-view";
+type KeptView = { key: string; year: number; property: PrepaidProperty | null; computedAt: string };
+const viewId = (year: number, key: string) => `${year}-${key}`;
+
+/** Build one property's view — recording any new GL payment as a bill on the
+ *  way — and keep it. */
+export async function refreshPrepaidView(key: string, year: number, by = "portal", all?: StoredGl[]): Promise<PrepaidProperty | null> {
+  const m = (await monthlyStatements()).find((x) => x.key === key);
+  const code = m?.propertyCode ?? key;
+  const name = PROPERTY_DEFS.find((p) => p.id === key || p.id === code)?.name ?? m?.entityName ?? key;
+  const gls = all ?? await listFullGls();
   const uploads = new Map<string, string>();
-  for (const g of await listFullGls().catch(() => [])) {
-    const k = `${g.key}|${g.year}`;
-    if ((uploads.get(k) ?? "") < g.uploadedAt) uploads.set(k, g.uploadedAt);
+  for (const g of gls) { const k = `${g.key}|${g.year}`; if ((uploads.get(k) ?? "") < g.uploadedAt) uploads.set(k, g.uploadedAt); }
+  let p = await loadPrepaidProperty(key, name, code, year, uploads, gls);
+  if (p?.unrecorded.length) {
+    const added = await autoRecordPrepaids(key, code, year, by, gls).catch(() => 0);
+    if (added) p = await loadPrepaidProperty(key, name, code, year, uploads, gls);
   }
-  const out: PrepaidProperty[] = [];
-  const queue = [...maps];
+  await storeJSON(VIEW_PREFIX, viewId(year, key), { key, year, property: p, computedAt: new Date().toISOString() } satisfies KeptView).catch(() => undefined);
+  return p;
+}
+
+const totalsOf = (out: PrepaidProperty[]): PrepaidView["totals"] => ({
+  toRecord: out.reduce((s, p) => s + p.toRecord, 0),
+  toCheck: 0,
+  trueUps: out.filter((p) => Math.abs(p.trueUpTotal) >= TRUE_UP_MIN).length,
+  trueUpTotal: r2(out.reduce((s, p) => s + p.trueUpTotal, 0)),
+  onSchedule: out.filter((p) => p.status === "on-schedule").length,
+  notScheduled: out.filter((p) => p.status === "not-scheduled").length,
+});
+
+/** Every monthly statement that is a single ledger (a fund's buildings carry
+ *  their own prepaids; the fund's consolidated view would count them twice),
+ *  from the kept views — building the missing ones (and any kept before
+ *  `staleBefore`, the page's Refresh)
+ *  until `budgetMs` runs out; `remaining` says how many are still to build. */
+export async function loadPrepaids(year: number, onlyKey?: string, opts: { staleBefore?: string; by?: string; budgetMs?: number; autoRecord?: boolean } = {}): Promise<PrepaidView & { remaining: number }> {
+  const start = Date.now();
+  const budget = opts.budgetMs ?? 200_000;
+  const maps = (await monthlyStatements()).filter((m) => glKeysFor(m.key).length <= 1 && (!onlyKey || m.key === onlyKey));
+  const kept = new Map<string, KeptView>();
+  for (const v of (await listJSON(VIEW_PREFIX, { fresh: true }).catch(() => [])) as KeptView[]) {
+    if (v?.year === year) kept.set(v.key, v);
+  }
+  const todo = maps.filter((m) => !kept.has(m.key) || (opts.staleBefore && kept.get(m.key)!.computedAt < opts.staleBefore));
+  let gls: StoredGl[] | null = null;
+  const queue = [...todo];
+  let done = 0;
   const work = async () => {
     for (let m = queue.shift(); m; m = queue.shift()) {
-      const name = PROPERTY_DEFS.find((p) => p.id === m.key || p.id === m.propertyCode)?.name ?? m.entityName;
-      let p = await loadPrepaidProperty(m.key, name, m.propertyCode, year, uploads).catch(() => null);
-      if (p?.unrecorded.length && opts.autoRecord) {
-        const added = await autoRecordPrepaids(m.key, m.propertyCode, year, opts.by ?? "portal").catch(() => 0);
-        if (added) p = await loadPrepaidProperty(m.key, name, m.propertyCode, year, uploads).catch(() => p);
-      }
-      if (p) out.push(p);
+      if (Date.now() - start > budget) { queue.unshift(m); return; }
+      gls ??= await listFullGls();
+      const p = await refreshPrepaidView(m.key, year, opts.by, gls).catch(() => null);
+      kept.set(m.key, { key: m.key, year, property: p, computedAt: new Date().toISOString() });
+      done++;
     }
   };
-  await Promise.all([work(), work(), work(), work()]);
-  out.sort((a, b) => a.key.localeCompare(b.key));
-  const view: PrepaidView = {
-    year,
-    properties: out,
-    totals: {
-      toRecord: out.reduce((s, p) => s + p.toRecord, 0),
-      toCheck: out.reduce((s, p) => s + p.toCheck, 0),
-      trueUps: out.filter((p) => Math.abs(p.trueUpTotal) >= TRUE_UP_MIN).length,
-      trueUpTotal: r2(out.reduce((s, p) => s + p.trueUpTotal, 0)),
-      onSchedule: out.filter((p) => p.status === "on-schedule").length,
-      notScheduled: out.filter((p) => p.status === "not-scheduled").length,
-    },
-    computedAt: new Date().toISOString(),
-  };
-  if (!onlyKey) await storeJSON("prepaid-summary", String(year), { year, totals: view.totals, computedAt: view.computedAt }).catch(() => undefined);
+  if (todo.length) {
+    gls = await listFullGls();
+    await Promise.all([work(), work(), work(), work()]);
+  }
+  const out = maps.map((m) => kept.get(m.key)?.property).filter((p): p is PrepaidProperty => !!p)
+    .sort((a, b) => a.key.localeCompare(b.key));
+  const computedAt = maps.map((m) => kept.get(m.key)?.computedAt ?? "").filter(Boolean).sort()[0] ?? new Date().toISOString();
+  const view = { year, properties: out, totals: totalsOf(out), computedAt, remaining: todo.length - done };
+  if (!onlyKey && !view.remaining) await storeJSON("prepaid-summary", String(year), { year, totals: view.totals, computedAt }).catch(() => undefined);
   return view;
 }
 

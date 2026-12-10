@@ -10,7 +10,7 @@ import { actingAsUser } from "@/lib/financials/budgets/currentUser";
 import { USERS } from "@/lib/users";
 import { titleCase } from "@/lib/email/portalEmail";
 import { submitterFullName, submitterInitials } from "@/lib/checkRequests/initials";
-import { loadPrepaids, prepaidSummary, TRUE_UP_MIN } from "@/lib/financials/prepaids/load";
+import { loadPrepaids, prepaidSummary, refreshPrepaidView, TRUE_UP_MIN } from "@/lib/financials/prepaids/load";
 import { updatePrepaidDoc } from "@/lib/financials/prepaids/store";
 import {
   jeRows, monthKey, scheduleJe, trueUpJe, defaultCoverage, PREPAID_ACCOUNT, DEFAULT_EXPENSE,
@@ -39,7 +39,8 @@ export async function GET(req: Request) {
   try {
     if (url.searchParams.get("summary")) return NextResponse.json(await prepaidSummary(year));
     const me = await who();
-    return NextResponse.json(await loadPrepaids(year, url.searchParams.get("key") || undefined, { autoRecord: true, by: me.name }));
+    const stale = url.searchParams.get("staleBefore") || undefined;
+    return NextResponse.json(await loadPrepaids(year, url.searchParams.get("key") || undefined, { staleBefore: stale, by: me.name }));
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 503 });
   }
@@ -106,7 +107,9 @@ export async function POST(req: Request) {
     } else {
       return NextResponse.json({ error: "Unknown action." }, { status: 400 });
     }
-    return NextResponse.json(await loadPrepaids(yearOf(body.year), undefined, { by: me.name }));
+    // Rebuild the one property just changed; every other view is kept.
+    if (key) await refreshPrepaidView(key, yearOf(body.year), me.name).catch(() => null);
+    return NextResponse.json(await loadPrepaids(yearOf(body.year), undefined, { by: me.name, budgetMs: 60_000 }));
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 503 });
   }
@@ -119,10 +122,11 @@ export async function POST(req: Request) {
  * recorded until a GL import shows it, so a second export never books twice.
  */
 async function exportImport(year: number, key: string | null, me: { id: string | null; name: string; initials: string }) {
-  const view = await loadPrepaids(year, key ?? undefined, { autoRecord: true, by: me.name });
+  const view = await loadPrepaids(year, key ?? undefined, { by: me.name, budgetMs: 60_000 });
   const lines: JeLine[] = [];
   const at = new Date().toISOString();
   let props = 0;
+  const touched: string[] = [];
   for (const p of view.properties) {
     const before = lines.length;
     const postedIdx = year * 12 + p.through - 1;
@@ -138,12 +142,14 @@ async function exportImport(year: number, key: string | null, me: { id: string |
     lines.push(...sched.lines);
     if (lines.length === before) continue;
     props++;
+    touched.push(p.key);
     await updatePrepaidDoc(p.key, (d) => ({
       ...d,
       bills: d.bills.map((b) => (sched.through[b.id] ? { ...b, exportedThrough: sched.through[b.id] } : b)),
       trueUps: [...d.trueUps, ...trueUps.map((t) => ({ ...t, through: throughYm, at, by: me.name }))],
     }));
   }
+  for (const k of touched) await refreshPrepaidView(k, year, me.name).catch(() => null);
   if (!lines.length) return NextResponse.json({ error: "Nothing to import — every bill's months are already sent and nothing is owed." }, { status: 409 });
   const ws = XLSX.utils.aoa_to_sheet(jeRows(lines, me.initials));
   ws["!cols"] = [{ wch: 6 }, { wch: 7 }, { wch: 12 }, { wch: 4 }, { wch: 11 }, { wch: 26 }, { wch: 9 }, { wch: 12 }];

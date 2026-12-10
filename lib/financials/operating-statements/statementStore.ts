@@ -75,17 +75,19 @@ export async function getTransactions(glId: string): Promise<Record<string, GlTr
  *  months supersede an older one's. Without this the line-detail drill-down
  *  reads only the newest single upload, so a property uploaded as multiple
  *  files (monthly, or a revision) shows incomplete — or zero — line detail. */
-export async function assembledTransactions(key: string, year: number): Promise<Record<string, GlTransaction[]>> {
+export async function assembledTransactions(key: string, year: number, allGls?: StoredGl[]): Promise<Record<string, GlTransaction[]>> {
   // A fund key aggregates its member buildings (the same set its monthly nets
   // consolidate) — transactions are stored under each member's GL, not the fund
   // key, so a fund drill-down would otherwise show nothing. Each member's own
   // uploads are coverage-merged, then unioned across members.
   const keys = glKeysFor(key);
-  const all = await listFullGls();
+  // A caller reading many properties passes ONE listing (every GL body) —
+  // listing it again per property was the Prepaids page's slowness.
+  const all = allGls ?? await listFullGls();
   const out: Record<string, GlTransaction[]> = {};
   // A month the shell's upload is the buildings' roll-up already carries
   // their detail — the members' transactions for it would list twice.
-  const rollup = keys.length > 1 ? rollupMonths(await assembledGl(keys[0], year)) : new Array(12).fill(false);
+  const rollup = keys.length > 1 ? rollupMonths(await assembledGl(keys[0], year, all)) : new Array(12).fill(false);
   for (const k of keys) {
     const gls = all.filter((g) => g.key === k && g.year === year);
     let merged: Record<string, GlTransaction[]> = {};
@@ -192,8 +194,8 @@ export async function fullGlPostedThrough(key: string, year: number): Promise<nu
 
 /** All uploaded GLs for a property/year merged into one continuous series, so
  *  every uploaded month is present (cumulative or month-by-month uploads). */
-export async function assembledGl(key: string, year: number): Promise<StoredGl | null> {
-  const all = await listFullGls();
+export async function assembledGl(key: string, year: number, allGls?: StoredGl[]): Promise<StoredGl | null> {
+  const all = allGls ?? await listFullGls();
   const base = assembleGls(all.filter((g) => g.key === key && g.year === year));
   // Layer interim posting-report deltas on months the full GL doesn't cover.
   const deltas = await postingDeltasFor(key, year);

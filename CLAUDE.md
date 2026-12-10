@@ -6108,9 +6108,22 @@ schedule IS the bills (`lib/financials/prepaids/`):
 - **IT RECORDS ITSELF**: every GL payment into 1910 / 1920 ($250+) not yet a
   bill becomes one (`autoRecordPrepaids` — named off the bill calendar,
   expensed to the account the property already amortizes to), on every GL
-  import (operating-statements route) and every read of the page; `auto`
-  until a person ticks it checked. A bill deleted stays deleted (its payment is
-  set aside, `dismissed`).
+  import (operating-statements route) and every read of the page. NOBODY
+  CHECKS IT (owner: "cant you tell from the GL if it ties?") — the payment is
+  the bill. A bill deleted stays deleted (its payment is set aside,
+  `dismissed`); Edit corrects its months or account.
+- **EACH MONTH TICKS ITSELF OFF** (`MonthStrip` on the page): a posted month
+  the GL amortized to the schedule's figure within $1 is ticked green; one it
+  booked differently shows the GL's figure in amber, both on hover; a month to
+  come shows what it will carry. Tiles: Months Amortized / Months Off.
+- **THE PAGE READS KEPT VIEWS, NEVER EVERY GL ON A READ** (owner: "taking
+  forever to load"): each property's view is kept (`prepaid-view/<year>-<key>`,
+  `refreshPrepaidView`) and rebuilt on its GL import, when a bill on it
+  changes, and on the header's Refresh (`staleBefore`); a read builds only
+  what is missing, four at a time, within a time budget, and the page asks
+  again until `remaining` is 0. `assembledGl` / `assembledTransactions` take
+  ONE `listFullGls()` listing (`allGls`) — each call used to list every GL
+  body again, ~3 times per property.
 - **The tie-out** per kind: the GL's amortization (paid in − the prepaid's net)
   against the schedule through the posted month → the TRUE-UP (≥ $100). A
   true-up sent is pending until a GL upload newer than the send.
@@ -6127,7 +6140,7 @@ schedule IS the bills (`lib/financials/prepaids/`):
   empty is not missing; a missing one expects the schedule's figure.
 - **Randy works it** (`prepaids` nav key, `READ_ONLY_EXTRA_WRITES` exactly
   `/api/financials/prepaids`), his monthly task `m-prepaids` (the 22nd) and an
-  Action Item (bills to check, true-ups) off the kept summary
+  Action Item (true-ups due) off the kept summary
   (`prepaid-summary/<year>`). Drew has it too. Report Center → Financial.
 - Escrow-paid taxes (Liberty) show as expected bills "Paid by Liberty from
   escrow" until the escrow payment is booked into 1920.

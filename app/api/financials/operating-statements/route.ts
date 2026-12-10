@@ -36,7 +36,7 @@ import { logAudit, auditIp } from "@/lib/audit";
 import { savePendingGl, getPendingGl } from "@/lib/allocated-invoicer/pendingGlStore";
 import { prepareAllocation, prepareAllocationFromGl, autoSendAllocation } from "@/lib/allocated-invoicer/autoProcess";
 import { autoSendQuarterly } from "@/lib/cam/retail/quarterlySend";
-import { autoRecordPrepaids } from "@/lib/financials/prepaids/load";
+import { refreshPrepaidView } from "@/lib/financials/prepaids/load";
 import { QUARTERLY_BILLINGS } from "@/lib/cam/retail/quarterly";
 import { glFromPosting } from "@/lib/allocated-invoicer/postingIntake";
 import { markTaskComplete } from "@/lib/tracker/completionStore";
@@ -725,7 +725,7 @@ async function importGlRows(
 
   // A bill paid into Prepaid Insurance / R.E. Taxes records itself and its
   // schedule (owner: "auto-run once the bills … come in"). Best-effort.
-  try { await autoRecordPrepaids(key, key, primary.year, importedBy ?? "import"); } catch { /* the page records it on its next read */ }
+  try { await refreshPrepaidView(key, primary.year, importedBy ?? "import"); } catch { /* the page builds it on its next read */ }
 
   // On-import "things to check": scan THIS property's just-imported latest
   // month for budgeted/scheduled lines still reading $0, so the importer sees
