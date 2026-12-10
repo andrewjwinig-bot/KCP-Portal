@@ -322,9 +322,6 @@ function Detail({ p, year, onAdd, onEdit, onDelete }: {
   const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
   return (
     <div style={{ display: "grid", gap: 22, paddingTop: 6 }}>
-      <div className="muted" style={{ fontSize: "var(--fs-14)" }}>
-        Each bill is spread evenly over the months it covers. <b>Schedule</b> adds the bills up — what should be expensed each month. <b>GL booked</b> is what the books actually expensed. A <b>difference</b> is a month booked off schedule; the year&apos;s differences add up to the true-up.
-      </div>
       {kinds.map((kind) => {
         const k = p.kinds[kind];
         const bills = p.bills.filter((b) => b.kind === kind);
