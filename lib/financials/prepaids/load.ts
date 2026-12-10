@@ -16,7 +16,8 @@ import {
   amortizationOf, coverageLabel, defaultCoverage, detectPayments, glAmortization, labelFor, monthIndex, monthKey,
   scheduleForYear, tieOut, DEFAULT_EXPENSE, PREPAID_ACCOUNT, type GlPayment, type PrepaidBill, type PrepaidKind,
 } from "./schedule";
-import { getPrepaidDoc, updatePrepaidDoc, type TrueUpRecord } from "./store";
+import { getPrepaidDoc, updatePrepaidDoc, withInvoices, type TrueUpRecord } from "./store";
+import { dueOf, matchInvoices, type InvoiceMatch, type TaxInvoice } from "./billFiles";
 
 const KINDS: PrepaidKind[] = ["ret", "ins"];
 const PREFIX: Record<PrepaidKind, string> = { ins: "1910-", ret: "1920-" };
@@ -32,6 +33,10 @@ const premium = (code: string, year: number): number | null => {
 export type ScheduledBill = PrepaidBill & { coverage: string; monthly: number; inYear: number; remaining: number };
 export type UnrecordedPayment = GlPayment & { label: string; suggested: Pick<PrepaidBill, "description" | "coverFrom" | "months" | "expenseAccount" | "prepaidAccount"> };
 export type ExpectedBill = CalendarBill & { escrow: boolean };
+/** A tax bill read from the share drive, with what became of it: paid (at its
+ *  discount, face or penalty), paid at none of them, paid by the lender from
+ *  escrow, past due with no payment in the GL, or not due yet. */
+export type InvoiceView = TaxInvoice & Omit<InvoiceMatch, "invoiceId"> & { status: "paid" | "paid-off" | "escrow" | "unpaid" | "due"; due: string };
 export type KindView = {
   scheduled: number[];
   booked: number[];
@@ -55,8 +60,13 @@ export type PrepaidProperty = {
   bills: ScheduledBill[];
   unrecorded: UnrecordedPayment[];
   expected: ExpectedBill[];
+  /** Tax bills read from the share drive (Pull Bills). */
+  invoices: InvoiceView[];
   kinds: Partial<Record<PrepaidKind, KindView>>;
-  status: "on-schedule" | "true-up" | "to-record" | "to-check" | "not-scheduled";
+  status: "on-schedule" | "true-up" | "to-record" | "to-check" | "not-scheduled" | "paid-off" | "unpaid";
+  /** Bills past due with no payment in the GL / paid at none of their amounts. */
+  unpaid: number;
+  paidOff: number;
   toRecord: number;
   /** Bills the portal recorded itself that no one has checked yet. */
   toCheck: number;
@@ -65,7 +75,7 @@ export type PrepaidProperty = {
 export type PrepaidView = {
   year: number;
   properties: PrepaidProperty[];
-  totals: { toRecord: number; toCheck: number; trueUps: number; trueUpTotal: number; onSchedule: number; notScheduled: number };
+  totals: { toRecord: number; toCheck: number; trueUps: number; trueUpTotal: number; onSchedule: number; notScheduled: number; unpaid: number; paidOff: number; bills: number };
   computedAt: string;
 };
 
@@ -121,7 +131,19 @@ export async function loadPrepaidProperty(key: string, name: string, propertyCod
   const seen = (c: CalendarBill) =>
     doc.bills.some((b) => b.kind === c.kind && Number(b.paidOn.slice(0, 4)) === year && Math.abs(Number(b.paidOn.slice(5, 7)) - c.dueMonth) <= 4 && Math.abs(b.amount - c.amount) <= c.amount * 0.4)
     || payments.some((p) => p.year === year && p.kind === c.kind && Math.abs(p.month - c.dueMonth) <= 4 && Math.abs(p.amount - c.amount) <= c.amount * 0.4);
-  const expected: ExpectedBill[] = calendar.filter((c) => !seen(c)).map((c) => ({ ...c, escrow: escrow && c.kind === "ret" }));
+  // The tax bills read from the share drive, and what each became.
+  const throughIdx = year * 12 + through - 1;
+  const invs: TaxInvoice[] = (doc.invoices ?? []).filter((i) => i.taxYear === year || coversInto(i.coverFrom, i.months, year));
+  const matched = matchInvoices(invs, doc.bills);
+  const invoices: InvoiceView[] = invs.map((inv) => {
+    const m = matched.find((x) => x.invoiceId === inv.id)!;
+    const due = dueOf(inv);
+    const status: InvoiceView["status"] = m.paidAs === "off" ? "paid-off" : m.paidAs ? "paid"
+      : inv.escrow || escrow ? "escrow" : monthIndex(due) < throughIdx ? "unpaid" : "due";
+    return { ...inv, billId: m.billId, paidAs: m.paidAs, paidAmount: m.paidAmount, status, due };
+  }).sort((a, b) => a.due.localeCompare(b.due) || a.label.localeCompare(b.label));
+  const billed = new Set(invs.filter((i) => i.taxYear === year).map((i) => i.label));
+  const expected: ExpectedBill[] = calendar.filter((c) => !seen(c) && !(c.kind === "ret" && billed.has(c.label))).map((c) => ({ ...c, escrow: escrow && c.kind === "ret" }));
 
   const scheduled = scheduleForYear(doc.bills, year);
   const newestUpload = uploads?.get(`${key}|${year}`) ?? "";
@@ -165,15 +187,17 @@ export async function loadPrepaidProperty(key: string, name: string, propertyCod
       return { ...b, coverage: coverageLabel(b), monthly: a[0]?.amount ?? 0, inYear, remaining };
     });
 
-  if (!bills.length && !unrecorded.length && !expected.length && !Object.keys(kinds).length) return null;
+  if (!bills.length && !unrecorded.length && !expected.length && !invoices.length && !Object.keys(kinds).length) return null;
   const owed = Object.values(kinds).filter((k) => k!.hasBills && !k!.pendingTrueUp && Math.abs(k!.trueUp) >= TRUE_UP_MIN);
   const trueUpTotal = r2(owed.reduce((s, k) => s + k!.trueUp, 0));
   const notScheduled = Object.values(kinds).some((k) => k!.hasActivity && !k!.hasBills);
   // A bill recorded from the GL is the payment itself — nobody checks it
   // (owner: "cant you tell from the GL if it ties?"). The months tie or not.
   const toCheck = 0;
-  const status: PrepaidProperty["status"] = unrecorded.length ? "to-record" : owed.length ? "true-up" : notScheduled ? "not-scheduled" : "on-schedule";
-  return { key, name, through, hasDetail, bills, unrecorded, expected, kinds, status, toRecord: unrecorded.length, toCheck, trueUpTotal };
+  const unpaid = invoices.filter((i) => i.status === "unpaid").length;
+  const paidOff = invoices.filter((i) => i.status === "paid-off").length;
+  const status: PrepaidProperty["status"] = unrecorded.length ? "to-record" : owed.length ? "true-up" : paidOff ? "paid-off" : unpaid ? "unpaid" : notScheduled ? "not-scheduled" : "on-schedule";
+  return { key, name, through, hasDetail, bills, unrecorded, expected, invoices, kinds, status, unpaid, paidOff, toRecord: unrecorded.length, toCheck, trueUpTotal };
 }
 
 /**
@@ -205,7 +229,7 @@ export async function autoRecordPrepaids(key: string, propertyCode: string, year
   }));
   await updatePrepaidDoc(key, (d) => {
     const have = new Set(d.bills.map((b) => b.paymentId));
-    return { ...d, bills: [...d.bills, ...adds.filter((b) => !have.has(b.paymentId))] };
+    return withInvoices({ ...d, bills: [...d.bills, ...adds.filter((b) => !have.has(b.paymentId))] });
   });
   return adds.length;
 }
@@ -247,6 +271,9 @@ const totalsOf = (out: PrepaidProperty[]): PrepaidView["totals"] => ({
   trueUpTotal: r2(out.reduce((s, p) => s + p.trueUpTotal, 0)),
   onSchedule: out.filter((p) => p.status === "on-schedule").length,
   notScheduled: out.filter((p) => p.status === "not-scheduled").length,
+  unpaid: out.reduce((s, p) => s + (p.unpaid ?? 0), 0),
+  paidOff: out.reduce((s, p) => s + (p.paidOff ?? 0), 0),
+  bills: out.reduce((s, p) => s + (p.invoices?.length ?? 0), 0),
 });
 
 /** Every monthly statement that is a single ledger (a fund's buildings carry

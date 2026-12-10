@@ -6145,6 +6145,37 @@ schedule IS the bills (`lib/financials/prepaids/`):
   `scheduled.ts` → `applyPrepaidCheck`'s 4th argument, in the statement
   route, the Review and the not-posted digest): a month the schedule leaves
   empty is not missing; a missing one expects the schedule's figure.
+- **PULL BILLS reads the tax bills from the share drive** (owner, 12/2026:
+  "should it pull Real estate tax bills from this folder … as automated and
+  smart and accurate as possible"; `billFiles.ts`, pure, pinned by its test).
+  The header's **Pull Bills** (Chrome / Edge, the connected share folder)
+  reads `Data\Shared\Real Estate Tax\<year>` and every folder under it: a PDF
+  is placed by the PARCEL in its file name (`parcelOf` — the budget's own
+  parcels in `ASSESSED_TAXES`, a whole run of digits so Building 8's
+  02-001-002 never matches inside Building 1's), its body by the name
+  (School → July–June; a Philadelphia OPA number → the city bill; else county
+  + township, the calendar year), its amounts off the page — the PDF's text,
+  else OCR in the browser — as the discount / face / penalty that AGREE
+  (2% / 10% in the counties, 1% in Philadelphia; `pickBillAmounts`), else the
+  figure nearest the budget's tax, else "amount not readable", never a guess.
+  A shared parcel (Kor Center) is a bill per property at its share; "Sent to
+  Liberty" marks escrow; assessments / appeals are skipped; a file already
+  read is skipped. Kept on the property's record (`invoices`), matched to the
+  GL payment it was paid by (`matchInvoices`: discount, face or penalty to the
+  dollar, or two bills paid by one check; a payment within 40% at none of
+  them is "paid at the wrong amount"); an automatic bill takes the bill's
+  name and months, and one payment for two bills SPLITS (`applyInvoicesToBills`,
+  `withInvoices` on the read and on auto-record) — a bill a person saved is
+  left alone. Each bill reads Paid at discount / Paid at the wrong amount /
+  Paid by Liberty from escrow / Not paid — due <month> (past due with the GL
+  posted past it) / Due. Insurance invoices next.
+- **ONE TABLE** (owner: "simplify and clean up the prepaids page … its a lot
+  to process"): three tiles (Months Tied, True-ups Due, Tax Bills), then a row
+  per property — each kind's twelve months as DOTS (green the GL booked the
+  schedule, amber it didn't, grey still to come; the months off in the
+  hover), ONE status in words (Bill not paid · Paid at the wrong amount ·
+  True-up $x · No bill on file · On schedule), worst first; a click opens the
+  bills, the tax bills not yet settled and the tie-out line.
 - **Randy works it** (`prepaids` nav key, `READ_ONLY_EXTRA_WRITES` exactly
   `/api/financials/prepaids`), his monthly task `m-prepaids` (the 22nd) and an
   Action Item (true-ups due) off the kept summary

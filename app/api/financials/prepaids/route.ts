@@ -11,7 +11,10 @@ import { USERS } from "@/lib/users";
 import { titleCase } from "@/lib/email/portalEmail";
 import { submitterFullName, submitterInitials } from "@/lib/checkRequests/initials";
 import { loadPrepaids, prepaidSummary, refreshPrepaidView, TRUE_UP_MIN } from "@/lib/financials/prepaids/load";
-import { updatePrepaidDoc } from "@/lib/financials/prepaids/store";
+import { updatePrepaidDoc, withInvoices, type PrepaidDoc } from "@/lib/financials/prepaids/store";
+import { readBillFile, parcelIndex, type TaxInvoice } from "@/lib/financials/prepaids/billFiles";
+import { monthlyStatements } from "@/lib/financials/operating-statements/mappingStore";
+import { listJSON } from "@/lib/storage";
 import {
   jeRows, monthKey, scheduleJe, trueUpJe, defaultCoverage, PREPAID_ACCOUNT, DEFAULT_EXPENSE,
   type JeLine, type PrepaidBill, type PrepaidKind,
@@ -38,6 +41,12 @@ export async function GET(req: Request) {
   const year = yearOf(url.searchParams.get("year"));
   try {
     if (url.searchParams.get("summary")) return NextResponse.json(await prepaidSummary(year));
+    // The bills already read for the year, so Pull Bills reads only new files.
+    if (url.searchParams.get("bills")) {
+      const docs = (await listJSON("prepaid-bills", { fresh: true }).catch(() => [])) as PrepaidDoc[];
+      const read = docs.flatMap((d) => (d?.invoices ?? []).filter((i) => i.taxYear === year && i.read !== "unread").map((i) => i.id.split("#")[0]));
+      return NextResponse.json({ year, read: [...new Set(read)] });
+    }
     const me = await who();
     const stale = url.searchParams.get("staleBefore") || undefined;
     return NextResponse.json(await loadPrepaids(year, url.searchParams.get("key") || undefined, { staleBefore: stale, by: me.name }));
@@ -102,6 +111,8 @@ export async function POST(req: Request) {
     } else if (action === "unexport") {
       const id = String(body.id ?? "");
       await updatePrepaidDoc(key, (d) => ({ ...d, bills: d.bills.map((b) => (b.id === id ? { ...b, exportedThrough: null } : b)) }));
+    } else if (action === "bills") {
+      return pullBills(yearOf(body.year), Array.isArray(body.files) ? body.files : [], me);
     } else if (action === "export") {
       return exportImport(yearOf(body.year), key || null, me, body.part === "trueups" ? "trueups" : "schedule");
     } else {
@@ -164,4 +175,44 @@ async function exportImport(year: number, key: string | null, me: { id: string |
     "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "Content-Disposition": `attachment; filename="Prepaid ${part === "trueups" ? "True-ups" : "Amortization Schedule"} ${year}.xlsx"`,
   } });
+}
+
+
+/**
+ * PULL BILLS — the tax bills the page read from the share drive (the text of
+ * each PDF, its own or OCR'd in the browser). Each is placed on its property
+ * by the parcel in its file name, its amounts read off the page, and kept on
+ * the property's prepaid record; an automatic bill it paid takes its name and
+ * months. A re-read of the same file replaces it.
+ */
+async function pullBills(year: number, files: { path?: string; text?: string }[], me: { id: string | null; name: string }) {
+  const at = new Date().toISOString();
+  const index = parcelIndex();
+  const maps = await monthlyStatements();
+  const keyFor = (code: string) => maps.find((m) => m.key === code)?.key ?? maps.find((m) => m.propertyCode === code)?.key ?? null;
+  const byKey = new Map<string, TaxInvoice[]>();
+  const unplaced: string[] = [];
+  let unread = 0;
+  for (const f of files.slice(0, 40)) {
+    const path = String(f.path ?? "").slice(0, 400);
+    if (!path) continue;
+    const invs = readBillFile({ path, text: String(f.text ?? "").slice(0, 40_000) }, year, me.name, at, index);
+    if (!invs) { unplaced.push(path); continue; }
+    for (const inv of invs) {
+      const key = keyFor(inv.code);
+      if (!key) { unplaced.push(path); continue; }
+      if (inv.read === "unread") unread++;
+      byKey.set(key, [...(byKey.get(key) ?? []), inv]);
+    }
+  }
+  for (const [key, invs] of byKey) {
+    await updatePrepaidDoc(key, (d) => {
+      const ids = new Set(invs.map((i) => i.id));
+      return withInvoices({ ...d, invoices: [...(d.invoices ?? []).filter((i) => !ids.has(i.id)), ...invs] });
+    });
+    await refreshPrepaidView(key, year, me.name).catch(() => null);
+  }
+  const read = [...byKey.values()].reduce((s, l) => s + l.length, 0);
+  if (read) await logAudit({ event: "prepaids.bills", user: me.id ?? me.name, ip: null, detail: `${read} bills read for ${year}` }).catch(() => undefined);
+  return NextResponse.json({ read, unread, unplaced: [...new Set(unplaced)] });
 }

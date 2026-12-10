@@ -1,13 +1,15 @@
 "use client";
 // PREPAIDS — each property's real estate tax and insurance bills, each spread
 // over the months it covers; the GL's amortization tied to that schedule; and
-// the Skyline import that books it (the remaining months of every bill, plus a
-// true-up of anything booked off schedule). Bills paid into 1910 / 1920 are
-// recorded on their own from the GL; a person checks each one. Randy's page.
+// the Skyline import that books it. ONE table (owner, 12/2026: "simplify and
+// clean up the prepaids page … its a lot to process"): a row per property,
+// each kind's twelve months as dots (green = the GL booked the schedule, amber
+// = it didn't, grey = still to come), one status, and the bills behind it a
+// click away. Pull Bills reads the tax bills scanned into the share drive.
 
 import React, { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { CircleCheck, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderDown, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { HoverCard } from "@/app/components/HoverCard";
 import { PageHeader } from "@/app/components/PageHeader";
 import { HeaderSelect } from "@/app/components/HeaderSelect";
@@ -16,9 +18,12 @@ import { StatusBanner } from "@/app/components/StatusBanner";
 import { StatPill } from "@/app/components/Pill";
 import { MetaLine } from "@/app/components/LastImported";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
+import { FilePath } from "@/app/components/FilePath";
 import { Calendar } from "@/app/components/Calendar";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
-import type { PrepaidProperty, PrepaidView, ScheduledBill, KindView } from "@/lib/financials/prepaids/load";
+import type { PrepaidProperty, PrepaidView, ScheduledBill, KindView, InvoiceView } from "@/lib/financials/prepaids/load";
+import { connectedFolder, connectFolder, filesUnder, folderAccessSupported, resolvePath, SHARE_ID } from "@/app/components/shareFolder";
+import { parcelIndex, parcelOf, SKIP_PATH } from "@/lib/financials/prepaids/billFiles";
 import type { PrepaidKind } from "@/lib/financials/prepaids/schedule";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -26,13 +31,16 @@ const KIND_NAME: Record<PrepaidKind, string> = { ret: "Real Estate Taxes", ins: 
 const money = (n: number) => (Math.abs(n) < 0.5 ? "—" : n < 0 ? `(${Math.round(-n).toLocaleString()})` : Math.round(n).toLocaleString());
 const dollars = (n: number) => `${n < 0 ? "-" : ""}$${Math.round(Math.abs(n)).toLocaleString()}`;
 const shortDate = (iso: string) => { const [y, m, d] = iso.split("-"); return `${Number(m)}/${Number(d)}/${y.slice(2)}`; };
-const STATUS: Record<PrepaidProperty["status"], { word: string; color: string }> = {
-  "on-schedule": { word: "On schedule", color: "var(--c-067647)" },
-  "true-up": { word: "True-up due", color: "var(--c-b54708)" },
-  "to-record": { word: "Bill to record", color: "var(--c-b54708)" },
-  "to-check": { word: "Bills to check", color: "var(--c-b54708)" },
-  "not-scheduled": { word: "No bills recorded", color: "var(--muted)" },
-};
+const GREEN = "var(--c-067647)", AMBER = "var(--c-b54708)", RED = "var(--c-b42318)";
+/** One status per property, in words (no tinted boxes). */
+function statusOf(p: PrepaidProperty): { word: string; color: string; order: number } {
+  if (!p.through) return { word: "No GL yet", color: "var(--muted)", order: 6 };
+  if (p.paidOff) return { word: `Paid at the wrong amount`, color: AMBER, order: 1 };
+  if (p.unpaid) return { word: `Bill not paid`, color: RED, order: 0 };
+  if (Math.abs(p.trueUpTotal) >= 100) return { word: `True-up ${dollars(p.trueUpTotal)}`, color: AMBER, order: 2 };
+  if (p.status === "not-scheduled") return { word: "No bill on file", color: "var(--muted)", order: 3 };
+  return { word: "On schedule", color: GREEN, order: 5 };
+}
 
 type Draft = Partial<ScheduledBill> & { kind: PrepaidKind };
 
@@ -44,6 +52,8 @@ export default function PrepaidsPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [edit, setEdit] = useState<{ key: string; name: string; bill: Draft } | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [pull, setPull] = useState<{ tone: "info" | "success" | "warning" | "danger"; title: string; detail?: string } | null>(null);
 
   // Each property's view is kept on the server and rebuilt on its GL import;
   // a read builds only what is missing (or stale, after Refresh) in steps,
@@ -92,195 +102,266 @@ export default function PrepaidsPage() {
     finally { setBusy(""); }
   };
 
+  // PULL BILLS: the year's tax bills scanned into the share drive, read in the
+  // browser (the PDF's own text, else OCR) and sent up for the server to place
+  // by parcel and match to the GL. Files already read are skipped.
+  const pullBills = async () => {
+    setBusy("pull"); setPull(null); setError("");
+    try {
+      const root = (await connectedFolder(SHARE_ID)) ?? (await connectFolder(SHARE_ID));
+      if (!root) { setBusy(""); return; }
+      const segs = ["Data", "Shared", "Real Estate Tax", String(year)];
+      const dir = await resolvePath(root, segs);
+      if (!dir) throw new Error(`Couldn't find Data\\Shared\\Real Estate Tax\\${year} under the connected folder.`);
+      const index = parcelIndex();
+      const all = (await filesUnder(dir, 6)).filter((f) => /\.pdf$/i.test(f.path) && !SKIP_PATH.test(f.path) && parcelOf(f.path.split("/").pop() ?? "", index));
+      const known = new Set<string>(((await fetch(`/api/financials/prepaids?bills=1&year=${year}`).then((r) => r.json()).catch(() => ({}))) as { read?: string[] }).read ?? []);
+      const todo = all.filter((f) => !known.has(f.path));
+      if (!todo.length) {
+        setPull({ tone: "success", title: all.length ? `Every bill is already read — ${all.length} on file for ${year}` : `No tax bills found in Real Estate Tax\\${year}`, detail: all.length ? undefined : "Bills are found by the parcel number in the file name." });
+        return;
+      }
+      const { pdfTextLayer, ocrPdfs } = await import("@/lib/ocr/pdfOcr");
+      let read = 0, unread = 0;
+      const unplaced: string[] = [];
+      for (let i = 0; i < todo.length; i += 10) {
+        const batch = todo.slice(i, i + 10);
+        const files = await Promise.all(batch.map((f) => f.handle.getFile()));
+        const texts = await Promise.all(files.map((f) => pdfTextLayer(f).catch(() => "")));
+        const scans = texts.map((t, j) => (/\d[\d,]*\.\d{2}/.test(t) ? -1 : j)).filter((j) => j >= 0);
+        if (scans.length) {
+          const ocr = await ocrPdfs(scans.map((j) => files[j]), (fi) => setPull({ tone: "info", title: `Reading bills · ${Math.min(todo.length, i + scans[fi] + 1)} of ${todo.length}`, detail: "Scanned bills are read on this computer — leave the page open." }));
+          scans.forEach((j, n) => { texts[j] = ocr[n] ?? ""; });
+        }
+        setPull({ tone: "info", title: `Reading bills · ${Math.min(todo.length, i + batch.length)} of ${todo.length}` });
+        const r = await fetch("/api/financials/prepaids", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "bills", year, files: batch.map((f, j) => ({ path: f.path, text: texts[j] })) }) });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error ?? `Couldn't save the bills (${r.status})`);
+        read += j.read ?? 0; unread += j.unread ?? 0; unplaced.push(...(j.unplaced ?? []));
+      }
+      setPull({
+        tone: unread || unplaced.length ? "warning" : "success",
+        title: `Read ${read} tax bill${read === 1 ? "" : "s"} for ${year}`,
+        detail: [unread ? `${unread} with no amount readable — add the figure on the bill` : "", unplaced.length ? `${unplaced.length} not placed: ${unplaced.slice(0, 3).map((p) => p.split("/").pop()).join(", ")}` : ""].filter(Boolean).join(" · ") || "Each is matched to the payment in the GL.",
+      });
+      load();
+    } catch (e) { setPull({ tone: "danger", title: "Couldn't read the bills", detail: e instanceof Error ? e.message : String(e) }); }
+    finally { setBusy(""); }
+  };
+
   const t = data?.totals;
+  const tally = data ? monthsTally(data.properties) : null;
+  const rows = data ? [...data.properties].sort((a, b) => statusOf(a).order - statusOf(b).order || a.key.localeCompare(b.key)) : [];
   return (
     <main style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <PageHeader
         title="Prepaids"
         info={<>
-          <p style={{ margin: 0 }}>Every real estate tax and insurance bill, spread over the months it covers — county, township and Philadelphia bills over the calendar year, school bills July–June, insurance from the November 1 renewal.</p>
-          <p style={{ margin: "8px 0 0" }}>A bill paid into Prepaid (1910 / 1920) is recorded here on its own when the GL is imported, and each month ticks itself off when the GL&apos;s amortization matches the schedule — a month that doesn&apos;t is flagged with both figures. <b>Skyline Import</b> gives two files, each ONE for every property: the <b>Amortization Schedule</b> (every new bill&apos;s months still to come — run when bills come in) and the <b>True-ups</b> (posted months the GL booked off schedule). It replaces the monthly recurring entry — end that entry in Skyline once the first import is posted.</p>
+          <p style={{ margin: 0 }}>Every real estate tax and insurance bill, spread over the months it covers — school bills July–June, county, township and Philadelphia the calendar year, insurance from the November 1 renewal. A payment into Prepaid (1910 / 1920) is recorded from the GL on its own, and each month ticks off when the GL&apos;s amortization matches.</p>
+          <p style={{ margin: "8px 0 0" }}><b>Pull Bills</b> reads the tax bills scanned into the share drive (Chrome or Edge): each is placed by the parcel number in its file name and matched to its payment, so a bill paid at the wrong amount, or not paid, is called out. <b>Skyline Import</b>: the <b>Amortization Schedule</b> (new bills&apos; months still to come) and the <b>True-ups</b> (posted months the GL booked off schedule), each one file for every property.</p>
+          <div style={{ marginTop: 8 }}><FilePath path={"Data\\Shared\\Real Estate Tax\\{year}"} year={year} label="Bills from" /></div>
         </>}
         pickers={<HeaderSelect value={String(year)} onChange={(v) => setYear(Number(v))} displayLabel={String(year)} ariaLabel="Year">
           {[now + 1, now, now - 1].map((y) => <option key={y} value={y}>{y}</option>)}
         </HeaderSelect>}
-        actions={<><button type="button" className="btn icon-tip" data-tip="Re-read every GL" aria-label="Refresh" disabled={!!staleBefore || !data}
-          onClick={() => setStaleBefore(new Date().toISOString())}><RefreshCw size={16} strokeWidth={1.75} /></button>
+        actions={<>
+          {folderAccessSupported() && <button type="button" className="btn import" disabled={!!busy || !data} onClick={pullBills}>
+            <FolderDown size={16} strokeWidth={1.75} aria-hidden /> {busy === "pull" ? "Reading Bills…" : "Pull Bills"}</button>}
+          <button type="button" className="btn icon-tip" data-tip="Re-read every GL" aria-label="Refresh" disabled={!!staleBefore || !data}
+            onClick={() => setStaleBefore(new Date().toISOString())}><RefreshCw size={16} strokeWidth={1.75} /></button>
           <DownloadMenu label="Skyline Import" disabled={!!busy || !data} items={[
-            { label: "Amortization Schedule", description: "New bills' months still to come — run when bills come in", onClick: () => exportImport("schedule") },
-            { label: "True-ups", description: "Posted months the GL booked off schedule", onClick: () => exportImport("trueups") },
-          ]} /></>}
+            { label: "Amortization Schedule", description: "New bills' months still to come", onClick: () => exportImport("schedule") },
+            { label: "True-ups", description: "Posted months booked off schedule", onClick: () => exportImport("trueups") },
+          ]} />
+        </>}
         meta={data ? <MetaLine label="Read from the GL" at={data.computedAt}>{data.remaining ? ` · reading ${data.remaining} more propert${data.remaining === 1 ? "y" : "ies"}…` : ""}</MetaLine> : null}
       />
       {error && <StatusBanner tone="danger" title="Something went wrong">{error}</StatusBanner>}
+      {pull && <StatusBanner tone={pull.tone} title={pull.title} compact>{pull.detail}</StatusBanner>}
       {!data && !error && <LoadingState status="Reading every property's prepaids…" />}
-      {t && (
+      {t && tally && (
         <div className="pills">
-          <StatPill label="Months Amortized" value={`${monthsTally(data!.properties).tied}`} sub={`of ${monthsTally(data!.properties).judged} posted months tie`} />
-          <StatPill label="Months Off" value={monthsTally(data!.properties).off} sub={monthsTally(data!.properties).off ? "GL differs from the schedule" : "every month ties"} />
-          <StatPill label="True-ups Due" value={t.trueUps} sub={t.trueUps ? `${dollars(t.trueUpTotal)} in all` : "booked on schedule"} />
-          <StatPill label="On Schedule" value={t.onSchedule} sub={`of ${data!.properties.length} properties`} />
-          <StatPill label="No Bills Recorded" value={t.notScheduled} sub="amortizing with no bill on file" />
+          <StatPill label="Months Tied" value={`${tally.tied} of ${tally.judged}`} sub={tally.off ? `${tally.off} booked off schedule` : "every posted month ties"} />
+          <StatPill label="True-ups Due" value={t.trueUps ? dollars(t.trueUpTotal) : "—"} sub={t.trueUps ? `${t.trueUps} propert${t.trueUps === 1 ? "y" : "ies"}` : "booked on schedule"} />
+          <StatPill label="Tax Bills" value={t.bills ?? 0} sub={!t.bills ? "Pull Bills to read them" : t.unpaid || t.paidOff ? [t.unpaid ? `${t.unpaid} not paid` : "", t.paidOff ? `${t.paidOff} wrong amount` : ""].filter(Boolean).join(" · ") : "every one paid"} />
         </div>
       )}
-      {data && data.properties.map((p) => (
-        <PropertyCard key={p.key} p={p} year={year} busy={busy}
-          onEdit={(bill) => setEdit({ key: p.key, name: p.name, bill })}
-          onDelete={(bill) => post({ action: "delete", key: p.key, id: bill.id })} />
-      ))}
+      {data && (
+        <div className="card" style={{ padding: 0, overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 760 }}>
+            <thead><tr>
+              <th style={thL}>Property</th><th style={thL}>Real Estate Taxes</th><th style={thL}>Insurance</th><th style={thL}>Status</th><th style={{ ...th, width: 32 }} />
+            </tr></thead>
+            <tbody>
+              {rows.map((p) => {
+                const s = statusOf(p);
+                const isOpen = open === p.key;
+                return (
+                  <React.Fragment key={p.key}>
+                    <tr className="task-row" onClick={() => setOpen(isOpen ? null : p.key)} style={{ cursor: "pointer" }}>
+                      <td style={tdL}><code>{p.key}</code> <span style={{ fontWeight: 600 }}>{p.name}</span></td>
+                      <td style={tdL}><Dots k={p.kinds.ret} year={year} kind="ret" /></td>
+                      <td style={tdL}><Dots k={p.kinds.ins} year={year} kind="ins" /></td>
+                      <td style={{ ...tdL, color: s.color, fontWeight: 600, whiteSpace: "nowrap" }}>{s.word}</td>
+                      <td style={td}>{isOpen ? <ChevronDown size={16} strokeWidth={1.75} /> : <ChevronRight size={16} strokeWidth={1.75} />}</td>
+                    </tr>
+                    {isOpen && (
+                      <tr><td colSpan={5} style={{ padding: "4px 16px 18px", maxWidth: 0, background: "var(--card)" }}>
+                        <Detail p={p} year={year}
+                          onAdd={() => setEdit({ key: p.key, name: p.name, bill: { kind: "ret" } })}
+                          onEdit={(bill) => setEdit({ key: p.key, name: p.name, bill })}
+                          onDelete={(bill) => post({ action: "delete", key: p.key, id: bill.id })} />
+                      </td></tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       {edit && <BillModal draft={edit} busy={busy === "save"} onClose={() => setEdit(null)}
         onSave={async (bill) => { if (await post({ action: "save", key: edit.key, bill })) setEdit(null); }} />}
     </main>
   );
 }
 
-function PropertyCard({ p, year, busy, onEdit, onDelete }: {
-  p: PrepaidProperty; year: number; busy: string;
-  onEdit: (b: Draft) => void; onDelete: (b: ScheduledBill) => void;
-}) {
-  const s = STATUS[p.status];
-  const [removing, setRemoving] = useState<string | null>(null);
-  const kinds = (["ret", "ins"] as PrepaidKind[]).filter((k) => p.kinds[k] || p.bills.some((b) => b.kind === k) || p.expected.some((e) => e.kind === k));
-  return (
-    <div className="card" style={{ overflowX: "auto" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <div>
-          <div style={{ fontSize: 17, fontWeight: 700 }}><code>{p.key}</code> · {p.name}</div>
-          <div className="muted" style={{ fontSize: "var(--fs-14)", marginTop: 2 }}>
-            <span style={{ color: s.color, fontWeight: 600 }}>{s.word}</span>
-            {p.through ? ` · GL through ${MONTHS[p.through - 1]} ${year}` : ` · no ${year} GL yet`}
-            {!p.hasDetail && p.through ? " · monthly totals only, payments read from the net" : ""}
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button type="button" className="btn sm" onClick={() => onEdit({ kind: "ret" })}><Plus size={16} strokeWidth={1.75} /> Add Bill</button>
-
-        </div>
-      </div>
-      {kinds.map((kind) => {
-        const bills = p.bills.filter((b) => b.kind === kind);
-        const k = p.kinds[kind];
-        const expected = p.expected.filter((e) => e.kind === kind);
-        return (
-          <div key={kind} style={{ marginTop: 14 }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 860 }}>
-              <thead><tr>
-                <th style={thL}>{KIND_NAME[kind]}</th><th style={thL}>Paid</th><th style={th}>Amount</th>
-                <th style={thL}>Covers</th><th style={th}>Monthly</th><th style={th}>{year}</th><th style={th}>Left</th>
-                <th style={thL}>Expense</th><th style={th}></th>
-              </tr></thead>
-              <tbody>
-                {bills.map((b) => (
-                  <tr key={b.id} className="task-row">
-                    <td style={tdL}>
-                      <div style={{ fontWeight: 600 }}>{b.description}</div>
-                      {b.paymentId && <div className="muted" style={{ fontSize: "var(--fs-13)" }}>From the GL{b.note ? ` · ${b.note}` : ""}</div>}
-                      {b.exportedThrough && <div className="muted" style={{ fontSize: "var(--fs-13)" }}>Sent to Skyline through {MONTHS[Number(b.exportedThrough.slice(5)) - 1]} {b.exportedThrough.slice(2, 4)}</div>}
-                    </td>
-                    <td style={tdL}>{shortDate(b.paidOn)}</td>
-                    <td style={td}>{money(b.amount)}</td>
-                    <td style={tdL}>{b.coverage}</td>
-                    <td style={td}>{money(b.monthly)}</td>
-                    <td style={td}>{money(b.inYear)}</td>
-                    <td style={td}>{money(b.remaining)}</td>
-                    <td style={tdL}><code>{b.expenseAccount}</code></td>
-                    <td style={{ ...td, whiteSpace: "nowrap" }}>
-                      <button type="button" className="btn sm" aria-label="Edit" onClick={() => onEdit(b)}><Pencil size={16} strokeWidth={1.75} /></button>{" "}
-                      {removing === b.id
-                        ? <><button type="button" className="btn sm" onClick={() => { setRemoving(null); onDelete(b); }} style={{ color: "var(--c-b42318)" }}>Remove</button>{" "}
-                            <button type="button" className="btn sm" onClick={() => setRemoving(null)}>Keep</button></>
-                        : <button type="button" className="btn sm" aria-label="Remove" onClick={() => setRemoving(b.id)}><Trash2 size={16} strokeWidth={1.75} /></button>}
-                    </td>
-                  </tr>
-                ))}
-                {expected.map((e, i) => (
-                  <tr key={`exp-${i}`} className="task-row">
-                    <td style={{ ...tdL, color: "var(--muted)" }}>{e.label}</td>
-                    <td style={{ ...tdL, color: "var(--muted)" }}>Due {MONTHS[e.dueMonth - 1]}</td>
-                    <td style={{ ...td, color: "var(--muted)" }}>~{money(e.amount)}</td>
-                    <td colSpan={6} style={{ ...tdL, color: e.escrow ? "var(--muted)" : "var(--c-b54708)" }}>
-                      {e.escrow ? "Paid by Liberty from escrow — record it once the escrow payment is booked" : "Not seen in the GL yet"}
-                    </td>
-                  </tr>
-                ))}
-                {!bills.length && !expected.length && (
-                  <tr><td colSpan={9} style={{ ...tdL, color: "var(--muted)" }}>No bills recorded — the GL amortizes {KIND_NAME[kind].toLowerCase()} here with nothing to schedule it against.</td></tr>
-                )}
-              </tbody>
-            </table>
-            {k && k.hasBills && <MonthStrip k={k} year={year} />}
-            {k && k.hasBills && <TieOut k={k} year={year} />}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 /** A month ties when the GL booked the schedule's figure to the dollar. */
 const TIE = 1;
-type MonthState = "tied" | "off" | "open";
-const monthState = (k: KindView, i: number): MonthState =>
-  i >= k.through ? "open" : Math.abs((k.booked[i] ?? 0) - (k.scheduled[i] ?? 0)) < TIE ? "tied" : "off";
+type MonthState = "tied" | "off" | "open" | "empty";
+const monthState = (k: KindView, i: number): MonthState => {
+  const sched = k.scheduled[i] ?? 0, booked = k.booked[i] ?? 0;
+  if (i >= k.through) return Math.abs(sched) < TIE ? "empty" : "open";
+  if (Math.abs(sched) < TIE && Math.abs(booked) < TIE) return "empty";
+  return Math.abs(booked - sched) < TIE ? "tied" : "off";
+};
 
 function monthsTally(props: PrepaidProperty[]) {
   let tied = 0, off = 0;
   for (const p of props) for (const k of Object.values(p.kinds)) {
     if (!k?.hasBills) continue;
     for (let i = 0; i < k.through; i++) {
-      if (Math.abs(k.scheduled[i] ?? 0) < TIE && Math.abs(k.booked[i] ?? 0) < TIE) continue;
-      if (monthState(k, i) === "tied") tied++; else off++;
+      const st = monthState(k, i);
+      if (st === "tied") tied++; else if (st === "off") off++;
     }
   }
   return { tied, off, judged: tied + off };
 }
 
-/** The schedule month by month: a posted month the GL booked to the dollar
- *  is ticked; one it booked differently shows the GL's figure, in amber, with
- *  both on hover; a month still to come shows what it will carry. */
-function MonthStrip({ k, year }: { k: KindView; year: number }) {
+/** Twelve dots: green the GL booked the schedule, amber it booked something
+ *  else, grey still to come. The months that are off are in the hover. */
+function Dots({ k, year, kind }: { k?: KindView; year: number; kind: PrepaidKind }) {
+  if (!k) return <span className="muted">—</span>;
+  if (!k.hasBills) return <span className="muted" style={{ fontSize: "var(--fs-13)" }}>No bill on file</span>;
+  const states = MONTHS.map((_, i) => monthState(k, i));
+  const color: Record<MonthState, string> = { tied: GREEN, off: AMBER, open: "transparent", empty: "transparent" };
+  const strip = (
+    <span style={{ display: "inline-flex", gap: 3, alignItems: "center" }} aria-label={`${KIND_NAME[kind]} by month`}>
+      {states.map((st, i) => (
+        <span key={i} style={{
+          width: 10, height: 10, borderRadius: 999, background: color[st],
+          border: st === "open" ? "1px solid var(--muted)" : st === "empty" ? "1px solid var(--hairline)" : "none",
+        }} />
+      ))}
+    </span>
+  );
+  const off = states.map((st, i) => (st === "off" ? i : -1)).filter((i) => i >= 0);
+  const sched = k.scheduled.slice(0, k.through).reduce((s, n) => s + n, 0);
+  const booked = k.booked.slice(0, k.through).reduce((s, n) => s + n, 0);
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gap: 4, marginTop: 10 }}>
-      {MONTHS.map((m, i) => {
-        const st = monthState(k, i);
-        const sched = k.scheduled[i] ?? 0, booked = k.booked[i] ?? 0;
-        const empty = Math.abs(sched) < TIE && Math.abs(booked) < TIE;
-        const cell = (
-          <div style={{ border: "1px solid var(--hairline)", borderRadius: 8, padding: "6px 6px", textAlign: "center", fontSize: "var(--fs-13)" }}>
-            <div className="muted" style={{ fontSize: "var(--fs-12)" }}>{m}</div>
-            <div style={{ fontWeight: 600, color: st === "off" && !empty ? "var(--c-b54708)" : st === "open" ? "var(--muted)" : undefined, display: "flex", alignItems: "center", justifyContent: "center", gap: 3 }}>
-              {st === "tied" && !empty && <CircleCheck size={16} strokeWidth={1.75} style={{ color: "var(--c-067647)" }} />}
-              {empty ? "—" : money(st === "open" ? sched : booked)}
-            </div>
+    <HoverCard title={`${KIND_NAME[kind]} ${year}`}
+      rows={off.length
+        ? off.slice(0, 8).map((i) => ({ label: MONTHS[i], value: `${dollars(k.booked[i])} vs ${dollars(k.scheduled[i])}`, color: AMBER }))
+        : [{ label: "Every posted month", value: "ties", color: GREEN }]}
+      footer={k.through ? { label: `Through ${MONTHS[k.through - 1]}`, value: `${dollars(booked)} vs ${dollars(sched)}` } : undefined}>
+      {strip}
+    </HoverCard>
+  );
+}
+
+const INVOICE_WORD: Record<InvoiceView["status"], (i: InvoiceView) => { text: string; color?: string }> = {
+  paid: (i) => ({ text: `Paid at ${i.paidAs} · ${dollars(i.paidAmount ?? 0)}`, color: GREEN }),
+  "paid-off": (i) => ({ text: `Paid ${dollars(i.paidAmount ?? 0)} — bill reads ${dollars(i.discount ?? 0)} discount / ${dollars(i.face ?? 0)} face`, color: AMBER }),
+  escrow: () => ({ text: "Paid by Liberty from escrow" }),
+  unpaid: (i) => ({ text: `Not paid — due ${MONTHS[Number(i.due.slice(5)) - 1]} ${i.due.slice(0, 4)}`, color: RED }),
+  due: (i) => ({ text: `Due ${MONTHS[Number(i.due.slice(5)) - 1]} ${i.due.slice(0, 4)}` }),
+};
+
+/** A property opened: per kind, its bills (each with its months) and the tax
+ *  bills read from the share drive, then where the GL stands. */
+function Detail({ p, year, onAdd, onEdit, onDelete }: {
+  p: PrepaidProperty; year: number; onAdd: () => void; onEdit: (b: Draft) => void; onDelete: (b: ScheduledBill) => void;
+}) {
+  const [removing, setRemoving] = useState<string | null>(null);
+  const invoices = p.invoices ?? [];
+  const kinds = (["ret", "ins"] as PrepaidKind[]).filter((k) => p.kinds[k] || p.bills.some((b) => b.kind === k) || p.expected.some((e) => e.kind === k) || (k === "ret" && invoices.length));
+  const line: React.CSSProperties = { display: "flex", justifyContent: "space-between", gap: 12, padding: "9px 2px", borderBottom: "1px solid var(--hairline)", alignItems: "center" };
+  const meta: React.CSSProperties = { fontSize: "var(--fs-13)", color: "var(--muted)" };
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      {kinds.map((kind) => {
+        const k = p.kinds[kind];
+        const bills = p.bills.filter((b) => b.kind === kind);
+        const invs = kind === "ret" ? invoices : [];
+        const expected = p.expected.filter((e) => e.kind === kind);
+        return (
+          <div key={kind}>
+            <div style={{ fontSize: "var(--fs-12)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted)", margin: "8px 0 2px" }}>{KIND_NAME[kind]}</div>
+            {bills.map((b) => (
+              <div key={b.id} style={line}>
+                <div>
+                  <div style={{ fontWeight: 600 }}>{b.description}</div>
+                  <div style={meta}>Paid {shortDate(b.paidOn)} · covers {b.coverage} · {dollars(b.monthly)}/mo{b.exportedThrough ? ` · in Skyline through ${MONTHS[Number(b.exportedThrough.slice(5)) - 1]}` : ""}</div>
+                </div>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", whiteSpace: "nowrap" }}>
+                  <span style={{ fontWeight: 600 }}>{dollars(b.amount)}</span>
+                  <button type="button" className="btn sm" aria-label="Edit" onClick={() => onEdit(b)}><Pencil size={16} strokeWidth={1.75} /></button>
+                  {removing === b.id
+                    ? <><button type="button" className="btn sm" onClick={() => { setRemoving(null); onDelete(b); }} style={{ color: RED }}>Remove</button>
+                        <button type="button" className="btn sm" onClick={() => setRemoving(null)}>Keep</button></>
+                    : <button type="button" className="btn sm" aria-label="Remove" onClick={() => setRemoving(b.id)}><Trash2 size={16} strokeWidth={1.75} /></button>}
+                </div>
+              </div>
+            ))}
+            {invs.filter((i) => i.status !== "paid").map((i) => {
+              const w = INVOICE_WORD[i.status](i);
+              return (
+                <div key={i.id} style={line}>
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{i.label}</div>
+                    <div style={meta}>Bill on the share drive · {i.file}{i.read === "unread" ? " · amount not readable" : ""}</div>
+                  </div>
+                  <span style={{ color: w.color, fontWeight: 600, textAlign: "right" }}>{w.text}</span>
+                </div>
+              );
+            })}
+            {expected.map((e, n) => (
+              <div key={`e-${n}`} style={line}>
+                <div style={{ color: "var(--muted)" }}>{e.label}</div>
+                <span style={{ color: "var(--muted)" }}>{e.escrow ? "Paid by Liberty from escrow" : `Expected ~${dollars(e.amount)} in ${MONTHS[e.dueMonth - 1]}`}</span>
+              </div>
+            ))}
+            {!bills.length && !invs.length && !expected.length && <div style={{ ...line, color: "var(--muted)" }}>No bill on file — the GL amortizes {KIND_NAME[kind].toLowerCase()} with nothing to schedule it against.</div>}
+            {k?.hasBills && k.through > 0 && <TieOut k={k} year={year} />}
           </div>
         );
-        if (st !== "off" || empty) return <div key={m}>{cell}</div>;
-        return (
-          <HoverCard key={m} title={`${m} ${year}`} rows={[
-            { label: "Schedule", value: dollars(sched) },
-            { label: "GL booked", value: dollars(booked), color: "var(--c-b54708)" },
-          ]} footer={{ label: "Difference", value: dollars(booked - sched) }}>{cell}</HoverCard>
-        );
       })}
+      <div><button type="button" className="btn sm" onClick={onAdd}><Plus size={16} strokeWidth={1.75} /> Add Bill</button></div>
     </div>
   );
 }
 
 function TieOut({ k, year }: { k: KindView; year: number }) {
-  if (!k.through) return null;
   const sched = k.scheduled.slice(0, k.through).reduce((s, n) => s + n, 0);
   const booked = k.booked.slice(0, k.through).reduce((s, n) => s + n, 0);
   const off = Math.abs(k.trueUp) >= 100;
   return (
-    <div style={{ padding: "10px 2px 0", fontSize: "var(--fs-14)", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-      {off ? null : <CircleCheck size={16} strokeWidth={1.75} style={{ color: "var(--c-067647)" }} />}
-      <span>Through {MONTHS[k.through - 1]} {year}: booked {dollars(booked)} · schedule {dollars(sched)}</span>
+    <div style={{ padding: "8px 2px 0", fontSize: "var(--fs-14)", color: "var(--muted)" }}>
+      Through {MONTHS[k.through - 1]} {year}: GL {dollars(booked)} · schedule {dollars(sched)}
       {k.pendingTrueUp
-        ? <span className="muted">· true-up of {dollars(k.pendingTrueUp.amount)} sent {shortDate(k.pendingTrueUp.at.slice(0, 10))}, waiting on the next GL</span>
-        : off
-          ? <span style={{ color: "var(--c-b54708)", fontWeight: 600 }}>· true-up {dollars(k.trueUp)} ({k.trueUp > 0 ? "under-booked" : "over-booked"}) — in the True-ups import</span>
-          : <span style={{ color: "var(--c-067647)" }}>· ties</span>}
-      {k.glBalance != null && <span className="muted">· {k.prepaidAccount} balance {dollars(k.glBalance)}</span>}
+        ? ` · true-up of ${dollars(k.pendingTrueUp.amount)} sent ${shortDate(k.pendingTrueUp.at.slice(0, 10))}, waiting on the next GL`
+        : off ? <span style={{ color: AMBER, fontWeight: 600 }}> · true-up {dollars(k.trueUp)} in the True-ups import</span>
+          : <span style={{ color: GREEN, fontWeight: 600 }}> · ties</span>}
     </div>
   );
 }
