@@ -20,6 +20,20 @@ audit endpoint: anything "off" that is the PORTAL'S (a stale kept result, a
 check that can't run) is fixed; data still to be imported is left to the
 existing reminders — the owner does not want a list.
 
+**Slow pages** (owner: "important if thats the cause of a lot of stale and
+broken data"): `mcp__Vercel__get_runtime_logs` with `query: "Task timed
+out"`, `level: ["error"]`, `since: "7d"`, `group_by: "requestPath"` (wider
+windows time out — step back a week at a time). A route that timed out never
+saved its result, so whatever it builds goes stale: make the work run in
+steps (`sweepStep` in `reviewRun.ts` is the pattern) or cheaper. Data
+Health's **Scheduled jobs ran** check names any job that missed, failed, was
+cut off, or used over 80% of its limit (`lib/jobs`).
+
+**Same number, every page**: Data Health's "Statement = Reprojections",
+"Occupancy agrees across pages" and "CAM estimates tie to the budget" checks
+compare two independent computations; a difference is a bug in one of them —
+trace it (trace-a-number) and fix that page.
+
 ## 1. Read the data (read-only)
 
 Everything goes through the portal's own APIs, as Drew's login, GET only:

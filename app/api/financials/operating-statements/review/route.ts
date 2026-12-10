@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { reviewStep, type ReviewProperty } from "@/lib/financials/operating-statements/review";
 import { flagItems } from "@/lib/financials/operating-statements/flagTier";
-import { getFixMarks, getReviewSweep, getReviewRun, saveReviewRun, clearReviewRun, REVIEW_RULES_VERSION } from "@/lib/financials/operating-statements/flagStore";
+import { getFixMarks, getReviewSweep } from "@/lib/financials/operating-statements/flagStore";
+import { sweepStep } from "@/lib/financials/operating-statements/reviewRun";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,17 +24,11 @@ export async function GET(req: Request) {
       : null;
     let r = kept;
     if (!r) {
-      // A full sweep can outrun the 300-second limit, so it runs in STEPS:
-      // each request reviews properties until ~4 minutes in, keeps its
-      // progress and answers `partial`; the page calls again and the step
-      // that finishes assembles and keeps the sweep (`reviewStep`).
-      const run = await getReviewRun(year);
-      const step = await reviewStep(year, { done: run?.done as Record<string, ReviewProperty | null> | undefined, deadlineAt: Date.now() + 230_000 });
-      if (!step.result) {
-        await saveReviewRun(year, { rulesVersion: REVIEW_RULES_VERSION, startedAt: run?.startedAt ?? new Date().toISOString(), done: step.done });
-        return NextResponse.json({ partial: true, done: step.total - step.remaining, total: step.total });
-      }
-      await clearReviewRun(year);
+      // A full sweep can outrun the 300-second limit, so it runs in STEPS
+      // (`sweepStep`): the page calls again until the step that finishes
+      // assembles and keeps the sweep.
+      const step = await sweepStep(year, { useKept: false });
+      if (!step.result) return NextResponse.json({ partial: true, done: step.done, total: step.total });
       r = step.result;
     }
     const [marks] = await Promise.all([getFixMarks(year)]);

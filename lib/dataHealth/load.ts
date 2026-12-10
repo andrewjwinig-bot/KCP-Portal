@@ -15,6 +15,17 @@ import { quarterlyObligations } from "@/lib/cam/retail/quarterlySend";
 import { listBankTransfers } from "@/lib/bankTransfers/storage";
 import { openAdvances } from "@/lib/bankTransfers/advances";
 import { getReviewSweep, REVIEW_RULES_VERSION } from "@/lib/financials/operating-statements/flagStore";
+import { JOBS } from "@/lib/jobs/schedule";
+import { getJobRuns } from "@/lib/jobs/runStore";
+import { judgeJob } from "@/lib/jobs/watch";
+import { loadStatement } from "@/lib/financials/operating-statements/loadStatement";
+import { loadReprojection } from "@/lib/financials/reprojections/load";
+import { disagreements, inPool, occupancyDisagreement, reprojYtd } from "./consistency";
+import { resolveCurrentRentroll } from "@/lib/rentroll/current";
+import { BUSINESS_PARK_CODES, SHOPPING_CENTER_CODES, occupancyOf } from "@/lib/properties/portfolioGroups";
+import { buildMonthlyReport } from "@/lib/reports/monthly";
+import { getKeptEstimates } from "@/lib/financials/budgets/keptEstimates";
+import { propertyIssues } from "@/lib/financials/budgets/estimateReview";
 
 const money = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
@@ -167,6 +178,111 @@ export async function loadDataHealth(now = new Date()): Promise<{ checks: Health
           : "No advance is overdue",
         todo: open.length ? "Transfer it back, or mark it repaid on Bank Transfers" : undefined,
         items: open.map((a) => ({ label: `${a.fromLabel} to ${a.toLabel}`, detail: `${money(a.outstanding)} out ${a.daysOut} days${a.by ? ` · ${a.by}` : ""}` })),
+      };
+    }),
+
+    // 11. The scheduled jobs ran, and finished. A job that didn't fire, failed,
+    // or was cut off at its time limit is a portal problem to fix.
+    run("jobs", "Scheduled jobs ran", "/data-health", async () => {
+      const runs = await getJobRuns();
+      const verdicts = JOBS.map((j) => judgeJob(j, runs[j.id], now));
+      const off = verdicts.filter((v) => v.state === "missed" || v.state === "failed" || v.state === "cut-off" || v.state === "slow");
+      const pending = verdicts.filter((v) => v.state === "pending").length;
+      return {
+        status: (off.some((v) => v.state === "failed" || v.state === "cut-off") ? "bad" : off.length ? "warn" : "ok") as HealthStatus,
+        summary: off.length
+          ? `${off.length} of ${JOBS.length} ${plural(off.length, "job")} didn't run cleanly or ran near the time limit`
+          : pending ? `Recording — ${JOBS.length - pending} of ${JOBS.length} jobs seen so far` : `All ${JOBS.length} ran on schedule`,
+        todo: off.length ? "Read the job's Vercel logs and fix the cause" : undefined,
+        items: off.map((v) => ({ label: v.job.label, detail: v.text })),
+      };
+    }),
+
+    // 12. Same number, every page: the statement's year-to-date vs the
+    // Reprojections page's actual months. Both read the same GL, so any
+    // difference is a calculation bug in one of them.
+    run("same-noi", "Statement = Reprojections", OS, async () => {
+      const mappings = await monthlyStatements();
+      const results = await inPool(mappings, 4, async (m) => {
+        try {
+          const [st, rp] = await Promise.all([loadStatement(m.key, year), loadReprojection(m.key, year)]);
+          if (!st || !rp) return null;
+          const period = st.meta.period;
+          const R = rp.reprojection.rollups, S = st.statement.rollups;
+          const off = disagreements([
+            { label: "Revenue", a: S.totalRevenues.ytdActual, b: reprojYtd(R.totalRevenues.actual, period) },
+            { label: "Op Ex", a: S.totalOperatingExpenses.ytdActual, b: reprojYtd(R.totalOperatingExpenses.actual, period) },
+            { label: "NOI", a: S.netOperatingIncome.ytdActual, b: reprojYtd(R.netOperatingIncome.actual, period) },
+          ]);
+          return { m, period, off, checked: true };
+        } catch (e) {
+          return { m, period: 0, off: [], checked: false, error: e instanceof Error ? e.message : String(e) };
+        }
+      });
+      const done = results.filter((r) => r?.checked);
+      const bad = done.filter((r) => r!.off.length);
+      const failed = results.filter((r) => r && !r.checked);
+      return {
+        status: (bad.length ? "bad" : failed.length ? "warn" : done.length ? "ok" : "unknown") as HealthStatus,
+        summary: bad.length ? `${bad.length} of ${done.length} disagree` : `All ${done.length} agree${failed.length ? ` · ${failed.length} couldn't be read` : ""}`,
+        todo: bad.length ? "Trace the figure (trace-a-number skill) and fix whichever page computes it wrong" : undefined,
+        items: [
+          ...bad.map((r) => ({
+            label: `${r!.m.propertyCode} · ${r!.m.entityName}`,
+            detail: `YTD ${monthName(r!.period)}: ${r!.off.map((d) => `${d.label} ${money(d.a)} vs ${money(d.b)}`).join(" · ")}`,
+            href: `${OS}?key=${encodeURIComponent(r!.m.key)}`,
+          })),
+          ...failed.map((r) => ({ label: `${r!.m.propertyCode} · ${r!.m.entityName}`, detail: `Couldn't load: ${(r as { error?: string }).error ?? ""}` })),
+        ],
+      };
+    }),
+
+    // 13. Occupancy: the rent-roll parser's totals (the dashboard's Portfolio
+    // Occupancy card) vs the units by the occupancy rule (the Monthly Review,
+    // the rent roll page) — and the Review's group totals vs the card's.
+    run("same-occupancy", "Occupancy agrees across pages", "/rentroll", async () => {
+      const roll = await resolveCurrentRentroll();
+      if (!roll) return { status: "unknown" as HealthStatus, summary: "No rent roll imported", items: [] };
+      const items: HealthCheck["items"] = [];
+      for (const p of roll.properties ?? []) {
+        const d = occupancyDisagreement(p, occupancyOf);
+        if (d) items.push({ label: p.propertyCode, detail: `Parsed totals off the units by ${Math.round(d.total).toLocaleString()} SF total, ${Math.round(d.occupied).toLocaleString()} SF occupied` });
+      }
+      const et = todayET(now);
+      const report = await buildMonthlyReport(Number(et.slice(0, 4)), Number(et.slice(5, 7)), now);
+      for (const [key, codes] of [["bp", BUSINESS_PARK_CODES], ["sc", SHOPPING_CENTER_CODES]] as const) {
+        const g = report.groups.find((x) => x.key === key);
+        const ps = (roll.properties ?? []).filter((p) => codes.has(p.propertyCode.toUpperCase()));
+        const total = ps.reduce((s, p) => s + (p.totalSqft ?? 0), 0), occ = ps.reduce((s, p) => s + (p.occupiedSqft ?? 0), 0);
+        const cardPct = total ? (occ / total) * 100 : 0;
+        if (g && Math.abs(g.occPct - cardPct) >= 0.05) {
+          items.push({ label: g.label, detail: `Monthly Review ${g.occPct.toFixed(1)}% vs Portfolio Occupancy card ${cardPct.toFixed(1)}%${report.rentRollMonth ? ` (Review reads the ${report.rentRollMonth} roll)` : ""}` });
+        }
+      }
+      return {
+        status: (items.length ? "bad" : "ok") as HealthStatus,
+        summary: items.length ? `${items.length} ${plural(items.length, "difference")}` : "Card, Monthly Review and rent roll agree",
+        todo: items.length ? "Find which page counts the space differently and make it read the one rule" : undefined,
+        items,
+      };
+    }),
+
+    // 14. The tenants' CAM / RET estimates add up to the budget's recovery
+    // lines (the review kept with each property's estimates).
+    run("estimates-tie", "CAM estimates tie to the budget", "/cam-recon/estimates", async () => {
+      const budgetYear = year + 1;
+      const kept = Object.values(await getKeptEstimates(budgetYear));
+      const items: HealthCheck["items"] = [];
+      for (const p of kept) {
+        if (p.locked || !p.review) continue;
+        const issues = propertyIssues(p.review);
+        if (issues.length) items.push({ label: `${p.code} · ${p.name}`, detail: issues.slice(0, 3).join(" · ") + (issues.length > 3 ? ` · +${issues.length - 3} more` : "") });
+      }
+      return {
+        status: (!kept.length ? "unknown" : items.length ? "warn" : "ok") as HealthStatus,
+        summary: !kept.length ? `No ${budgetYear} estimates kept yet` : items.length ? `${items.length} of ${kept.length} don't follow their budget` : `All ${kept.length} follow their budget`,
+        todo: items.length ? "Open CAM / RET Estimates; if the budget is right, the estimate math is the bug" : undefined,
+        items,
       };
     }),
   ]);

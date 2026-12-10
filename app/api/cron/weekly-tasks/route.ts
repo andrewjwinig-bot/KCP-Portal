@@ -8,6 +8,7 @@ import { outstandingGlUploads, type OutstandingGl } from "@/lib/financials/opera
 import { recentlyVacatedTenants, type VacatedTenant } from "@/lib/leasing/recentlyVacated";
 import { collectNotPosted, significantNotPosted, type NotPostedItem } from "@/lib/financials/operating-statements/notPosted";
 import { buildDigest, weekBounds } from "@/lib/tracker/weeklyDigest";
+import { recordedJob } from "@/lib/jobs/runStore";
 
 // A send is one email per invoice — it must not be cut off midway (bug audit 11/2026).
 export const maxDuration = 300;
@@ -90,7 +91,7 @@ async function runDigest(req: Request) {
   });
 }
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   if (!(await authorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   return runDigest(req);
 }
@@ -99,3 +100,7 @@ export async function POST(req: Request) {
   if (!(await authorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   return runDigest(req);
 }
+
+// Recorded for the job watchdog (lib/jobs) — a run that fails, or never
+// finishes, shows on Data Health.
+export const GET = recordedJob("/api/cron/weekly-tasks", handleGET);

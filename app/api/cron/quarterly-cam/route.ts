@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { autoSendQuarterly, remindOverdueQuarters } from "@/lib/cam/retail/quarterlySend";
 import { sendCapexJeReminders } from "@/lib/cam/retail/capexJeReminderSend";
 import { cronAuthorized } from "@/lib/cronAuth";
+import { recordedJob } from "@/lib/jobs/runStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ async function authorized(req: Request): Promise<boolean> {
   return cronAuthorized(req);
 }
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   if (!(await authorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const results = await autoSendQuarterly(null, null);
   // Anything past its due date and still unsent: Drew is emailed, weekly,
@@ -34,3 +35,7 @@ export async function GET(req: Request) {
   // quarterly invoice beside that would bill Jefferson twice.
   return NextResponse.json({ results, reminded, jeReminders });
 }
+
+// Recorded for the job watchdog (lib/jobs) — a run that fails, or never
+// finishes, shows on Data Health.
+export const GET = recordedJob("/api/cron/quarterly-cam", handleGET);

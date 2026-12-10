@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { runMoveoutWatch } from "@/lib/cam/moveout/watcher";
 import { cronAuthorized } from "@/lib/cronAuth";
+import { recordedJob } from "@/lib/jobs/runStore";
 
 // A send is one email per invoice — it must not be cut off midway (bug audit 11/2026).
 export const maxDuration = 300;
@@ -32,7 +33,7 @@ async function run(req: Request) {
   return NextResponse.json({ ok: true, dry, ...result });
 }
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   if (!(await authorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   return run(req);
 }
@@ -41,3 +42,7 @@ export async function POST(req: Request) {
   if (!(await authorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   return run(req);
 }
+
+// Recorded for the job watchdog (lib/jobs) — a run that fails, or never
+// finishes, shows on Data Health.
+export const GET = recordedJob("/api/cron/moveout-closeouts", handleGET);

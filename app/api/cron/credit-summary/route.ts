@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { sendCreditSummary } from "@/lib/statements/reminderBatchStore";
 import { portalOrigin } from "@/lib/linkOrigin";
 import { cronAuthorized } from "@/lib/cronAuth";
+import { recordedJob } from "@/lib/jobs/runStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +21,11 @@ async function authorized(req: Request): Promise<boolean> {
   return cronAuthorized(req);
 }
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   if (!(await authorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   return NextResponse.json(await sendCreditSummary({ origin: portalOrigin() }));
 }
+
+// Recorded for the job watchdog (lib/jobs) — a run that fails, or never
+// finishes, shows on Data Health.
+export const GET = recordedJob("/api/cron/credit-summary", handleGET);

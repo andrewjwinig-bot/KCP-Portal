@@ -339,9 +339,14 @@ export default function OperatingStatementsReviewPage() {
     setEmailing(true);
     setEmailMsg(null);
     try {
-      const j = await fetch("/api/financials/operating-statements/review/email", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ year }),
-      }).then((r) => r.json());
+      // The sweep behind it may still be building — each call does one step.
+      let j: { error?: string; sent?: boolean; partial?: boolean; items?: number; to?: string[]; reason?: string } = {};
+      for (let i = 0; i < 12; i++) {
+        j = await fetch("/api/financials/operating-statements/review/email", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ year }),
+        }).then((r) => r.json());
+        if (!j.partial) break;
+      }
       setEmailMsg(j.error ? j.error : j.sent ? `Sent — ${j.items} item${j.items === 1 ? "" : "s"} to ${(j.to ?? []).join(", ")}.` : (j.reason ?? "Nothing sent."));
     } catch {
       setEmailMsg("Couldn't send the checklist.");

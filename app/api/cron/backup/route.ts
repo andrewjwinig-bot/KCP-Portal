@@ -3,6 +3,7 @@ import { pruneRateLimits, runBackup } from "@/lib/backup/run";
 import { alertBackupFailed } from "@/lib/backup/alert";
 import { easternDate } from "@/lib/backup/plan";
 import { seedSecureFiles } from "@/lib/secureFiles";
+import { recordedJob } from "@/lib/jobs/runStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export const maxDuration = 300;
  */
 const LAST_WINDOW_UTC = 10;
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const secret = process.env.CRON_SECRET;
   const header = req.headers.get("authorization") ?? "";
   const ok = secret ? header === `Bearer ${secret}` : process.env.NODE_ENV !== "production";
@@ -48,3 +49,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: msg }, { status: 500 });
   }
 }
+
+// Recorded for the job watchdog (lib/jobs) — a run that fails, or never
+// finishes, shows on Data Health.
+export const GET = recordedJob("/api/cron/backup", handleGET);

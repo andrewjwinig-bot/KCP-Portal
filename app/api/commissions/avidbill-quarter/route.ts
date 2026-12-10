@@ -3,6 +3,7 @@ import { priorQuarterLabel, sendQuarterToAvidBill } from "@/lib/commissions/send
 import { runQuarterEnd } from "@/lib/commissions/quarterReview";
 import { SITE_COOKIE, verifySiteToken } from "@/lib/site-auth";
 import { authorizeRequest, USERS, type UserId } from "@/lib/users";
+import { recordedJob } from "@/lib/jobs/runStore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,7 +69,7 @@ async function senderLabel(req: Request): Promise<string | null> {
   return id ? (USERS as Record<string, { label?: string }>)[id]?.label ?? id : null;
 }
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   if (!(await authorized(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   // Every invoice not yet at Avid goes — no approval step — then Marie's memo
   // + GL import and Alison's memo for her records (see quarterReview.ts).
@@ -106,3 +107,7 @@ export async function POST(req: Request) {
     ...(failed ? { reason: `${failed} retail invoice${failed === 1 ? "" : "s"} did not reach AvidXchange — send again to finish` } : {}),
   });
 }
+
+// Recorded for the job watchdog (lib/jobs) — a run that fails, or never
+// finishes, shows on Data Health.
+export const GET = recordedJob("/api/commissions/avidbill-quarter", handleGET);
