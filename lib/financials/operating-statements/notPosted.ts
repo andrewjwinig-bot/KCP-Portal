@@ -2,6 +2,7 @@ import "server-only";
 import { expectedPostedThroughFor } from "./postingSchedule";
 import { ownGlFor, combineFundGls } from "./fundCombine";
 import { applyPrepaidCheck } from "./prepaidCheck";
+import { scheduledAmortization } from "@/lib/financials/prepaids/scheduled";
 import { FUND_BUILDINGS } from "@/lib/financials/cash-analysis/funds";
 import { monthlyStatements, getMapping } from "./mappingStore";
 import { listFullGls } from "./statementStore";
@@ -116,7 +117,7 @@ export async function collectNotPosted(year: number, key?: string): Promise<NotP
       await markMissingDebt(statement, m.key, m.propertyCode, year, max);
     }
     // A $0 insurance / RET month whose prepaid WAS amortized is not "not posted".
-    applyPrepaidCheck(statement, stored, max);
+    applyPrepaidCheck(statement, stored, max, await scheduledAmortization(m.key, year).catch(() => null));
     for (const sec of statement.sections) {
       for (const l of sec.lines) {
         if (!l.expectedMissing) continue;

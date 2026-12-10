@@ -6,6 +6,7 @@
 // have dismissed. The result is organized property → line → month, so a line's
 // flagged months across the year sit together rather than in one flat list.
 
+import { scheduledAmortization } from "@/lib/financials/prepaids/scheduled";
 import { ownGlFor, combineFundGls } from "./fundCombine";
 import { applyPrepaidCheck, missingBills } from "./prepaidCheck";
 import { billsFor } from "./billCalendarLoad";
@@ -274,6 +275,7 @@ export async function reviewStep(year: number, opts: { done?: Record<string, Rev
     };
     // Every month is asked: debt is scheduled monthly, and so is the management
     // fee (a $0 month is a missing entry).
+    const schedule = await scheduledAmortization(m.key, year).catch(() => null);
     for (let M = firstMonth; M <= max; M++) {
       const st = monthStatement(M);
       const dst = debtStatement(M);
@@ -295,7 +297,7 @@ export async function reviewStep(year: number, opts: { done?: Record<string, Rev
       }
       // Insurance / RET: the prepaid decides (amortized elsewhere / not
       // amortized / in credit) before a $0 month is called not posted.
-      const prepaid = applyPrepaidCheck(st, stored, M);
+      const prepaid = applyPrepaidCheck(st, stored, M, schedule);
       // The bill calendar: a tax bill or premium due and never paid leaves
       // nothing in the prepaid to read — asked once, at the latest month.
       if (M === max && !FUND_BUILDINGS[m.key]) {

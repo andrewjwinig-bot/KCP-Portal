@@ -112,6 +112,18 @@ async function load(who: Who): Promise<ActionItem[]> {
       href, nav: href, count: left, tone: "warning" } as ActionItem];
   }));
 
+  // Prepaids — bills recorded from the GL to check, true-ups to book (Randy).
+  if (has("prepaids") && is("randy")) jobs.push(getJson(`/api/financials/prepaids?summary=1&year=${new Date().getFullYear()}`).then((j) => {
+    const t = j?.totals;
+    if (!t) return [];
+    const out: ActionItem[] = [];
+    if (t.toCheck) out.push({ id: "prepaids-check", title: "Check New Prepaid Bills", sub: `${plural(t.toCheck, "bill")} recorded from the GL`,
+      href: "/financials/prepaids", nav: "/financials/prepaids", count: t.toCheck, tone: "warning" } as ActionItem);
+    if (t.trueUps) out.push({ id: "prepaids-trueup", title: "Book Prepaid True-ups", sub: `${t.trueUps} ${t.trueUps === 1 ? "property" : "properties"} off schedule · in the Skyline Import`,
+      href: "/financials/prepaids", nav: "/financials/prepaids", count: t.trueUps, tone: "warning" } as ActionItem);
+    return out;
+  }));
+
   // New shopping-centre tenants to describe for the website — Harry.
   if (is("harry")) jobs.push(getJson("/api/centers/tenant-profiles").then((j) => {
     const n = (j?.pending ?? []).length;

@@ -75,7 +75,11 @@ export function debitsFor(ledger: PrepaidLedger, amount: number, period: number,
  * Mutates the statement: a $0 line whose prepaid WAS amortized loses its
  * not-posted finding; every finding is returned keyed `section::label`.
  */
-export function applyPrepaidCheck(statement: PropertyStatement, ledger: PrepaidLedger, period: number): Record<string, PrepaidFinding> {
+/** `scheduled` — the Prepaids page's schedule by kind (its bills spread over
+ *  the months they cover), when the property's bills are recorded: a month
+ *  the schedule puts nothing in is not missing, and a missing month expects
+ *  the schedule's figure rather than the GL's usual credit. */
+export function applyPrepaidCheck(statement: PropertyStatement, ledger: PrepaidLedger, period: number, scheduled?: Partial<Record<"ins" | "ret", number[]>> | null): Record<string, PrepaidFinding> {
   const out: Record<string, PrepaidFinding> = {};
   const lineOf = new Map<string, string>();
   for (const s of statement.sections) for (const l of s.lines) for (const a of l.accounts) lineOf.set(a, l.label);
@@ -156,14 +160,18 @@ export function applyPrepaidCheck(statement: PropertyStatement, ledger: PrepaidL
       // not yet invoiced — has no entry to book. The bill calendar asks about
       // the payment itself; the month is not "not posted".
       if (f.hasOpening && f.month < 1 && f.balance - f.month <= NEGATIVE_MIN) { l.expectedMissing = null; continue; }
-      const expected = Math.round(f.expected) || em.expected;
+      const sched = scheduled?.[kind]?.[period - 1];
+      if (sched != null && sched < 1) { l.expectedMissing = null; continue; }
+      const expected = sched != null ? Math.round(sched) : Math.round(f.expected) || em.expected;
       em.expected = expected;
       out[key] = {
         kind: "not-amortized",
         amount: expected,
         text: f.month >= 1
           ? `${money(f.month)} was paid into ${label} (${acct}) in ${mon}, but nothing was expensed to ${l.label}${expected ? ` — expect about ${money(expected)} a month` : ""}.`
-          : `${label} (${acct}) ${f.hasOpening ? `holds ${money(f.balance)}` : "carries a balance"} but nothing was amortized in ${mon}${expected ? ` — expect about ${money(expected)}${f.paidIn && f.expected === f.paidIn / 12 ? ` (1/12 of the ${money(f.paidIn)} paid in)` : ""}` : ""}.`,
+          : sched != null
+            ? `Nothing was amortized from ${label} (${acct}) in ${mon} — the schedule on Prepaids puts ${money(expected)} there. Book it (the Prepaids page's Skyline Import carries it).`
+            : `${label} (${acct}) ${f.hasOpening ? `holds ${money(f.balance)}` : "carries a balance"} but nothing was amortized in ${mon}${expected ? ` — expect about ${money(expected)}${f.paidIn && f.expected === f.paidIn / 12 ? ` (1/12 of the ${money(f.paidIn)} paid in)` : ""}` : ""}.`,
       };
     }
   }

@@ -6089,6 +6089,49 @@ id / secret in Vercel; then a daily job lists each report folder and feeds
 every new file through its existing import door (`ingestFile` here; the GL,
 rent roll, laser statement and bank balance imports likewise).
 
+# Prepaids — RE tax and insurance amortized by the BILL (/financials/prepaids)
+
+Owner, 12/2026: "a prepaids page to track and calculate the RET and INS
+prepaids based on the invoices received … randy would need access"; "auto-run
+once the bills that are being amortized come in". How it WAS done (the
+SharePoint workbooks "2024 Prepaid and 2025 Est and Std Entry" and "4000 RE
+Tax Calc 6410&1920 12.31.25"): a monthly RECURRING entry set at
+ROUND(expected ÷ 12 × growth, −2) — an estimate — trued up at year end (2025:
+Building 6 −$26,042, Building 7 +$23,125, Building 8 −$22,897). Now the
+schedule IS the bills (`lib/financials/prepaids/`):
+- **A bill** (`schedule.ts`, pure, pinned by `schedule.test.ts` — it rebuilds
+  Building 8's 2025 expense from its bills): amount, paid on, the months it
+  covers (`defaultCoverage`: school July–June, county / township / city the
+  calendar year, insurance from 11/1, 12 months), expense and prepaid
+  accounts; spread to the cent (`amortizationOf`, the remainder on the last
+  month). One doc per statement key (`store.ts`, `prepaid-bills/<key>`).
+- **IT RECORDS ITSELF**: every GL payment into 1910 / 1920 ($250+) not yet a
+  bill becomes one (`autoRecordPrepaids` — named off the bill calendar,
+  expensed to the account the property already amortizes to), on every GL
+  import (operating-statements route) and every read of the page; `auto`
+  until a person ticks it checked. A bill deleted stays deleted (its payment is
+  set aside, `dismissed`).
+- **The tie-out** per kind: the GL's amortization (paid in − the prepaid's net)
+  against the schedule through the posted month → the TRUE-UP (≥ $100). A
+  true-up sent is pending until a GL upload newer than the send.
+- **Skyline Import** (`POST …/prepaids {action:"export"}`): a MACHINE IMPORT,
+  bare and positional like the U&O JE — JRNL | property | account | initials |
+  month-end | description | ref | amount: each property's true-up, then every
+  bill's months after the posted month (DR expense / CR prepaid). Bills keep
+  `exportedThrough`, so nothing is booked twice; changing a bill's amount or
+  months re-opens it. It replaces the recurring entry — end that in Skyline.
+  Future months must be open in Skyline to take them.
+- **The flag check reads the schedule** (`scheduledAmortization`,
+  `scheduled.ts` → `applyPrepaidCheck`'s 4th argument, in the statement
+  route, the Review and the not-posted digest): a month the schedule leaves
+  empty is not missing; a missing one expects the schedule's figure.
+- **Randy works it** (`prepaids` nav key, `READ_ONLY_EXTRA_WRITES` exactly
+  `/api/financials/prepaids`), his monthly task `m-prepaids` (the 22nd) and an
+  Action Item (bills to check, true-ups) off the kept summary
+  (`prepaid-summary/<year>`). Drew has it too. Report Center → Financial.
+- Escrow-paid taxes (Liberty) show as expected bills "Paid by Liberty from
+  escrow" until the escrow payment is booked into 1920.
+
 # Quarterly Workpapers — the balance sheet, proven (/financials/workpapers)
 
 Owner, 11/2026: the accountants' year-end workpapers (`Data\Accounting\<year>

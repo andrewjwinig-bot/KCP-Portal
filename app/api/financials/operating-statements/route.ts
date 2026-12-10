@@ -1,3 +1,4 @@
+import { scheduledAmortization } from "@/lib/financials/prepaids/scheduled";
 import { applyPrepaidCheck, missingBills } from "@/lib/financials/operating-statements/prepaidCheck";
 import { billsFor } from "@/lib/financials/operating-statements/billCalendarLoad";
 import { NextResponse } from "next/server";
@@ -35,6 +36,7 @@ import { logAudit, auditIp } from "@/lib/audit";
 import { savePendingGl, getPendingGl } from "@/lib/allocated-invoicer/pendingGlStore";
 import { prepareAllocation, prepareAllocationFromGl, autoSendAllocation } from "@/lib/allocated-invoicer/autoProcess";
 import { autoSendQuarterly } from "@/lib/cam/retail/quarterlySend";
+import { autoRecordPrepaids } from "@/lib/financials/prepaids/load";
 import { QUARTERLY_BILLINGS } from "@/lib/cam/retail/quarterly";
 import { glFromPosting } from "@/lib/allocated-invoicer/postingIntake";
 import { markTaskComplete } from "@/lib/tracker/completionStore";
@@ -202,7 +204,7 @@ export async function GET(req: Request) {
   // Insurance / RET: read the prepaid (1910 / 1920) before a $0 month is
   // called not posted — amortized elsewhere is a "?", not amortized or a
   // prepaid in credit a "!" (prepaidCheck.ts).
-  const prepaidFindings = applyPrepaidCheck(statement, stored, period);
+  const prepaidFindings = applyPrepaidCheck(statement, stored, period, await scheduledAmortization(key, year).catch(() => null));
   // A bill due by this month with no payment (the bill calendar) — a "!" on
   // the line it belongs to.
   const missedBills: Record<string, string[]> = {};
@@ -720,6 +722,10 @@ async function importGlRows(
   if (Object.values(QUARTERLY_BILLINGS).some((d) => d.parentProperty === key)) {
     try { quarterlyCam = await autoSendQuarterly(key, importedBy); } catch { /* the cron retries */ }
   }
+
+  // A bill paid into Prepaid Insurance / R.E. Taxes records itself and its
+  // schedule (owner: "auto-run once the bills … come in"). Best-effort.
+  try { await autoRecordPrepaids(key, key, primary.year, importedBy ?? "import"); } catch { /* the page records it on its next read */ }
 
   // On-import "things to check": scan THIS property's just-imported latest
   // month for budgeted/scheduled lines still reading $0, so the importer sees
