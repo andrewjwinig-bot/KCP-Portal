@@ -3795,6 +3795,10 @@ time — and the team does not have time to open the GL over $80.
     $5,000+ when it reads like a replacement / install (roof, paving, RTU,
     build-out…), and not a contract billing that much every month: "Should this
     be capitalized? …" (a "?"; on a recoverable line it says it inflates CAM).
+    **An invoice already moved off the line is not asked about** (Randy,
+    12/2026: 9510's $121,000 HDL invoice "reclassed. Half to 1430 and half to
+    1440"): credits on the line from its month on that add back to it — one,
+    or a split of up to three (`sumsTo`) — clear it.
   - **duplicate** — the same vendor, amount ($250+) and account twice: the same
     invoice # (a "!") or within three days (a "?"), with no reversal and not an
     amount the vendor bills every month. Expense and capital accounts.

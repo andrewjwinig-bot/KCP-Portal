@@ -358,6 +358,16 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
       const bk = cyBooks.get(foldVendor(inv.vendor));
       const regular = realMonths(bk?.byLine.get(l.key)).filter(([, a]) => Math.abs(a - inv.amount) / inv.amount < 0.25);
       if (regular.length >= 3) continue;
+      // ALREADY CAPITALIZED (Randy, 12/2026: 9510's $121,000 HDL invoice was
+      // "reclassed. Half to 1430 and half to 1440"): the line carries credits
+      // from the invoice's month on that add back to it — one, or up to three
+      // (a split) — so it has been moved off the line.
+      const credits: number[] = [];
+      for (const [acct, rows] of Object.entries(cy)) {
+        if (!owned.has(acct)) continue;
+        for (const t of rows) if (t.month && t.month >= inv.month && t.month <= period && t.amount < 0) credits.push(-t.amount);
+      }
+      if (sumsTo(credits, inv.amount, 3)) continue;
       const recoverable = l.role === "reimbursable-expense";
       const when = inv.date ? new Date(`${inv.date}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : MON[inv.month - 1];
       out.push({
@@ -500,4 +510,17 @@ export function codingChecks(input: CodingInput): CodingFinding[] {
  *  through the period; moved and capitalize are that month's. */
 export function findingsForPeriod(all: CodingFinding[], period: number): CodingFinding[] {
   return all.filter((f) => f.month === period);
+}
+
+/** Do up to `max` of these amounts add to `target` (within $1)? A reclass is
+ *  one credit or a split of a few. */
+export function sumsTo(amounts: number[], target: number, max: number): boolean {
+  const xs = amounts.filter((a) => a > 0 && a <= target + 1).slice(0, 60);
+  const go = (from: number, left: number, n: number): boolean => {
+    if (Math.abs(left) <= 1) return true;
+    if (n === 0 || left < -1) return false;
+    for (let i = from; i < xs.length; i++) if (go(i + 1, left - xs[i], n - 1)) return true;
+    return false;
+  };
+  return go(0, target, max);
 }
