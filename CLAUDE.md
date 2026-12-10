@@ -6133,7 +6133,9 @@ schedule IS the bills (`lib/financials/prepaids/`):
   bill's months after the posted month (DR expense / CR prepaid). Bills keep
   `exportedThrough`, so nothing is booked twice; changing a bill's amount or
   months re-opens it. It replaces the recurring entry — end that in Skyline.
-  Future months must be open in Skyline to take them.
+  Future months must be open in Skyline to take them. ONE file for every
+  property — the header button only (owner: "we can do one import for
+  everything"); no per-property import.
 - **The flag check reads the schedule** (`scheduledAmortization`,
   `scheduled.ts` → `applyPrepaidCheck`'s 4th argument, in the statement
   route, the Review and the not-posted digest): a month the schedule leaves
