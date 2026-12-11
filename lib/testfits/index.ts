@@ -10,7 +10,7 @@
 // Building 8 first: 208 (the pilot), then 218, 301, 105, 106, 103, 300 and
 // 317 — every Building 8 vacancy (12/2026); then Building 7 (200), Building 6
 // (110, 400, 101), Building 5 (215, 119, 303, 117, 305, 101), Building 1 (109, 201,
-// 203, 310), Building 2 (203, 204, 307), the other buildings' vacancies and a
+// 203, 310), Building 2 (201, 203, 204, 301, 307), the other buildings' vacancies and a
 // "how many people?" matcher on Available Space.
 //
 // Each LAYOUT is its OWN plan file (public/site/testfits/<unit>/<key>.json),
@@ -56,6 +56,28 @@ export type TestFit = {
 };
 
 export const TEST_FITS: Record<string, TestFit> = {
+  "3620-201": {
+    unit: "3620-201",
+    label: "Building 2 · Suite 201",
+    rsf: 7474,
+    usableSf: 6447,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 48, summary: "40 desks, 7 private offices, break room, work room, reception" },
+      { key: "balanced", name: "Balanced", desks: 32, summary: "24 desks, 7 private offices, lounge, break room, work room, reception" },
+      { key: "roomy", name: "Roomy", desks: 23, summary: "15 private 8×8 cubicles, 7 private offices, lounge, break room, work room, reception" },
+    ],
+  },
+  "3620-301": {
+    unit: "3620-301",
+    label: "Building 2 · Suite 301",
+    rsf: 5671,
+    usableSf: 4766,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 24, summary: "12 desks, 11 private offices, conference for 8, work room, reception" },
+      { key: "balanced", name: "Balanced", desks: 20, summary: "8 desks, 11 private offices, lounge, conference for 8, work room, reception" },
+      { key: "roomy", name: "Roomy", desks: 16, summary: "4 private 8×8 cubicles, 11 private offices, lounge, conference for 8, work room, reception" },
+    ],
+  },
   "3620-203": {
     unit: "3620-203",
     label: "Building 2 · Suite 203",
