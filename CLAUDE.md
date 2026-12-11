@@ -1649,7 +1649,11 @@ block is filled by hand with desk rows / 8×8 pairs square to its own windows,
 split at the column lines. Every layout here is checked by the shipped test's
 own rules (in a wall, in a door swing, overlapping) for ANY rotation. 103 and
 300 were brought up to those rules 12/11/26 (their offices laid out the one
-way — the 300 side-door desks had been drawn backwards). NEXT: the other
+way — the 300 side-door desks had been drawn backwards), then given #2586's
+look the same day (executive desks where the office holds one — 5 of 300's
+10 are too small and keep the 1.4 m desk; 1.4 m rows stretched to 6 ft / 1.6 m
+where a metre's aisle held — none in 103; 3–4 art pieces; a few corner
+plants). NEXT: the other
 buildings; a "how many people?" matcher on Available Space after that.
 - **`TEST_FITS`** (`lib/testfits/index.ts`, pure, pinned by `testfits.test.ts`):
   per unit the label, RSF, SF inside the walls and 2–3 LAYOUTS (key, name,
