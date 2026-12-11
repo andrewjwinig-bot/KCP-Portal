@@ -57,12 +57,12 @@ describe("test-fits", () => {
     });
   }
 
-  it("4080-208: fits 18–29, 150 / 181 / 241 RSF per person", () => {
+  it("4080-208: fits 17–29, 150 / 181 / 255 RSF per person", () => {
     const tf = testFitFor("4080-208")!;
-    expect(capacity(tf)).toEqual({ min: 18, max: 29 });
-    expect(capacityText(tf)).toBe("Fits 18–29 people");
+    expect(capacity(tf)).toEqual({ min: 17, max: 29 });
+    expect(capacityText(tf)).toBe("Fits 17–29 people");
     expect(codeMaxPeople(tf)).toBe(29);
-    expect(tf.layouts.map((l) => rsfPerDesk(tf, l))).toEqual([150, 181, 241]);
+    expect(tf.layouts.map((l) => rsfPerDesk(tf, l))).toEqual([150, 181, 255]);
   });
 
   it("finds a suite by unit ref or by its website listing, and nothing else", () => {
@@ -89,8 +89,8 @@ describe("test-fits", () => {
     const tf = testFitFor("4080-208")!;
     const w = withSaved(tf, { open: { desks: 32 } });
     expect(w.layouts.find((l) => l.key === "open")!.desks).toBe(32);
-    expect(w.layouts.find((l) => l.key === "roomy")!.desks).toBe(18);
-    expect(capacityText(w)).toBe("Fits 18–32 people");
+    expect(w.layouts.find((l) => l.key === "roomy")!.desks).toBe(17);
+    expect(capacityText(w)).toBe("Fits 17–32 people");
     expect(isLayoutOf("4080-208", "open")).toBe(true);
     expect(isLayoutOf("4080-208", "../x")).toBe(false);
   });

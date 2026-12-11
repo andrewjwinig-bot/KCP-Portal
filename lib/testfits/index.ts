@@ -61,7 +61,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     layouts: [
       { key: "open", name: "Open Plan", desks: 29, summary: "27 desks, private office, conference for 8, lounge" },
       { key: "balanced", name: "Balanced", desks: 24, summary: "22 desks, private office, conference for 8, team table" },
-      { key: "roomy", name: "Roomy", desks: 18, summary: "16 sit-stand desks, private office, team table, lounge" },
+      { key: "roomy", name: "Roomy", desks: 17, summary: "15 private 8×8 cubicles, private office, team table, lounge" },
     ],
   },
 };
@@ -89,7 +89,7 @@ export function withSaved(tf: TestFit, saved: Record<string, SavedLayoutMeta | u
 export const CODE_SF_PER_PERSON = 150;
 export const codeMaxPeople = (tf: TestFit) => Math.ceil(tf.rsf / CODE_SF_PER_PERSON);
 
-/** "Fits 18–29 people" — the fewest and most desks across the layouts. */
+/** "Fits 17–29 people" — the fewest and most desks across the layouts. */
 export function capacity(tf: TestFit): { min: number; max: number } {
   const n = tf.layouts.map((l) => l.desks);
   return { min: Math.min(...n), max: Math.max(...n) };
