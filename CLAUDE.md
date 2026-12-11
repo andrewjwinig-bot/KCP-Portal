@@ -1649,7 +1649,7 @@ block is filled by hand with desk rows / 8×8 pairs square to its own windows,
 split at the column lines. **Building 7 next: 200** (5,816 RSF, 3.12 pt/ft off its labelled offices):
 thirteen private offices around a central open area, the stair core and the
 round atrium outside the suite, entry at Reception; 34 / 24 / 18. 303's only
-plan is an old scan labelled Suite 315 (9,877 RSF, no dimensions). Every layout here is checked by the shipped test's
+plan is an old scan labelled Suite 315 (9,877 RSF, no dimensions). **Building 6 next** (owner: "move to building 6 then 5 then 124 … build out all the vacancies"): **110** (8.8 pt/ft; 13 / 8 / 5), **400** (6.0 pt/ft, a 45° lower wing; 19 / 11 / 9) and **101** (3.0 pt/ft, read upright off a turned sheet, most of it at 45°; 36 / 22 / 12); 600 is the whole sixth floor (18,474 RSF) and 310 a scan. **Building 5: 215** (6.93 pt/ft; 11 / 5 / 4) and **119** (6.75 pt/ft; 12 / 8 / 5); 303, 117, 305 and 101 to follow. A 45° area is furnished by hand in rotated coordinates (u = x+y, v = x−y): a piece's long axis runs along (1,−1) at r 45 and along (1,1) at r 135. Every layout here is checked by the shipped test's
 own rules (in a wall, in a door swing, overlapping) for ANY rotation. 103 and
 300 were brought up to those rules 12/11/26 (their offices laid out the one
 way — the 300 side-door desks had been drawn backwards), then given #2586's
