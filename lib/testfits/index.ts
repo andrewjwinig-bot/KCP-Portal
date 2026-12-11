@@ -9,7 +9,8 @@
 //
 // Building 8 first: 208 (the pilot), then 218, 301, 105, 106, 103, 300 and
 // 317 — every Building 8 vacancy (12/2026); then Building 7 (200), Building 6
-// (110, 400, 101), Building 5 (215, 119, 303, 117, 305, 101), the other buildings' vacancies and a
+// (110, 400, 101), Building 5 (215, 119, 303, 117, 305, 101), Building 1 (109, 201,
+// 203, 310), the other buildings' vacancies and a
 // "how many people?" matcher on Available Space.
 //
 // Each LAYOUT is its OWN plan file (public/site/testfits/<unit>/<key>.json),
@@ -55,6 +56,50 @@ export type TestFit = {
 };
 
 export const TEST_FITS: Record<string, TestFit> = {
+  "3610-109": {
+    unit: "3610-109",
+    label: "Building 1 · Suite 109",
+    rsf: 1759,
+    usableSf: 1559,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 11, summary: "9 desks, 2 private offices, meeting table for 6, work room" },
+      { key: "balanced", name: "Balanced", desks: 8, summary: "6 desks, 2 private offices, lounge, meeting table for 6, work room" },
+      { key: "roomy", name: "Roomy", desks: 6, summary: "4 private 8×8 cubicles, 2 private offices, lounge, meeting table for 6, work room" },
+    ],
+  },
+  "3610-201": {
+    unit: "3610-201",
+    label: "Building 1 · Suite 201",
+    rsf: 1429,
+    usableSf: 1219,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 7, summary: "3 desks, 3 private offices, conference for 8, reception, supply room" },
+      { key: "balanced", name: "Balanced", desks: 5, summary: "2 desks, 2 private offices, meeting room, conference for 8, reception, supply room" },
+      { key: "roomy", name: "Roomy", desks: 3, summary: "2 private offices, meeting room, lounge, conference for 8, reception, supply room" },
+    ],
+  },
+  "3610-203": {
+    unit: "3610-203",
+    label: "Building 1 · Suite 203",
+    rsf: 1311,
+    usableSf: 1155,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 7, summary: "6 desks, private office, meeting table for 6" },
+      { key: "balanced", name: "Balanced", desks: 5, summary: "4 desks, private office, lounge, meeting table for 6" },
+      { key: "roomy", name: "Roomy", desks: 3, summary: "2 private 8×8 cubicles, private office, lounge, meeting table for 6" },
+    ],
+  },
+  "3610-310": {
+    unit: "3610-310",
+    label: "Building 1 · Suite 310",
+    rsf: 2251,
+    usableSf: 1933,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 14, summary: "10 desks, 3 private offices, reception" },
+      { key: "balanced", name: "Balanced", desks: 10, summary: "6 desks, 3 private offices, lounge, team table for 6, reception" },
+      { key: "roomy", name: "Roomy", desks: 7, summary: "3 private 8×8 cubicles, 3 private offices, lounge, team room, reception" },
+    ],
+  },
   "4050-101": {
     unit: "4050-101",
     label: "Building 5 · Suite 101",
