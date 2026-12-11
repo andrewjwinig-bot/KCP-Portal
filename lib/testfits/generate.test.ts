@@ -111,6 +111,17 @@ describe("New Layout", () => {
     });
   }
 
+  it("keeps a plant by a wall and clears one in the middle of the floor", () => {
+    const src = plan("roomy");
+    const fl = src.floors[0];
+    const items = src.scenarios[0].items[fl.id] as Item[];
+    const plant: PieceDef = { w: 0.8, d: 0.8, cat: "plants", mount: "floor", work: 0 };
+    items.push({ type: "plant-fiddle", x: 0.6, z: 20.3 }, { type: "plant-fiddle", x: 4, z: 12.5 });
+    const f = readFloor(src, (t) => (t === "plant-fiddle" ? plant : defOf(t)));
+    expect(f.kept.some((it) => it.x === 0.6 && it.z === 20.3)).toBe(true);
+    expect(f.cleared.some((it) => it.x === 4 && it.z === 12.5)).toBe(true);
+  });
+
   it("Best fit takes the roomiest workstation that reaches the count", () => {
     expect(generateLayout(plan("roomy"), defOf, 10).style).toBe("cube8");
     expect(generateLayout(plan("roomy"), defOf, 26).style).not.toBe("cube8");

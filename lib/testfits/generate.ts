@@ -163,6 +163,24 @@ const isWorkstation = (def: PieceDef | null) => !!def && (def.cat === "desks" ||
  *  a potted plant or a rolling whiteboard is not a reason to break a row. */
 const isLoose = (type: string, def: PieceDef | null) => !!def && (def.cat === "plants" || type.startsWith("whiteboard"));
 
+/** How far a point is from the nearest wall of any room. */
+function wallDistance([x, z]: Pt, rooms: Room[]): number {
+  let best = Infinity;
+  for (const r of rooms) {
+    const p = r.pts;
+    for (let i = 0; i < p.length; i++) {
+      const [ax, az] = p[i], [bx, bz] = p[(i + 1) % p.length];
+      const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+      best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+    }
+  }
+  return best;
+}
+/** A plant tucked against a wall or into a corner is decor, not a row-breaker —
+ *  it stays when the desks are relaid (owner: "help make it feel … less sterile"). */
+const WALL_PLANT = 0.8;
+
 export function readFloor(plan: Plan, defOf: DefOf): Floor {
   const floor = plan.floors[0];
   if (!floor) throw new Error("The plan has no floor.");
@@ -175,7 +193,8 @@ export function readFloor(plan: Plan, defOf: DefOf): Floor {
   const kept: Item[] = [], cleared: Item[] = [];
   for (const it of items) {
     const def = defOf(it.type);
-    if (!inRoom(it) && (isWorkstation(def) || isLoose(it.type, def))) cleared.push(it);
+    const wallPlant = def?.cat === "plants" && wallDistance([it.x, it.z], [suite, ...rooms]) <= Math.max(def.w, def.d) / 2 + WALL_PLANT;
+    if (!inRoom(it) && (isWorkstation(def) || (isLoose(it.type, def) && !wallPlant))) cleared.push(it);
     else kept.push(it);
   }
   const blocked: Rect[] = [], columns: Rect[] = [];
