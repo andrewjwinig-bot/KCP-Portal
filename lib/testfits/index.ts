@@ -7,8 +7,9 @@
 // rooms and the furniture blocked out (owner: "more just blocking out the
 // seating and furniture").
 //
-// PILOT: one suite (4080-208) until it has been used on a real showing; then
-// the vacant suites, then a "how many people?" matcher on Available Space.
+// Building 8 first: 208 (the pilot), then 218, 301, 105 and 106 (12/2026);
+// 103 and 300 next, then 317, then the other buildings' vacancies and a "how
+// many people?" matcher on Available Space.
 //
 // Each LAYOUT is its OWN plan file (public/site/testfits/<unit>/<key>.json),
 // never a scenario of one plan. EVERY LAYOUT KEEPS THE SUITE'S EXISTING WALLS
@@ -62,6 +63,50 @@ export const TEST_FITS: Record<string, TestFit> = {
       { key: "open", name: "Open Plan", desks: 29, summary: "27 desks, private office, conference for 6, lounge" },
       { key: "balanced", name: "Balanced", desks: 24, summary: "22 desks, private office, conference for 6, team table" },
       { key: "roomy", name: "Roomy", desks: 17, summary: "15 private 8×8 cubicles, private office, team table, lounge" },
+    ],
+  },
+  "4080-218": {
+    unit: "4080-218",
+    label: "Building 8 · Suite 218",
+    rsf: 3375,
+    usableSf: 2862,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 22, summary: "20 desks, private office, conference for 8, break room, reception" },
+      { key: "balanced", name: "Balanced", desks: 17, summary: "15 6×6 cubicles, private office, conference for 8, break room, reception" },
+      { key: "roomy", name: "Roomy", desks: 12, summary: "10 private 8×8 cubicles, private office, conference for 8, lounge" },
+    ],
+  },
+  "4080-301": {
+    unit: "4080-301",
+    label: "Building 8 · Suite 301",
+    rsf: 3124,
+    usableSf: 2786,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 20, summary: "20 desks, meeting table for 8, lounge, café, phone booths" },
+      { key: "balanced", name: "Balanced", desks: 18, summary: "18 6×6 cubicles, meeting table for 8, lounge, café" },
+      { key: "roomy", name: "Roomy", desks: 12, summary: "12 private 8×8 cubicles, meeting table for 8, lounge, café" },
+    ],
+  },
+  "4080-105": {
+    unit: "4080-105",
+    label: "Building 8 · Suite 105",
+    rsf: 2447,
+    usableSf: 2008,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 15, summary: "Two 6-desk benches, 2 private offices, conference for 8, lunch room, reception" },
+      { key: "balanced", name: "Balanced", desks: 11, summary: "8 desks at the windows, 2 private offices, conference for 8, lunch room, reception" },
+      { key: "roomy", name: "Roomy", desks: 9, summary: "6 private 8×8 cubicles, 2 private offices, conference for 8, lunch room, reception" },
+    ],
+  },
+  "4080-106": {
+    unit: "4080-106",
+    label: "Building 8 · Suite 106",
+    rsf: 2305,
+    usableSf: 1929,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 15, summary: "7 private offices, 8-desk bench" },
+      { key: "balanced", name: "Balanced", desks: 12, summary: "7 private offices, reception, 4-desk pod, round table" },
+      { key: "roomy", name: "Roomy", desks: 9, summary: "5 private offices, small meeting room, reception, two 8×8 cubicles, lounge" },
     ],
   },
 };

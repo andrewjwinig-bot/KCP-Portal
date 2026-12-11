@@ -1629,9 +1629,15 @@ Owner, 12/2026: "embed this into the unit info page … see how many employees
 fit here and what maybe 2-3 layout options could be … if nancy is showing a
 space or sending the floorplan she can show it with a few options"; "since
 this is for vacancies i dont need … seating assignment features … more just
-blocking out the seating and furniture". **PILOT: 4080-208 only** — rolled out
-to the other vacancies once it has been used on a real showing; a "how many
-people?" matcher on Available Space comes after several suites exist.
+blocking out the seating and furniture". **BUILDING 8 FIRST** (owner, 12/2026:
+"should we roll out to the other vacancies in building 8 first"): 208 (the
+pilot), then 218, 301, 105 and 106 — each read off its own architect PDF (the
+unit page's floorplan; the scale found from labelled rooms: 218 4.38 pt/ft,
+301 2.15 off the hatched area, 105 5.7, 106 6.8), its walls in `SUITE_ROOMS`,
+three layouts checked for overlaps and walls in the planner. 105 and 106 were
+laid by hand (offices along the windows leave the generator a strip). NEXT:
+103 and 300, then 317, then the other buildings; a "how many people?" matcher
+on Available Space after that.
 - **`TEST_FITS`** (`lib/testfits/index.ts`, pure, pinned by `testfits.test.ts`):
   per unit the label, RSF, SF inside the walls and 2–3 LAYOUTS (key, name,
   desks, one-line summary). "Fits 17–29 people" is the fewest–most desks;
