@@ -42,6 +42,32 @@ describe("reading the amounts", () => {
     const r = pickBillAmounts("PAY BY FEB 28 187,342.61 PAY BY MAR 31 189,235.00", { discountPct: 1 });
     expect(r).toMatchObject({ face: 189235, discount: 187342.61, read: "bill" });
   });
+  it("Bensalem county + township bills: cents after a rule, the TOTAL is the bill, OCR misreads fixed by agreement", () => {
+    // OCR of the scanned county bill: each body's column, then the total's
+    // lines. The total's face lost its rule ("34169185") and its discount is
+    // fine; its penalty's rule read as "(".
+    const t1 = [
+      "COUNTY 29.65 TOWNSHIP 23.00",
+      "2% DISC 18857/99 14628146",
+      "FACE 19242|85 44927|00",
+      "10% PNLT| 2167/14 46419|70",
+      "2% DISC 33486/45 | IF PAID BY 04/30/26",
+      "FACE 34169185 | IF PAID BY 06/30/26",
+      "10% PNLT 37586(84 | IF PAID AFTER 06/30/26",
+    ].join("\n");
+    expect(pickBillAmounts(t1, { discountPct: 2 })).toMatchObject({ face: 34169.85, discount: 33486.45, penalty: 37586.84, read: "bill" });
+    // The total's discount misread (8 for 5) and its face's "1" read as "4":
+    // the total (the two columns added) still wins over each column's set.
+    const t2 = [
+      "9663|19 7495|90", "9860/40 7648/88", "10846/44 8413177",
+      "2% DISC 17189|09 | IF PAID BY 04/30/26",
+      "FACE 47509128 | IF PAID BY 06/30/26",
+      "10% PNLT 19260}21 IF PAID AFTER 06/30/26",
+    ].join("\n");
+    expect(pickBillAmounts(t2, { discountPct: 2 })).toMatchObject({ face: 17509.28, discount: 17159.09, penalty: 19260.21, read: "bill" });
+    // A date is never money.
+    expect(moneyIn("PAID BY 06/30/26")).toEqual([]);
+  });
   it("falls back to the figure nearest the expected tax", () => {
     expect(pickBillAmounts("TOTAL 12,100.00 ACCT 500.00", { discountPct: 2, expected: 12_000 })).toMatchObject({ face: 12100, read: "expected" });
   });

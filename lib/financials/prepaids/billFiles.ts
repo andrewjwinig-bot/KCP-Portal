@@ -54,8 +54,9 @@ export type TaxInvoice = {
 
 /** Bump when reading a bill changes, so bills already read are read again
  *  (2: "SCL" in a file name is a SCHOOL bill, a parcel written with an extra
- *  zero is placed by the property code the file name starts with). */
-export const BILL_READER_VERSION = 4;
+ *  zero is placed by the property code the file name starts with; 5: cents
+ *  after a vertical rule — "10280|19" — and a county + township TOTAL). */
+export const BILL_READER_VERSION = 5;
 
 const digits = (s: string) => s.replace(/\D/g, "");
 
@@ -122,37 +123,83 @@ export function moneyIn(text: string): number[] {
     const n = Number(`${whole}.${cents}`);
     if (n >= 1 && n < 50_000_000) out.push(n);
   }
+  // Bensalem's county / township bills print the cents after a vertical RULE,
+  // not a point ("10280|19"), which OCR reads as "|", "}", "]", "/" or "!"
+  // (owner, 12/2026: the office buildings' county bills read no amount). A
+  // whole part of 3+ digits keeps a date ("06/30/26") out.
+  for (const m of text.matchAll(/(?<![\d.,|}\]\/!({\\])(\d{3,8})[|}\]\/!({\\]{1,2}(\d{2})(?![\d])/g)) {
+    const n = Number(`${m[1]}.${m[2]}`);
+    if (n >= 100 && n < 50_000_000) out.push(n);
+  }
   return out;
 }
 
 const near = (a: number, b: number, tol = 1.5) => Math.abs(a - b) <= tol;
 
+/** Readings of a scanned figure OCR got wrong in the ways these bills get
+ *  wrong: the cents' vertical rule read as a "1" ("34169185" = 34169|85) and
+ *  a leading "1" read as a "4" ("44927|00" = 14927.00). Only ever used where
+ *  two of a bill's three figures agree, so a bad reading never stands alone. */
+export function ocrVariants(text: string): number[] {
+  const out: number[] = [];
+  for (const m of text.matchAll(/(?<![\d.,])\d[\d|}\]\/!({\\]{4,10}\d(?![\d.,])/g)) {
+    const s = m[0];
+    const sep = s.match(/^(\d{3,8})[|}\]\/!({\\]{1,2}(\d{2})$/);
+    const whole = sep ? sep[1] : /^\d{6,10}$/.test(s) ? s.slice(0, -3) : null;
+    const cents = sep ? sep[2] : s.slice(-2);
+    if (whole == null) continue;
+    for (const w of new Set([whole, whole.startsWith("4") && whole.length >= 4 ? `1${whole.slice(1)}` : whole])) {
+      const n = Number(`${w}.${cents}`);
+      if (n >= 100 && n < 50_000_000) out.push(n);
+    }
+  }
+  return out;
+}
+
 /** The bill's face, discount and penalty. A PA tax bill prints all three
  *  (discount 2% / face / penalty 10% in the counties; Philadelphia's 1%
  *  discount and face), so the figures that agree with each other ARE the bill
  *  — whatever else the page carries (the assessment, the mills, last year's).
- *  With no agreeing set, the figure nearest the expected tax, within 40%. */
+ *  TWO of the three agreeing is enough: a face whose discount or penalty is on
+ *  the page, or a discount and penalty that agree with each other when the
+ *  face itself did not scan. A county + township bill prints each body's
+ *  three AND the total's: the total is the bill (a set that is two others
+ *  added together; else the set that agrees best, then the one nearest the
+ *  expected tax, then the largest). With no agreeing set, the figure nearest
+ *  the expected tax, within 40%. */
 export function pickBillAmounts(text: string, opts: { discountPct: number; expected?: number | null }): {
   face: number | null; discount: number | null; penalty: number | null; read: TaxInvoice["read"];
 } {
   const vals = [...new Set(moneyIn(text))].sort((a, b) => b - a);
+  const pool = [...new Set([...vals, ...ocrVariants(text)])];
   const d = opts.discountPct / 100;
-  let best: { face: number; discount: number | null; penalty: number | null; score: number } | null = null;
-  for (const f of vals) {
-    if (f < 50) continue;
-    const disc = vals.find((v) => v !== f && near(v, f * (1 - d), Math.max(1.5, f * 0.0005))) ?? null;
-    const pen = vals.find((v) => v !== f && near(v, f * 1.1, Math.max(1.5, f * 0.0005))) ?? null;
-    const score = (disc != null ? 1 : 0) + (pen != null ? 1 : 0);
-    if (!score) continue;
-    const exp = opts.expected ?? null;
-    const closer = exp && best ? Math.abs(f - exp) < Math.abs(best.face - exp) : false;
-    if (!best || score > best.score || (score === best.score && closer)) best = { face: f, discount: disc, penalty: pen, score };
+  const tol = (v: number) => Math.max(1.5, v * 0.0005);
+  const find = (v: number) => pool.filter((x) => near(x, v, tol(v))).sort((a, b) => Math.abs(a - v) - Math.abs(b - v))[0] ?? null;
+  const r2c = (n: number) => Math.round(n * 100) / 100;
+  type Cand = { face: number; discount: number | null; penalty: number | null; score: number };
+  const cands: Cand[] = [];
+  const seeds = pool.flatMap((v) => [v, r2c(v / (1 - d)), r2c(v / 1.1)]);
+  for (const f0 of seeds) {
+    if (f0 < 50 || cands.some((c) => near(c.face, f0, tol(f0)))) continue;
+    const face = find(f0), disc = find(f0 * (1 - d)), pen = find(f0 * 1.1);
+    const score = (face != null ? 1 : 0) + (disc != null ? 1 : 0) + (pen != null ? 1 : 0);
+    if (score < 2) continue;
+    // The face as printed where it read; else from the discount, else the penalty.
+    const f = face ?? (disc != null ? r2c(disc / (1 - d)) : r2c(pen! / 1.1));
+    cands.push({ face: f, discount: disc, penalty: pen, score });
   }
-  if (best) return { face: best.face, discount: best.discount ?? Math.round(best.face * (1 - d) * 100) / 100, penalty: best.penalty, read: "bill" };
+  const top = Math.max(0, ...cands.map((c) => c.score));
+  const best0 = cands.filter((c) => c.score === top);
+  const faces = cands.map((c) => c.face);
+  // The total wins even where a figure of it scanned worse than a column's.
+  const total = cands.filter((c) => faces.some((a) => faces.some((b) => a !== b && a !== c.face && b !== c.face && near(a + b, c.face, 2))));
   const exp = opts.expected ?? null;
+  const best = (total.length ? total : best0).sort((a, b) =>
+    (exp ? Math.abs(a.face - exp) - Math.abs(b.face - exp) : 0) || b.face - a.face)[0] ?? null;
+  if (best) return { face: best.face, discount: best.discount ?? r2c(best.face * (1 - d)), penalty: best.penalty, read: "bill" };
   if (exp && exp > 0) {
     const pick = vals.filter((v) => Math.abs(v - exp) <= exp * 0.4).sort((a, b) => Math.abs(a - exp) - Math.abs(b - exp))[0];
-    if (pick != null) return { face: pick, discount: Math.round(pick * (1 - d) * 100) / 100, penalty: null, read: "expected" };
+    if (pick != null) return { face: pick, discount: r2c(pick * (1 - d)), penalty: null, read: "expected" };
   }
   return { face: null, discount: null, penalty: null, read: "unread" };
 }
