@@ -10,7 +10,7 @@
 // Building 8 first: 208 (the pilot), then 218, 301, 105, 106, 103, 300 and
 // 317 — every Building 8 vacancy (12/2026); then Building 7 (200), Building 6
 // (110, 400, 101), Building 5 (215, 119, 303, 117, 305, 101), Building 1 (109, 201,
-// 203, 310), Building 2 (201, 203, 204, 301, 307), the other buildings' vacancies and a
+// 203, 310), Building 2 (201, 203, 204, 301, 307), Building 4 (105, 202, 300, 301), the rest and a
 // "how many people?" matcher on Available Space.
 //
 // Each LAYOUT is its OWN plan file (public/site/testfits/<unit>/<key>.json),
@@ -65,6 +65,50 @@ export const TEST_FITS: Record<string, TestFit> = {
       { key: "open", name: "Open Plan", desks: 48, summary: "40 desks, 7 private offices, break room, work room, reception" },
       { key: "balanced", name: "Balanced", desks: 32, summary: "24 desks, 7 private offices, lounge, break room, work room, reception" },
       { key: "roomy", name: "Roomy", desks: 23, summary: "15 private 8×8 cubicles, 7 private offices, lounge, break room, work room, reception" },
+    ],
+  },
+  "3640-105": {
+    unit: "3640-105",
+    label: "Building 4 · Suite 105",
+    rsf: 1157,
+    usableSf: 989,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 6, summary: "2 desks, 3 private offices, conference for 6, supplies, reception" },
+      { key: "balanced", name: "Balanced", desks: 4, summary: "1 desk, 2 private offices, conference for 6, files, supplies, reception" },
+      { key: "roomy", name: "Roomy", desks: 3, summary: "2 private offices, lounge, conference for 6, files, supplies, reception" },
+    ],
+  },
+  "3640-202": {
+    unit: "3640-202",
+    label: "Building 4 · Suite 202",
+    rsf: 3678,
+    usableSf: 3088,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 19, summary: "12 desks, 6 private offices, conference for 16, break room, server, storage, reception" },
+      { key: "balanced", name: "Balanced", desks: 15, summary: "Two 4-desk pods, 6 private offices, lounge, conference for 16, break room, reception" },
+      { key: "roomy", name: "Roomy", desks: 11, summary: "4 private 8×8 cubicles, 6 private offices, conference for 16, break room, reception" },
+    ],
+  },
+  "3640-300": {
+    unit: "3640-300",
+    label: "Building 4 · Suite 300",
+    rsf: 9561,
+    usableSf: 8345,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 58, summary: "43 desks, 14 private offices, conference for 16 and for 8, break room, work room, reception" },
+      { key: "balanced", name: "Balanced", desks: 44, summary: "21 desks + 8 8×8 cubicles, 14 private offices, lounge, two conference rooms, break room, reception" },
+      { key: "roomy", name: "Roomy", desks: 30, summary: "15 private 8×8 cubicles, 14 private offices, lounge, two conference rooms, break room, reception" },
+    ],
+  },
+  "3640-301": {
+    unit: "3640-301",
+    label: "Building 4 · Suite 301",
+    rsf: 7400,
+    usableSf: 6534,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 39, summary: "19 desks, 19 private offices, conference for 8, show room, break room, production room, reception" },
+      { key: "balanced", name: "Balanced", desks: 32, summary: "8 desks + 4 8×8 cubicles, 19 private offices, conference for 8, show room, break room, reception" },
+      { key: "roomy", name: "Roomy", desks: 24, summary: "4 private 8×8 cubicles, 19 private offices, lounge, conference for 8, show room, break room, reception" },
     ],
   },
   "3620-301": {
