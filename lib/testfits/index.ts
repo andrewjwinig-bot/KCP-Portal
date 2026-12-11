@@ -9,7 +9,7 @@
 //
 // Building 8 first: 208 (the pilot), then 218, 301, 105, 106, 103, 300 and
 // 317 — every Building 8 vacancy (12/2026); then Building 7 (200), Building 6
-// (110, 400, 101), Building 5 (215, 119), the other buildings' vacancies and a
+// (110, 400, 101), Building 5 (215, 119, 303, 117, 305, 101), the other buildings' vacancies and a
 // "how many people?" matcher on Available Space.
 //
 // Each LAYOUT is its OWN plan file (public/site/testfits/<unit>/<key>.json),
@@ -55,6 +55,50 @@ export type TestFit = {
 };
 
 export const TEST_FITS: Record<string, TestFit> = {
+  "4050-101": {
+    unit: "4050-101",
+    label: "Building 5 · Suite 101",
+    rsf: 9434,
+    usableSf: 8260,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 46, summary: "32 desks, 14 private offices, two training rooms, conference for 8, lunch room, copy room" },
+      { key: "balanced", name: "Balanced", desks: 30, summary: "16 desks, 14 private offices, two training rooms, conference for 8, lunch room, copy room" },
+      { key: "roomy", name: "Roomy", desks: 20, summary: "6 private 8×8 cubicles, 14 private offices, two training rooms, conference for 8, lunch room, copy room" },
+    ],
+  },
+  "4050-117": {
+    unit: "4050-117",
+    label: "Building 5 · Suite 117",
+    rsf: 3637,
+    usableSf: 3107,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 20, summary: "14 desks, 6 private offices, two huddle rooms for 8, small huddle, kitchenette" },
+      { key: "balanced", name: "Balanced", desks: 14, summary: "8 desks, 6 private offices, lounge, two huddle rooms for 8, small huddle, kitchenette" },
+      { key: "roomy", name: "Roomy", desks: 8, summary: "2 private 8×8 cubicles, 6 private offices, lounge, two huddle rooms for 8, small huddle, kitchenette" },
+    ],
+  },
+  "4050-303": {
+    unit: "4050-303",
+    label: "Building 5 · Suite 303",
+    rsf: 2877,
+    usableSf: 2334,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 19, summary: "17 desks, private office, lunch room, reception" },
+      { key: "balanced", name: "Balanced", desks: 14, summary: "6 desks, 6 8×8 cubicles, private office, lounge, team table, lunch room, reception" },
+      { key: "roomy", name: "Roomy", desks: 9, summary: "7 private 8×8 cubicles, private office, team room, lunch room, reception" },
+    ],
+  },
+  "4050-305": {
+    unit: "4050-305",
+    label: "Building 5 · Suite 305",
+    rsf: 6422,
+    usableSf: 5349,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 41, summary: "36 desks, 4 private offices, two conference rooms, meeting room, lunch room, reception" },
+      { key: "balanced", name: "Balanced", desks: 29, summary: "24 desks, 4 private offices, lounge, two conference rooms, meeting room, lunch room, reception" },
+      { key: "roomy", name: "Roomy", desks: 16, summary: "11 private 8×8 cubicles, 4 private offices, lounge, two conference rooms, meeting room, lunch room, reception" },
+    ],
+  },
   "4050-119": {
     unit: "4050-119",
     label: "Building 5 · Suite 119",
@@ -80,7 +124,7 @@ export const TEST_FITS: Record<string, TestFit> = {
   "4060-101": {
     unit: "4060-101",
     label: "Building 6 · Suite 101",
-    rsf: 5671,
+    rsf: 5643,
     usableSf: 4899,
     layouts: [
       { key: "open", name: "Open Plan", desks: 36, summary: "30 desks, 6 private offices, conference for 8, training room, break room, workroom" },
@@ -91,7 +135,7 @@ export const TEST_FITS: Record<string, TestFit> = {
   "4060-110": {
     unit: "4060-110",
     label: "Building 6 · Suite 110",
-    rsf: 2067,
+    rsf: 1992,
     usableSf: 1653,
     layouts: [
       { key: "open", name: "Open Plan", desks: 13, summary: "12 desks, private office, break room, mail room" },
@@ -102,7 +146,7 @@ export const TEST_FITS: Record<string, TestFit> = {
   "4060-400": {
     unit: "4060-400",
     label: "Building 6 · Suite 400",
-    rsf: 3124,
+    rsf: 3047,
     usableSf: 2407,
     layouts: [
       { key: "open", name: "Open Plan", desks: 19, summary: "14 desks, 5 private offices, conference for 6" },
