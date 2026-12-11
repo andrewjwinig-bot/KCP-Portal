@@ -23,11 +23,12 @@ import OfficeCamConfigCard from "./OfficeCamConfigCard";
 import DisplayNameCard from "./DisplayNameCard";
 import { centerByCode } from "@/lib/centers/registry";
 import FloorplanCard from "./FloorplanCard";
-import TestFitCard from "./TestFitCard";
-import { testFitFor } from "@/lib/testfits";
+import SpaceCard from "./SpaceCard";
+import LeasingCard from "./LeasingCard";
+import { capacityText, testFitFor } from "@/lib/testfits";
 import ShareFolderCard from "@/app/components/ShareFolderCard";
 import { useUser } from "@/app/components/UserProvider";
-import { isPathAllowed } from "@/lib/users";
+import { accessGroup, isPathAllowed } from "@/lib/users";
 import AllowedLink from "@/app/components/AllowedLink";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -232,10 +233,19 @@ export default function UnitDetailPage() {
   const propertyCode = found.propertyCode;
   const amenity = unit.amenity ?? amenityFor(unit.unitRef);
   const isAmenity = !!amenity;
+  // A VACANT suite's page is about LEASING IT UP (owner, 12/2026: "the vacant
+  // unit page is altered and more geared towards leasing it up … then once its
+  // leased it can pivot to the occupied unit page configuration"): the space
+  // card (floor plan + test-fit layouts, editable) and the leasing card lead;
+  // nothing lease-term specific (expiry, base year, escalations) shows.
+  const leasingMode = unit.isVacant && !isAmenity;
+  const testFit = leasingMode ? testFitFor(unit.unitRef) : null;
+  const isService = accessGroup(user.id) === "service";
+  const suiteNo = unit.unitRef.split("-").slice(1).join("-") || unit.unitRef;
   const headerTitle = isAmenity
     ? amenity!.label
     : unit.isVacant
-      ? "Vacant"
+      ? `Suite ${suiteNo} · Vacant`
       : (unit.occupantName || "Vacant");
 
   const propertyName = propName(propertyCode);
@@ -401,12 +411,17 @@ export default function UnitDetailPage() {
             />
           </>
         )}
-        <StatPill
-          label="Days to Expiry"
-          value={daysToExpiryValue}
-          accent={daysToExpiryAccent}
-        />
-        {baseYearShown && (
+        {leasingMode && testFit && (
+          <StatPill label="Test-Fit" value={capacityText(testFit).replace(/^Fits /, "")} sub="Across its layouts" />
+        )}
+        {!leasingMode && (
+          <StatPill
+            label="Days to Expiry"
+            value={daysToExpiryValue}
+            accent={daysToExpiryAccent}
+          />
+        )}
+        {!leasingMode && baseYearShown && (
           <StatPill
             label="Base Year"
             value={
@@ -433,6 +448,19 @@ export default function UnitDetailPage() {
             row. Base Rent / Annual $/sf / Annual Rent stay on the hero
             pills, so the Rent card only appears when there's something
             else to show. */}
+        {leasingMode ? (
+          <>
+            <SpaceCard unitRef={unit.unitRef} tf={testFit} canEdit={!isMaint && !isService} />
+            <div style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))",
+              gap: 14, alignItems: "start",
+            }}>
+              {!isMaint && !isService && <LeasingCard unitRef={unit.unitRef} />}
+              <ShareFolderCard kind="unit" entityKey={unit.unitRef} />
+            </div>
+          </>
+        ) : (
         <div style={{
           display: "grid",
           gridTemplateColumns: "minmax(240px, 0.7fr) minmax(0, 1fr) minmax(220px, 0.6fr)",
@@ -464,15 +492,13 @@ export default function UnitDetailPage() {
             otherMonth={unit.otherMonth}
           />
         </div>
-
-        {/* Test-fit layouts for a vacant suite (lib/testfits) — pilot: 4080-208. */}
-        {!isMaint && unit.isVacant && testFitFor(unit.unitRef) && <TestFitCard tf={testFitFor(unit.unitRef)!} />}
+        )}
 
         {/* Last Increase — the NNN breakout that used to live here just
             repeated the Other Charges card (CAM/RET/INS) and the hero Gross
             Rent pill, so it was removed. Only the Last Increase remains, as
             its own card, when present. Hidden for the maint persona. */}
-        {!isMaint && !isAmenity && Boolean(unit.lastIncreaseDate || unit.lastIncreaseAmount) && (
+        {!isMaint && !isAmenity && !leasingMode && Boolean(unit.lastIncreaseDate || unit.lastIncreaseAmount) && (
           <div className="card">
             <SectionLabel>Last Increase</SectionLabel>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "14px 32px" }}>
@@ -533,7 +559,7 @@ export default function UnitDetailPage() {
         <SuiteInformationCard unitRef={unit.unitRef} />
 
         {/* ── Future Escalations ── */}
-        {futureEsc.length > 0 && (
+        {!leasingMode && futureEsc.length > 0 && (
           <div className="card">
             <CollapsibleSection title="Future Escalations" count={futureEsc.length}>
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

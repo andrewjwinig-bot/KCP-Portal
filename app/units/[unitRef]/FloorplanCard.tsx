@@ -14,7 +14,9 @@ import { chosenTurn, type PlanCrop, type Turn } from "@/lib/suites/floorplanTurn
 // (kind=floorplan) plumbing that SuiteInformationCard does for the rest
 // of the suite-spec data.
 
-export default function FloorplanCard({ unitRef }: { unitRef: string }) {
+/** `bare` = no card or heading of its own — drawn inside the vacant suite's
+ *  Space card (SpaceCard.tsx), which carries the title and the tabs. */
+export default function FloorplanCard({ unitRef, bare = false }: { unitRef: string; bare?: boolean }) {
   const [floorplan, setFloorplan] = useState<SuiteAttachment | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -113,8 +115,8 @@ export default function FloorplanCard({ unitRef }: { unitRef: string }) {
   };
 
   return (
-    <div className="card">
-      <SectionLabel>Floorplan</SectionLabel>
+    <div className={bare ? undefined : "card"}>
+      {!bare && <SectionLabel>Floorplan</SectionLabel>}
 
       {error && (
         <StatusBanner compact tone="danger" style={{ margin: "0 0 8px" }} title={error} />
@@ -130,7 +132,7 @@ export default function FloorplanCard({ unitRef }: { unitRef: string }) {
                 src={blobSrc(floorplan.url)}
                 alt="Suite floorplan"
                 style={{
-                  width: "100%", maxHeight: 300, borderRadius: 10,
+                  width: "100%", maxHeight: bare ? 620 : 300, borderRadius: 10,
                   border: "1px solid var(--border)", display: "block",
                   objectFit: "contain", background: "var(--tint-neutral-faint, rgba(15,23,42,0.02))",
                 }}

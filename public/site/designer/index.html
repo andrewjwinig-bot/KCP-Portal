@@ -248,8 +248,12 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
   if (window.__KCP_VIEW) document.documentElement.classList.add("kcp-view");
   var p = q.get("plan") || "";
   var msg = function (t) { var s = document.querySelector(".boot span"); if (s) s.textContent = t; };
-  if (!/^\/site\/testfits\/[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(p)) { msg("No layout chosen."); return; }
-  fetch(p).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+  // ?unit=&layout= reads the layout as last SAVED on the unit page (else the
+  // original), through /api/website/testfit.
+  var u = q.get("unit") || "", k = q.get("layout") || "";
+  if (/^[a-z0-9]+-[a-z0-9]+$/i.test(u) && /^[a-z0-9-]+$/.test(k)) p = "/api/website/testfit?unit=" + encodeURIComponent(u) + "&layout=" + encodeURIComponent(k);
+  else if (!/^\/site\/testfits\/[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(p)) { msg("No layout chosen."); return; }
+  fetch(p, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
     .then(function (j) {
       window.__KCP_PLAN = j.plan || j;
       document.title = (window.__KCP_PLAN.name || "Office Test-Fit") + " · Korman Commercial Properties";

@@ -4,11 +4,11 @@
 // the page shows. A sales sheet, not an invoice, so it has its own simple look.
 
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { capacityText, imagePath, rsfPerDesk, type TestFit } from "./index";
+import { capacityText, imagePath, rsfPerDesk, type SavedLayoutMeta, type TestFit } from "./index";
 
 const W = 792, H = 612, M = 36;
 
-export async function buildTestFitPdf(tf: TestFit, fetchBytes: (path: string) => Promise<ArrayBuffer>): Promise<Uint8Array> {
+export async function buildTestFitPdf(tf: TestFit, fetchBytes: (path: string) => Promise<ArrayBuffer>, saved?: Record<string, SavedLayoutMeta | undefined>): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${tf.label} · Layout Options`);
   pdf.setAuthor("Korman Commercial Properties");
@@ -39,7 +39,7 @@ export async function buildTestFitPdf(tf: TestFit, fetchBytes: (path: string) =>
     const top = H - 146, bottom = 62, gap = 16;
     const boxW = (W - 2 * M - gap) / 2, boxH = top - bottom;
     for (const [i, view] of (["2d", "3d"] as const).entries()) {
-      const img = await pdf.embedJpg(await fetchBytes(imagePath(tf.unit, l.key, view)));
+      const img = await pdf.embedJpg(await fetchBytes(imagePath(tf.unit, l.key, view, saved?.[l.key]?.savedAt)));
       const s = Math.min(boxW / img.width, boxH / img.height);
       const w = img.width * s, h = img.height * s;
       const x0 = M + i * (boxW + gap);
@@ -57,12 +57,12 @@ export async function buildTestFitPdf(tf: TestFit, fetchBytes: (path: string) =>
 }
 
 /** Build it and hand it to the browser as a download. */
-export async function downloadTestFitPdf(tf: TestFit): Promise<void> {
+export async function downloadTestFitPdf(tf: TestFit, saved?: Record<string, SavedLayoutMeta | undefined>): Promise<void> {
   const bytes = await buildTestFitPdf(tf, async (p) => {
     const r = await fetch(p);
     if (!r.ok) throw new Error(`Could not load ${p} (${r.status}).`);
     return r.arrayBuffer();
-  });
+  }, saved);
   const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
