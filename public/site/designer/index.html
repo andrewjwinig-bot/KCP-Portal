@@ -234,6 +234,7 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
    Hidden here so the planner bundle (a black box) stays as shipped. */
 .modes,.ctx,.saved,.status,.btn.accent,[title="Plan with Claude"],.remix-note,.remix,#tool-room,#tool-opening,#tool-zone{display:none!important}
 .app{grid-template-rows:auto minmax(0,1fr)!important}
+.kcp-embed .top{display:none!important}.kcp-embed .app{grid-template-rows:minmax(0,1fr)!important}
 .kcp-view #plan-menu,.kcp-view .side,.kcp-view .side-grip,.kcp-view .title-in{pointer-events:none}
 .kcp-view #plan-menu,.kcp-view .side,.kcp-view .side-grip,.kcp-view .top-r,.kcp-view .banner{display:none!important}
 
@@ -299,6 +300,8 @@ h1, h2, .plan-name b, .title-in, .insp-h h3, .guide-h b { letter-spacing: -.01em
   window.__KCP_VIEW = q.get("view") === "1";
   window.__KCP_2D = q.get("v") === "2d";
   if (window.__KCP_VIEW) document.documentElement.classList.add("kcp-view");
+  // Embedded on the unit page: the portal draws the controls on its own row.
+  if (q.get("embed") === "1") document.documentElement.classList.add("kcp-embed");
   var p = q.get("plan") || "";
   var msg = function (t) { var s = document.querySelector(".boot span"); if (s) s.textContent = t; };
   var start = function (plan) {
