@@ -1631,7 +1631,7 @@ space or sending the floorplan she can show it with a few options"; "since
 this is for vacancies i dont need … seating assignment features … more just
 blocking out the seating and furniture". **BUILDING 8 FIRST** (owner, 12/2026:
 "should we roll out to the other vacancies in building 8 first"): 208 (the
-pilot), then 218, 301, 105, 106, 103 and 300 — each read off its own
+pilot), then 218, 301, 105, 106, 103, 300 and 317 — EVERY Building 8 vacancy — each read off its own
 architect PDF (the unit page's floorplan; the scale found from labelled rooms
 or doors: 218 4.38 pt/ft, 301 2.15 off the hatched area, 105 5.7, 106 6.8,
 103 5.75, 300 3.0 — a 1" = 24' sheet), its walls in `SUITE_ROOMS`, three
@@ -1640,8 +1640,17 @@ hand (offices along the windows leave the generator a strip). 103 and 300 sit
 where the building turns, so part of each is square to the PAGE, not the wing:
 103's two rooms up the ramp and 300's two ends are drawn at 45° in the plan,
 their furniture turned to match (r = the page's angle + 45). 300 is the
-UNSHADED part of its sheet (the grey is another tenant). NEXT: 317, then the
-other buildings; a "how many people?" matcher on Available Space after that.
+UNSHADED part of its sheet (the grey is another tenant). **317 is nearly a
+full floor** (Area A of 301's sheet, 2.15 pt/ft): the wing, its core (stair,
+two elevators, the restroom block) and the south rooms are read in the 45°
+frame; the north-west block is square to the page, so the layout maker is
+FENCED out of it while it runs (a temporary room, removed after) and that
+block is filled by hand with desk rows / 8×8 pairs square to its own windows,
+split at the column lines. Every layout here is checked by the shipped test's
+own rules (in a wall, in a door swing, overlapping) for ANY rotation. 103 and
+300 were brought up to those rules 12/11/26 (their offices laid out the one
+way — the 300 side-door desks had been drawn backwards). NEXT: the other
+buildings; a "how many people?" matcher on Available Space after that.
 - **`TEST_FITS`** (`lib/testfits/index.ts`, pure, pinned by `testfits.test.ts`):
   per unit the label, RSF, SF inside the walls and 2–3 LAYOUTS (key, name,
   desks, one-line summary). "Fits 17–29 people" is the fewest–most desks;
