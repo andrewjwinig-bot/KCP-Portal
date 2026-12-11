@@ -16,6 +16,8 @@ import {
   type LoanGroup,
 } from "@/lib/debt/amortization";
 import { Calendar } from "@/app/components/Calendar";
+import { FilePath } from "@/app/components/FilePath";
+import { LOAN_TERMS, nextPrepayChange, prepayOn, upcomingDates, type LoanTerms } from "@/lib/debt/terms";
 import {
   Pill,
   StatPill,
@@ -311,6 +313,8 @@ function DebtPageInner() {
         </p>
       </div>
 
+      {loans && loans.length > 0 && <KeyDatesCard loans={loans} today={today} onOpen={setScheduleId} />}
+
       {scheduleLoan && (
         <ScheduleModal loan={scheduleLoan} today={today} onClose={() => setScheduleId(null)} />
       )}
@@ -465,6 +469,8 @@ function ScheduleModal({ loan, today, onClose }: { loan: Loan; today: string; on
           </div>
         )}
 
+        {LOAN_TERMS[loan.id] && <LoanTermsSection terms={LOAN_TERMS[loan.id]} today={today} />}
+
         <div style={{ ...SECTION_LABEL, marginTop: 16, display: "flex", gap: 8, alignItems: "center" }}>
           <span>Amortization Schedule</span>
           {loan.interestOnly && <Pill tone={TONE_AMBER}>Interest-Only</Pill>}
@@ -527,6 +533,115 @@ function ScheduleModal({ loan, today, onClose }: { loan: Loan; today: string; on
           row is the next payment due.
         </p>
       </div>
+    </div>
+  );
+}
+
+// ── loan terms (from the executed documents) ─────────────────────────────────
+
+/** Next 24 months of maturities, prepayment fee steps and covenant dates. */
+function KeyDatesCard({ loans, today, onOpen }: { loans: Loan[]; today: string; onOpen: (id: string) => void }) {
+  const until = useMemo(() => {
+    const d = new Date(today + "T12:00:00");
+    d.setMonth(d.getMonth() + 24);
+    return d.toISOString().slice(0, 10);
+  }, [today]);
+  const dates = useMemo(() => upcomingDates(loans, today, until), [loans, today, until]);
+  const byId = useMemo(() => new Map(loans.map((l) => [l.id, l])), [loans]);
+  if (dates.length === 0) return null;
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <div style={SECTION_LABEL}>Key Dates · Next 24 Months</div>
+      <div style={{ marginTop: 6 }}>
+        {dates.map((d, i) => {
+          const l = byId.get(d.loanId);
+          return (
+            <div key={`${d.loanId}-${d.date}-${i}`} className="task-row"
+              style={{ display: "flex", gap: 14, alignItems: "baseline", padding: "11px 2px", borderBottom: "1px solid var(--hairline)" }}>
+              <span style={{ width: 96, flexShrink: 0, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{prettyDate(d.date)}</span>
+              <button className="linkBtn" onClick={() => onOpen(d.loanId)} style={{ textAlign: "left", fontWeight: 600, minWidth: 0 }}>
+                {l?.partnership ?? d.loanId}
+              </button>
+              <span className="muted" style={{ marginLeft: "auto", textAlign: "right" }}>{d.label}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function TermRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "170px minmax(0, 1fr)", gap: 12, padding: "9px 2px", borderBottom: "1px solid var(--hairline)" }}>
+      <span className="muted" style={{ fontWeight: 600 }}>{label}</span>
+      <span>{children}</span>
+    </div>
+  );
+}
+
+function LoanTermsSection({ terms, today }: { terms: LoanTerms; today: string }) {
+  const fee = prepayOn(terms, today);
+  const next = nextPrepayChange(terms, today);
+  const prepayNow = terms.prepayment.length === 0
+    ? terms.prepayRule ?? "No prepayment penalty."
+    : fee
+      ? `${fee.feePct}% today (${fee.label})${next ? ` · ${next.feePct > 0 ? `${next.feePct}%` : "free"} from ${prettyDate(next.from)}` : ""}`
+      : "Free today";
+  return (
+    <div style={{ marginTop: 18 }}>
+      <div style={SECTION_LABEL}>Loan Terms</div>
+      <div style={{ marginTop: 4 }}>
+        <TermRow label="Loan #">{terms.loanNumber}</TermRow>
+        <TermRow label="Note / First payment">{prettyDate(terms.noteDate)} · {prettyDate(terms.firstPayment)}{terms.dayCount ? ` · ${terms.dayCount}` : ""}</TermRow>
+        <TermRow label="Rate">{terms.rate}</TermRow>
+        <TermRow label="Escrow">{terms.escrow}</TermRow>
+        <TermRow label="Prepayment">
+          <span style={{ fontWeight: 700 }}>{prepayNow}</span>
+          {terms.prepayRule && terms.prepayment.length > 0 && <div className="muted">{terms.prepayRule}</div>}
+        </TermRow>
+        {terms.lateCharge && <TermRow label="Late charge">{terms.lateCharge}</TermRow>}
+        {terms.defaultRate && <TermRow label="Default rate">{terms.defaultRate}</TermRow>}
+        {terms.recourse && <TermRow label="Recourse">{terms.recourse}</TermRow>}
+        {terms.guarantors && terms.guarantors.length > 0 && <TermRow label="Guarantors">{terms.guarantors.join(" · ")}</TermRow>}
+        {terms.covenants && terms.covenants.length > 0 && (
+          <TermRow label="Covenants">
+            {terms.covenants.map((c) => <div key={c} style={{ marginBottom: 4 }}>{c}</div>)}
+          </TermRow>
+        )}
+        {terms.keyDates && terms.keyDates.length > 0 && (
+          <TermRow label="Key dates">
+            {terms.keyDates.map((k) => (
+              <div key={k.date + k.label} style={{ marginBottom: 4, color: k.date < today ? "var(--muted)" : undefined }}>
+                <span style={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{prettyDate(k.date)}</span> · {k.label}
+              </div>
+            ))}
+          </TermRow>
+        )}
+        <TermRow label="Documents"><FilePath path={terms.documents} /></TermRow>
+      </div>
+      {terms.prepayment.length > 1 && (
+        <div className="tableWrap" style={{ marginTop: 10 }}>
+          <table className="modalTable">
+            <thead>
+              <tr><th>Prepayment period</th><th>From</th><th>Through</th><th style={{ textAlign: "right" }}>Fee</th></tr>
+            </thead>
+            <tbody>
+              {terms.prepayment.map((b) => {
+                const now = b.from <= today && today <= b.to;
+                return (
+                  <tr key={b.from} style={{ fontWeight: now ? 700 : undefined, color: b.to < today ? "var(--muted)" : undefined }}>
+                    <td>{b.label}{now && <span style={{ marginLeft: 8 }}><Pill tone={TONE_NEUTRAL}>NOW</Pill></span>}</td>
+                    <td>{prettyDate(b.from)}</td>
+                    <td>{prettyDate(b.to)}</td>
+                    <td style={{ textAlign: "right" }}>{b.feePct > 0 ? `${b.feePct}%` : "Free"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

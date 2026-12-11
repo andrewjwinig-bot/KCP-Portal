@@ -3704,7 +3704,17 @@ time — and the team does not have time to open the GL over $80.
   insurance, so property insurance is paid directly everywhere. The Debt
   Tracker's five Liberty loans carry their note / allonge terms (maturity,
   prepayment fee by loan year, covenants) in their notes (12/2026); JV III
-  and NI LLC MATURE 4/1/2028 per the Seventh Allonges. Per Tanya's 2026 Real Estate Tax Billings Summary (owner,
+  and NI LLC MATURE 4/1/2028 per the Seventh Allonges. **Each code-managed loan's
+  DOCUMENT TERMS are `LOAN_TERMS` in `lib/debt/terms.ts`** (owner, 12/2026:
+  "so each loan is more thorough with the terms and we can keep better
+  management"; pure, pinned by `terms.test.ts`): loan #, note / first payment,
+  rate (ARM terms in words), escrow, prepayment fee by loan year
+  (`prepayOn` / `nextPrepayChange`), late charge, default rate, recourse,
+  guarantors, covenants, key dates and the share-drive folder. The loan's
+  window shows a Loan Terms section (the fee TODAY and when it steps) and the
+  tracker a **Key Dates · Next 24 Months** card (`upcomingDates`: maturities,
+  fee steps, excess-cash-flow reports, rate resets). A new managed loan gets
+  its entry there (the test fails without one). Per Tanya's 2026 Real Estate Tax Billings Summary (owner,
   12/2026): Liberty pays JV III, NI LLC (incl. Kor Center), 2300, AND in
   Philadelphia 4500 and 7010; 0900 and the JV III condo are paid by CHECK, so
   their bills are looked for. The summary's due / pay-month notes may be
