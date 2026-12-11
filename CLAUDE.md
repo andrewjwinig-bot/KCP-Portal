@@ -3700,7 +3700,11 @@ time — and the team does not have time to open the GL over $80.
   `Data\Shared\Real Estate Tax\<year>\…\Bensalem County Taxes`), so no
   payment posts to those properties' books: `TAXES_PAID_FROM_ESCROW` in
   `billCalendarLoad.ts` takes their tax bills off the calendar — insurance is
-  still checked. Per Tanya's 2026 Real Estate Tax Billings Summary (owner,
+  still checked — Liberty's notes escrow ONLY real estate taxes + flood
+  insurance, so property insurance is paid directly everywhere. The Debt
+  Tracker's five Liberty loans carry their note / allonge terms (maturity,
+  prepayment fee by loan year, covenants) in their notes (12/2026); JV III
+  and NI LLC MATURE 4/1/2028 per the Seventh Allonges. Per Tanya's 2026 Real Estate Tax Billings Summary (owner,
   12/2026): Liberty pays JV III, NI LLC (incl. Kor Center), 2300, AND in
   Philadelphia 4500 and 7010; 0900 and the JV III condo are paid by CHECK, so
   their bills are looked for. The summary's due / pay-month notes may be

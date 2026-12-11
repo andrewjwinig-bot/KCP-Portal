@@ -300,7 +300,7 @@ export function emptyLoan(): Loan {
 export const JV_III_3600_LOAN: Loan = {
   id: "loan_jv3",
   property: "3600",
-  partnership: "Lincoln Joint Venture III",
+  partnership: "Lincoln Subsidiary Joint Venture III",
   collateral: "O.B. #1,2,4",
   lender: "Liberty Bank",
   group: "Business Parks",
@@ -308,16 +308,23 @@ export const JV_III_3600_LOAN: Loan = {
   annualRatePct: 4.5,
   amortYears: 25,
   scheduledPayment: 39464.11,
-  maturityDate: "2028-03-01",
+  maturityDate: "2028-04-01",
   anchorBalance: 6139294.10,
   anchorDate: "2026-04-01",
   interestOnly: true,
   escrowPerMonth: 11908.90,
   escrowEffective: "2026-10-01",
   notes:
-    "Refinanced 7/11/2019 at $7,100,000 on a 25-yr amortization. Term " +
-    "extended through 3/1/2028 alongside the NI LLC extension; remains " +
-    "interest-only (no fixed-principal amendment). Per the 4/18/2026 " +
+    "Liberty loan 6577075625. Note dated 7/11/2019, $7,100,000 @ 4.5%, P&I " +
+    "$39,464.11 9/2019 – 3/2025 on a 25-yr amortization. Per the executed " +
+    "Seventh Allonge (effective 4/1/2026): interest-only 4/2025 – 3/2028, " +
+    "MATURES 4/1/2028; prepay any time WITHOUT penalty; no TI & LC reserve " +
+    "deposits; an excess cash flow report and payment within 120 days of " +
+    "each fiscal year end, applied to principal. Escrow is 1/12 of real " +
+    "estate taxes + flood insurance only — property insurance is paid " +
+    "directly. Guarantors: Steven H. Korman, the Leonard I. Korman GST " +
+    "trusts, the Berton E. Korman 2012 Family Trust and the BEK TUA " +
+    "2/23/2018. Per the 4/18/2026 " +
     "Liberty statement: principal balance $6,139,294.10, escrow balance " +
     "$115,895.31, rate 4.500%, YTD interest $92,089.42, prior-year " +
     "interest $263,945.77. Payments auto-debit from account x5631. " +
@@ -331,13 +338,13 @@ export const JV_III_3600_LOAN: Loan = {
 };
 
 /**
- * NI LLC (property 4000) — Liberty Bank. Carries a pending loan amendment
- * the edit UI can't express.
+ * NI LLC (property 4000) — Liberty Bank. Carries a loan amendment the edit
+ * UI can't express.
  *
  * Anchored to the 4/18/2026 Liberty statement: principal balance
- * $22,789,590.83, escrow balance $324,622.90, rate 4.900%. Pending
- * amendment (effective 4/1/2026, not yet signed): fixed $20,050/mo
- * principal plus interest on the declining balance through 3/1/2028.
+ * $22,789,590.83, escrow balance $324,622.90, rate 4.900%. The Seventh
+ * Allonge (effective 4/1/2026, executed): fixed $20,050/mo principal plus
+ * interest on the declining balance through 3/1/2028; matures 4/1/2028.
  */
 export const NI_LLC_4000_LOAN: Loan = {
   id: "loan_nillc",
@@ -350,7 +357,7 @@ export const NI_LLC_4000_LOAN: Loan = {
   annualRatePct: 4.9,
   amortYears: 25,
   scheduledPayment: 153376.33,
-  maturityDate: "2028-03-01",
+  maturityDate: "2028-04-01",
   anchorBalance: 22789590.83,
   anchorDate: "2026-04-01",
   interestOnly: true,
@@ -362,13 +369,22 @@ export const NI_LLC_4000_LOAN: Loan = {
   escrowPerMonth: 39044.39,
   escrowEffective: "2026-10-01",
   notes:
-    "Refinanced 3/6/2019 at $26,500,000 on a 25-yr amortization; has been " +
-    "interest-only. AMENDMENT NOW BILLING (effective 4/1/2026): fixed " +
-    "$20,050/mo principal plus interest on the declining balance through " +
-    "3/1/2028. Liberty's escrow-reset letter for 10/2026 bills exactly that " +
-    "— '$59,094.39, PLUS INTEREST, of which $20,050 will be for principal, " +
+    "Liberty loan 6576902796. Note dated 3/6/2019, $26,500,000 @ 4.9%, P&I " +
+    "$153,376.33 5/2019 – 3/2025 on a 25-yr amortization; interest-only " +
+    "4/2025 – 3/2026. Per the executed Seventh Allonge (effective 4/1/2026): " +
+    "at signing the interest earned in the pledged Leonard I. Korman Trust " +
+    "account (pledge 4/17/2024) was withdrawn to pay down principal; from " +
+    "4/1/2026 through 3/1/2028 the payment is $20,050 principal plus " +
+    "interest on the declining balance; MATURES 4/1/2028; prepay any time " +
+    "WITHOUT penalty; no TI & LC reserve deposits; an excess cash flow " +
+    "report and payment within 120 days of each fiscal year end, applied " +
+    "to principal. Escrow is 1/12 of real estate taxes + flood insurance " +
+    "only — property insurance is paid directly. Guarantors: the Leonard I. " +
+    "Korman GST trusts FBO Alison Feldman, Catherine Altman and Susan " +
+    "Schurr. Liberty's escrow-reset letter for 10/2026 bills it as " +
+    "'$59,094.39, PLUS INTEREST, of which $20,050 will be for principal, " +
     "$39,044.39 will go into escrow, and the remainder will be interest " +
-    "due' — which is the amendment structure, so it is no longer pending. " +
+    "due'. " +
     "NOTE the $59,094.39 is NOT the full debit: interest is charged on top " +
     "of it, so the real monthly outlay is principal + escrow + interest on " +
     "the declining balance (roughly $152K at the current balance and 4.900%) " +
@@ -382,7 +398,7 @@ export const NI_LLC_4000_LOAN: Loan = {
 export const BROOKWOOD_2300_LOAN: Loan = {
   id: "loan_brookwood",
   property: "2300",
-  partnership: "Brookwood Joint Venture",
+  partnership: "Brookwood Shopping Center Joint Venture",
   collateral: "Shopping Center",
   lender: "Liberty Bank",
   group: "Shopping Centers",
@@ -397,14 +413,23 @@ export const BROOKWOOD_2300_LOAN: Loan = {
   escrowPerMonth: 14054.97,
   escrowEffective: "2026-10-01",
   notes:
-    "Refinanced 8/14/2020 at $5,000,000 @ 3.5% on a 25-yr amortization. " +
-    "Prepayment with 30 days notice: 5/4/3/2/1% yrs 1-5. Per the latest " +
+    "Note 8/2020: $5,000,000 @ 3.50% (30/360), P&I $25,031.18 from " +
+    "10/1/2020 on a 25-yr amortization, balloon 9/1/2027. Prepayment with " +
+    "30 days notice: 5% (loan yr 1), 4% (yr 2), 3% (yr 3), 1% (yrs 4–5), " +
+    "NO fee in yrs 6–7 — loan years run Sep 1 – Aug 31, so free since " +
+    "9/1/2025. Escrow is 1/12 of real estate taxes + flood insurance only — " +
+    "property insurance is paid directly. Late charge 5% after 10 days; " +
+    "default rate +5%. Mortgage by Hyman Korman Co. (fee owner) and the " +
+    "borrower on 1847 & 1861 Street Road, Bensalem; non-recourse carve-out " +
+    "guaranty by The Korman Co. Covenants: a $100,000 minimum savings " +
+    "account at Liberty, and LIK's security deposit account at Liberty for " +
+    "the property. Per the latest " +
     "Liberty statement: principal balance $4,228,154.76, escrow balance " +
     "$86,228.40, rate 3.500%, YTD interest $49,696.71, prior-year interest " +
     "$152,567.52. P&I $25,031.18/mo, payments auto-debit from account x5615. " +
     "Liberty escrow reset effective 10/2026: total monthly debit $39,086.15 " +
     "— P&I $25,031.18 unchanged, escrow $14,054.97. The loan terms did not " +
-    "change; only the tax/insurance escrow did.",
+    "change; only the tax/flood escrow did.",
 };
 
 // Grays Ferry (property 4500) — Liberty Bank. Amortizing.
@@ -426,9 +451,17 @@ export const GRAYS_FERRY_4500_LOAN: Loan = {
   escrowPerMonth: 15416.63,
   escrowEffective: "2026-10-01",
   notes:
-    "Originated 9/21/2021 at $9,000,000 @ 3.55% on a 25-yr amortization, " +
-    "7-yr term — payments began 11/1/2021 and mature 10/1/2028. Prepayment " +
-    "with 30 days notice: 5/4/3/2/1% yrs 1-5. Per the latest Liberty " +
+    "Note 9/21/2021: $9,000,000 @ 3.55% (30/360), P&I $45,297.82 from " +
+    "11/1/2021 on a 25-yr amortization, 7-yr term — balloon 10/1/2028. " +
+    "Prepayment with 30 days notice: 5% (loan yr 1), 4% (yr 2), 3% (yrs " +
+    "3–4), 2% (yr 5), 1% (yrs 6–7) — loan years run Oct 1 – Sep 30, so 1% " +
+    "now — and NO fee in the last 120 days of the term (from 6/3/2028). " +
+    "Escrow is 1/12 of real estate taxes + flood insurance only — property " +
+    "insurance is paid directly. Late charge 5% after 10 days; default " +
+    "rate +5%. Property 2815, 3043R and 3001R Grays Ferry Ave; non-recourse " +
+    "carve-out guaranty by The Korman Co. Covenants: an operating account " +
+    "at Liberty, and LIK's security deposit account at Liberty for the " +
+    "property. Per the latest Liberty " +
     "statement: principal balance $7,908,407.12, escrow balance $33,678.44, " +
     "rate 3.550%, YTD interest $94,226.94, prior-year interest $288,762.04. " +
     "P&I $45,297.82/mo, payments auto-debit from account x0598. " +
@@ -457,14 +490,22 @@ export const PARKWOOD_7010_LOAN: Loan = {
   escrowPerMonth: 13172.12,
   escrowEffective: "2026-10-01",
   notes:
-    "Refinanced 8/14/2020 at $4,750,000 @ 3.5% on a 25-yr amortization. " +
-    "Prepayment with 30 days notice: 5/4/3/2/1% yrs 1-5. Per the latest " +
+    "Note 8/2020: $4,750,000 @ 3.50% (30/360), P&I $23,779.62 from " +
+    "10/1/2020 on a 25-yr amortization, balloon 9/1/2027. Prepayment with " +
+    "30 days notice: 5% (loan yr 1), 4% (yr 2), 3% (yr 3), 1% (yrs 4–5), " +
+    "NO fee in yrs 6–7 — loan years run Sep 1 – Aug 31, so free since " +
+    "9/1/2025. Escrow is 1/12 of real estate taxes + flood insurance only — " +
+    "property insurance is paid directly. Late charge 5% after 10 days; " +
+    "default rate +5%. Property 12301–12375 Academy Road, Philadelphia; " +
+    "non-recourse carve-out guaranty by The Korman Co. Covenants: a " +
+    "$100,000 minimum savings account at Liberty, and LIK's security " +
+    "deposit account at Liberty for the property. Per the latest " +
     "Liberty statement: principal balance $4,016,747.06, escrow balance " +
     "$23,109.62, rate 3.500%, YTD interest $47,211.88, prior-year interest " +
     "$144,939.16. P&I $23,779.62/mo, payments auto-debit from account x5656. " +
     "Liberty escrow reset effective 10/2026: total monthly debit $36,951.74 " +
     "— P&I $23,779.62 unchanged, escrow $13,172.12. The loan terms did not " +
-    "change; only the tax/insurance escrow did.",
+    "change; only the tax/flood escrow did.",
 };
 
 // Butler & Main (property 9000) — ICA (Innovative Capital Advisors) first
