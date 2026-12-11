@@ -59,8 +59,8 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 4342,
     usableSf: 3443,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 29, summary: "27 desks, private office, conference for 8, lounge" },
-      { key: "balanced", name: "Balanced", desks: 24, summary: "22 desks, private office, conference for 8, team table" },
+      { key: "open", name: "Open Plan", desks: 29, summary: "27 desks, private office, conference for 6, lounge" },
+      { key: "balanced", name: "Balanced", desks: 24, summary: "22 desks, private office, conference for 6, team table" },
       { key: "roomy", name: "Roomy", desks: 17, summary: "15 private 8×8 cubicles, private office, team table, lounge" },
     ],
   },

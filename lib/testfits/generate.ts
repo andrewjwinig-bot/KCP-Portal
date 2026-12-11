@@ -6,11 +6,16 @@
 // ROOMS (owner: no new walls), everything inside a room (the private office,
 // conference, lunch room, reception) and the open-area pieces that are not
 // workstations (lounge, booth, columns, copier). Only the open-area
-// workstations are cleared, and the open floor is filled in rows with the
-// roomiest workstation that reaches the count — 8×8 cubicles, then 6×6
-// cubicles, then desks, then 4-desk pods — each row on an aisle, clear of the
-// doors. "Try Another" walks through the other arrangements that also reach
-// it (another workstation, turned the other way, shifted along the floor).
+// workstations (and loose plants / rolling whiteboards) are cleared, and the
+// open floor is laid out in clean RECTANGULAR BLOCKS (owner: "think of clean
+// lines and blocks not cramming into these random impossible to access
+// cubicles") with the roomiest workstation that reaches the count — 8×8
+// cubicles, then 6×6 cubicles, then desks, then 4-desk pods. Clearances are
+// the published planning standards: 60–72" desk edge to desk edge between
+// facing rows, 42" past a row's end, a cross-aisle every 10–12 stations.
+// "Try Another" walks through the other arrangements that also reach it
+// (another workstation, the rows turned the other way, with or without single
+// rows).
 //
 // Pure: the planner's catalog sizes come in through `def` (window.__kcp.def in
 // the planner bundle). Pinned by generate.test.ts.
@@ -38,25 +43,30 @@ export const STYLE_LABEL: Record<LayoutStyle, string> = {
   pods: "4-desk pods",
 };
 
-/** One kind of workstation and how its rows are laid. `pairRows`: two rows
- *  back to back (the second turned around) before each aisle. */
+/** One kind of workstation and how its rows are laid. Footprints include the
+ *  tucked-in chair, so `aisle` is what stays clear beyond them: 48" in front
+ *  of desks and pods (the chair rolls back into it — 95" desk edge to desk
+ *  edge across it), 42" in front of a cubicle (the chair stays inside it). */
 type Kit = {
   style: Exclude<LayoutStyle, "auto">;
   main: string;
-  /** A narrower piece of the same depth to fill the end of a row. */
+  /** The one-person piece a pair is made of (8×8: two singles = one pair). */
   filler?: string;
   gap: number;
   aisle: number;
-  pairRows: boolean;
+  /** Most stations in one run before a cross-aisle. */
+  maxRun: number;
+  /** Fewest in a run — no two-desk islands. */
+  minRun: number;
   noun: [string, string];
 };
 
 // Roomiest first — "Best fit" takes the first that reaches the count.
 const KITS: Kit[] = [
-  { style: "cube8", main: "cube-8x8-pair", filler: "cube-8x8", gap: 0, aisle: 1.2, pairRows: false, noun: ["8×8 cubicle", "8×8 cubicles"] },
-  { style: "cube6", main: "cube-single", gap: 0, aisle: 1.2, pairRows: true, noun: ["6×6 cubicle", "6×6 cubicles"] },
-  { style: "desks", main: "ws-sitstand-140-dual", gap: 0, aisle: 1.0, pairRows: true, noun: ["desk", "desks"] },
-  { style: "pods", main: "pod-4", gap: 0.9, aisle: 1.0, pairRows: false, noun: ["pod desk", "pod desks"] },
+  { style: "cube8", main: "cube-8x8-pair", filler: "cube-8x8", gap: 0, aisle: 1.07, maxRun: 6, minRun: 2, noun: ["8×8 cubicle", "8×8 cubicles"] },
+  { style: "cube6", main: "cube-single", gap: 0, aisle: 1.07, maxRun: 8, minRun: 3, noun: ["6×6 cubicle", "6×6 cubicles"] },
+  { style: "desks", main: "ws-sitstand-140-dual", gap: 0, aisle: 1.22, maxRun: 8, minRun: 3, noun: ["desk", "desks"] },
+  { style: "pods", main: "pod-4", gap: 1.07, aisle: 1.22, maxRun: 3, minRun: 2, noun: ["pod desk", "pod desks"] },
 ];
 
 // ── geometry ────────────────────────────────────────────────────────────────
@@ -139,13 +149,18 @@ export type Floor = {
   rooms: Room[];
   /** Footprints the new workstations must stay clear of. */
   blocked: Rect[];
+  /** The building's columns: an aisle may pass one, a workstation may not sit on one. */
+  columns: Rect[];
   /** The pieces that stay, in plan order. */
   kept: Item[];
-  /** Workstations cleared from the open floor. */
+  /** Workstations (and loose plants, rolling whiteboards) cleared from the open floor. */
   cleared: Item[];
 };
 
 const isWorkstation = (def: PieceDef | null) => !!def && (def.cat === "desks" || (def.cat === "seating" && def.work > 0));
+/** Loose pieces on the open floor that a new layout clears with the desks —
+ *  a potted plant or a rolling whiteboard is not a reason to break a row. */
+const isLoose = (type: string, def: PieceDef | null) => !!def && (def.cat === "plants" || type.startsWith("whiteboard"));
 
 export function readFloor(plan: Plan, defOf: DefOf): Floor {
   const floor = plan.floors[0];
@@ -159,13 +174,14 @@ export function readFloor(plan: Plan, defOf: DefOf): Floor {
   const kept: Item[] = [], cleared: Item[] = [];
   for (const it of items) {
     const def = defOf(it.type);
-    if (!inRoom(it) && isWorkstation(def)) cleared.push(it);
+    if (!inRoom(it) && (isWorkstation(def) || isLoose(it.type, def))) cleared.push(it);
     else kept.push(it);
   }
-  const blocked: Rect[] = [];
+  const blocked: Rect[] = [], columns: Rect[] = [];
   for (const it of kept) {
     const def = defOf(it.type);
     if (!def || def.mount === "wall" || def.mount === "ceiling" || inRoom(it)) continue;
+    if (it.type.startsWith("fix-column")) { columns.push(grow(footprint(it, def), FIXTURE_CLEAR)); continue; }
     const fix = it.type.startsWith("fix-");
     blocked.push(grow(footprint(it, def), fix ? FIXTURE_CLEAR : KEEP_CLEAR));
   }
@@ -176,76 +192,336 @@ export function readFloor(plan: Plan, defOf: DefOf): Floor {
       blocked.push({ x0: x - DOOR_CLEAR / 2, z0: z - DOOR_CLEAR / 2, x1: x + DOOR_CLEAR / 2, z1: z + DOOR_CLEAR / 2 });
     }
   }
-  return { suite, rooms, blocked, kept, cleared };
+  return { suite, rooms, blocked, columns, kept, cleared };
 }
 
-function fits(r: Rect, f: Floor, placed: Rect[]): boolean {
-  if (!rectInPoly(grow(r, WALL), f.suite.pts)) return false;
-  if (f.rooms.some((room) => rectHitsPoly(grow(r, ROOM_WALL), room.pts))) return false;
-  if (f.blocked.some((b) => rectsOverlap(r, b))) return false;
-  return !placed.some((p) => rectsOverlap(r, p));
-}
-
-// ── packing ─────────────────────────────────────────────────────────────────
+// ── packing: clean rectangular blocks ───────────────────────────────────────
+//
+// The open floor is rasterised; every maximal clear rectangle is tried and the
+// BLOCK that seats the most goes in: every row the same length, starting on
+// the same line, every row's open side on an aisle (rows back to back open
+// OUTWARD from a shared spine; two single rows may face each other across one
+// aisle), 42" past each end of a row unless it runs into a wall. The block
+// takes its rectangle, aisles included, and the next goes in what is left.
+// Filled as far as the floor goes, the blocks are then trimmed to the count by
+// whole columns, so each stays a rectangle.
 
 export type Placement = { type: string; x: number; z: number; r: number; seats: number };
 
-/** Fill the floor with one kit, rows running along x (turn 0) or along z
- *  (turn 90), the first row shifted by `phase` metres. */
-function pack(f: Floor, kit: Kit, defOf: DefOf, turn: 0 | 90, phase: number): Placement[] {
-  const main = defOf(kit.main);
-  if (!main) return [];
-  const filler = kit.filler ? defOf(kit.filler) : null;
+const CELL = 0.15;
+const END_CLEAR = 1.07;  // 42" past a row's end
+
+/** Opening toward +v / −v for rows running along u: turn 0 → +z is r 0;
+ *  turn 90 → +x is r 90. */
+const openToward = (turn: 0 | 90, plus: boolean) => (turn === 0 ? (plus ? 0 : 180) : (plus ? 90 : 270));
+
+type Grid = { u0: number; v0: number; nu: number; nv: number; free: Uint8Array; wall: Uint8Array; columns: Rect[] };
+type Box = { i0: number; j0: number; i1: number; j1: number }; // cells, end-exclusive
+
+function rasterise(f: Floor, turn: 0 | 90): Grid {
   const xs = f.suite.pts.map((p) => p[0]), zs = f.suite.pts.map((p) => p[1]);
-  // Work in a frame where rows run along "u" and stack along "v".
   const [u0, u1, v0, v1] = turn === 0
     ? [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]
     : [Math.min(...zs), Math.max(...zs), Math.min(...xs), Math.max(...xs)];
-  const toRect = (u: number, v: number, w: number, d: number): Rect =>
-    turn === 0 ? { x0: u, z0: v, x1: u + w, z1: v + d } : { x0: v, z0: u, x1: v + d, z1: u + w };
-  const out: Placement[] = [];
-  const placed: Rect[] = [];
-  const STEP = 0.1;
-  let v = v0 + WALL + phase;
-  let rowInGroup = 0;
-  while (v + main.d <= v1) {
-    const flip = kit.pairRows && rowInGroup === 1;
-    let any = false;
-    let u = u0 + WALL;
-    while (u + Math.min(main.w, filler?.w ?? main.w) <= u1) {
-      let put = false;
-      for (const [type, def] of [[kit.main, main], ...(filler ? [[kit.filler as string, filler] as const] : [])] as const) {
-        const rect = toRect(u, v, def.w, main.d);
-        if (fits(rect, f, placed)) {
-          placed.push(rect);
-          const cx = (rect.x0 + rect.x1) / 2, cz = (rect.z0 + rect.z1) / 2;
-          const r = (turn + (flip ? 180 : 0)) % 360;
-          out.push({ type, x: +cx.toFixed(3), z: +cz.toFixed(3), r, seats: def.work });
-          u += def.w + kit.gap;
-          put = any = true;
-          break;
-        }
+  const nu = Math.ceil((u1 - u0) / CELL), nv = Math.ceil((v1 - v0) / CELL);
+  const free = new Uint8Array(nu * nv), wall = new Uint8Array(nu * nv);
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+    const u = u0 + (i + 0.5) * CELL, v = v0 + (j + 0.5) * CELL;
+    const pt: Pt = turn === 0 ? [u, v] : [v, u];
+    const cell: Rect = { x0: pt[0] - CELL / 2, z0: pt[1] - CELL / 2, x1: pt[0] + CELL / 2, z1: pt[1] + CELL / 2 };
+    if (!inPoly(pt, f.suite.pts) || f.rooms.some((r) => inPoly(pt, r.pts))) { wall[j * nu + i] = 1; continue; }
+    if (!rectInPoly(grow(cell, WALL), f.suite.pts)) continue;
+    if (f.rooms.some((room) => rectHitsPoly(grow(cell, ROOM_WALL), room.pts))) continue;
+    if (f.blocked.some((b) => rectsOverlap(cell, b))) continue;
+    free[j * nu + i] = 1;
+  }
+  return { u0, v0, nu, nv, free, wall, columns: f.columns };
+}
+
+const rasterCache = new WeakMap<Floor, Map<number, Grid>>();
+function gridFor(f: Floor, turn: 0 | 90): Grid {
+  let m = rasterCache.get(f);
+  if (!m) rasterCache.set(f, (m = new Map()));
+  let g = m.get(turn);
+  if (!g) m.set(turn, (g = rasterise(f, turn)));
+  return { ...g, free: g.free.slice() };
+}
+
+/** Every maximal all-free rectangle at least `minU` × `minV` cells. */
+function freeRects(g: Grid, minU: number, minV: number): Box[] {
+  const h = new Int32Array(g.nu);
+  const out: Box[] = [];
+  for (let j = 0; j < g.nv; j++) {
+    for (let i = 0; i < g.nu; i++) h[i] = g.free[j * g.nu + i] ? h[i] + 1 : 0;
+    const st: number[] = [];
+    for (let i = 0; i <= g.nu; i++) {
+      const hi = i < g.nu ? h[i] : 0;
+      while (st.length && h[st[st.length - 1]] >= hi) {
+        const top = st.pop() as number;
+        const height = h[top];
+        const left = st.length ? st[st.length - 1] + 1 : 0;
+        if (height >= minV && i - left >= minU) out.push({ i0: left, j0: j - height + 1, i1: i, j1: j + 1 });
       }
-      if (!put) u += STEP;
+      st.push(i);
     }
-    if (kit.pairRows && rowInGroup === 0) { rowInGroup = 1; v += main.d; continue; }
-    rowInGroup = 0;
-    v += any ? main.d + kit.aisle : STEP;
   }
   return out;
 }
 
-export type Candidate = { kit: Kit; turn: 0 | 90; phase: number; placements: Placement[]; capacity: number };
+/** Most of the strip just past a rectangle's side is wall or room. */
+function wallPast(g: Grid, b: Box, side: "u0" | "u1" | "v0" | "v1"): boolean {
+  const reach = Math.round(0.7 / CELL);
+  let hit = 0, n = 0;
+  const at = (i: number, j: number) => (i < 0 || j < 0 || i >= g.nu || j >= g.nv ? 1 : g.wall[j * g.nu + i]);
+  if (side === "u0" || side === "u1") {
+    const i = side === "u0" ? b.i0 - reach : b.i1 - 1 + reach;
+    for (let j = b.j0; j < b.j1; j++) { n++; hit += at(i, j); }
+  } else {
+    const j = side === "v0" ? b.j0 - reach : b.j1 - 1 + reach;
+    for (let i = b.i0; i < b.i1; i++) { n++; hit += at(i, j); }
+  }
+  return n > 0 && hit / n > 0.5;
+}
 
-const PHASES = [0, 0.3, 0.6, 0.9];
+type Row = { open: "plus" | "minus" | "both" };
+type Seg = { kind: "aisle" } | { kind: "rows"; rows: Row[] };
+type Lay = { segs: Seg[]; span: number; rows: number };
 
-/** Every arrangement of every kit the style allows, with how many it seats. */
+/** The rows that best fill a depth, front to back: single rows (back on a
+ *  wall or a walkway) at either end, pairs back to back opening outward, pods
+ *  open both ways — an aisle on every open side, shared where rows face. */
+const layMemo = new Map<string, Lay | null>();
+function rowsFor(depth: number, d: number, aisle: number, pods: boolean, singles: boolean, wallV0: boolean, wallV1: boolean): Lay | null {
+  const key = `${depth.toFixed(2)}|${d}|${aisle}|${pods}|${singles}|${wallV0}|${wallV1}`;
+  if (layMemo.has(key)) return layMemo.get(key) ?? null;
+  let best: (Lay & { backed: number }) | null = null;
+  const sOpts = singles && !pods ? [true, false] : [false];
+  for (const s0 of sOpts) for (const s1 of sOpts) for (let m = 0; m < 12; m++) {
+    const groups: Row[][] = [];
+    if (s0) groups.push([{ open: "plus" }]);
+    for (let k = 0; k < m; k++) groups.push(pods ? [{ open: "both" }] : [{ open: "minus" }, { open: "plus" }]);
+    if (s1) groups.push([{ open: "minus" }]);
+    if (!groups.length) continue;
+    const segs: Seg[] = [];
+    if (!s0) segs.push({ kind: "aisle" });
+    groups.forEach((gr, k) => {
+      // Two single rows facing each other share the aisle between them.
+      if (k > 0) segs.push({ kind: "aisle" });
+      segs.push({ kind: "rows", rows: gr });
+    });
+    if (!s1) segs.push({ kind: "aisle" });
+    const span = segs.reduce((t, sg) => t + (sg.kind === "aisle" ? aisle : sg.rows.length * d), 0);
+    if (span > depth + 1e-6) break;
+    const rows = groups.reduce((t, gr) => t + gr.length, 0);
+    // A single row puts its BACK to a wall where there is one.
+    const backed = (s0 && wallV0 ? 1 : 0) + (s1 && wallV1 ? 1 : 0) - (s0 && !wallV0 ? 1 : 0) - (s1 && !wallV1 ? 1 : 0);
+    if (!best || rows > best.rows || (rows === best.rows && (backed > best.backed || (backed === best.backed && span < best.span)))) best = { segs, span, rows, backed };
+  }
+  const res = best ? { segs: best.segs, span: best.span, rows: best.rows } : null;
+  layMemo.set(key, res);
+  return res;
+}
+
+const uniq = (xs: number[], fallback: number) => {
+  const out: number[] = [];
+  for (const x of xs.length ? xs : [fallback]) if (!out.some((y) => Math.abs(y - x) < 0.01)) out.push(x);
+  return out;
+};
+
+/** The rows of a lay-out, front to back from `vStart`: centre line and open side. */
+function rowCentres(lay: Lay, aisle: number, d: number, vStart: number): { vc: number; open: Row["open"] }[] {
+  const out: { vc: number; open: Row["open"] }[] = [];
+  let v = vStart;
+  for (const sg of lay.segs) {
+    if (sg.kind === "aisle") { v += aisle; continue; }
+    for (const row of sg.rows) { out.push({ vc: v + d / 2, open: row.open }); v += d; }
+  }
+  return out;
+}
+
+type Block = {
+  /** cols[k] = the k-th column of the block, one unit per row. */
+  cols: Placement[][];
+  /** A run held to a wall end loses columns from its open end. */
+  anchor: "u0" | "u1" | "mid";
+  turn: 0 | 90;
+  perCol: number;
+  used: Box;
+};
+
+/** One block in a free rectangle. */
+function blockIn(g: Grid, b: Box, kit: Kit, defOf: DefOf, turn: 0 | 90, singles: boolean): Block | null {
+  const main = defOf(kit.main);
+  if (!main) return null;
+  const unitDef = (kit.filler && defOf(kit.filler)) || main;
+  const unitType = kit.filler ?? kit.main;
+  const w = unitDef.w, d = main.d, perUnit = unitDef.work;
+  const pods = kit.style === "pods";
+  const U = (b.i1 - b.i0) * CELL, V = (b.j1 - b.j0) * CELL;
+  const wu0 = wallPast(g, b, "u0"), wu1 = wallPast(g, b, "u1");
+  const wv0 = wallPast(g, b, "v0"), wv1 = wallPast(g, b, "v1");
+  const ends = (wu0 ? 0 : END_CLEAR) + (wu1 ? 0 : END_CLEAR);
+  let n = Math.min(kit.maxRun, Math.floor((U - ends + kit.gap + 1e-6) / (w + kit.gap)));
+  if (n < kit.minRun) return null;
+  const lay = rowsFor(V, d, kit.aisle, pods, singles, wv0, wv1);
+  if (!lay) return null;
+  const pitch = w + kit.gap;
+  const uLo = g.u0 + b.i0 * CELL + (wu0 ? 0 : END_CLEAR), uHi = g.u0 + b.i1 * CELL - (wu1 ? 0 : END_CLEAR);
+  let anchor: Block["anchor"] = wu0 && !wu1 ? "u0" : wu1 && !wu0 ? "u1" : "mid";
+  const len0 = n * w + (n - 1) * kit.gap;
+  const vLo = g.v0 + b.j0 * CELL, vHi = g.v0 + b.j1 * CELL;
+  const first = lay.segs[0].kind === "rows", last = lay.segs[lay.segs.length - 1].kind === "rows";
+  // Where the slack allows, try the block at either end and centred, in both
+  // directions, and keep the place where the building's columns cut it least.
+  const uSlack = uHi - uLo - len0, vSlack = vHi - vLo - lay.span;
+  const uOpts = anchor === "u0" ? [uLo] : anchor === "u1" ? [uHi - len0] : uniq([(uLo + uHi - len0) / 2, uLo, uHi - len0].filter(() => uSlack > 0.01), (uLo + uHi - len0) / 2);
+  const vPref = first && !last ? vLo : last && !first ? vHi - lay.span : (vLo + vHi - lay.span) / 2;
+  const vOpts = uniq([vPref, vLo, vHi - lay.span].filter(() => vSlack > 0.01), vPref);
+  const half = turn === 0 ? [w / 2, d / 2] : [d / 2, w / 2];
+  let pick: { uStart: number; vStart: number; runStart: number; runLen: number } | null = null;
+  for (const vs of vOpts) for (const us of uOpts) {
+    const rowsV = rowCentres(lay, kit.aisle, d, vs);
+    const ok: boolean[] = [];
+    for (let k = 0; k < n; k++) ok.push(rowsV.every((rv) => {
+      const uc = us + k * pitch + w / 2;
+      const [x, z] = turn === 0 ? [uc, rv.vc] : [rv.vc, uc];
+      const r: Rect = { x0: x - half[0], z0: z - half[1], x1: x + half[0], z1: z + half[1] };
+      return !g.columns.some((c) => rectsOverlap(r, c));
+    }));
+    let rs = 0, rl = 0;
+    for (let k = 0; k < n; ) {
+      if (!ok[k]) { k++; continue; }
+      let e = k;
+      while (e < n && ok[e]) e++;
+      if (e - k > rl) { rl = e - k; rs = k; }
+      k = e;
+    }
+    if (!pick || rl > pick.runLen) pick = { uStart: us, vStart: vs, runStart: rs, runLen: rl };
+    if (rl === n) break;
+  }
+  if (!pick || pick.runLen < kit.minRun) return null;
+  const uStart = pick.uStart + pick.runStart * pitch;
+  const vStart = pick.vStart;
+  if (pick.runLen < n) {
+    if (anchor === "u0" && pick.runStart > 0) anchor = "mid";
+    if (anchor === "u1" && pick.runStart + pick.runLen < n) anchor = "mid";
+    n = pick.runLen;
+  }
+  const rows = rowCentres(lay, kit.aisle, d, vStart);
+  const unitAt = (k: number, row: { vc: number; open: Row["open"] }): Placement => {
+    const uc = uStart + k * pitch + w / 2;
+    const [x, z] = turn === 0 ? [uc, row.vc] : [row.vc, uc];
+    return { type: unitType, x: +x.toFixed(3), z: +z.toFixed(3), r: pods ? turn : openToward(turn, row.open === "plus"), seats: perUnit };
+  };
+  const cols: Placement[][] = [];
+  for (let k = 0; k < n; k++) cols.push(rows.map((row) => unitAt(k, row)));
+  const len = n * w + (n - 1) * kit.gap;
+  const used: Box = {
+    i0: Math.max(b.i0, Math.floor((uStart - END_CLEAR - g.u0) / CELL)),
+    i1: Math.min(b.i1, Math.ceil((uStart + len + END_CLEAR - g.u0) / CELL)),
+    j0: Math.max(b.j0, Math.floor((vStart - g.v0) / CELL)),
+    j1: Math.min(b.j1, Math.ceil((vStart + lay.span - g.v0) / CELL)),
+  };
+  return { cols, anchor, turn, perCol: rows.length * perUnit, used };
+}
+
+function markUsed(g: Grid, b: Box) {
+  for (let j = b.j0; j < b.j1; j++) for (let i = b.i0; i < b.i1; i++) g.free[j * g.nu + i] = 0;
+}
+
+/** Fill the floor block by block — each time the block, in any clear
+ *  rectangle, that seats the most. */
+function pack(f: Floor, kit: Kit, defOf: DefOf, turn: 0 | 90, singles: boolean): Block[] {
+  const g = gridFor(f, turn);
+  const main = defOf(kit.main);
+  if (!main) return [];
+  const unit = (kit.filler && defOf(kit.filler)) || main;
+  const minU = Math.ceil((2 * unit.w + kit.gap) / CELL);
+  const minV = Math.ceil((main.d + kit.aisle) / CELL);
+  const out: Block[] = [];
+  for (let guard = 0; guard < 24; guard++) {
+    let best: { blk: Block; seats: number; area: number } | null = null;
+    const rects = freeRects(g, minU, minV)
+      .map((b) => ({ b, bound: Math.min(kit.maxRun, Math.floor(((b.i1 - b.i0) * CELL + kit.gap) / (unit.w + kit.gap))) * Math.floor(((b.j1 - b.j0) * CELL) / main.d) * unit.work }))
+      .sort((a, c) => c.bound - a.bound);
+    for (const { b: box, bound } of rects) {
+      if (best && bound < best.seats) break;
+      const blk = blockIn(g, box, kit, defOf, turn, singles);
+      if (!blk) continue;
+      const n = blk.cols.length * blk.perCol;
+      const area = (blk.used.i1 - blk.used.i0) * (blk.used.j1 - blk.used.j0);
+      if (!best || n > best.seats || (n === best.seats && area < best.area)) best = { blk, seats: n, area };
+    }
+    if (!best) break;
+    out.push(best.blk);
+    markUsed(g, best.blk.used);
+  }
+  return out;
+}
+
+/** Take whole columns off the blocks until the count is met: a block that is
+ *  all surplus goes first (smallest first), then columns off the longest run —
+ *  its open end if it is held to a wall, else alternately from each end so
+ *  it stays centred. */
+function trimBlocks(blocks: Block[], need: number): Block[] {
+  let out = blocks.map((bl) => ({ ...bl, cols: [...bl.cols] }));
+  let total = out.reduce((t, bl) => t + bl.cols.length * bl.perCol, 0);
+  for (let guard = 0; guard < 200 && total > need; guard++) {
+    const whole = out
+      .filter((bl) => bl.cols.length * bl.perCol <= total - need)
+      .sort((a, c) => a.cols.length * a.perCol - c.cols.length * c.perCol)[0];
+    if (whole) { out = out.filter((bl) => bl !== whole); total -= whole.cols.length * whole.perCol; continue; }
+    const bl = out.filter((x) => x.cols.length > 2 && total - x.perCol >= need).sort((a, c) => c.cols.length - a.cols.length)[0];
+    if (!bl) break;
+    const fromEnd = bl.anchor === "u0" ? true : bl.anchor === "u1" ? false : bl.cols.length % 2 === 0;
+    if (fromEnd) bl.cols.pop(); else bl.cols.shift();
+    total -= bl.perCol;
+  }
+  return out;
+}
+
+function mergePairs(units: Placement[], kit: Kit, pair: PieceDef, turn: 0 | 90): Placement[] {
+  const rows = new Map<string, Placement[]>();
+  for (const p of units) {
+    const key = `${turn === 0 ? p.z : p.x}|${p.r}`;
+    const list = rows.get(key) ?? [];
+    list.push(p);
+    rows.set(key, list);
+  }
+  const out: Placement[] = [];
+  for (const row of rows.values()) {
+    row.sort((a, b) => (turn === 0 ? a.x - b.x : a.z - b.z));
+    let k = 0;
+    for (; k + 1 < row.length; k += 2) {
+      const a = row[k], b = row[k + 1];
+      out.push({ type: kit.main, x: +((a.x + b.x) / 2).toFixed(3), z: +((a.z + b.z) / 2).toFixed(3), r: a.r, seats: pair.work });
+    }
+    if (k < row.length) out.push(row[k]);
+  }
+  return out;
+}
+
+/** The placements of the blocks, 8×8 neighbours merged into pairs. */
+function placementsOf(blocks: Block[], kit: Kit, defOf: DefOf): Placement[] {
+  const main = defOf(kit.main);
+  const out: Placement[] = [];
+  for (const bl of blocks) {
+    const units = bl.cols.flat();
+    out.push(...(kit.filler && main ? mergePairs(units, kit, main, bl.turn) : units));
+  }
+  return out;
+}
+
+export type Candidate = { kit: Kit; turn: 0 | 90; singles: boolean; blocks: Block[]; placements: Placement[]; capacity: number };
+
+/** Every arrangement of every kit the style allows, filled as far as the floor goes. */
 export function candidates(f: Floor, defOf: DefOf, style: LayoutStyle): Candidate[] {
   const kits = style === "auto" ? KITS : KITS.filter((k) => k.style === style);
   const out: Candidate[] = [];
-  for (const kit of kits) for (const turn of [0, 90] as const) for (const phase of PHASES) {
-    const placements = pack(f, kit, defOf, turn, phase);
-    out.push({ kit, turn, phase, placements, capacity: placements.reduce((s, p) => s + p.seats, 0) });
+  for (const kit of kits) for (const turn of [0, 90] as const) for (const singles of [true, false]) {
+    const blocks = pack(f, kit, defOf, turn, singles);
+    const placements = placementsOf(blocks, kit, defOf);
+    out.push({ kit, turn, singles, blocks, placements, capacity: placements.reduce((s, p) => s + p.seats, 0) });
   }
   return out;
 }
@@ -272,25 +548,21 @@ export function generateLayout(planIn: Plan, defOf: DefOf, people: number, style
   const f = readFloor(plan, defOf);
   const keptSeats = f.kept.reduce((s, it) => s + (defOf(it.type)?.work ?? 0), 0);
   const need = Math.max(1, people - keptSeats);
-  const all = candidates(f, defOf, style).filter((c) => c.capacity > 0);
-  if (!all.length) throw new Error("No workstations fit on this floor.");
+  const full = candidates(f, defOf, style).filter((c) => c.capacity > 0);
+  if (!full.length) throw new Error("No workstations fit on this floor.");
   const kitRank = (c: Candidate) => KITS.findIndex((k) => k.style === c.kit.style);
-  // "Try Another" should look different, not shift a row by a foot: one
-  // option per workstation × turn (its best packing), roomiest first, then the
-  // other shifts of each.
-  const reach = all.filter((c) => c.capacity >= need);
-  const best = new Map<string, Candidate>();
-  for (const c of reach) {
-    const k = `${c.kit.style}|${c.turn}`;
-    const b = best.get(k);
-    if (!b || c.capacity > b.capacity) best.set(k, c);
-  }
-  const firsts = [...best.values()].sort((a, b) => kitRank(a) - kitRank(b) || b.capacity - a.capacity);
-  const rest = reach.filter((c) => !firsts.includes(c)).sort((a, b) => kitRank(a) - kitRank(b) || b.capacity - a.capacity);
-  // Distinct arrangements only — two shifts can land the same rows.
+  // The arrangements that reach the count, trimmed to it by whole columns,
+  // roomiest workstation first.
+  const reach = full
+    .filter((c) => c.capacity >= need)
+    .map((c) => {
+      const placements = placementsOf(trimBlocks(c.blocks, need), c.kit, defOf);
+      return { ...c, placements, capacity: placements.reduce((s, p) => s + p.seats, 0) };
+    })
+    .sort((a, b) => kitRank(a) - kitRank(b) || a.capacity - b.capacity);
   const seen = new Set<string>();
-  const options = [...firsts, ...rest].filter((c) => {
-    const k = `${c.kit.style}|${c.placements.map((p) => `${p.type}${p.x}${p.z}`).join(",")}`;
+  const options = reach.filter((c) => {
+    const k = c.placements.map((p) => `${p.type}${p.x}${p.z}${p.r}`).sort().join(",");
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
@@ -299,18 +571,10 @@ export function generateLayout(planIn: Plan, defOf: DefOf, people: number, style
   let short: number | undefined;
   if (options.length) chosen = options[((variant % options.length) + options.length) % options.length];
   else {
-    chosen = [...all].sort((a, b) => b.capacity - a.capacity)[0];
+    chosen = [...full].sort((a, b) => b.capacity - a.capacity)[0];
     short = chosen.capacity + keptSeats;
   }
-  // Take workstations until the count is met, nearest the windows' wall first
-  // (the scan's own order).
-  const take: Placement[] = [];
-  let seats = 0;
-  for (const p of chosen.placements) {
-    if (seats >= need) break;
-    take.push(p);
-    seats += p.seats;
-  }
+  const take = chosen.placements;
   const floorId = plan.floors[0].id;
   const sc = plan.scenarios.find((s) => s.id === plan.active) ?? plan.scenarios[0];
   sc.items[floorId] = [
