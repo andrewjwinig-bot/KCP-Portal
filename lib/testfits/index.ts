@@ -106,7 +106,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     layouts: [
       { key: "open", name: "Open Plan", desks: 15, summary: "7 private offices, 8-desk bench" },
       { key: "balanced", name: "Balanced", desks: 12, summary: "7 private offices, reception, 4-desk pod, round table" },
-      { key: "roomy", name: "Roomy", desks: 9, summary: "5 private offices, small meeting room, reception, two 8×8 cubicles, lounge" },
+      { key: "roomy", name: "Roomy", desks: 9, summary: "5 private offices, small meeting room, reception, two 8×8 cubicles" },
     ],
   },
 };

@@ -8,7 +8,7 @@ import { TabButton } from "@/app/components/TabButton";
 import { canonicalUrl } from "@/lib/site/seo";
 import { spacePath } from "@/lib/site/spaces";
 import {
-  capacityText, codeMaxPeople, rsfPerDesk, spaceSlugFor, viewerUrl, withSaved,
+  capacityText, codeMaxPeople, spaceSlugFor, viewerUrl, withSaved,
   type SavedLayoutMeta, type TestFit,
 } from "@/lib/testfits";
 import { generateLayout, STYLE_LABEL, type Generated, type LayoutStyle, type PieceDef } from "@/lib/testfits/generate";
@@ -69,6 +69,10 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
   const [tab, setTab] = useState<string>("plan");
   const [saved, setSaved] = useState<Record<string, SavedLayoutMeta>>({});
   const [dirty, setDirty] = useState(false);
+  // People on the floor right now: the planner's own count of workstations
+  // (desks, cubicles, office and reception chairs — not meeting or kitchen
+  // seats), read live so adding or deleting a desk moves the figure.
+  const [live, setLive] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -93,16 +97,22 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
 
   const fit = tf ? withSaved(tf, saved) : null;
   const layout = fit?.layouts.find((l) => l.key === tab) ?? null;
+  const shown = live ?? layout?.desks ?? 0;
+  const maxPeople = fit ? codeMaxPeople(fit) : 0;
+  const overLimit = !!fit && canEdit && shown > maxPeople;
   const kcp = (): Kcp | null => (frame.current?.contentWindow as unknown as { __kcp?: Kcp } | null)?.__kcp ?? null;
 
   // Watch the planner for an edit: its plan revision moves on every change.
   useEffect(() => {
     base.current = null;
     setDirty(false);
-    if (!layout || !canEdit) return;
+    setLive(null);
+    if (!layout) return;
     const t = setInterval(() => {
       const k = kcp();
-      if (!k) return;
+      if (!k || !k.rev()) return;
+      setLive(k.desks());
+      if (!canEdit) return;
       if (!base.current) { base.current = { rev: k.rev(), desks: k.desks() }; return; }
       setDirty(k.rev() !== base.current.rev);
     }, 600);
@@ -250,12 +260,18 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
         <TabButton active={tab === "plan"} onClick={() => pick("plan")}>Architect&apos;s Plan</TabButton>
         {fit.layouts.map((l) => (
           <TabButton key={l.key} active={tab === l.key} onClick={() => pick(l.key)}>
-            {l.name} · {l.desks}
+            {l.name} · {l.key === layout?.key && live ? live : l.desks}
           </TabButton>
         ))}
       </div>}
 
       {error && <StatusBanner compact tone="danger" style={{ margin: "0 0 10px" }} title={error} />}
+      {tab !== "plan" && overLimit && fit && (
+        <StatusBanner compact tone="warning" style={{ margin: "0 0 10px" }}
+          title={`At the limit: ${shown} people on the floor`}>
+          Code allows up to {maxPeople} in {fit.rsf.toLocaleString("en-US")} RSF (150 SF a person). Remove {shown - maxPeople} {shown - maxPeople === 1 ? "desk" : "desks"} to save.
+        </StatusBanner>
+      )}
 
       {tab === "plan" || !layout || !fit ? (
         <FloorplanCard unitRef={unitRef} bare />
@@ -265,7 +281,7 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: "var(--fs-14)", fontWeight: 600, color: "var(--text)" }}>{layout.summary}</div>
               <div style={{ fontSize: "var(--fs-13)", color: "var(--muted)" }}>
-                {layout.desks} people · {rsfPerDesk(fit, layout)} RSF each · {fit.rsf.toLocaleString("en-US")} RSF
+                {shown} {shown === 1 ? "person" : "people"} · {Math.round(fit.rsf / Math.max(1, shown))} RSF each · {fit.rsf.toLocaleString("en-US")} RSF
                 {meta?.savedAt ? ` · Edited ${when(meta.savedAt)}${meta.savedBy ? ` by ${meta.savedBy}` : ""}` : " · Original layout"}
               </div>
             </div>
@@ -283,7 +299,7 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
               {canEdit && (dirty || draft) && (
                 <>
                   <button type="button" className="btn sm" onClick={discard} disabled={!!busy}><X {...ICON} /> Discard</button>
-                  <button type="button" className="btn sm primary" onClick={save} disabled={!!busy}>
+                  <button type="button" className="btn sm primary" onClick={save} disabled={!!busy || overLimit}>
                     <Save {...ICON} /> {busy === "save" ? "Saving…" : "Save Changes"}
                   </button>
                 </>
