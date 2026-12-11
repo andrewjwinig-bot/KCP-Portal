@@ -6171,7 +6171,7 @@ schedule IS the bills (`lib/financials/prepaids/`):
   + township, the calendar year), its amounts off the page — the PDF's text,
   else OCR in the browser — as the discount / face / penalty that AGREE
   (2% / 10% in the counties, 1% in Philadelphia; `pickBillAmounts`), else the
-  figure nearest the budget's tax, else "amount not readable", never a guess. An amount reads grouped ("33,770.57") OR plain ("33770.57" — the Bensalem bills print no commas; `moneyIn`).
+  figure nearest the budget's tax, else "amount not readable", never a guess. An amount reads grouped ("33,770.57") OR plain ("33770.57" — the Bensalem bills print no commas; `moneyIn`). The Bensalem COUNTY + TOWNSHIP bills print the cents after a vertical RULE ("10280|19"), which OCR reads as | } ] / ! ( { \ — or as a "1", and a leading "1" as a "4" (12/2026: every office building's county bill read no amount); `ocrVariants` reads those, and TWO of a bill's three figures agreeing (discount 2% / face / penalty 10%) is the bill, a discount + penalty pair standing in for a face that did not scan. Such a bill prints each body's three AND the total's: the TOTAL (a face that is two others added) is the bill. BILL_READER_VERSION 5 re-reads every bill.
   A shared parcel (Kor Center) is a bill per property at its share; "Sent to
   Liberty" marks escrow; assessments / appeals are skipped; a file already
   read is skipped. Kept on the property's record (`invoices`), matched to the
