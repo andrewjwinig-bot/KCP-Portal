@@ -22,8 +22,9 @@
 // The viewer is the Office Designer artifact (public/site/designer — a 2.4 MB
 // bundle we do not edit by hand). Its page loads `?plan=` and hides the seating,
 // scenario, saving and Claude controls; `&view=1` is the prospect's read-only
-// view; `&v=2d` opens on the plan. Edits in the internal view are a sketch —
-// nothing is saved (Plan → Export to keep one).
+// view; `&v=2d` opens on the plan. Edits on the unit page's editor are SAVED
+// (lib/testfits/store.ts) and become what every view shows; Reset to Original
+// goes back to the shipped file.
 //
 // Everything here is client-safe and pure; pinned by testfits.test.ts.
 
@@ -67,6 +68,19 @@ export function testFitFor(unit: string | null | undefined): TestFit | null {
   return TEST_FITS[unit.toUpperCase()] ?? null;
 }
 
+/** A layout as last SAVED on the unit page (lib/testfits/store.ts): its
+ *  people count moves with the furniture. */
+export type SavedLayoutMeta = { savedAt?: string; savedBy?: string; desks?: number };
+
+/** The test-fit with each saved layout's people count laid over the original. */
+export function withSaved(tf: TestFit, saved: Record<string, SavedLayoutMeta | undefined> | null | undefined): TestFit {
+  if (!saved) return tf;
+  return { ...tf, layouts: tf.layouts.map((l) => {
+    const d = saved[l.key]?.desks;
+    return d != null && d > 0 ? { ...l, desks: d } : l;
+  }) };
+}
+
 /** "Fits 18–30 people" — the fewest and most desks across the layouts. */
 export function capacity(tf: TestFit): { min: number; max: number } {
   const n = tf.layouts.map((l) => l.desks);
@@ -82,12 +96,23 @@ export const capacityText = (tf: TestFit) => {
 export const rsfPerDesk = (tf: TestFit, l: TestFitLayout) => Math.round(tf.rsf / l.desks);
 
 const folder = (unit: string) => `/site/testfits/${unit.toLowerCase()}`;
+/** The ORIGINAL layout, as built from the architect's PDF (shipped files). */
 export const planPath = (unit: string, key: string) => `${folder(unit)}/${key}.json`;
-export const imagePath = (unit: string, key: string, view: "2d" | "3d") => `${folder(unit)}/${key}-${view}.jpg`;
+export const staticImagePath = (unit: string, key: string, view: "2d" | "3d") => `${folder(unit)}/${key}-${view}.jpg`;
 
-/** The planner on that layout. `view` = the prospect's read-only view. */
+/** The layout's picture as last SAVED on the unit page (owner, 12/2026: "allow
+ *  me to rearrange some of the furniture … and then save it"), else the
+ *  original — served by /api/website/testfit. `t` busts the cache after a save. */
+export const imagePath = (unit: string, key: string, view: "2d" | "3d", t?: string | null) =>
+  `/api/website/testfit?${new URLSearchParams({ unit, layout: key, image: view, ...(t ? { t } : {}) }).toString()}`;
+
+/** Is `key` one of the unit's layouts? (The API's guard.) */
+export const isLayoutOf = (unit: string, key: string) => !!testFitFor(unit)?.layouts.some((l) => l.key === key);
+
+/** The planner on that layout, as last saved. `view` = the prospect's
+ *  read-only view; `embed` = the unit page's editor (its own toolbar). */
 export function viewerUrl(unit: string, key: string, opts: { view?: boolean; plan2d?: boolean } = {}): string {
-  const q = new URLSearchParams({ plan: planPath(unit, key) });
+  const q = new URLSearchParams({ unit, layout: key });
   if (opts.view) q.set("view", "1");
   if (opts.plan2d) q.set("v", "2d");
   return `/site/designer/index.html?${q.toString()}`;

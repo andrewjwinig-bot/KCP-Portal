@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { capacityText, imagePath, rsfPerDesk, viewerUrl, type TestFit } from "@/lib/testfits";
+import { useEffect, useState } from "react";
+import { capacityText, imagePath, rsfPerDesk, viewerUrl, withSaved, type SavedLayoutMeta, type TestFit } from "@/lib/testfits";
 import { downloadTestFitPdf } from "@/lib/testfits/pdf";
 import { Download, ExternalLink } from "../../_components/icons";
 
@@ -9,12 +9,19 @@ import { Download, ExternalLink } from "../../_components/icons";
 // sends a prospect: how many people it fits, the furniture layouts as a 3D view
 // and a plan, the planner read-only, and the layouts as a PDF.
 
-export default function SpaceLayouts({ tf }: { tf: TestFit }) {
+export default function SpaceLayouts({ tf: shipped }: { tf: TestFit }) {
+  // A layout edited on the unit page shows as edited (its people and pictures).
+  const [saved, setSaved] = useState<Record<string, SavedLayoutMeta>>({});
+  useEffect(() => {
+    fetch(`/api/website/testfit?unit=${encodeURIComponent(shipped.unit)}&meta=1`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { saved: {} })).then((j) => setSaved(j.saved ?? {})).catch(() => {});
+  }, [shipped.unit]);
+  const tf = withSaved(shipped, saved);
   const [key, setKey] = useState(tf.layouts[0].key);
   const [view, setView] = useState<"3d" | "2d">("3d");
   const [busy, setBusy] = useState(false);
   const l = tf.layouts.find((x) => x.key === key) ?? tf.layouts[0];
-  const pdf = async () => { setBusy(true); try { await downloadTestFitPdf(tf); } finally { setBusy(false); } };
+  const pdf = async () => { setBusy(true); try { await downloadTestFitPdf(tf, saved); } finally { setBusy(false); } };
 
   return (
     <div className="sp-card sp-layouts" id="layouts">
@@ -31,7 +38,7 @@ export default function SpaceLayouts({ tf }: { tf: TestFit }) {
       </div>
       <p className="sp-lay-sum">{l.summary} · {rsfPerDesk(tf, l)} RSF per person</p>
       <div className="sp-lay-img">
-        <img src={imagePath(tf.unit, l.key, view)} alt={`${l.name} layout, ${view === "3d" ? "3D view" : "plan"}`} />
+        <img src={imagePath(tf.unit, l.key, view, saved[l.key]?.savedAt)} alt={`${l.name} layout, ${view === "3d" ? "3D view" : "plan"}`} />
         <div className="sp-lay-switch">
           <button type="button" className={view === "3d" ? "on" : ""} onClick={() => setView("3d")}>3D</button>
           <button type="button" className={view === "2d" ? "on" : ""} onClick={() => setView("2d")}>Plan</button>

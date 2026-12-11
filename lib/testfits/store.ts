@@ -1,0 +1,82 @@
+import "server-only";
+import { deleteJSON, getJSON, listJSON, storeJSON } from "@/lib/storage";
+import type { SavedLayoutMeta } from "./index";
+
+// A test-fit layout as last SAVED on the unit page (owner, 12/2026: "allow me
+// to rearrange some of the furniture on the plans and then save it … i like
+// how you automate them but i might want to make some tweaks"). The plan file
+// shipped in public/site/testfits is the ORIGINAL; a save lays the edited plan
+// and its two pictures over it, and every view — the unit page, the planner,
+// the prospect's space page and the PDF — reads the saved one. Reset deletes
+// the save, so the original shows again.
+//
+//   testfit-layouts/<unit>__<layout>  { plan, desks, savedAt, savedBy }
+//   testfit-images/<unit>__<layout>__2d { data: base64 JPEG }   (and __3d)
+//
+// The pictures sit apart from the plan so the planner's read stays small.
+
+const PLANS = "testfit-layouts";
+const IMAGES = "testfit-images";
+const id = (unit: string, layout: string) => `${unit.toUpperCase()}__${layout}`;
+
+export type SavedLayout = SavedLayoutMeta & { unit: string; layout: string; plan: unknown };
+
+/** No seating on a vacancy (the shipped plans' rule): the planner tags every
+ *  workstation as it is edited, so the tags and any people are cleared. */
+export function cleanPlan(plan: Record<string, unknown>): Record<string, unknown> {
+  const p = JSON.parse(JSON.stringify(plan)) as Record<string, unknown> & {
+    scenarios?: { items?: Record<string, { tag?: string }[]>; assign?: Record<string, string> }[];
+  };
+  p.people = [];
+  p.teams = [];
+  for (const sc of p.scenarios ?? []) {
+    sc.assign = {};
+    for (const list of Object.values(sc.items ?? {})) for (const it of list) delete it.tag;
+  }
+  return p;
+}
+
+export async function getSavedLayout(unit: string, layout: string): Promise<SavedLayout | null> {
+  return (await getJSON(PLANS, id(unit, layout))) as SavedLayout | null;
+}
+
+/** Every saved layout of a unit, keyed by layout — what the unit page shows. */
+export async function savedLayoutsFor(unit: string): Promise<Record<string, SavedLayoutMeta>> {
+  const all = (await listJSON(PLANS, { fresh: true })) as SavedLayout[];
+  const out: Record<string, SavedLayoutMeta> = {};
+  for (const s of all) {
+    if (s?.unit?.toUpperCase() !== unit.toUpperCase()) continue;
+    out[s.layout] = { savedAt: s.savedAt, savedBy: s.savedBy, desks: s.desks };
+  }
+  return out;
+}
+
+export async function saveLayout(unit: string, layout: string, data: {
+  plan: Record<string, unknown>; desks: number | null; savedBy: string; images: { "2d"?: string; "3d"?: string };
+}): Promise<SavedLayoutMeta> {
+  const savedAt = new Date().toISOString();
+  // Pictures first: a plan saved without its pictures would show the old ones.
+  for (const view of ["2d", "3d"] as const) {
+    const b64 = data.images[view];
+    if (b64) await storeJSON(IMAGES, `${id(unit, layout)}__${view}`, { data: b64, savedAt });
+  }
+  const doc: SavedLayout = {
+    unit: unit.toUpperCase(), layout, plan: cleanPlan(data.plan),
+    ...(data.desks != null && data.desks > 0 ? { desks: data.desks } : {}),
+    savedAt, savedBy: data.savedBy,
+  };
+  await storeJSON(PLANS, id(unit, layout), doc);
+  return { savedAt, savedBy: data.savedBy, desks: doc.desks };
+}
+
+export async function getSavedImage(unit: string, layout: string, view: "2d" | "3d"): Promise<Buffer | null> {
+  const d = (await getJSON(IMAGES, `${id(unit, layout)}__${view}`)) as { data?: string } | null;
+  return d?.data ? Buffer.from(d.data, "base64") : null;
+}
+
+/** Back to the original: the save and its pictures go. */
+export async function resetLayout(unit: string, layout: string): Promise<void> {
+  await deleteJSON(PLANS, id(unit, layout));
+  await deleteJSON(IMAGES, `${id(unit, layout)}__2d`).catch(() => false);
+  await deleteJSON(IMAGES, `${id(unit, layout)}__3d`).catch(() => false);
+}

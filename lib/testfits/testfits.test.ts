@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { capacity, capacityText, imagePath, planPath, rsfPerDesk, TEST_FITS, testFitFor, testFitForListing, viewerUrl } from "./index";
+import { capacity, capacityText, imagePath, planPath, staticImagePath, rsfPerDesk, TEST_FITS, testFitFor, testFitForListing, viewerUrl, withSaved, isLayoutOf } from "./index";
 import { buildTestFitPdf } from "./pdf";
 import { PDFDocument } from "pdf-lib";
 
@@ -15,8 +15,8 @@ describe("test-fits", () => {
         expect(tf.layouts.length).toBeLessThanOrEqual(3);
         for (const l of tf.layouts) {
           expect(existsSync(pub(planPath(tf.unit, l.key))), planPath(tf.unit, l.key)).toBe(true);
-          expect(existsSync(pub(imagePath(tf.unit, l.key, "2d")))).toBe(true);
-          expect(existsSync(pub(imagePath(tf.unit, l.key, "3d")))).toBe(true);
+          expect(existsSync(pub(staticImagePath(tf.unit, l.key, "2d")))).toBe(true);
+          expect(existsSync(pub(staticImagePath(tf.unit, l.key, "3d")))).toBe(true);
         }
       });
 
@@ -60,18 +60,32 @@ describe("test-fits", () => {
 
   it("the viewer link passes the planner page's own guard", () => {
     const html = readFileSync(pub("site/designer/index.html"), "utf8");
-    const guard = /^\/site\/testfits\/[a-z0-9-]+\/[a-z0-9-]+\.json$/;
+    expect(html).toContain(String.raw`/^[a-z0-9]+-[a-z0-9]+$/i`);
     expect(html).toContain(String.raw`/^\/site\/testfits\/[a-z0-9-]+\/[a-z0-9-]+\.json$/`);
     const url = new URL(viewerUrl("4080-208", "open", { view: true }), "https://x");
     expect(url.pathname).toBe("/site/designer/index.html");
-    expect(guard.test(url.searchParams.get("plan")!)).toBe(true);
+    expect(/^[a-z0-9]+-[a-z0-9]+$/i.test(url.searchParams.get("unit")!)).toBe(true);
+    expect(url.searchParams.get("layout")).toBe("open");
     expect(url.searchParams.get("view")).toBe("1");
+    // The planner exposes its hook for the unit page's Save.
+    expect(readFileSync(pub("site/designer/app.js"), "utf8")).toContain("window.__kcp={view:");
+  });
+
+  it("a saved layout's people count replaces the original's", () => {
+    const tf = testFitFor("4080-208")!;
+    const w = withSaved(tf, { open: { desks: 32 } });
+    expect(w.layouts.find((l) => l.key === "open")!.desks).toBe(32);
+    expect(w.layouts.find((l) => l.key === "roomy")!.desks).toBe(18);
+    expect(capacityText(w)).toBe("Fits 18–32 people");
+    expect(isLayoutOf("4080-208", "open")).toBe(true);
+    expect(isLayoutOf("4080-208", "../x")).toBe(false);
   });
 
   it("the layouts PDF has one page per layout", async () => {
     const tf = testFitFor("4080-208")!;
     const bytes = await buildTestFitPdf(tf, async (p) => {
-      const b = readFileSync(pub(p.replace(/^\//, "")));
+      const q = new URL(p, "https://x").searchParams;
+      const b = readFileSync(pub(staticImagePath(q.get("unit")!, q.get("layout")!, q.get("image") as "2d" | "3d")));
       return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
     });
     const doc = await PDFDocument.load(bytes);

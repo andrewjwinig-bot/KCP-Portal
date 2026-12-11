@@ -1657,10 +1657,36 @@ people?" matcher on Available Space comes after several suites exist.
   status, status bar, Remix and Plan with Claude; `&view=1` (prospects) also
   hides the catalog, Plan menu and banner. Internal edits are a sketch —
   nothing saves (Plan → Export to keep one). Public under `/site`, noindex.
-- **Unit page**: `TestFitCard` under the top row, for a VACANT unit with
-  test-fits (not the service login) — the layouts with people and RSF each,
-  the 3D / plan image, **Open in 3D**, **Copy Prospect Link** (the suite's
-  public space page on kormancommercial.com) and **Layouts PDF**.
+- **A VACANT UNIT PAGE IS ABOUT LEASING IT UP** (owner, 12/2026: "the vacant
+  unit page is altered and more geared towards leasing it up … then once its
+  leased it can pivot to the occupied unit page"; `leasingMode` in
+  `app/units/[unitRef]/page.tsx` — a vacant suite, not an amenity). Title
+  "Suite 208 · Vacant"; tiles Sq Ft, Vacant, Test-Fit capacity; NO Days to
+  Expiry, Base Year, Lease Term, Last Increase or Future Escalations. Then:
+  - **The Space** (`SpaceCard.tsx`, full width; owner: "combine the floorplan
+    and test fit … one large interface … rearrange some of the furniture …
+    then save it"): a tab per test-fit layout ("Open Plan · 30") with the
+    PLANNER ITSELF embedded and editable (an iframe of `viewerUrl`), then
+    "Architect's Plan" (the unit's uploaded floor plan — `FloorplanCard bare`;
+    a suite with no test-fits shows only this). Moving furniture lights
+    **Save Changes**: the planner's 2D and 3D pictures are taken
+    (`window.__kcp.snap()`), its people count read (the layout's count moved
+    by `__kcp.desks()` since load) and the layout saved
+    (`POST /api/suites/<ref>/testfit` — `lib/testfits/store.ts`,
+    `testfit-layouts` / `testfit-images`, audit-logged). From then on the space
+    page, the prospect's 3D view (`/api/website/testfit` serves the saved plan
+    and pictures, else redirects to the shipped file) and the Layouts PDF show
+    it. **Reset to Original** drops it; Discard reloads. The hook is ONE string
+    patch in app.js (`window.__kcp={view,clear,desks,rev,json,snap}`, pinned by
+    `testfits.test.ts`). Service logins see it read-only.
+  - **Leasing** (`LeasingCard.tsx`, `GET /api/suites/<ref>/leasing` →
+    `lib/leasing/vacancyLoad.ts`): Listed / Not listed on the website (View,
+    Copy Link, Flyer), the leasing contact, website inquiries for this space
+    (Website Leads viewers only), the LAST TENANT and their $/SF off the rent
+    rolls (`lastTenantOf`), and the budget's leasing call (budget viewers
+    only). Beside it the share-drive folder.
+  Once the rent roll shows the suite leased, the page is the occupied layout
+  again.
 - **Public space page** (`/site/space/interplex-<unit>`): `SpaceLayouts`
   under The space — layout tabs, 3D / Plan, **Explore in 3D** (read-only) and
   **Download layouts (PDF)**, with the "conceptual, field verify" note; the
