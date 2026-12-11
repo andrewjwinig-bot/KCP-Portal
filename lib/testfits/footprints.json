@@ -19,6 +19,14 @@
   "w": 1.85,
   "d": 1.85
  },
+ "desk-bench-10": {
+  "w": 7.5,
+  "d": 2.7
+ },
+ "desk-bench-12": {
+  "w": 9,
+  "d": 2.7
+ },
  "desk-bench-6": {
   "w": 4.5,
   "d": 2.7
@@ -48,6 +56,10 @@
   "w": 0.76,
   "d": 0.74
  },
+ "kitchen-base-120": {
+  "w": 1.2,
+  "d": 0.62
+ },
  "kitchen-base-60": {
   "w": 0.6,
   "d": 0.62
@@ -55,6 +67,10 @@
  "kitchen-cafe-table-4": {
   "w": 1.8,
   "d": 1.8
+ },
+ "kitchen-dishwasher": {
+  "w": 0.6,
+  "d": 0.62
  },
  "kitchen-microwave": {
   "w": 0.5,
@@ -72,6 +88,10 @@
  "lamp-floor-drum": {
   "w": 0.45,
   "d": 0.45
+ },
+ "lockers-12": {
+  "w": 1.2,
+  "d": 0.5
  },
  "lounge-set-group": {
   "w": 3.2,
@@ -157,6 +177,10 @@
   "w": 1.8,
   "d": 0.62
  },
+ "table-meet-240": {
+  "w": 2.4,
+  "d": 1.1
+ },
  "tech-copier-mfp": {
   "w": 0.64,
   "d": 0.68
@@ -164,6 +188,10 @@
  "tech-rack-42u": {
   "w": 0.6,
   "d": 1.1
+ },
+ "tv-cart-65": {
+  "w": 1.5,
+  "d": 0.7
  },
  "whiteboard-mobile": {
   "w": 1.9,
