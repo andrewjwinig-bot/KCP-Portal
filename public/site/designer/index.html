@@ -2,7 +2,7 @@
 <title>Office Test-Fit · Korman Commercial Properties</title>
 <meta name="robots" content="noindex">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
 /* Layout: one screen. Top bar, a side panel, the stage (model or plan) with floating tools, a status line. */
 :root {
@@ -236,12 +236,54 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
 .app{grid-template-rows:auto minmax(0,1fr)!important}
 .kcp-view #plan-menu,.kcp-view .side,.kcp-view .side-grip,.kcp-view .title-in{pointer-events:none}
 .kcp-view #plan-menu,.kcp-view .side,.kcp-view .side-grip,.kcp-view .top-r,.kcp-view .banner{display:none!important}
+
+/* KCP: the portal's own look (app/globals.css, the new look). The planner sits
+   inside a light portal card, so it is ALWAYS light whatever the computer's
+   dark-mode setting (the loader sets data-theme="light"); navy #0B4A7D is the
+   one accent, the portal's greys and borders, Hanken Grotesk, 12px cards and
+   8px controls, almost no shadow. */
+:root[data-theme="light"] {
+  --bg: #f4f6f9; --stage: #f4f6f9; --panel: #ffffff; --panel-2: #f2f4f7; --line: #e4e7ec; --line-2: #d0d5dd;
+  --fg: #101828; --fg-2: #475467; --fg-3: #667085;
+  --accent: #0b4a7d; --accent-fg: #ffffff; --accent-soft: #eef3f8; --accent-ink: #0b4a7d;
+  --select: #1f6fb8; --danger: #b42318; --warn-soft: #fffaeb; --warn-ink: #b54708;
+  --paper: #ffffff; --plan-ink: #344054; --plan-grid: rgba(11, 74, 125, .06); --plan-grid2: rgba(11, 74, 125, .13); --plan-wall: #1d2939; --plan-glass: #7aa7cf; --is-dark: 0;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 4px 12px rgba(16, 24, 40, .07);
+  --display: "Hanken Grotesk", "Helvetica Neue", Arial, sans-serif; --body: "Hanken Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --r: 12px; color-scheme: light;
+}
+body { font-size: 14px; }
+h1, h2, .plan-name b, .title-in, .insp-h h3, .guide-h b { letter-spacing: -.01em; }
+.title-in { font: 700 17px/1.2 var(--display); }
+.top { padding-top: 10px; padding-bottom: 10px; }
+.btn { border-radius: 8px; min-height: 36px; padding: 6px 12px; font-weight: 600; }
+.btn.sm { min-height: 30px; }
+.btn.primary:hover { filter: none; background: #093d68; }
+.btn.ghost, .menu > summary.ghost { border-color: var(--line); background: var(--panel); }
+.btn.ghost:hover, .menu > summary.ghost:hover { background: var(--panel-2); }
+.in, .search { border-color: var(--line); border-radius: 8px; }
+.tools, .hud-nav, .hud .seg.big, .hud-view > .menu > .hudbtn, .inspector, .guide, .menu-pop { border-radius: 12px; border-color: var(--line); }
+.tools > button { border-radius: 8px; font-size: 12.5px; font-weight: 600; }
+.tools > button.on { background: var(--accent); color: #fff; }
+.seg { border-radius: 8px; } .seg button { border-radius: 6px; }
+.seg button.on, .modes button.on { color: var(--accent); box-shadow: 0 1px 2px rgba(16, 24, 40, .1); }
+.chip { border-radius: 8px; }
+.card, .cat-tile { border-radius: 12px; } .card:hover, .cat-tile:hover { box-shadow: none; }
+.side-grip { border-radius: 0 8px 8px 0; color: var(--accent); }
+.panel-body h4, .modal h4 { font-size: 12px; letter-spacing: .06em; color: var(--fg-2); }
+.banner, .toast { background: var(--accent); color: #fff; }
+.banner .btn { background: #fff; color: var(--accent); border-color: transparent; }
+.toast button { color: #fff; text-decoration: underline; }
+.thumb { background: var(--panel-2); }
+.link { text-decoration: none; color: var(--accent); } .link:hover { text-decoration: underline; }
 </style>
 <div id="app"><div class="boot"><b>Office Test-Fit</b><span>Loading the layout…</span></div></div>
 <script>
 // KCP loader (lib/testfits): ?plan=/site/testfits/<unit>/<layout>.json loads
 // that layout; &view=1 is the prospect's read-only view; &v=2d opens on the plan.
 (function () {
+  // Always the portal's light look, whatever the computer's dark-mode setting.
+  document.documentElement.setAttribute("data-theme", "light");
   var q = new URLSearchParams(location.search);
   // The leasing look: bright white walls, a pale floor with a faint navy grid,
   // a soft blue-grey surround, navy wall caps — and the Neshaminy Interplex
@@ -262,7 +304,10 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
   var start = function (plan) {
     window.__KCP_PLAN = plan;
     document.title = (plan.name || "Office Test-Fit") + " · Korman Commercial Properties";
-    var s = document.createElement("script"); s.src = "/site/designer/app.js"; document.body.appendChild(s);
+    var load = function () { var s = document.createElement("script"); s.src = "/site/designer/app.js"; document.body.appendChild(s); };
+    // the labels on the plan are drawn on a canvas, so the font has to be in first
+    var f = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('600 12px "Hanken Grotesk"'), document.fonts.load('800 12px "Hanken Grotesk"')]) : Promise.resolve();
+    Promise.race([f, new Promise(function (r) { setTimeout(r, 1500); })]).then(load, load);
   };
   // &draft=1: a NEW LAYOUT the unit page just generated (lib/testfits/generate.ts),
   // handed over in this tab's sessionStorage — same origin, never a URL.
