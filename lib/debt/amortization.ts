@@ -498,8 +498,9 @@ export const BUTLER_MAIN_9000_LOAN: Loan = {
     "year 5 if the rate is not adjusted. Guarantor Alison Korman Feldman. " +
     "Max 65% LTV. Collateral: three mixed-use buildings, 15,045 SF on 0.58 " +
     "acres. Closed 9/3/2026; first full payment 11/1/2026 (stub interest " +
-    "9/3–9/30 due 10/1). Any tax / insurance escrow is not in the commitment " +
-    "— none assumed; add it from the first servicer statement.",
+    "9/3–9/30 due 10/1). NO ESCROW: the Standard Terms (2.g) waive the tax " +
+    "and insurance escrows by side letter, so property taxes and insurance " +
+    "are paid directly.",
 };
 
 /** All loans are code-managed and reconciled to these definitions on load. */
