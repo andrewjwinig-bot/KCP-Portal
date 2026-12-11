@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isLayoutOf, planPath, staticImagePath, testFitFor } from "@/lib/testfits";
 import { getSavedImage, getSavedLayout, savedLayoutsFor } from "@/lib/testfits/store";
 import { hasRibbonWindows, ribbonWindows } from "@/lib/testfits/windows";
+import { withSuiteRooms } from "@/lib/testfits/rooms";
 
 // PUBLIC (the planner and the prospect's space page read it): a test-fit
 // layout as last SAVED on the unit page — the plan (?unit=&layout=) or one of
@@ -40,8 +41,10 @@ export async function GET(req: Request) {
     }
     const saved = await getSavedLayout(unit, layout);
     if (!saved) return NextResponse.redirect(fallback, 302);
-    // Buildings 5–8 have ribbon windows — a layout saved before that shows them too.
-    const plan = hasRibbonWindows(unit) ? ribbonWindows(saved.plan as Record<string, unknown>) : saved.plan;
+    // A layout never moves a wall: the suite's own rooms (lib/testfits/rooms.ts)
+    // over whatever was saved, then Buildings 5–8's ribbon windows.
+    const walled = withSuiteRooms(unit, saved.plan as Record<string, unknown>);
+    const plan = hasRibbonWindows(unit) ? ribbonWindows(walled) : walled;
     return NextResponse.json({ plan }, { headers: { "Cache-Control": "no-cache" } });
   } catch {
     // A store that can't be read shows the original rather than nothing.

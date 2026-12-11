@@ -106,3 +106,16 @@ describe("test-fits", () => {
     expect(doc.getPageCount()).toBe(tf.layouts.length);
   });
 });
+
+describe("suite walls", () => {
+  it("every shipped 4080-208 layout carries the canonical rooms", async () => {
+    const { readFileSync } = await import("fs");
+    const { SUITE_ROOMS, withSuiteRooms } = await import("./rooms");
+    for (const k of ["open", "balanced", "roomy"]) {
+      const p = JSON.parse(readFileSync(`public/site/testfits/4080-208/${k}.json`, "utf8"));
+      expect(p.floors[0].rooms).toEqual(SUITE_ROOMS["4080-208"]);
+      const old = { ...p, floors: [{ ...p.floors[0], rooms: [] }] };
+      expect((withSuiteRooms("4080-208", old).floors as { rooms: unknown[] }[])[0].rooms).toEqual(SUITE_ROOMS["4080-208"]);
+    }
+  });
+});
