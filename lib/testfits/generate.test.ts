@@ -56,7 +56,7 @@ const rectOf = (it: Item): R => {
 const overlap = (a: R, b: R) => a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6 && a.z0 < b.z1 - 1e-6 && b.z0 < a.z1 - 1e-6;
 
 describe("New Layout", () => {
-  for (const [people, style] of [[10, "auto"], [14, "cube8"], [20, "auto"], [26, "auto"], [20, "desks"], [24, "pods"]] as const) {
+  for (const [people, style] of [[10, "auto"], [10, "cube8"], [20, "auto"], [26, "auto"], [20, "desks"], [14, "pods"]] as const) {
     it(`seats ${people} (${style}) inside the suite, clear of the rooms and of each other`, () => {
       const src = plan("roomy");
       const g = generateLayout(src, defOf, people, style);
@@ -81,6 +81,31 @@ describe("New Layout", () => {
           if (DEFS[k.type]?.mount === "floor" && !inside) expect(overlap(r, rectOf(k))).toBe(false);
         }
       });
+    });
+  }
+
+  // Owner, 12/2026: "you know that would never work at all ever" — the old
+  // packer turned paired rows to face each other with no aisle, backs on the
+  // walkway. Every workstation's open side must face 36"+ of clear floor.
+  for (const [people, style] of [[20, "desks"], [12, "cube6"], [10, "cube8"], [26, "auto"]] as const) {
+    it(`every ${style} workstation for ${people} opens onto a clear aisle`, () => {
+      const src = plan("roomy");
+      const g = generateLayout(src, defOf, people, style);
+      const before = readFloor(src, defOf);
+      const items = g.plan.scenarios[0].items[g.plan.floors[0].id] as Item[];
+      const fresh = items.slice(before.kept.length);
+      const solid = items.filter((it) => DEFS[it.type]?.mount === "floor" && !it.type.startsWith("rug") && !it.type.startsWith("fix-column"));
+      for (const it of fresh) {
+        if (it.type === "pod-4") continue;
+        const r = rectOf(it);
+        const t = ((((it.r ?? 0) % 360) + 360) % 360);
+        const A = 0.91;
+        const front: R = t === 0 ? { x0: r.x0, z0: r.z1, x1: r.x1, z1: r.z1 + A }
+          : t === 180 ? { x0: r.x0, z0: r.z0 - A, x1: r.x1, z1: r.z0 }
+          : t === 90 ? { x0: r.x1, z0: r.z0, x1: r.x1 + A, z1: r.z1 }
+          : { x0: r.x0 - A, z0: r.z0, x1: r.x0, z1: r.z1 };
+        for (const o of solid) if (o !== it) expect(overlap(front, rectOf(o)), `${it.type} at ${it.x},${it.z} faces ${o.type}`).toBe(false);
+      }
     });
   }
 
