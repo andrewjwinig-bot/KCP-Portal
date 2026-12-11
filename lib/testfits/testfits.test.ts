@@ -82,7 +82,7 @@ describe("test-fits", () => {
     expect(url.searchParams.get("layout")).toBe("open");
     expect(url.searchParams.get("view")).toBe("1");
     // The planner exposes its hook for the unit page's Save.
-    expect(readFileSync(pub("site/designer/app.js"), "utf8")).toContain("window.__kcp={view:");
+    expect(readFileSync(pub("site/designer/app.js"), "utf8")).toContain("window.__kcp={def:");
   });
 
   it("a saved layout's people count replaces the original's", () => {

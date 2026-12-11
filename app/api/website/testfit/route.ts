@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isLayoutOf, planPath, staticImagePath, testFitFor } from "@/lib/testfits";
 import { getSavedImage, getSavedLayout, savedLayoutsFor } from "@/lib/testfits/store";
+import { hasRibbonWindows, ribbonWindows } from "@/lib/testfits/windows";
 
 // PUBLIC (the planner and the prospect's space page read it): a test-fit
 // layout as last SAVED on the unit page — the plan (?unit=&layout=) or one of
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
     if (!testFitFor(unit)) return NextResponse.json({ saved: {} });
     try {
       const all = await savedLayoutsFor(unit);
-      const saved = Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { savedAt: v?.savedAt, desks: v?.desks }]));
+      const saved = Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { savedAt: v?.savedAt, desks: v?.desks, summary: v?.summary }]));
       return NextResponse.json({ saved }, { headers: { "Cache-Control": "no-cache" } });
     } catch {
       return NextResponse.json({ saved: {} });
@@ -39,7 +40,9 @@ export async function GET(req: Request) {
     }
     const saved = await getSavedLayout(unit, layout);
     if (!saved) return NextResponse.redirect(fallback, 302);
-    return NextResponse.json({ plan: saved.plan }, { headers: { "Cache-Control": "no-cache" } });
+    // Buildings 5–8 have ribbon windows — a layout saved before that shows them too.
+    const plan = hasRibbonWindows(unit) ? ribbonWindows(saved.plan as Record<string, unknown>) : saved.plan;
+    return NextResponse.json({ plan }, { headers: { "Cache-Control": "no-cache" } });
   } catch {
     // A store that can't be read shows the original rather than nothing.
     return NextResponse.redirect(fallback, 302);
