@@ -9,7 +9,7 @@
 //
 // Building 8 first: 208 (the pilot), then 218, 301, 105, 106, 103, 300 and
 // 317 — every Building 8 vacancy (12/2026); then Building 7 (200), Building 6
-// (110, 400, 101), Building 5 (215, 119, 303, 117, 305, 101), Building 1 (109, 201,
+// (110, 400, 101, 600), Building 5 (215, 119, 303, 117, 305, 101), Building 1 (109, 201,
 // 203, 310), Building 2 (201, 203, 204, 301, 307), Building 4 (105, 202, 300, 301), the rest and a
 // "how many people?" matcher on Available Space.
 //
@@ -65,6 +65,17 @@ export const TEST_FITS: Record<string, TestFit> = {
       { key: "open", name: "Open Plan", desks: 48, summary: "40 desks, 7 private offices, break room, work room, reception" },
       { key: "balanced", name: "Balanced", desks: 32, summary: "24 desks, 7 private offices, lounge, break room, work room, reception" },
       { key: "roomy", name: "Roomy", desks: 23, summary: "15 private 8×8 cubicles, 7 private offices, lounge, break room, work room, reception" },
+    ],
+  },
+  "4060-600": {
+    unit: "4060-600",
+    label: "Building 6 · Suite 600",
+    rsf: 18474,
+    usableSf: 16083,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 104, summary: "71 desks (benches along the wings), 32 private offices, conference for 8, break room, file room, reception" },
+      { key: "balanced", name: "Balanced", desks: 82, summary: "45 desks + 4 8×8 cubicles, 32 private offices, lounge, conference for 8, break room, file room, reception" },
+      { key: "roomy", name: "Roomy", desks: 52, summary: "19 private 8×8 cubicles, 32 private offices, lounge, conference for 8, break room, file room, reception" },
     ],
   },
   "3640-105": {
