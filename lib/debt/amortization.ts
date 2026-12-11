@@ -605,7 +605,14 @@ export const KH_JOSHUA_9840_LOAN: Loan = {
     "not assumable. Late fee 5% of P&I after 15 days. Appraised value " +
     "$503,000; cash to borrower at closing $361,259.98. " +
     "M&T loan ID 0080462021 (the CD's first page carries 0080451420 from an " +
-    "earlier disclosure — 0080462021 is the servicing account). " +
+    "earlier disclosure — 0080462021 is the servicing account); MIN " +
+    "1000503-5000056411-8. Checked against the executed Note (8/21/2026): " +
+    "rate changes 9/1/2033 (payment from 10/2033), SOFR + 3.000% rounded to " +
+    "1/8%, ceiling 10.625%, floor 3.000% (the margin); first P&I payment " +
+    "10/1/2036; maturity 9/1/2056. ESCROW WAIVER (8/21/2026) covers real " +
+    "estate tax, school tax and hazard insurance; M&T can reinstate escrow " +
+    "if any is paid late or paid receipts are not sent within two weeks of " +
+    "its request — keep the receipts. " +
     "Statement of Values: ENTITY_VALUES is a frozen 12/31/2025 snapshot and " +
     "correctly shows this entity with no debt, because the loan closed after " +
     "it. The next snapshot must pick up the $375,000 and the closing cash.",
@@ -651,7 +658,12 @@ export const KH_509_9800_LOAN: Loan = {
     "not assumable. Late fee 5% of P&I after 15 days. Appraised value " +
     "$635,000; closing costs $14,187.91; cash to borrower $459,301.59. " +
     "M&T loan ID 0080462088; MIN 1000503-5000056405-0. Payments to P.O. Box " +
-    "62182, Baltimore, MD 21264. " +
+    "62182, Baltimore, MD 21264. Checked against the executed Note and First " +
+    "Payment Letter (8/21/2026, signed by Alison Korman Feldman as managing " +
+    "member): rate changes 9/1/2033 (payment from 10/2033), SOFR + 3.000% " +
+    "rounded to 1/8%, ceiling 10.625%, floor 3.000%; first P&I payment " +
+    "10/1/2036; maturity 9/1/2056; first payment $2,232.42, interest only, " +
+    "no taxes or insurance in it; no prepayment penalty. " +
     "Statement of Values: ENTITY_VALUES is a frozen 12/31/2025 snapshot and " +
     "correctly shows this entity with no debt, because the loan closed after " +
     "it. The next snapshot must pick up the $476,250 and the closing cash.",
