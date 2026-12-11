@@ -1,16 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleCheck, Download, Link2, Maximize2, RotateCcw, Save, Users, X } from "lucide-react";
+import { CircleCheck, Download, LayoutGrid, Link2, Maximize2, RotateCcw, Save, Shuffle, Users, X } from "lucide-react";
 import { SectionLabel } from "@/app/properties/PropertyDetail";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { TabButton } from "@/app/components/TabButton";
 import { canonicalUrl } from "@/lib/site/seo";
 import { spacePath } from "@/lib/site/spaces";
 import {
-  capacityText, rsfPerDesk, spaceSlugFor, viewerUrl, withSaved,
+  capacityText, codeMaxPeople, rsfPerDesk, spaceSlugFor, viewerUrl, withSaved,
   type SavedLayoutMeta, type TestFit,
 } from "@/lib/testfits";
+import { generateLayout, STYLE_LABEL, type Generated, type LayoutStyle, type PieceDef } from "@/lib/testfits/generate";
 import { downloadTestFitPdf } from "@/lib/testfits/pdf";
 import FloorplanCard from "./FloorplanCard";
 
@@ -23,11 +24,18 @@ import FloorplanCard from "./FloorplanCard";
 // taken, its people count read, and the layout saved
 // (/api/suites/<ref>/testfit) — the space page, the prospect's 3D view and the
 // layouts PDF all show it from then on. Reset to Original drops the edit.
+// NEW LAYOUT (owner: "a button to insert # employees and you create the
+// optimal layout"): type the people and a workstation style; the planner's
+// open floor is refilled (lib/testfits/generate.ts, walls and rooms kept) and
+// shown unsaved — Try Another for a different arrangement, Save to keep it.
+
+const DRAFT_KEY = "kcp-testfit-draft";
 
 const ICON = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
 
 /** The hook the planner bundle exposes (public/site/designer/app.js). */
 type Kcp = {
+  def: (type: string) => PieceDef | null;
   view: (v: "2d" | "3d") => void;
   clear: () => void;
   desks: () => number;
@@ -67,6 +75,12 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
   const [frameKey, setFrameKey] = useState(0);
   const frame = useRef<HTMLIFrameElement | null>(null);
   const base = useRef<{ rev: number; desks: number } | null>(null);
+  // New Layout: the panel, its inputs, and the unsaved result on screen.
+  const [genOpen, setGenOpen] = useState(false);
+  const [people, setPeople] = useState("");
+  const [style, setStyle] = useState<LayoutStyle>("auto");
+  const [draft, setDraft] = useState<(Generated & { variant: number; people: number; ask: LayoutStyle }) | null>(null);
+  const basePlan = useRef<string | null>(null);
 
   const loadSaved = useCallback(async () => {
     if (!tf) return;
@@ -95,10 +109,46 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
     return () => clearInterval(t);
   }, [layout?.key, frameKey, canEdit]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const clearDraft = () => {
+    setDraft(null);
+    basePlan.current = null;
+    try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* nothing kept */ }
+  };
+
   const pick = (key: string) => {
-    if (dirty && !window.confirm("Leave this layout without saving your changes?")) return;
+    if ((dirty || draft) && !window.confirm("Leave this layout without saving your changes?")) return;
     setError(null);
+    clearDraft();
+    setGenOpen(false);
     setTab(key);
+  };
+
+  /** Refill the open floor for the people typed (or the next arrangement). */
+  const generate = (variant: number, n: number, st: LayoutStyle) => {
+    const k = kcp();
+    if (!k || !tf) return;
+    setError(null);
+    try {
+      // Always from the layout as it was before any New Layout, so Try Another
+      // re-lays the same floor rather than the last attempt.
+      if (!basePlan.current) basePlan.current = k.json();
+      const g = generateLayout(JSON.parse(basePlan.current), k.def, n, st, variant);
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify(g.plan));
+      setDraft({ ...g, variant, people: n, ask: st });
+      setGenOpen(false);
+      setFrameKey((x) => x + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The layout could not be made.");
+    }
+  };
+
+  const create = () => {
+    if (!tf) return;
+    const n = Math.round(Number(people));
+    const max = codeMaxPeople(tf);
+    if (!Number.isFinite(n) || n < 1) { setError("Type how many people the layout is for."); return; }
+    if (n > max) { setError(`Code allows up to ${max} people in ${tf.rsf.toLocaleString("en-US")} RSF (150 SF each).`); return; }
+    generate(0, n, style);
   };
 
   const save = async () => {
@@ -113,20 +163,22 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
       k.view("3d"); await wait(900);
       const c3 = k.snap(); if (!c3) throw new Error("The planner did not draw the 3D view.");
       const img3 = jpeg(c3);
-      // People: the layout's own count, moved by what the edit added or took away.
-      const original = tf.layouts.find((l) => l.key === layout.key)?.desks ?? layout.desks;
-      const startDesks = saved[layout.key]?.desks ?? original;
-      const desks = Math.max(1, startDesks + (k.desks() - (base.current?.desks ?? k.desks())));
+      // People: the planner's own count of what is on the floor (workstations,
+      // private-office chairs, reception) — the figure every tab shows.
+      const desks = Math.max(1, k.desks());
       const r = await fetch(`/api/suites/${encodeURIComponent(unitRef)}/testfit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ layout: layout.key, plan: JSON.parse(k.json()), desks, images: { "2d": img2, "3d": img3 } }),
+        body: JSON.stringify({ layout: layout.key, plan: JSON.parse(k.json()), desks, summary: draft?.summary ?? null, images: { "2d": img2, "3d": img3 } }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || `Saving failed (${r.status}).`);
       base.current = { rev: k.rev(), desks: k.desks() };
       setDirty(false);
+      const wasDraft = !!draft;
+      clearDraft();
       await loadSaved();
+      if (wasDraft) setFrameKey((x) => x + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Saving failed.");
     } finally {
@@ -135,7 +187,8 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
   };
 
   const discard = () => {
-    if (!window.confirm("Discard your changes to this layout?")) return;
+    if (!window.confirm(draft ? "Discard the new layout?" : "Discard your changes to this layout?")) return;
+    clearDraft();
     setFrameKey((n) => n + 1);
   };
 
@@ -217,7 +270,17 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
               </div>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {canEdit && dirty && (
+              {canEdit && !dirty && !draft && !genOpen && (
+                <button type="button" className="btn sm" onClick={() => { setPeople(String(layout.desks)); setGenOpen(true); setError(null); }} disabled={!!busy}>
+                  <LayoutGrid {...ICON} /> New Layout
+                </button>
+              )}
+              {canEdit && draft && (
+                <button type="button" className="btn sm" onClick={() => generate(draft.variant + 1, draft.people, draft.ask)} disabled={!!busy || draft.options < 2}>
+                  <Shuffle {...ICON} /> Try Another
+                </button>
+              )}
+              {canEdit && (dirty || draft) && (
                 <>
                   <button type="button" className="btn sm" onClick={discard} disabled={!!busy}><X {...ICON} /> Discard</button>
                   <button type="button" className="btn sm primary" onClick={save} disabled={!!busy}>
@@ -225,7 +288,7 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
                   </button>
                 </>
               )}
-              {canEdit && !dirty && meta?.savedAt && (
+              {canEdit && !dirty && !draft && meta?.savedAt && (
                 <button type="button" className="btn sm" onClick={reset} disabled={!!busy}>
                   <RotateCcw {...ICON} /> {busy === "reset" ? "Resetting…" : "Reset to Original"}
                 </button>
@@ -236,10 +299,37 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
             </div>
           </div>
 
+          {genOpen && (
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid var(--hairline)", marginBottom: 10 }}>
+              <label style={{ display: "grid", gap: 4, fontSize: "var(--fs-13)", color: "var(--muted)", fontWeight: 600 }}>
+                People
+                <input type="number" min={1} max={codeMaxPeople(fit)} value={people} onChange={(e) => setPeople(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") create(); }} style={{ width: 110 }} autoFocus />
+              </label>
+              <label style={{ display: "grid", gap: 4, fontSize: "var(--fs-13)", color: "var(--muted)", fontWeight: 600 }}>
+                Workstations
+                <select value={style} onChange={(e) => setStyle(e.target.value as LayoutStyle)}>
+                  {(Object.keys(STYLE_LABEL) as LayoutStyle[]).map((s) => <option key={s} value={s}>{STYLE_LABEL[s]}</option>)}
+                </select>
+              </label>
+              <button type="button" className="btn primary" onClick={create}><LayoutGrid {...ICON} /> Create Layout</button>
+              <button type="button" className="btn" onClick={() => setGenOpen(false)}>Cancel</button>
+              <div style={{ flexBasis: "100%", fontSize: "var(--fs-13)", color: "var(--muted)" }}>
+                Keeps the walls, rooms and lounge; refills the open floor. Best fit uses the roomiest workstation that seats them · up to {codeMaxPeople(fit)} by code.
+              </div>
+            </div>
+          )}
+          {draft && (
+            <StatusBanner compact tone={draft.short ? "warning" : "info"} style={{ margin: "0 0 10px" }}
+              title={draft.short ? `Only ${draft.short} fit with ${STYLE_LABEL[draft.style].toLowerCase()}` : `New layout for ${draft.desks} people`}
+            >
+              {`${draft.summary} · not saved — Save Changes to keep it${draft.options > 1 ? `, or Try Another (${(draft.variant % draft.options) + 1} of ${draft.options})` : ""}`}
+            </StatusBanner>
+          )}
           <iframe
             key={`${layout.key}-${frameKey}`}
             ref={frame}
-            src={viewerUrl(fit.unit, layout.key, { view: !canEdit })}
+            src={viewerUrl(fit.unit, layout.key, { view: !canEdit }) + (draft ? "&draft=1" : "")}
             title={`${fit.label}, ${layout.name} layout`}
             style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 10, display: "block", background: "var(--canvas)" }}
           />

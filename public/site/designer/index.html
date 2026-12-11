@@ -248,17 +248,26 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
   if (window.__KCP_VIEW) document.documentElement.classList.add("kcp-view");
   var p = q.get("plan") || "";
   var msg = function (t) { var s = document.querySelector(".boot span"); if (s) s.textContent = t; };
+  var start = function (plan) {
+    window.__KCP_PLAN = plan;
+    document.title = (plan.name || "Office Test-Fit") + " · Korman Commercial Properties";
+    var s = document.createElement("script"); s.src = "/site/designer/app.js"; document.body.appendChild(s);
+  };
+  // &draft=1: a NEW LAYOUT the unit page just generated (lib/testfits/generate.ts),
+  // handed over in this tab's sessionStorage — same origin, never a URL.
+  if (q.get("draft") === "1") {
+    try {
+      var d = JSON.parse(sessionStorage.getItem("kcp-testfit-draft") || "null");
+      if (d && Array.isArray(d.floors)) { start(d); return; }
+    } catch (e) { /* fall through to the saved layout */ }
+  }
   // ?unit=&layout= reads the layout as last SAVED on the unit page (else the
   // original), through /api/website/testfit.
   var u = q.get("unit") || "", k = q.get("layout") || "";
   if (/^[a-z0-9]+-[a-z0-9]+$/i.test(u) && /^[a-z0-9-]+$/.test(k)) p = "/api/website/testfit?unit=" + encodeURIComponent(u) + "&layout=" + encodeURIComponent(k);
   else if (!/^\/site\/testfits\/[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(p)) { msg("No layout chosen."); return; }
   fetch(p, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
-    .then(function (j) {
-      window.__KCP_PLAN = j.plan || j;
-      document.title = (window.__KCP_PLAN.name || "Office Test-Fit") + " · Korman Commercial Properties";
-      var s = document.createElement("script"); s.src = "/site/designer/app.js"; document.body.appendChild(s);
-    })
+    .then(function (j) { start(j.plan || j); })
     .catch(function () { msg("This layout could not be loaded."); });
 })();
 </script>

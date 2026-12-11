@@ -73,14 +73,15 @@ export function testFitFor(unit: string | null | undefined): TestFit | null {
 
 /** A layout as last SAVED on the unit page (lib/testfits/store.ts): its
  *  people count moves with the furniture. */
-export type SavedLayoutMeta = { savedAt?: string; savedBy?: string; desks?: number };
+export type SavedLayoutMeta = { savedAt?: string; savedBy?: string; desks?: number; summary?: string };
 
 /** The test-fit with each saved layout's people count laid over the original. */
 export function withSaved(tf: TestFit, saved: Record<string, SavedLayoutMeta | undefined> | null | undefined): TestFit {
   if (!saved) return tf;
   return { ...tf, layouts: tf.layouts.map((l) => {
-    const d = saved[l.key]?.desks;
-    return d != null && d > 0 ? { ...l, desks: d } : l;
+    const s = saved[l.key];
+    const d = s?.desks;
+    return { ...l, ...(d != null && d > 0 ? { desks: d } : {}), ...(s?.summary ? { summary: s.summary } : {}) };
   }) };
 }
 

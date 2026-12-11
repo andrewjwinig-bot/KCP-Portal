@@ -46,13 +46,13 @@ export async function savedLayoutsFor(unit: string): Promise<Record<string, Save
   const out: Record<string, SavedLayoutMeta> = {};
   for (const s of all) {
     if (s?.unit?.toUpperCase() !== unit.toUpperCase()) continue;
-    out[s.layout] = { savedAt: s.savedAt, savedBy: s.savedBy, desks: s.desks };
+    out[s.layout] = { savedAt: s.savedAt, savedBy: s.savedBy, desks: s.desks, ...(s.summary ? { summary: s.summary } : {}) };
   }
   return out;
 }
 
 export async function saveLayout(unit: string, layout: string, data: {
-  plan: Record<string, unknown>; desks: number | null; savedBy: string; images: { "2d"?: string; "3d"?: string };
+  plan: Record<string, unknown>; desks: number | null; savedBy: string; summary?: string | null; images: { "2d"?: string; "3d"?: string };
 }): Promise<SavedLayoutMeta> {
   const savedAt = new Date().toISOString();
   // Pictures first: a plan saved without its pictures would show the old ones.
@@ -63,10 +63,11 @@ export async function saveLayout(unit: string, layout: string, data: {
   const doc: SavedLayout = {
     unit: unit.toUpperCase(), layout, plan: cleanPlan(data.plan),
     ...(data.desks != null && data.desks > 0 ? { desks: data.desks } : {}),
+    ...(data.summary ? { summary: data.summary } : {}),
     savedAt, savedBy: data.savedBy,
   };
   await storeJSON(PLANS, id(unit, layout), doc);
-  return { savedAt, savedBy: data.savedBy, desks: doc.desks };
+  return { savedAt, savedBy: data.savedBy, desks: doc.desks, ...(doc.summary ? { summary: doc.summary } : {}) };
 }
 
 export async function getSavedImage(unit: string, layout: string, view: "2d" | "3d"): Promise<Buffer | null> {

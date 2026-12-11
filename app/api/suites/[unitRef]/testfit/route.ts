@@ -42,7 +42,7 @@ export async function POST(req: Request, { params }: Ctx) {
   if (!me) return NextResponse.json({ error: "Only the Unit Info page can change a layout." }, { status: 403 });
   const unit = decodeURIComponent(params.unitRef).toUpperCase();
   const b = (await req.json().catch(() => null)) as {
-    layout?: string; plan?: Record<string, unknown>; desks?: number; images?: { "2d"?: string; "3d"?: string };
+    layout?: string; plan?: Record<string, unknown>; desks?: number; summary?: string; images?: { "2d"?: string; "3d"?: string };
   } | null;
   const layout = String(b?.layout ?? "");
   if (!isLayoutOf(unit, layout)) return NextResponse.json({ error: "No such layout." }, { status: 404 });
@@ -62,7 +62,8 @@ export async function POST(req: Request, { params }: Ctx) {
   try {
     const who = (await actingAsUser()) ?? me;
     const name = USERS[who]?.label ?? who;
-    const meta = await saveLayout(unit, layout, { plan, desks, savedBy: name, images });
+    const summary = typeof b?.summary === "string" ? b.summary.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 140) : null;
+    const meta = await saveLayout(unit, layout, { plan, desks, savedBy: name, images, summary });
     await logAudit({ event: "testfit.save", user: me, ip: null, detail: `${unit} · ${layout} · ${desks ?? "?"} people` }).catch(() => undefined);
     return NextResponse.json({ ok: true, saved: meta });
   } catch (e) {
