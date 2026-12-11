@@ -58,7 +58,7 @@ function when(iso?: string) {
 }
 
 export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; tf: TestFit | null; canEdit: boolean }) {
-  const [tab, setTab] = useState<string>(tf ? tf.layouts[0].key : "plan");
+  const [tab, setTab] = useState<string>("plan");
   const [saved, setSaved] = useState<Record<string, SavedLayoutMeta>>({});
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -194,12 +194,12 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
       </div>
 
       {fit && <div style={{ display: "flex", gap: 2, borderBottom: "1px solid var(--border)", margin: "4px 0 12px", overflowX: "auto" }}>
+        <TabButton active={tab === "plan"} onClick={() => pick("plan")}>Architect&apos;s Plan</TabButton>
         {fit.layouts.map((l) => (
           <TabButton key={l.key} active={tab === l.key} onClick={() => pick(l.key)}>
             {l.name} · {l.desks}
           </TabButton>
         ))}
-        <TabButton active={tab === "plan"} onClick={() => pick("plan")}>Architect&apos;s Plan</TabButton>
       </div>}
 
       {error && <StatusBanner compact tone="danger" style={{ margin: "0 0 10px" }} title={error} />}
@@ -241,7 +241,7 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
             ref={frame}
             src={viewerUrl(fit.unit, layout.key, { view: !canEdit })}
             title={`${fit.label}, ${layout.name} layout`}
-            style={{ width: "100%", height: "min(72vh, 680px)", minHeight: 420, border: "1px solid var(--border)", borderRadius: 10, display: "block", background: "var(--canvas)" }}
+            style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 10, display: "block", background: "var(--canvas)" }}
           />
           <div style={{ fontSize: "var(--fs-13)", color: "var(--muted)", marginTop: 8 }}>
             {canEdit ? "Drag furniture to move it; add pieces from the catalog on the left. " : ""}
