@@ -250,7 +250,9 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
   window.__KCP_BRAND = {
     mat: "#c9d2de", bg: "#b4c0cf", grid: "vec3(0.094, 0.275, 0.545)",
     logo: /(^|[\/ ])(36[124]0|40[5-8]0|40[abc]0)-/i.test(where) || q.get("draft") === "1" ? "/site/interplex/assets/logo-ip.png" : "",
-    logoAspect: 329 / 1200, logoW: 11, logoOpacity: 1
+    logoAspect: 329 / 1200, logoW: 11, logoOpacity: 1,
+    // every monitor, laptop and display shows our own sites (app.js "webk" / "webi")
+    screens: ["/site/designer/screens/korman.jpg", "/site/designer/screens/interplex.jpg"]
   };
   window.__KCP_VIEW = q.get("view") === "1";
   window.__KCP_2D = q.get("v") === "2d";

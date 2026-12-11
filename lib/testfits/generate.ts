@@ -34,13 +34,14 @@ type Plan = {
   [k: string]: unknown;
 };
 
-export type LayoutStyle = "auto" | "cube8" | "cube6" | "desks" | "pods";
+export type LayoutStyle = "auto" | "cube8" | "cube6" | "desks" | "pods" | "mix";
 export const STYLE_LABEL: Record<LayoutStyle, string> = {
   auto: "Best fit",
   cube8: "8×8 cubicles",
   cube6: "6×6 cubicles",
   desks: "Open desks",
   pods: "4-desk pods",
+  mix: "Mixed (cubicles + desks)",
 };
 
 /** One kind of workstation and how its rows are laid. Footprints include the
@@ -48,7 +49,7 @@ export const STYLE_LABEL: Record<LayoutStyle, string> = {
  *  of desks and pods (the chair rolls back into it — 95" desk edge to desk
  *  edge across it), 42" in front of a cubicle (the chair stays inside it). */
 type Kit = {
-  style: Exclude<LayoutStyle, "auto">;
+  style: Exclude<LayoutStyle, "auto" | "mix">;
   main: string;
   /** The one-person piece a pair is made of (8×8: two singles = one pair). */
   filler?: string;
@@ -64,7 +65,7 @@ type Kit = {
 // Roomiest first — "Best fit" takes the first that reaches the count.
 const KITS: Kit[] = [
   { style: "cube8", main: "cube-8x8-pair", filler: "cube-8x8", gap: 0, aisle: 1.07, maxRun: 6, minRun: 2, noun: ["8×8 cubicle", "8×8 cubicles"] },
-  { style: "cube6", main: "cube-single", gap: 0, aisle: 1.07, maxRun: 8, minRun: 3, noun: ["6×6 cubicle", "6×6 cubicles"] },
+  { style: "cube6", main: "cube-6x6-pair", filler: "cube-6x6", gap: 0, aisle: 1.07, maxRun: 8, minRun: 3, noun: ["6×6 cubicle", "6×6 cubicles"] },
   { style: "desks", main: "ws-sitstand-140-dual", gap: 0, aisle: 1.22, maxRun: 8, minRun: 3, noun: ["desk", "desks"] },
   { style: "pods", main: "pod-4", gap: 1.07, aisle: 1.22, maxRun: 3, minRun: 2, noun: ["pod desk", "pod desks"] },
 ];
@@ -340,6 +341,7 @@ function rowCentres(lay: Lay, aisle: number, d: number, vStart: number): { vc: n
 }
 
 type Block = {
+  kit: Kit;
   /** cols[k] = the k-th column of the block, one unit per row. */
   cols: Placement[][];
   /** A run held to a wall end loses columns from its open end. */
@@ -422,7 +424,7 @@ function blockIn(g: Grid, b: Box, kit: Kit, defOf: DefOf, turn: 0 | 90, singles:
     j0: Math.max(b.j0, Math.floor((vStart - g.v0) / CELL)),
     j1: Math.min(b.j1, Math.ceil((vStart + lay.span - g.v0) / CELL)),
   };
-  return { cols, anchor, turn, perCol: rows.length * perUnit, used };
+  return { kit, cols, anchor, turn, perCol: rows.length * perUnit, used };
 }
 
 function markUsed(g: Grid, b: Box) {
@@ -431,15 +433,14 @@ function markUsed(g: Grid, b: Box) {
 
 /** Fill the floor block by block — each time the block, in any clear
  *  rectangle, that seats the most. */
-function pack(f: Floor, kit: Kit, defOf: DefOf, turn: 0 | 90, singles: boolean): Block[] {
-  const g = gridFor(f, turn);
+function pack(f: Floor, kit: Kit, defOf: DefOf, turn: 0 | 90, singles: boolean, g: Grid = gridFor(f, turn), limit = 24): Block[] {
   const main = defOf(kit.main);
   if (!main) return [];
   const unit = (kit.filler && defOf(kit.filler)) || main;
   const minU = Math.ceil((2 * unit.w + kit.gap) / CELL);
   const minV = Math.ceil((main.d + kit.aisle) / CELL);
   const out: Block[] = [];
-  for (let guard = 0; guard < 24; guard++) {
+  for (let guard = 0; guard < limit; guard++) {
     let best: { blk: Block; seats: number; area: number } | null = null;
     const rects = freeRects(g, minU, minV)
       .map((b) => ({ b, bound: Math.min(kit.maxRun, Math.floor(((b.i1 - b.i0) * CELL + kit.gap) / (unit.w + kit.gap))) * Math.floor(((b.j1 - b.j0) * CELL) / main.d) * unit.work }))
@@ -501,27 +502,46 @@ function mergePairs(units: Placement[], kit: Kit, pair: PieceDef, turn: 0 | 90):
   return out;
 }
 
-/** The placements of the blocks, 8×8 neighbours merged into pairs. */
-function placementsOf(blocks: Block[], kit: Kit, defOf: DefOf): Placement[] {
-  const main = defOf(kit.main);
+/** The placements of the blocks, cubicle neighbours merged into pairs. */
+function placementsOf(blocks: Block[], defOf: DefOf): Placement[] {
   const out: Placement[] = [];
   for (const bl of blocks) {
+    const main = defOf(bl.kit.main);
     const units = bl.cols.flat();
-    out.push(...(kit.filler && main ? mergePairs(units, kit, main, bl.turn) : units));
+    out.push(...(bl.kit.filler && main ? mergePairs(units, bl.kit, main, bl.turn) : units));
   }
   return out;
 }
 
-export type Candidate = { kit: Kit; turn: 0 | 90; singles: boolean; blocks: Block[]; placements: Placement[]; capacity: number };
+/** Mixes: a few blocks of the first (roomier) kit, the rest of the floor in
+ *  the second — every block on the same turn, so the rows still line up. */
+const MIXES: [Kit["style"], Kit["style"]][] = [["cube8", "desks"], ["cube8", "cube6"], ["cube6", "desks"]];
+const MIX_FIRST = [1, 2, 3];
 
-/** Every arrangement of every kit the style allows, filled as far as the floor goes. */
+export type Candidate = { kit: Kit; mix?: Kit; rank: number; turn: 0 | 90; singles: boolean; blocks: Block[]; placements: Placement[]; capacity: number };
+
+/** Every arrangement of every kit the style allows, filled as far as the
+ *  floor goes. `rank` orders them roomiest first: 8×8, 8×8 mixes, 6×6,
+ *  6×6 + desks, desks, pods. */
 export function candidates(f: Floor, defOf: DefOf, style: LayoutStyle): Candidate[] {
-  const kits = style === "auto" ? KITS : KITS.filter((k) => k.style === style);
+  const kit = (st: Kit["style"]) => KITS.find((k) => k.style === st)!;
+  const RANK: Record<string, number> = { cube8: 0, "cube8+desks": 1, "cube8+cube6": 2, cube6: 3, "cube6+desks": 4, desks: 5, pods: 6 };
   const out: Candidate[] = [];
-  for (const kit of kits) for (const turn of [0, 90] as const) for (const singles of [true, false]) {
-    const blocks = pack(f, kit, defOf, turn, singles);
-    const placements = placementsOf(blocks, kit, defOf);
-    out.push({ kit, turn, singles, blocks, placements, capacity: placements.reduce((s, p) => s + p.seats, 0) });
+  const add = (k: Kit, mix: Kit | undefined, turn: 0 | 90, singles: boolean, blocks: Block[]) => {
+    const placements = placementsOf(blocks, defOf);
+    out.push({ kit: k, mix, rank: RANK[mix ? `${k.style}+${mix.style}` : k.style], turn, singles, blocks, placements, capacity: placements.reduce((s, p) => s + p.seats, 0) });
+  };
+  const pure = style === "auto" ? KITS : style === "mix" ? [] : KITS.filter((k) => k.style === style);
+  for (const k of pure) for (const turn of [0, 90] as const) for (const singles of [true, false]) add(k, undefined, turn, singles, pack(f, k, defOf, turn, singles));
+  if (style === "auto" || style === "mix") {
+    for (const [a, b] of MIXES) for (const turn of [0, 90] as const) for (const singles of [true, false]) for (const n of MIX_FIRST) {
+      const g = gridFor(f, turn);
+      const first = pack(f, kit(a), defOf, turn, singles, g, n);
+      if (!first.length) continue;
+      const rest = pack(f, kit(b), defOf, turn, singles, g);
+      if (!rest.length) continue;
+      add(kit(a), kit(b), turn, singles, [...first, ...rest]);
+    }
   }
   return out;
 }
@@ -550,16 +570,25 @@ export function generateLayout(planIn: Plan, defOf: DefOf, people: number, style
   const need = Math.max(1, people - keptSeats);
   const full = candidates(f, defOf, style).filter((c) => c.capacity > 0);
   if (!full.length) throw new Error("No workstations fit on this floor.");
-  const kitRank = (c: Candidate) => KITS.findIndex((k) => k.style === c.kit.style);
   // The arrangements that reach the count, trimmed to it by whole columns,
   // roomiest workstation first.
   const reach = full
     .filter((c) => c.capacity >= need)
     .map((c) => {
-      const placements = placementsOf(trimBlocks(c.blocks, need), c.kit, defOf);
-      return { ...c, placements, capacity: placements.reduce((s, p) => s + p.seats, 0) };
+      // A mix keeps its first kit whole and takes the trim off the second.
+      let blocks: Block[];
+      if (c.mix) {
+        const first = c.blocks.filter((bl) => bl.kit === c.kit);
+        const firstSeats = first.reduce((t, bl) => t + bl.cols.length * bl.perCol, 0);
+        const rest = firstSeats < need ? trimBlocks(c.blocks.filter((bl) => bl.kit !== c.kit), need - firstSeats) : [];
+        if (!rest.length) return null;
+        blocks = [...first, ...rest];
+      } else blocks = trimBlocks(c.blocks, need);
+      const placements = placementsOf(blocks, defOf);
+      return { ...c, blocks, placements, capacity: placements.reduce((s, p) => s + p.seats, 0) };
     })
-    .sort((a, b) => kitRank(a) - kitRank(b) || a.capacity - b.capacity);
+    .filter((c): c is Candidate => !!c && c.capacity >= need)
+    .sort((a, b) => a.rank - b.rank || a.capacity - b.capacity);
   const seen = new Set<string>();
   const options = reach.filter((c) => {
     const k = c.placements.map((p) => `${p.type}${p.x}${p.z}${p.r}`).sort().join(",");
@@ -582,8 +611,13 @@ export function generateLayout(planIn: Plan, defOf: DefOf, people: number, style
     ...take.map((p) => ({ id: newId(), type: p.type, x: p.x, z: p.z, r: p.r })),
   ];
   const units = take.reduce((s, p) => s + p.seats, 0);
+  // Count by kit, from the blocks that were placed (a trimmed mix can end up one kind).
+  const byKit = new Map<Kit, number>();
+  for (const bl of chosen.blocks) byKit.set(bl.kit, (byKit.get(bl.kit) ?? 0) + bl.cols.length * bl.perCol);
+  const kitsUsed = [...byKit].filter(([, n]) => n > 0);
   const has = (t: string) => f.rooms.some((r) => r.type === t);
   const extras = [has("office") && "private office", has("meeting") && "conference room", has("kitchen") && "lunch room"].filter(Boolean);
-  const summary = [`${units} ${units === 1 ? chosen.kit.noun[0] : chosen.kit.noun[1]}`, ...extras].join(", ");
-  return { plan, desks: units + keptSeats, summary, style: chosen.kit.style, options: Math.max(1, options.length), ...(short != null ? { short } : {}) };
+  const summary = [...kitsUsed.map(([k, n]) => `${n} ${n === 1 ? k.noun[0] : k.noun[1]}`), ...extras].join(", ");
+  const placedStyle: Generated["style"] = kitsUsed.length > 1 ? "mix" : (kitsUsed[0]?.[0] ?? chosen.kit).style;
+  return { plan, desks: units + keptSeats, summary, style: placedStyle, options: Math.max(1, options.length), ...(short != null ? { short } : {}) };
 }

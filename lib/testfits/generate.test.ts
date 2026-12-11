@@ -9,6 +9,8 @@ import { ribbonWindows, hasRibbonWindows } from "./windows";
 const DEFS: Record<string, PieceDef> = {"cube-8x8":{"w":2.44,"d":2.44,"cat":"desks","mount":"floor","work":1},
   "cube-8x8-pair":{"w":4.88,"d":2.44,"cat":"desks","mount":"floor","work":2},
   "cube-single":{"w":1.85,"d":1.85,"cat":"desks","mount":"floor","work":1},
+  "cube-6x6":{"w":1.83,"d":1.83,"cat":"desks","mount":"floor","work":1},
+  "cube-6x6-pair":{"w":3.66,"d":1.83,"cat":"desks","mount":"floor","work":2},
   "ws-sitstand-140-dual":{"w":1.4,"d":1.3,"cat":"desks","mount":"floor","work":1},
   "pod-4":{"w":2.8,"d":2.64,"cat":"desks","mount":"floor","work":4},
   "meet-table-8":{"w":3.8,"d":2.5,"cat":"meeting","mount":"floor","work":0},
@@ -56,7 +58,7 @@ const rectOf = (it: Item): R => {
 const overlap = (a: R, b: R) => a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6 && a.z0 < b.z1 - 1e-6 && b.z0 < a.z1 - 1e-6;
 
 describe("New Layout", () => {
-  for (const [people, style] of [[10, "auto"], [10, "cube8"], [20, "auto"], [26, "auto"], [20, "desks"], [14, "pods"]] as const) {
+  for (const [people, style] of [[10, "auto"], [10, "cube8"], [20, "auto"], [26, "auto"], [20, "desks"], [14, "pods"], [12, "cube6"], [18, "mix"]] as const) {
     it(`seats ${people} (${style}) inside the suite, clear of the rooms and of each other`, () => {
       const src = plan("roomy");
       const g = generateLayout(src, defOf, people, style);
@@ -87,7 +89,7 @@ describe("New Layout", () => {
   // Owner, 12/2026: "you know that would never work at all ever" — the old
   // packer turned paired rows to face each other with no aisle, backs on the
   // walkway. Every workstation's open side must face 36"+ of clear floor.
-  for (const [people, style] of [[20, "desks"], [12, "cube6"], [10, "cube8"], [26, "auto"]] as const) {
+  for (const [people, style] of [[20, "desks"], [12, "cube6"], [10, "cube8"], [26, "auto"], [18, "mix"]] as const) {
     it(`every ${style} workstation for ${people} opens onto a clear aisle`, () => {
       const src = plan("roomy");
       const g = generateLayout(src, defOf, people, style);
@@ -112,6 +114,16 @@ describe("New Layout", () => {
   it("Best fit takes the roomiest workstation that reaches the count", () => {
     expect(generateLayout(plan("roomy"), defOf, 10).style).toBe("cube8");
     expect(generateLayout(plan("roomy"), defOf, 26).style).not.toBe("cube8");
+  });
+
+  // Owner, 12/2026: "you can also do a mix of like cubicles and desks".
+  it("Mixed puts two kinds of workstation on the floor", () => {
+    const src = plan("roomy");
+    const g = generateLayout(src, defOf, 18, "mix");
+    expect(g.short).toBeUndefined();
+    expect(g.style).toBe("mix");
+    const fresh = (g.plan.scenarios[0].items[g.plan.floors[0].id] as Item[]).slice(readFloor(src, defOf).kept.length);
+    expect(new Set(fresh.map((it) => it.type.replace(/-pair$/, ""))).size).toBeGreaterThan(1);
   });
 
   it("Try Another gives a different arrangement", () => {
