@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { capacity, capacityText, imagePath, planPath, staticImagePath, rsfPerDesk, TEST_FITS, testFitFor, testFitForListing, viewerUrl, withSaved, isLayoutOf } from "./index";
+import { capacity, capacityText, codeMaxPeople, imagePath, planPath, staticImagePath, rsfPerDesk, TEST_FITS, testFitFor, testFitForListing, viewerUrl, withSaved, isLayoutOf } from "./index";
 import { buildTestFitPdf } from "./pdf";
 import { PDFDocument } from "pdf-lib";
 
@@ -36,6 +36,19 @@ describe("test-fits", () => {
         }
       });
 
+      it("every layout keeps the same walls — no new offices", () => {
+        const walls = (k: string) => {
+          const plan = JSON.parse(readFileSync(pub(planPath(tf.unit, k)), "utf8"));
+          return JSON.stringify(plan.floors[0].rooms.map((r: { name: string; pts: number[][] }) => [r.name, r.pts]));
+        };
+        const first = walls(tf.layouts[0].key);
+        for (const l of tf.layouts) expect(walls(l.key)).toBe(first);
+      });
+
+      it("the densest layout is to code (RSF ÷ 150 or fewer)", () => {
+        expect(capacity(tf).max).toBeLessThanOrEqual(codeMaxPeople(tf));
+      });
+
       it("desk counts are distinct and ordered most to fewest", () => {
         const d = tf.layouts.map((l) => l.desks);
         expect(new Set(d).size).toBe(d.length);
@@ -44,11 +57,12 @@ describe("test-fits", () => {
     });
   }
 
-  it("4080-208: fits 18–30, 145 / 174 / 241 RSF per person", () => {
+  it("4080-208: fits 18–29, 150 / 181 / 241 RSF per person", () => {
     const tf = testFitFor("4080-208")!;
-    expect(capacity(tf)).toEqual({ min: 18, max: 30 });
-    expect(capacityText(tf)).toBe("Fits 18–30 people");
-    expect(tf.layouts.map((l) => rsfPerDesk(tf, l))).toEqual([145, 174, 241]);
+    expect(capacity(tf)).toEqual({ min: 18, max: 29 });
+    expect(capacityText(tf)).toBe("Fits 18–29 people");
+    expect(codeMaxPeople(tf)).toBe(29);
+    expect(tf.layouts.map((l) => rsfPerDesk(tf, l))).toEqual([150, 181, 241]);
   });
 
   it("finds a suite by unit ref or by its website listing, and nothing else", () => {

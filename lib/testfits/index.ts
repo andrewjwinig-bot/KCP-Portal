@@ -11,8 +11,11 @@
 // the vacant suites, then a "how many people?" matcher on Available Space.
 //
 // Each LAYOUT is its OWN plan file (public/site/testfits/<unit>/<key>.json),
-// never a scenario of one plan: the planner keeps walls on the plan, so a
-// layout that adds private offices needs its own. The plan was built from the
+// never a scenario of one plan. EVERY LAYOUT KEEPS THE SUITE'S EXISTING WALLS
+// (owner: "dont build new offices or add walls … thats obviously a big
+// expense") — only furniture moves, so the rooms are the same in each file.
+// The densest layout is held TO CODE: no more people than the suite's RSF ÷
+// 150, the 2018 IBC business occupant load factor PA follows. The plan was built from the
 // suite's architect PDF (walls to scale, 1/16" = 1'-0"), the layouts placed and
 // checked in the planner (no overlaps, nothing through a wall or a door). Each
 // has a 2D and a 3D image rendered from the same file, for the card, the space
@@ -56,8 +59,8 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 4342,
     usableSf: 3443,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 30, summary: "28 bench desks, private office, conference for 8, lounge" },
-      { key: "balanced", name: "Balanced", desks: 25, summary: "20 desks, 4 private offices, conference for 8" },
+      { key: "open", name: "Open Plan", desks: 29, summary: "27 desks, private office, conference for 8, lounge" },
+      { key: "balanced", name: "Balanced", desks: 24, summary: "22 desks, private office, conference for 8, team table" },
       { key: "roomy", name: "Roomy", desks: 18, summary: "16 sit-stand desks, private office, team table, lounge" },
     ],
   },
@@ -81,7 +84,12 @@ export function withSaved(tf: TestFit, saved: Record<string, SavedLayoutMeta | u
   }) };
 }
 
-/** "Fits 18–30 people" — the fewest and most desks across the layouts. */
+/** The 2018 IBC business occupant load factor (gross SF per person), which
+ *  Pennsylvania's UCC adopts — the densest layout stays at or under it. */
+export const CODE_SF_PER_PERSON = 150;
+export const codeMaxPeople = (tf: TestFit) => Math.ceil(tf.rsf / CODE_SF_PER_PERSON);
+
+/** "Fits 18–29 people" — the fewest and most desks across the layouts. */
 export function capacity(tf: TestFit): { min: number; max: number } {
   const n = tf.layouts.map((l) => l.desks);
   return { min: Math.min(...n), max: Math.max(...n) };

@@ -1634,12 +1634,16 @@ to the other vacancies once it has been used on a real showing; a "how many
 people?" matcher on Available Space comes after several suites exist.
 - **`TEST_FITS`** (`lib/testfits/index.ts`, pure, pinned by `testfits.test.ts`):
   per unit the label, RSF, SF inside the walls and 2–3 LAYOUTS (key, name,
-  desks, one-line summary). "Fits 18–30 people" is the fewest–most desks;
+  desks, one-line summary). "Fits 18–29 people" is the fewest–most desks;
   RSF per person = RSF ÷ desks. `desks` is the PLANNER'S count (workstations,
   private-office chairs, reception).
 - **Each layout is its OWN plan file**, `public/site/testfits/<unit>/<key>.json`,
-  never a scenario of one plan — the planner keeps walls on the plan, so a
-  layout that adds offices needs its own. With it, `<key>-2d.jpg` (the plan)
+  never a scenario of one plan. **EVERY LAYOUT KEEPS THE SUITE'S EXISTING
+  WALLS** (owner, 12/11/26: "dont build new offices or add walls … thats
+  obviously a big expense") — only furniture moves; the test fails when a
+  layout's rooms differ. **The densest layout is TO CODE**: at most RSF ÷ 150
+  people (`codeMaxPeople`, the 2018 IBC business occupant load factor PA
+  adopts — 29 for 208's 4,342 RSF), never the old 100. With it, `<key>-2d.jpg` (the plan)
   and `<key>-3d.jpg`, rendered from the same file. NO seating data (people,
   teams, assignments, desk tags) — the test fails on any. Built from the
   suite's architect PDF (CAD vectors, 1/16" = 1'-0", 4.5 pt per foot, checked
