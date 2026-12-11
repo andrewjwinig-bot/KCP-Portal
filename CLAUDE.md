@@ -1666,10 +1666,12 @@ people?" matcher on Available Space comes after several suites exist.
   Expiry, Base Year, Lease Term, Last Increase or Future Escalations. Then:
   - **The Space** (`SpaceCard.tsx`, full width; owner: "combine the floorplan
     and test fit … one large interface … rearrange some of the furniture …
-    then save it"): a tab per test-fit layout ("Open Plan · 30") with the
-    PLANNER ITSELF embedded and editable (an iframe of `viewerUrl`), then
-    "Architect's Plan" (the unit's uploaded floor plan — `FloorplanCard bare`;
-    a suite with no test-fits shows only this). Moving furniture lights
+    then save it"): "Architect's Plan" FIRST and open by default (the unit's
+    uploaded floor plan — `FloorplanCard bare`, drawn as large as the window
+    allows, ~80% of its height; owner: "make the plan as big as possible"; a
+    suite with no test-fits shows only this), then a tab per test-fit layout
+    ("Open Plan · 30") with the PLANNER ITSELF embedded and editable (an
+    iframe of `viewerUrl`, the same height). Moving furniture lights
     **Save Changes**: the planner's 2D and 3D pictures are taken
     (`window.__kcp.snap()`), its people count read (the layout's count moved
     by `__kcp.desks()` since load) and the layout saved

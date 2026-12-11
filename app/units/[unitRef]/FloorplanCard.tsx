@@ -17,6 +17,16 @@ import { chosenTurn, type PlanCrop, type Turn } from "@/lib/suites/floorplanTurn
 /** `bare` = no card or heading of its own — drawn inside the vacant suite's
  *  Space card (SpaceCard.tsx), which carries the title and the tabs. */
 export default function FloorplanCard({ unitRef, bare = false }: { unitRef: string; bare?: boolean }) {
+  // Inside the Space card the plan is drawn as large as the window allows
+  // (owner: "make the plan as big as possible in the space").
+  const [bigHeight, setBigHeight] = useState(820);
+  useEffect(() => {
+    if (!bare) return;
+    const fit = () => setBigHeight(Math.max(480, Math.min(1100, Math.round(window.innerHeight * 0.8))));
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [bare]);
   const [floorplan, setFloorplan] = useState<SuiteAttachment | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -132,7 +142,7 @@ export default function FloorplanCard({ unitRef, bare = false }: { unitRef: stri
                 src={blobSrc(floorplan.url)}
                 alt="Suite floorplan"
                 style={{
-                  width: "100%", maxHeight: bare ? 620 : 300, borderRadius: 10,
+                  width: "100%", maxHeight: bare ? "min(80vh, 920px)" : 300, borderRadius: 10,
                   border: "1px solid var(--border)", display: "block",
                   objectFit: "contain", background: "var(--tint-neutral-faint, rgba(15,23,42,0.02))",
                 }}
@@ -151,6 +161,7 @@ export default function FloorplanCard({ unitRef, bare = false }: { unitRef: stri
                 {floorplan.name} ↗
               </a>
               <FloorplanPdf src={blobSrc(floorplan.url)} turn={chosenTurn(unitRef, floorplan) ?? null}
+                maxHeight={bare ? bigHeight : undefined}
                 crop={floorplan.crop ?? null} editing={cropping}
                 onTurn={(t) => setShownAuto(t as Turn)} onCrop={(c) => void setCrop(c)} />
               <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: "var(--fs-12)", color: "var(--muted)" }}>
