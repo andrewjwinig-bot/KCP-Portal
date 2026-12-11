@@ -1634,7 +1634,7 @@ to the other vacancies once it has been used on a real showing; a "how many
 people?" matcher on Available Space comes after several suites exist.
 - **`TEST_FITS`** (`lib/testfits/index.ts`, pure, pinned by `testfits.test.ts`):
   per unit the label, RSF, SF inside the walls and 2–3 LAYOUTS (key, name,
-  desks, one-line summary). "Fits 18–29 people" is the fewest–most desks;
+  desks, one-line summary). "Fits 17–29 people" is the fewest–most desks;
   RSF per person = RSF ÷ desks. `desks` is the PLANNER'S count (workstations,
   private-office chairs, reception).
 - **Each layout is its OWN plan file**, `public/site/testfits/<unit>/<key>.json`,
@@ -1650,7 +1650,7 @@ people?" matcher on Available Space comes after several suites exist.
   against the labelled rooms; 208 is drawn turned 45° so the wings sit square),
   each layout checked in the planner: no overlaps, nothing through a wall or a
   doorway.
-- **CUBICLES** (owner, 12/2026, modelled on Uline's Downtown Privacy Workstations, 62" panels): "Cubicle, 1 person" (`cube-single`, 6'1" square, L-desk + pedestal, panels behind and on the return side) and "Cubicle cluster, 4 people" (`cube-quad`, 12' square, four L-desks around a plus of panels) in the Desks catalog under Cubicles — builders `KQ1` / `KQ4` added to `app.js` beside `yc`. For the roomier layouts.
+- **CUBICLES** (owner, 12/2026, modelled on Uline's Downtown Privacy Workstations, 62" panels): "Cubicle, 1 person" (`cube-single`, 6'1" square, L-desk + pedestal, panels behind and on the return side) and "Cubicle cluster, 4 people" (`cube-quad`, 12' square, four L-desks around a plus of panels) in the Desks catalog under Cubicles — builders `KQ1` / `KQ4` added to `app.js` beside `yc`. **The 8×8 (owner: "for roomy layouts use the bigger cubicles to give each employee more space"; modelled on Arnold's Sunline Select 8'x8', 65" high)**: "Cubicle 8x8, 1 person" (`cube-8x8`) and "Cubicles 8x8, pair" (`cube-8x8-pair`, sharing a panel) — 65" panels with a frosted-glass top band, walnut L-desk, pedestal, lateral file under the return, dual monitors; builders `KQ81` / `KQ82` (`KQg` panel run, `KQ8u` unit). **Roomy uses the 8×8s, never rows of small desks**; Suite 208's Roomy is 15 of them (the building columns sit between cubes, never under one).
 - **CHAIRS ARE BLACK, AND THERE IS NO COLOUR OR DESK-NUMBER BOX** (owner, 12/2026: "we arent designers just space planners"): every desk, seating, meeting, reception piece and the café table takes the `black` accent (one line before `var KQA` in `app.js`), and the selection panel no longer offers "Colour" or "Desk number". The shipped renders in `public/site/testfits/4080-208/` were redrawn with them.
 - **THE CATALOG IS 59 APPROVED PIECES, NOT 990** (owner, 12/2026: "we can tighten it especially since its just for display purposes"). `KQA` in `app.js` (beside `var Ym`) is the list: the catalog shows only those, and the room's **Furnish** button draws only from them (`p3(t,KQR)` — a registry that answers only for approved ids). For the big suites it carries the face-to-face benches of 6 and 8 and two added beside them, `desk-bench-10` / `desk-bench-12` (same `g5` builder with the cable spine). A piece NOT on it still renders in a saved plan (`I0.get` is untouched). Add a piece = one id in `KQA`; a missing id warns in the console.
 - **The viewer is the Office Designer artifact** at
