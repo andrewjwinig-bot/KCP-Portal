@@ -347,7 +347,7 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
             ref={frame}
             src={viewerUrl(fit.unit, layout.key, { view: !canEdit }) + (draft ? "&draft=1" : "")}
             title={`${fit.label}, ${layout.name} layout`}
-            style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 10, display: "block", background: "var(--canvas)" }}
+            style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 12, display: "block", background: "var(--canvas)" }}
           />
           <div style={{ fontSize: "var(--fs-13)", color: "var(--muted)", marginTop: 8 }}>
             {canEdit ? "Drag furniture to move it; add pieces from the catalog on the left. " : ""}
