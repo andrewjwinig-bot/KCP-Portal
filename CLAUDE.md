@@ -1646,7 +1646,10 @@ two elevators, the restroom block) and the south rooms are read in the 45°
 frame; the north-west block is square to the page, so the layout maker is
 FENCED out of it while it runs (a temporary room, removed after) and that
 block is filled by hand with desk rows / 8×8 pairs square to its own windows,
-split at the column lines. Every layout here is checked by the shipped test's
+split at the column lines. **Building 7 next: 200** (5,816 RSF, 3.12 pt/ft off its labelled offices):
+thirteen private offices around a central open area, the stair core and the
+round atrium outside the suite, entry at Reception; 34 / 24 / 18. 303's only
+plan is an old scan labelled Suite 315 (9,877 RSF, no dimensions). Every layout here is checked by the shipped test's
 own rules (in a wall, in a door swing, overlapping) for ANY rotation. 103 and
 300 were brought up to those rules 12/11/26 (their offices laid out the one
 way — the 300 side-door desks had been drawn backwards), then given #2586's
