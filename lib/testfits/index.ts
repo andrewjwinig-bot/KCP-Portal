@@ -7,9 +7,9 @@
 // rooms and the furniture blocked out (owner: "more just blocking out the
 // seating and furniture").
 //
-// Building 8 first: 208 (the pilot), then 218, 301, 105 and 106 (12/2026);
-// 103 and 300 next, then 317, then the other buildings' vacancies and a "how
-// many people?" matcher on Available Space.
+// Building 8 first: 208 (the pilot), then 218, 301, 105, 106, 103 and 300
+// (12/2026); 317 next, then the other buildings' vacancies and a "how many
+// people?" matcher on Available Space.
 //
 // Each LAYOUT is its OWN plan file (public/site/testfits/<unit>/<key>.json),
 // never a scenario of one plan. EVERY LAYOUT KEEPS THE SUITE'S EXISTING WALLS
@@ -63,6 +63,28 @@ export const TEST_FITS: Record<string, TestFit> = {
       { key: "open", name: "Open Plan", desks: 29, summary: "27 desks, private office, conference for 6, lounge" },
       { key: "balanced", name: "Balanced", desks: 24, summary: "22 desks, private office, conference for 6, team table" },
       { key: "roomy", name: "Roomy", desks: 17, summary: "15 private 8×8 cubicles, private office, team table, lounge" },
+    ],
+  },
+  "4080-103": {
+    unit: "4080-103",
+    label: "Building 8 · Suite 103",
+    rsf: 6254,
+    usableSf: 5192,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 36, summary: "32 desks, 3 private offices, conference for 8, break room, reception" },
+      { key: "balanced", name: "Balanced", desks: 24, summary: "20 desks, 3 private offices, training room for 16, conference for 8, break room" },
+      { key: "roomy", name: "Roomy", desks: 18, summary: "14 private 8×8 cubicles, 3 private offices, conference for 8, break room" },
+    ],
+  },
+  "4080-300": {
+    unit: "4080-300",
+    label: "Building 8 · Suite 300",
+    rsf: 8569,
+    usableSf: 6487,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 56, summary: "45 desks, 10 private offices, multi-purpose room, reception" },
+      { key: "balanced", name: "Balanced", desks: 39, summary: "22 desks, 6 8×8 cubicles, 10 private offices, team room, multi-purpose room" },
+      { key: "roomy", name: "Roomy", desks: 23, summary: "12 private 8×8 cubicles, 10 private offices, team room, multi-purpose room" },
     ],
   },
   "4080-218": {
