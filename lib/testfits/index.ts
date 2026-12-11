@@ -10,7 +10,7 @@
 // Building 8 first: 208 (the pilot), then 218, 301, 105, 106, 103, 300 and
 // 317 — every Building 8 vacancy (12/2026); then Building 7 (200), Building 6
 // (110, 400, 101), Building 5 (215, 119, 303, 117, 305, 101), Building 1 (109, 201,
-// 203, 310), the other buildings' vacancies and a
+// 203, 310), Building 2 (203, 204, 307), the other buildings' vacancies and a
 // "how many people?" matcher on Available Space.
 //
 // Each LAYOUT is its OWN plan file (public/site/testfits/<unit>/<key>.json),
@@ -56,6 +56,39 @@ export type TestFit = {
 };
 
 export const TEST_FITS: Record<string, TestFit> = {
+  "3620-203": {
+    unit: "3620-203",
+    label: "Building 2 · Suite 203",
+    rsf: 2100,
+    usableSf: 1711,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 10, summary: "3 desks, 7 private offices, lunch room, tele/data" },
+      { key: "balanced", name: "Balanced", desks: 9, summary: "2 desks, 7 private offices, lounge, lunch room, tele/data" },
+      { key: "roomy", name: "Roomy", desks: 7, summary: "7 private offices, lounge, meeting table for 6, lunch room, tele/data" },
+    ],
+  },
+  "3620-204": {
+    unit: "3620-204",
+    label: "Building 2 · Suite 204",
+    rsf: 2761,
+    usableSf: 2336,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 16, summary: "10 desks, 5 private offices, conference for 8, file room, reception" },
+      { key: "balanced", name: "Balanced", desks: 12, summary: "6 desks, 5 private offices, conference for 8, file room, reception" },
+      { key: "roomy", name: "Roomy", desks: 8, summary: "2 private 8×8 cubicles, 5 private offices, lounge, conference for 8, file room, reception" },
+    ],
+  },
+  "3620-307": {
+    unit: "3620-307",
+    label: "Building 2 · Suite 307",
+    rsf: 2067,
+    usableSf: 1549,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 13, summary: "10 desks, 3 private offices, conference for 8" },
+      { key: "balanced", name: "Balanced", desks: 9, summary: "6 desks, 3 private offices, lounge, conference for 8" },
+      { key: "roomy", name: "Roomy", desks: 6, summary: "3 private 8×8 cubicles, 3 private offices, lounge, conference for 8" },
+    ],
+  },
   "3610-109": {
     unit: "3610-109",
     label: "Building 1 · Suite 109",
