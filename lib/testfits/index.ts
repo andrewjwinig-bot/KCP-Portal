@@ -8,8 +8,8 @@
 // seating and furniture").
 //
 // Building 8 first: 208 (the pilot), then 218, 301, 105, 106, 103, 300 and
-// 317 — every Building 8 vacancy (12/2026); then the other buildings'
-// vacancies and a "how many people?" matcher on Available Space.
+// 317 — every Building 8 vacancy (12/2026); then Building 7 (200), the other
+// buildings' vacancies and a "how many people?" matcher on Available Space.
 //
 // Each LAYOUT is its OWN plan file (public/site/testfits/<unit>/<key>.json),
 // never a scenario of one plan. EVERY LAYOUT KEEPS THE SUITE'S EXISTING WALLS
@@ -54,6 +54,17 @@ export type TestFit = {
 };
 
 export const TEST_FITS: Record<string, TestFit> = {
+  "4070-200": {
+    unit: "4070-200",
+    label: "Building 7 · Suite 200",
+    rsf: 5816,
+    usableSf: 4950,
+    layouts: [
+      { key: "open", name: "Open Plan", desks: 34, summary: "20 desks, 13 private offices, conference for 8, meeting room, break room, reception" },
+      { key: "balanced", name: "Balanced", desks: 24, summary: "6 desks, 4 8×8 cubicles, 13 private offices, conference for 8, meeting room, break room" },
+      { key: "roomy", name: "Roomy", desks: 18, summary: "4 private 8×8 cubicles, 13 private offices, lounge, conference for 8, meeting room, break room" },
+    ],
+  },
   "4080-208": {
     unit: "4080-208",
     label: "Building 8 · Suite 208",
