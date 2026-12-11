@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleCheck, Download, LayoutGrid, Link2, Maximize2, RotateCcw, Save, Shuffle, Users, X } from "lucide-react";
+import { CircleCheck, Download, LayoutGrid, Link2, Maximize2, Redo2, RotateCcw, Save, Undo2, Shuffle, Users, X } from "lucide-react";
 import { SectionLabel } from "@/app/properties/PropertyDetail";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { TabButton } from "@/app/components/TabButton";
@@ -42,6 +42,10 @@ type Kcp = {
   rev: () => number;
   json: () => string;
   snap: () => HTMLCanvasElement | null;
+  undo?: () => void;
+  redo?: () => void;
+  canUndo?: () => boolean;
+  canRedo?: () => boolean;
 };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -73,6 +77,7 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
   // (desks, cubicles, office and reception chairs — not meeting or kitchen
   // seats), read live so adding or deleting a desk moves the figure.
   const [live, setLive] = useState<number | null>(null);
+  const [history, setHistory] = useState({ undo: false, redo: false });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -107,11 +112,13 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
     base.current = null;
     setDirty(false);
     setLive(null);
+    setHistory({ undo: false, redo: false });
     if (!layout) return;
     const t = setInterval(() => {
       const k = kcp();
       if (!k || !k.rev()) return;
       setLive(k.desks());
+      setHistory({ undo: !!k.canUndo?.(), redo: !!k.canRedo?.() });
       if (!canEdit) return;
       if (!base.current) { base.current = { rev: k.rev(), desks: k.desks() }; return; }
       setDirty(k.rev() !== base.current.rev);
@@ -278,14 +285,26 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
       ) : (
         <>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
-            <div style={{ minWidth: 0 }}>
+            <div style={{ minWidth: 0, flex: "1 1 300px" }}>
               <div style={{ fontSize: "var(--fs-14)", fontWeight: 600, color: "var(--text)" }}>{layout.summary}</div>
               <div style={{ fontSize: "var(--fs-13)", color: "var(--muted)" }}>
                 {shown} {shown === 1 ? "person" : "people"} · {Math.round(fit.rsf / Math.max(1, shown))} RSF each · {fit.rsf.toLocaleString("en-US")} RSF
                 {meta?.savedAt ? ` · Edited ${when(meta.savedAt)}${meta.savedBy ? ` by ${meta.savedBy}` : ""}` : " · Original layout"}
               </div>
             </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              {canEdit && (
+                <>
+                  <button type="button" className="btn sm icon-tip" aria-label="Undo" data-tip="Undo"
+                    onClick={() => kcp()?.undo?.()} disabled={!history.undo || !!busy}>
+                    <Undo2 {...ICON} />
+                  </button>
+                  <button type="button" className="btn sm icon-tip" aria-label="Redo" data-tip="Redo"
+                    onClick={() => kcp()?.redo?.()} disabled={!history.redo || !!busy}>
+                    <Redo2 {...ICON} />
+                  </button>
+                </>
+              )}
               {canEdit && !dirty && !draft && !genOpen && (
                 <button type="button" className="btn sm" onClick={() => { setPeople(String(layout.desks)); setGenOpen(true); setError(null); }} disabled={!!busy}>
                   <LayoutGrid {...ICON} /> New Layout
@@ -345,7 +364,7 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
           <iframe
             key={`${layout.key}-${frameKey}`}
             ref={frame}
-            src={viewerUrl(fit.unit, layout.key, { view: !canEdit }) + (draft ? "&draft=1" : "")}
+            src={viewerUrl(fit.unit, layout.key, { view: !canEdit }) + "&embed=1" + (draft ? "&draft=1" : "")}
             title={`${fit.label}, ${layout.name} layout`}
             style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 12, display: "block", background: "var(--canvas)" }}
           />
