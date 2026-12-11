@@ -1647,6 +1647,7 @@ people?" matcher on Available Space comes after several suites exist.
   each layout checked in the planner: no overlaps, nothing through a wall or a
   doorway.
 - **CUBICLES** (owner, 12/2026, modelled on Uline's Downtown Privacy Workstations, 62" panels): "Cubicle, 1 person" (`cube-single`, 6'1" square, L-desk + pedestal, panels behind and on the return side) and "Cubicle cluster, 4 people" (`cube-quad`, 12' square, four L-desks around a plus of panels) in the Desks catalog under Cubicles — builders `KQ1` / `KQ4` added to `app.js` beside `yc`. For the roomier layouts.
+- **THE CATALOG IS 55 APPROVED PIECES, NOT 990** (owner, 12/2026: "we can tighten it especially since its just for display purposes"). `KQA` in `app.js` (beside `var Ym`) is the list: the catalog shows only those, and the room's **Furnish** button draws only from them (`p3(t,KQR)` — a registry that answers only for approved ids). A piece NOT on it still renders in a saved plan (`I0.get` is untouched). Add a piece = one id in `KQA`; a missing id warns in the console.
 - **The viewer is the Office Designer artifact** at
   `public/site/designer/` — `app.js` is the artifact's 2.4 MB bundle with a
   few string patches (plan from `window.__KCP_PLAN`; no welcome, no
