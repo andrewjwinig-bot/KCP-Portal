@@ -5580,7 +5580,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   (`BUTLER_MAIN_9000_LOAN` in `lib/debt/amortization.ts`): $1.4M, 6.55%,
   25-yr amortization, $9,496.69/mo, 10-yr term with a year-5 rate reset (held
   flat). Closed 9/3/2026 — anchored at $1,400,000 on 10/1/2026, first
-  full payment 11/1/2026; no escrow known (add it from the servicer statement). The mapping also puts 9000
+  full payment 11/1/2026; NO ESCROW — the executed Standard Terms (2.g) waive the tax and insurance escrows by side letter, so 9000 pays its own taxes (looked for on the GL like any self-paid property). The mapping also puts 9000
   on the monthly statements, so the GL reminder now asks for its GL.
   **FLOOD INSURANCE** (owner, 11/2026): policy 0006262172, new business
   9/15/2026 at $3,757 — the 2027 renewal ($3,870, +3%) in SEPTEMBER on the
