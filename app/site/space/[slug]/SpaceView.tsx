@@ -9,6 +9,8 @@ import { ArrowRight, Check, ChevronLeft, Download } from "../../_components/icon
 import { ContactCallout, isPlan } from "../../_property/ListingsTable";
 import { CompareToggle } from "../../_property/compare";
 import { downloadSpaceFlyer } from "../../_property/spaceFlyer";
+import { testFitForListing } from "@/lib/testfits";
+import SpaceLayouts from "./SpaceLayouts";
 
 // A space's page (page.tsx): the plan and photos, the facts, the leasing
 // contact, the inquiry form, Flyer and Compare, then the spaces like it.
@@ -20,6 +22,7 @@ export default function SpaceView({ l, property, brand, others, similar, pageUrl
   similar: SpaceListing[]; pageUrl: string; propertyHref: string;
 }) {
   const imgs = l.images ?? [];
+  const tf = testFitForListing(l.id);
   const [i, setI] = useState(0);
   const [busy, setBusy] = useState(false);
   const label = `${l.space} · ${l.propertyName}`;
@@ -67,6 +70,7 @@ export default function SpaceView({ l, property, brand, others, similar, pageUrl
             <span className="sp-size">{sizeText(l)}</span>
             {l.rentalRate && <span className="sp-rate">{l.rentalRate}</span>}
             {l.available && <span className="sp-rate">Available {l.available}</span>}
+            {tf && <a href="#layouts" className="sp-rate as-link">See layout options</a>}
           </div>
           <div className="sp-actions">
             <button type="button" className="as-contact-btn primary" onClick={flyer} disabled={busy}>
@@ -125,6 +129,8 @@ export default function SpaceView({ l, property, brand, others, similar, pageUrl
                 </ul>
               )}
             </div>
+
+            {tf && <SpaceLayouts tf={tf} />}
           </div>
 
           <aside className="sp-side">

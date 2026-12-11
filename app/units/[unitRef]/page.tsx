@@ -23,6 +23,8 @@ import OfficeCamConfigCard from "./OfficeCamConfigCard";
 import DisplayNameCard from "./DisplayNameCard";
 import { centerByCode } from "@/lib/centers/registry";
 import FloorplanCard from "./FloorplanCard";
+import TestFitCard from "./TestFitCard";
+import { testFitFor } from "@/lib/testfits";
 import ShareFolderCard from "@/app/components/ShareFolderCard";
 import { useUser } from "@/app/components/UserProvider";
 import { isPathAllowed } from "@/lib/users";
@@ -462,6 +464,9 @@ export default function UnitDetailPage() {
             otherMonth={unit.otherMonth}
           />
         </div>
+
+        {/* Test-fit layouts for a vacant suite (lib/testfits) — pilot: 4080-208. */}
+        {!isMaint && unit.isVacant && testFitFor(unit.unitRef) && <TestFitCard tf={testFitFor(unit.unitRef)!} />}
 
         {/* Last Increase — the NNN breakout that used to live here just
             repeated the Other Charges card (CAM/RET/INS) and the hero Gross

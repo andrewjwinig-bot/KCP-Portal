@@ -191,3 +191,23 @@
 .kcs .sp-brand-card li{display:flex;gap:8px;align-items:flex-start;color:#344054;font-size:15px;line-height:1.35}
 .kcs .sp-brand-card li svg{color:#0b4a7d;flex:none;margin-top:2px}
 @media (max-width:1023px){.kcs .sp-head.with-brand{grid-template-columns:1fr;gap:24px}}
+/* A space's LAYOUT OPTIONS (SpaceLayouts.tsx, lib/testfits) */
+.kcs .sp-layouts{margin-top:24px}
+.kcs .sp-lay-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.kcs .sp-lay-fit{font-size:17px;font-weight:600;color:#0b4a7d}
+.kcs .sp-lay-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px}
+.kcs .sp-lay-tabs button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;cursor:pointer;text-align:left;color:#0f172a}
+.kcs .sp-lay-tabs button b{font-weight:600;font-size:16px}
+.kcs .sp-lay-tabs button span{font-size:14px;color:#64748b}
+.kcs .sp-lay-tabs button.on{border-color:#0b4a7d;box-shadow:inset 0 0 0 1px #0b4a7d}
+.kcs .sp-lay-tabs button.on b{color:#0b4a7d}
+.kcs .sp-lay-sum{color:#334155;margin-bottom:12px}
+.kcs .sp-lay-img{position:relative;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff}
+.kcs .sp-lay-img img{display:block;width:100%;height:auto;max-height:520px;object-fit:contain}
+.kcs .sp-lay-switch{position:absolute;left:12px;bottom:12px;display:flex;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:3px;gap:2px}
+.kcs .sp-lay-switch button{border:0;background:none;padding:5px 12px;border-radius:6px;font-weight:600;font-size:14px;color:#64748b;cursor:pointer}
+.kcs .sp-lay-switch button.on{background:#0b4a7d;color:#fff}
+.kcs .sp-lay-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.kcs .sp-lay-actions svg{margin-right:8px}
+.kcs .sp-lay-note{margin-top:12px;font-size:14px;color:#64748b}
+@media (max-width:767px){.kcs .sp-lay-actions .as-contact-btn{width:100%}}

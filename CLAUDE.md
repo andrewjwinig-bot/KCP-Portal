@@ -1623,6 +1623,53 @@ colours, hover and click-through; `buildStaffPlan` falls back to
   legend for the building, and "not shaded = common area or not yet mapped". **A PENDING CLOSE-OUT IS COUNTED VACANT** (owner, 12/2026: GLT Transportation 4070-115, lease ended 11/30/26, moved out, still on the roll until its charges close; `markPendingCloseOuts`, `lib/rentroll/pendingCloseOuts.ts`, pinned by its test): a unit whose Lease To has passed, still naming a tenant and billing NO rent turns VACANT for the whole report — occupancy tables, the building's rent roll ("Vacant"), floor plans — the trailing 6-month occupancy line, each snapshot judged as of its month's last day — and is listed under that building's Totals as PENDING CLOSE-OUTS ("Moved out — space available"). Common areas (amenities, The Office Works' shared rooms — `isCommonArea`) print NO lease dates on the report and never list as expiring. Never an amenity, never The Office Works (4900 — its shared rooms are common area and its offices run month-to-month), never a holdover still paying. There is NO separate close-out section at the end. The images ride
   into the function by `outputFileTracingIncludes` ("/api/status-report").
 
+# Suite test-fits — furniture layouts for a VACANT office suite (lib/testfits)
+
+Owner, 12/2026: "embed this into the unit info page … see how many employees
+fit here and what maybe 2-3 layout options could be … if nancy is showing a
+space or sending the floorplan she can show it with a few options"; "since
+this is for vacancies i dont need … seating assignment features … more just
+blocking out the seating and furniture". **PILOT: 4080-208 only** — rolled out
+to the other vacancies once it has been used on a real showing; a "how many
+people?" matcher on Available Space comes after several suites exist.
+- **`TEST_FITS`** (`lib/testfits/index.ts`, pure, pinned by `testfits.test.ts`):
+  per unit the label, RSF, SF inside the walls and 2–3 LAYOUTS (key, name,
+  desks, one-line summary). "Fits 18–30 people" is the fewest–most desks;
+  RSF per person = RSF ÷ desks. `desks` is the PLANNER'S count (workstations,
+  private-office chairs, reception).
+- **Each layout is its OWN plan file**, `public/site/testfits/<unit>/<key>.json`,
+  never a scenario of one plan — the planner keeps walls on the plan, so a
+  layout that adds offices needs its own. With it, `<key>-2d.jpg` (the plan)
+  and `<key>-3d.jpg`, rendered from the same file. NO seating data (people,
+  teams, assignments, desk tags) — the test fails on any. Built from the
+  suite's architect PDF (CAD vectors, 1/16" = 1'-0", 4.5 pt per foot, checked
+  against the labelled rooms; 208 is drawn turned 45° so the wings sit square),
+  each layout checked in the planner: no overlaps, nothing through a wall or a
+  doorway.
+- **The viewer is the Office Designer artifact** at
+  `public/site/designer/` — `app.js` is the artifact's 2.4 MB bundle with a
+  few string patches (plan from `window.__KCP_PLAN`; no welcome, no
+  localStorage plan, no autosave; `__KCP_VIEW` → read-only, `__KCP_2D` → plan
+  view). Do not hand-edit it beyond that. `index.html` loads `?plan=` (ONLY
+  `/site/testfits/<unit>/<key>.json` — the guard is in the page and the test)
+  and hides the seating / moves / report modes, the scenario picker, save
+  status, status bar, Remix and Plan with Claude; `&view=1` (prospects) also
+  hides the catalog, Plan menu and banner. Internal edits are a sketch —
+  nothing saves (Plan → Export to keep one). Public under `/site`, noindex.
+- **Unit page**: `TestFitCard` under the top row, for a VACANT unit with
+  test-fits (not the service login) — the layouts with people and RSF each,
+  the 3D / plan image, **Open in 3D**, **Copy Prospect Link** (the suite's
+  public space page on kormancommercial.com) and **Layouts PDF**.
+- **Public space page** (`/site/space/interplex-<unit>`): `SpaceLayouts`
+  under The space — layout tabs, 3D / Plan, **Explore in 3D** (read-only) and
+  **Download layouts (PDF)**, with the "conceptual, field verify" note; the
+  headline links "See layout options". Styles at the end of `site.css`.
+- **Layouts PDF** (`lib/testfits/pdf.ts`, pdf-lib, built in the browser from
+  the same images): one landscape page per layout — plan and 3D side by side,
+  people, RSF per person, the note. A sales sheet, not an invoice.
+- **A new suite**: its plan from the PDF, 2–3 layouts checked in the planner,
+  the JSON + renders in its folder, one `TEST_FITS` entry.
+
 # Shopping-center pages — DESIGNED pages replace the template one by one
 
 **`/centers/<slug>` was one data-driven template for all five centres
