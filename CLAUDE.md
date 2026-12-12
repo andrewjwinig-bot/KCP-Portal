@@ -1730,6 +1730,30 @@ buildings; a "how many people?" matcher on Available Space after that.
     it. **Reset to Original** drops it; Discard reloads. The hook is ONE string
     patch in app.js (`window.__kcp={view,clear,desks,rev,json,snap}`, pinned by
     `testfits.test.ts`). Service logins see it read-only.
+  - **CUSTOM LAYOUTS — MORE THAN THE STOCK THREE** (owner, 12/2026: "copy
+    and make new versions of floor plans … saved at the top with the 3 stock
+    layouts … name custom and delete and share"; "one space can have 5
+    different options depending on what people inquire about"). **Save as New
+    Layout** (CopyPlus, on any layout tab) copies what is on the floor — unsaved
+    edits or a New Layout draft included — into a NAMED layout with its own tab
+    after Max · Balanced · Roomy; the source is left as it was. A custom layout
+    can be **renamed** (re-takes its pictures, so the title block reads the new
+    name) and **deleted** (a confirm modal; a stock one only resets). Stored in
+    the same `testfit-layouts` / `testfit-images` stores under a random key
+    `c-xxxxxxxx` (`CUSTOM_KEY`, `isCustomKey`, `newCustomKey`), marked `custom`
+    with `name`, `createdAt` / `createdBy`, `copiedFrom`; at most
+    `MAX_CUSTOM_LAYOUTS` (12) a suite. `POST /api/suites/<ref>/testfit
+    { layout: "new", name, from, … }` makes one; a custom key counts only when
+    its record exists for THAT unit (`kindOf` in the route). `withSaved`
+    appends them (`customLayouts`, oldest first), so the card, the PDF and the
+    viewer carry them; the Test-Fit tile's capacity reads the STOCK layouts
+    only. **Sharing**: the card's link button, on a layout tab, copies the
+    space page `?layout=<key>#layouts`, which opens on that layout; the
+    Download menu offers that layout's PDF or all of them. **A custom layout is
+    PUBLIC ONLY BY ITS LINK** — its name may be a prospect's, so the space page
+    and `/api/website/testfit?meta=1` list the stock three to everyone and a
+    custom one only when the link names it (the key is unguessable); its plan /
+    pictures are served only while the record exists (no shipped fallback).
   - **Leasing** (`LeasingCard.tsx`, `GET /api/suites/<ref>/leasing` →
     `lib/leasing/vacancyLoad.ts`): Listed / Not listed on the website (View,
     Copy Link, Flyer), website inquiries (no leasing contact — Nancy leases all the office space, owner 12/11/26), for this space

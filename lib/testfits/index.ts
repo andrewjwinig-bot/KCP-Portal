@@ -476,16 +476,48 @@ export function testFitFor(unit: string | null | undefined): TestFit | null {
 
 /** A layout as last SAVED on the unit page (lib/testfits/store.ts): its
  *  people count moves with the furniture. */
-export type SavedLayoutMeta = { savedAt?: string; savedBy?: string; desks?: number; summary?: string };
+export type SavedLayoutMeta = {
+  savedAt?: string; savedBy?: string; desks?: number; summary?: string;
+  /** A layout someone MADE on the unit page (owner, 12/2026: "copy and make
+   *  new versions … saved at the top with the 3 stock layouts … that user can
+   *  name custom and delete and share"): its name, who made it and when, and
+   *  the layout it was copied from. Absent on the stock three. */
+  custom?: boolean; name?: string; createdAt?: string; createdBy?: string; copiedFrom?: string;
+};
 
-/** The test-fit with each saved layout's people count laid over the original. */
+/** A custom layout's key: `c-` and eight letters / digits, made on the server.
+ *  The stock layouts' keys (open / balanced / roomy) never match it. */
+export const CUSTOM_KEY = /^c-[a-z0-9]{8}$/;
+export const isCustomKey = (key: string) => CUSTOM_KEY.test(key);
+/** The most custom layouts one suite keeps. */
+export const MAX_CUSTOM_LAYOUTS = 12;
+/** A layout name as typed: one line, no markup, at most 40 characters. */
+export const cleanLayoutName = (name: unknown) =>
+  String(name ?? "").replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+
+/** The unit's custom layouts, oldest first, as layouts the card can tab to. */
+export function customLayouts(saved: Record<string, SavedLayoutMeta | undefined> | null | undefined): (TestFitLayout & { meta: SavedLayoutMeta })[] {
+  return Object.entries(saved ?? {})
+    .filter(([k, m]) => isCustomKey(k) && m?.custom)
+    .map(([k, m]) => ({
+      key: k, name: m!.name || "Custom layout", desks: m!.desks ?? 0,
+      summary: m!.summary || (m!.copiedFrom ? `Copied from ${m!.copiedFrom}` : "Custom layout"), meta: m!,
+    }))
+    .sort((a, b) => String(a.meta.createdAt ?? a.meta.savedAt ?? "").localeCompare(String(b.meta.createdAt ?? b.meta.savedAt ?? "")));
+}
+
+/** The test-fit with each saved layout's people count laid over the original,
+ *  then the unit's CUSTOM layouts after the stock three (oldest first) — so
+ *  the unit page, the space page, the capacity and the PDF all carry them. */
 export function withSaved(tf: TestFit, saved: Record<string, SavedLayoutMeta | undefined> | null | undefined): TestFit {
   if (!saved) return tf;
-  return { ...tf, layouts: tf.layouts.map((l) => {
+  const stock = tf.layouts.map((l) => {
     const s = saved[l.key];
     const d = s?.desks;
     return { ...l, ...(d != null && d > 0 ? { desks: d } : {}), ...(s?.summary ? { summary: s.summary } : {}) };
-  }) };
+  });
+  const custom = customLayouts(saved).filter((l) => l.desks > 0).map(({ meta: _m, ...l }) => l);
+  return { ...tf, layouts: [...stock, ...custom] };
 }
 
 /** The 2018 IBC business occupant load factor (gross SF per person), which

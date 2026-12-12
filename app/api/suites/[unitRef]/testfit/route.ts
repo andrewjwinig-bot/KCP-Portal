@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { budgetUser, actingAsUser } from "@/lib/financials/budgets/currentUser";
 import { USERS, accessGroup, isPathAllowed, type UserId } from "@/lib/users";
-import { isLayoutOf, testFitFor } from "@/lib/testfits";
-import { resetLayout, saveLayout, savedLayoutsFor } from "@/lib/testfits/store";
+import { MAX_CUSTOM_LAYOUTS, cleanLayoutName, isCustomKey, isLayoutOf, testFitFor } from "@/lib/testfits";
+import { getSavedLayout, newCustomKey, resetLayout, saveLayout, savedLayoutsFor } from "@/lib/testfits/store";
 import { logAudit } from "@/lib/audit";
 
 // The unit page's test-fit editor (owner, 12/2026: "allow me to rearrange some
@@ -11,6 +11,13 @@ import { logAudit } from "@/lib/audit";
 // layout (the planner's own pictures of it, JPEG base64); DELETE ?layout=
 // goes back to the original. `/api/suites` is open to every signed-in login,
 // so the caller is checked here: the Unit Info page, never a service login.
+//
+// CUSTOM LAYOUTS (owner, 12/2026: "copy and make new versions … that user can
+// name custom and delete and share"): POST { layout: "new", name, from, … }
+// makes one (a fresh `c-` key, at most MAX_CUSTOM_LAYOUTS a suite); POST on a
+// custom key saves it again (with `name`, renamed); DELETE on a
+// custom key REMOVES it (on a stock key it resets). A custom key counts only
+// when its record exists for THIS unit.
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +33,14 @@ async function editor(): Promise<UserId | null> {
 }
 
 type Ctx = { params: { unitRef: string } };
+
+/** A stock layout of the unit, one of its saved custom layouts, or neither. */
+async function kindOf(unit: string, layout: string): Promise<"stock" | "custom" | null> {
+  if (isLayoutOf(unit, layout)) return "stock";
+  if (!isCustomKey(layout) || !testFitFor(unit)) return null;
+  const doc = await getSavedLayout(unit, layout);
+  return doc?.custom && doc.unit === unit ? "custom" : null;
+}
 
 export async function GET(_req: Request, { params }: Ctx) {
   const unit = decodeURIComponent(params.unitRef).toUpperCase();
@@ -43,9 +58,26 @@ export async function POST(req: Request, { params }: Ctx) {
   const unit = decodeURIComponent(params.unitRef).toUpperCase();
   const b = (await req.json().catch(() => null)) as {
     layout?: string; plan?: Record<string, unknown>; desks?: number; summary?: string; images?: { "2d"?: string; "3d"?: string };
+    name?: string; from?: string;
   } | null;
-  const layout = String(b?.layout ?? "");
-  if (!isLayoutOf(unit, layout)) return NextResponse.json({ error: "No such layout." }, { status: 404 });
+  let layout = String(b?.layout ?? "");
+  let custom: { name?: string; copiedFrom?: string | null } | undefined;
+  if (layout === "new") {
+    if (!testFitFor(unit)) return NextResponse.json({ error: "No such layout." }, { status: 404 });
+    const name = cleanLayoutName(b?.name);
+    if (!name) return NextResponse.json({ error: "Give the new layout a name." }, { status: 400 });
+    const saved = await savedLayoutsFor(unit);
+    const customs = Object.keys(saved).filter(isCustomKey);
+    if (customs.length >= MAX_CUSTOM_LAYOUTS) {
+      return NextResponse.json({ error: `A suite keeps up to ${MAX_CUSTOM_LAYOUTS} custom layouts — delete one first.` }, { status: 409 });
+    }
+    layout = newCustomKey([...customs, ...testFitFor(unit)!.layouts.map((l) => l.key)]);
+    custom = { name, copiedFrom: cleanLayoutName(b?.from) || null };
+  } else {
+    const kind = await kindOf(unit, layout);
+    if (!kind) return NextResponse.json({ error: "No such layout." }, { status: 404 });
+    if (kind === "custom") custom = { name: cleanLayoutName(b?.name) || undefined };
+  }
   const plan = b?.plan;
   if (!plan || typeof plan !== "object" || !Array.isArray((plan as { floors?: unknown }).floors)) {
     return NextResponse.json({ error: "That isn't a plan." }, { status: 400 });
@@ -63,9 +95,10 @@ export async function POST(req: Request, { params }: Ctx) {
     const who = (await actingAsUser()) ?? me;
     const name = USERS[who]?.label ?? who;
     const summary = typeof b?.summary === "string" ? b.summary.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 140) : null;
-    const meta = await saveLayout(unit, layout, { plan, desks, savedBy: name, images, summary });
-    await logAudit({ event: "testfit.save", user: me, ip: null, detail: `${unit} · ${layout} · ${desks ?? "?"} people` }).catch(() => undefined);
-    return NextResponse.json({ ok: true, saved: meta });
+    const meta = await saveLayout(unit, layout, { plan, desks, savedBy: name, images, summary, custom });
+    const made = b?.layout === "new";
+    await logAudit({ event: made ? "testfit.create" : "testfit.save", user: me, ip: null, detail: `${unit} · ${made ? `${meta.name} (${layout})` : layout} · ${desks ?? "?"} people` }).catch(() => undefined);
+    return NextResponse.json({ ok: true, layout, saved: meta });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "The layout could not be saved." }, { status: 500 });
   }
@@ -76,10 +109,11 @@ export async function DELETE(req: Request, { params }: Ctx) {
   if (!me) return NextResponse.json({ error: "Only the Unit Info page can change a layout." }, { status: 403 });
   const unit = decodeURIComponent(params.unitRef).toUpperCase();
   const layout = new URL(req.url).searchParams.get("layout") ?? "";
-  if (!isLayoutOf(unit, layout)) return NextResponse.json({ error: "No such layout." }, { status: 404 });
   try {
+    const kind = await kindOf(unit, layout);
+    if (!kind) return NextResponse.json({ error: "No such layout." }, { status: 404 });
     await resetLayout(unit, layout);
-    await logAudit({ event: "testfit.reset", user: me, ip: null, detail: `${unit} · ${layout}` }).catch(() => undefined);
+    await logAudit({ event: kind === "custom" ? "testfit.delete" : "testfit.reset", user: me, ip: null, detail: `${unit} · ${layout}` }).catch(() => undefined);
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "The layout could not be reset." }, { status: 500 });
