@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleCheck, Download, LayoutGrid, Link2, Maximize2, Redo2, RotateCcw, Save, Undo2, Shuffle, Users, X } from "lucide-react";
+import { CircleCheck, Download, LayoutGrid, Link2, Maximize2, Plus, Redo2, RotateCcw, Save, Undo2, Shuffle, Users, X } from "lucide-react";
 import { SectionLabel } from "@/app/properties/PropertyDetail";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { TabButton } from "@/app/components/TabButton";
@@ -62,11 +62,6 @@ function jpeg(c: HTMLCanvasElement): string {
   g.fillRect(0, 0, out.width, out.height);
   g.drawImage(c, 0, 0, out.width, out.height);
   return out.toDataURL("image/jpeg", 0.85);
-}
-
-function when(iso?: string) {
-  if (!iso) return "";
-  return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; tf: TestFit | null; canEdit: boolean }) {
@@ -246,13 +241,70 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
 
   return (
     <div className="card">
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-        <SectionLabel>The Space</SectionLabel>
-        {fit && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      {!fit && <SectionLabel>Floor Plan</SectionLabel>}
+      {fit && (
+        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap", borderBottom: "1px solid var(--border)", marginBottom: 12 }}>
+          <div style={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
+            <TabButton active={tab === "plan"} onClick={() => pick("plan")}>Floor Plan</TabButton>
+            {fit.layouts.map((l) => (
+              <TabButton key={l.key} active={tab === l.key} onClick={() => pick(l.key)}>
+                {l.name} · {l.key === layout?.key && live ? live : l.desks}
+              </TabButton>
+            ))}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", paddingBottom: 8 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-14)", fontWeight: 700, color: "var(--text)", marginRight: 4 }}>
-              <Users {...ICON} /> {capacityText(fit)}
+              <Users {...ICON} />
+              {tab !== "plan" && layout
+                ? `${shown} ${shown === 1 ? "Employee" : "Employees"} · ${Math.round(fit.rsf / Math.max(1, shown)).toLocaleString("en-US")} SF/Employee`
+                : capacityText(fit)}
             </span>
+            {tab !== "plan" && layout && (
+              <>
+                {canEdit && (
+                  <>
+                    <button type="button" className="btn sm icon-tip" aria-label="Undo" data-tip="Undo"
+                      onClick={() => kcp()?.undo?.()} disabled={!history.undo || !!busy}>
+                      <Undo2 {...ICON} />
+                    </button>
+                    <button type="button" className="btn sm icon-tip" aria-label="Redo" data-tip="Redo"
+                      onClick={() => kcp()?.redo?.()} disabled={!history.redo || !!busy}>
+                      <Redo2 {...ICON} />
+                    </button>
+                  </>
+                )}
+                {canEdit && !dirty && !draft && !genOpen && (
+                  <button type="button" className="btn sm icon-tip" aria-label="New layout" data-tip="New layout"
+                    onClick={() => { setPeople(String(layout.desks)); setGenOpen(true); setError(null); }} disabled={!!busy}>
+                    <Plus {...ICON} />
+                  </button>
+                )}
+                {canEdit && draft && (
+                  <button type="button" className="btn sm" onClick={() => generate(draft.variant + 1, draft.people, draft.ask)} disabled={!!busy || draft.options < 2}>
+                    <Shuffle {...ICON} /> Try Another
+                  </button>
+                )}
+                {canEdit && (dirty || draft) && (
+                  <>
+                    <button type="button" className="btn sm" onClick={discard} disabled={!!busy}><X {...ICON} /> Discard</button>
+                    <button type="button" className="btn sm primary" onClick={save} disabled={!!busy || overLimit}>
+                      <Save {...ICON} /> {busy === "save" ? "Saving…" : "Save Changes"}
+                    </button>
+                  </>
+                )}
+                {canEdit && !dirty && !draft && meta?.savedAt && (
+                  <button type="button" className="btn sm icon-tip" onClick={reset} disabled={!!busy}
+                    aria-label="Reset to original"
+                    data-tip={busy === "reset" ? "Resetting…" : "Reset to original"}>
+                    <RotateCcw {...ICON} />
+                  </button>
+                )}
+                <a className="btn sm icon-tip" href={viewerUrl(fit.unit, layout.key, { view: !canEdit })} target="_blank" rel="noreferrer"
+                  aria-label="Full screen" data-tip="Full screen">
+                  <Maximize2 {...ICON} />
+                </a>
+              </>
+            )}
             <button type="button" className="btn sm icon-tip" onClick={copy}
               aria-label={copied ? "Link copied" : "Copy prospect link"} data-tip={copied ? "Link copied" : "Copy prospect link"}>
               {copied ? <CircleCheck {...ICON} /> : <Link2 {...ICON} />}
@@ -262,17 +314,8 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
               <Download {...ICON} />
             </button>
           </div>
-        )}
-      </div>
-
-      {fit && <div style={{ display: "flex", gap: 2, borderBottom: "1px solid var(--border)", margin: "4px 0 12px", flexWrap: "wrap" }}>
-        <TabButton active={tab === "plan"} onClick={() => pick("plan")}>Architect&apos;s Plan</TabButton>
-        {fit.layouts.map((l) => (
-          <TabButton key={l.key} active={tab === l.key} onClick={() => pick(l.key)}>
-            {l.name} · {l.key === layout?.key && live ? live : l.desks}
-          </TabButton>
-        ))}
-      </div>}
+        </div>
+      )}
 
       {error && <StatusBanner compact tone="danger" style={{ margin: "0 0 10px" }} title={error} />}
       {tab !== "plan" && overLimit && fit && (
@@ -286,59 +329,6 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
         <FloorplanCard unitRef={unitRef} bare />
       ) : (
         <>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
-            <div style={{ minWidth: 0, flex: "1 1 300px" }}>
-              <div style={{ fontSize: "var(--fs-14)", fontWeight: 600, color: "var(--text)" }}>
-                {shown} {shown === 1 ? "Employee" : "Employees"} · {Math.round(fit.rsf / Math.max(1, shown)).toLocaleString("en-US")} SF/Employee
-              </div>
-              {meta?.savedAt && (
-                <div style={{ fontSize: "var(--fs-13)", color: "var(--muted)" }}>
-                  Edited {when(meta.savedAt)}{meta.savedBy ? ` by ${meta.savedBy}` : ""}
-                </div>
-              )}
-            </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              {canEdit && (
-                <>
-                  <button type="button" className="btn sm icon-tip" aria-label="Undo" data-tip="Undo"
-                    onClick={() => kcp()?.undo?.()} disabled={!history.undo || !!busy}>
-                    <Undo2 {...ICON} />
-                  </button>
-                  <button type="button" className="btn sm icon-tip" aria-label="Redo" data-tip="Redo"
-                    onClick={() => kcp()?.redo?.()} disabled={!history.redo || !!busy}>
-                    <Redo2 {...ICON} />
-                  </button>
-                </>
-              )}
-              {canEdit && !dirty && !draft && !genOpen && (
-                <button type="button" className="btn sm" onClick={() => { setPeople(String(layout.desks)); setGenOpen(true); setError(null); }} disabled={!!busy}>
-                  <LayoutGrid {...ICON} /> New Layout
-                </button>
-              )}
-              {canEdit && draft && (
-                <button type="button" className="btn sm" onClick={() => generate(draft.variant + 1, draft.people, draft.ask)} disabled={!!busy || draft.options < 2}>
-                  <Shuffle {...ICON} /> Try Another
-                </button>
-              )}
-              {canEdit && (dirty || draft) && (
-                <>
-                  <button type="button" className="btn sm" onClick={discard} disabled={!!busy}><X {...ICON} /> Discard</button>
-                  <button type="button" className="btn sm primary" onClick={save} disabled={!!busy || overLimit}>
-                    <Save {...ICON} /> {busy === "save" ? "Saving…" : "Save Changes"}
-                  </button>
-                </>
-              )}
-              {canEdit && !dirty && !draft && meta?.savedAt && (
-                <button type="button" className="btn sm" onClick={reset} disabled={!!busy}>
-                  <RotateCcw {...ICON} /> {busy === "reset" ? "Resetting…" : "Reset to Original"}
-                </button>
-              )}
-              <a className="btn sm" href={viewerUrl(fit.unit, layout.key, { view: !canEdit })} target="_blank" rel="noreferrer">
-                <Maximize2 {...ICON} /> Full Screen
-              </a>
-            </div>
-          </div>
-
           {genOpen && (
             <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid var(--hairline)", marginBottom: 10 }}>
               <label style={{ display: "grid", gap: 4, fontSize: "var(--fs-13)", color: "var(--muted)", fontWeight: 600 }}>

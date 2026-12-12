@@ -62,7 +62,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 7474,
     usableSf: 6447,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 48, summary: "40 desks, 7 private offices, break room, work room, reception" },
+      { key: "open", name: "Max", desks: 48, summary: "40 desks, 7 private offices, break room, work room, reception" },
       { key: "balanced", name: "Balanced", desks: 32, summary: "24 desks, 7 private offices, lounge, break room, work room, reception" },
       { key: "roomy", name: "Roomy", desks: 23, summary: "15 private 8×8 cubicles, 7 private offices, lounge, break room, work room, reception" },
     ],
@@ -73,7 +73,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 18474,
     usableSf: 16083,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 104, summary: "71 desks (benches along the wings), 32 private offices, conference for 8, break room, file room, reception" },
+      { key: "open", name: "Max", desks: 104, summary: "71 desks (benches along the wings), 32 private offices, conference for 8, break room, file room, reception" },
       { key: "balanced", name: "Balanced", desks: 82, summary: "45 desks + 4 8×8 cubicles, 32 private offices, lounge, conference for 8, break room, file room, reception" },
       { key: "roomy", name: "Roomy", desks: 52, summary: "19 private 8×8 cubicles, 32 private offices, lounge, conference for 8, break room, file room, reception" },
     ],
@@ -84,7 +84,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 1157,
     usableSf: 989,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 6, summary: "2 desks, 3 private offices, conference for 6, supplies, reception" },
+      { key: "open", name: "Max", desks: 6, summary: "2 desks, 3 private offices, conference for 6, supplies, reception" },
       { key: "balanced", name: "Balanced", desks: 4, summary: "1 desk, 2 private offices, conference for 6, files, supplies, reception" },
       { key: "roomy", name: "Roomy", desks: 3, summary: "2 private offices, lounge, conference for 6, files, supplies, reception" },
     ],
@@ -95,7 +95,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 3678,
     usableSf: 3088,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 19, summary: "12 desks, 6 private offices, conference for 16, break room, server, storage, reception" },
+      { key: "open", name: "Max", desks: 19, summary: "12 desks, 6 private offices, conference for 16, break room, server, storage, reception" },
       { key: "balanced", name: "Balanced", desks: 15, summary: "Two 4-desk pods, 6 private offices, lounge, conference for 16, break room, reception" },
       { key: "roomy", name: "Roomy", desks: 11, summary: "4 private 8×8 cubicles, 6 private offices, conference for 16, break room, reception" },
     ],
@@ -106,7 +106,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 9561,
     usableSf: 8345,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 58, summary: "43 desks, 14 private offices, conference for 16 and for 8, break room, work room, reception" },
+      { key: "open", name: "Max", desks: 58, summary: "43 desks, 14 private offices, conference for 16 and for 8, break room, work room, reception" },
       { key: "balanced", name: "Balanced", desks: 44, summary: "21 desks + 8 8×8 cubicles, 14 private offices, lounge, two conference rooms, break room, reception" },
       { key: "roomy", name: "Roomy", desks: 30, summary: "15 private 8×8 cubicles, 14 private offices, lounge, two conference rooms, break room, reception" },
     ],
@@ -117,7 +117,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 7400,
     usableSf: 6534,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 39, summary: "19 desks, 19 private offices, conference for 8, show room, break room, production room, reception" },
+      { key: "open", name: "Max", desks: 39, summary: "19 desks, 19 private offices, conference for 8, show room, break room, production room, reception" },
       { key: "balanced", name: "Balanced", desks: 32, summary: "8 desks + 4 8×8 cubicles, 19 private offices, conference for 8, show room, break room, reception" },
       { key: "roomy", name: "Roomy", desks: 24, summary: "4 private 8×8 cubicles, 19 private offices, lounge, conference for 8, show room, break room, reception" },
     ],
@@ -128,7 +128,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 5671,
     usableSf: 4766,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 24, summary: "12 desks, 11 private offices, conference for 8, work room, reception" },
+      { key: "open", name: "Max", desks: 24, summary: "12 desks, 11 private offices, conference for 8, work room, reception" },
       { key: "balanced", name: "Balanced", desks: 20, summary: "8 desks, 11 private offices, lounge, conference for 8, work room, reception" },
       { key: "roomy", name: "Roomy", desks: 16, summary: "4 private 8×8 cubicles, 11 private offices, lounge, conference for 8, work room, reception" },
     ],
@@ -139,7 +139,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 2100,
     usableSf: 1711,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 10, summary: "3 desks, 7 private offices, lunch room, tele/data" },
+      { key: "open", name: "Max", desks: 10, summary: "3 desks, 7 private offices, lunch room, tele/data" },
       { key: "balanced", name: "Balanced", desks: 9, summary: "2 desks, 7 private offices, lounge, lunch room, tele/data" },
       { key: "roomy", name: "Roomy", desks: 7, summary: "7 private offices, lounge, meeting table for 6, lunch room, tele/data" },
     ],
@@ -150,7 +150,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 2761,
     usableSf: 2336,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 16, summary: "10 desks, 5 private offices, conference for 8, file room, reception" },
+      { key: "open", name: "Max", desks: 16, summary: "10 desks, 5 private offices, conference for 8, file room, reception" },
       { key: "balanced", name: "Balanced", desks: 12, summary: "6 desks, 5 private offices, conference for 8, file room, reception" },
       { key: "roomy", name: "Roomy", desks: 8, summary: "2 private 8×8 cubicles, 5 private offices, lounge, conference for 8, file room, reception" },
     ],
@@ -161,7 +161,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 2067,
     usableSf: 1549,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 13, summary: "10 desks, 3 private offices, conference for 8" },
+      { key: "open", name: "Max", desks: 13, summary: "10 desks, 3 private offices, conference for 8" },
       { key: "balanced", name: "Balanced", desks: 9, summary: "6 desks, 3 private offices, lounge, conference for 8" },
       { key: "roomy", name: "Roomy", desks: 6, summary: "3 private 8×8 cubicles, 3 private offices, lounge, conference for 8" },
     ],
@@ -172,7 +172,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 1759,
     usableSf: 1559,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 11, summary: "9 desks, 2 private offices, meeting table for 6, work room" },
+      { key: "open", name: "Max", desks: 11, summary: "9 desks, 2 private offices, meeting table for 6, work room" },
       { key: "balanced", name: "Balanced", desks: 8, summary: "6 desks, 2 private offices, lounge, meeting table for 6, work room" },
       { key: "roomy", name: "Roomy", desks: 6, summary: "4 private 8×8 cubicles, 2 private offices, lounge, meeting table for 6, work room" },
     ],
@@ -183,7 +183,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 1429,
     usableSf: 1219,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 7, summary: "3 desks, 3 private offices, conference for 8, reception, supply room" },
+      { key: "open", name: "Max", desks: 7, summary: "3 desks, 3 private offices, conference for 8, reception, supply room" },
       { key: "balanced", name: "Balanced", desks: 5, summary: "2 desks, 2 private offices, meeting room, conference for 8, reception, supply room" },
       { key: "roomy", name: "Roomy", desks: 3, summary: "2 private offices, meeting room, lounge, conference for 8, reception, supply room" },
     ],
@@ -194,7 +194,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 1311,
     usableSf: 1155,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 7, summary: "6 desks, private office, meeting table for 6" },
+      { key: "open", name: "Max", desks: 7, summary: "6 desks, private office, meeting table for 6" },
       { key: "balanced", name: "Balanced", desks: 5, summary: "4 desks, private office, lounge, meeting table for 6" },
       { key: "roomy", name: "Roomy", desks: 3, summary: "2 private 8×8 cubicles, private office, lounge, meeting table for 6" },
     ],
@@ -205,7 +205,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 2251,
     usableSf: 1933,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 14, summary: "10 desks, 3 private offices, reception" },
+      { key: "open", name: "Max", desks: 14, summary: "10 desks, 3 private offices, reception" },
       { key: "balanced", name: "Balanced", desks: 10, summary: "6 desks, 3 private offices, lounge, team table for 6, reception" },
       { key: "roomy", name: "Roomy", desks: 7, summary: "3 private 8×8 cubicles, 3 private offices, lounge, team room, reception" },
     ],
@@ -216,7 +216,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 9434,
     usableSf: 8260,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 46, summary: "32 desks, 14 private offices, two training rooms, conference for 8, lunch room, copy room" },
+      { key: "open", name: "Max", desks: 46, summary: "32 desks, 14 private offices, two training rooms, conference for 8, lunch room, copy room" },
       { key: "balanced", name: "Balanced", desks: 30, summary: "16 desks, 14 private offices, two training rooms, conference for 8, lunch room, copy room" },
       { key: "roomy", name: "Roomy", desks: 20, summary: "6 private 8×8 cubicles, 14 private offices, two training rooms, conference for 8, lunch room, copy room" },
     ],
@@ -227,7 +227,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 3637,
     usableSf: 3107,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 20, summary: "14 desks, 6 private offices, two huddle rooms for 8, small huddle, kitchenette" },
+      { key: "open", name: "Max", desks: 20, summary: "14 desks, 6 private offices, two huddle rooms for 8, small huddle, kitchenette" },
       { key: "balanced", name: "Balanced", desks: 14, summary: "8 desks, 6 private offices, lounge, two huddle rooms for 8, small huddle, kitchenette" },
       { key: "roomy", name: "Roomy", desks: 8, summary: "2 private 8×8 cubicles, 6 private offices, lounge, two huddle rooms for 8, small huddle, kitchenette" },
     ],
@@ -238,7 +238,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 2877,
     usableSf: 2334,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 19, summary: "17 desks, private office, lunch room, reception" },
+      { key: "open", name: "Max", desks: 19, summary: "17 desks, private office, lunch room, reception" },
       { key: "balanced", name: "Balanced", desks: 14, summary: "6 desks, 6 8×8 cubicles, private office, lounge, team table, lunch room, reception" },
       { key: "roomy", name: "Roomy", desks: 9, summary: "7 private 8×8 cubicles, private office, team room, lunch room, reception" },
     ],
@@ -249,7 +249,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 6422,
     usableSf: 5349,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 41, summary: "36 desks, 4 private offices, two conference rooms, meeting room, lunch room, reception" },
+      { key: "open", name: "Max", desks: 41, summary: "36 desks, 4 private offices, two conference rooms, meeting room, lunch room, reception" },
       { key: "balanced", name: "Balanced", desks: 29, summary: "24 desks, 4 private offices, lounge, two conference rooms, meeting room, lunch room, reception" },
       { key: "roomy", name: "Roomy", desks: 16, summary: "11 private 8×8 cubicles, 4 private offices, lounge, two conference rooms, meeting room, lunch room, reception" },
     ],
@@ -260,7 +260,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 1850,
     usableSf: 1636,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 12, summary: "9 desks, 2 private offices, training room for 8, break room, reception" },
+      { key: "open", name: "Max", desks: 12, summary: "9 desks, 2 private offices, training room for 8, break room, reception" },
       { key: "balanced", name: "Balanced", desks: 8, summary: "5 desks, 2 private offices, meeting table, training room for 8, break room, reception" },
       { key: "roomy", name: "Roomy", desks: 5, summary: "2 private 8×8 cubicles, 2 private offices, lounge, training room for 8, break room, reception" },
     ],
@@ -271,7 +271,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 1707,
     usableSf: 1360,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 11, summary: "6 desks, 4 private offices, break room, reception" },
+      { key: "open", name: "Max", desks: 11, summary: "6 desks, 4 private offices, break room, reception" },
       { key: "balanced", name: "Balanced", desks: 5, summary: "4 private offices, conference for 8, break room, reception" },
       { key: "roomy", name: "Roomy", desks: 4, summary: "3 private offices, conference for 8, lounge, break room, reception" },
     ],
@@ -282,7 +282,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 5643,
     usableSf: 4899,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 36, summary: "30 desks, 6 private offices, conference for 8, training room, break room, workroom" },
+      { key: "open", name: "Max", desks: 36, summary: "30 desks, 6 private offices, conference for 8, training room, break room, workroom" },
       { key: "balanced", name: "Balanced", desks: 22, summary: "12 desks, 4 8×8 cubicles, 6 private offices, lounge, conference for 8, training room, break room" },
       { key: "roomy", name: "Roomy", desks: 12, summary: "6 private 8×8 cubicles, 6 private offices, 2 lounges, conference for 8, training room, break room" },
     ],
@@ -293,7 +293,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 1992,
     usableSf: 1653,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 13, summary: "12 desks, private office, break room, mail room" },
+      { key: "open", name: "Max", desks: 13, summary: "12 desks, private office, break room, mail room" },
       { key: "balanced", name: "Balanced", desks: 8, summary: "4 desks, 3 8×8 cubicles, private office, meeting table for 6, break room, mail room" },
       { key: "roomy", name: "Roomy", desks: 5, summary: "4 private 8×8 cubicles, private office, lounge, meeting table for 6, break room, mail room" },
     ],
@@ -304,7 +304,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 3047,
     usableSf: 2407,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 19, summary: "14 desks, 5 private offices, conference for 6" },
+      { key: "open", name: "Max", desks: 19, summary: "14 desks, 5 private offices, conference for 6" },
       { key: "balanced", name: "Balanced", desks: 11, summary: "2 desks, 4 8×8 cubicles, 5 private offices, lounge, team table, conference for 6" },
       { key: "roomy", name: "Roomy", desks: 9, summary: "4 private 8×8 cubicles, 5 private offices, lounge, meeting table, conference for 6" },
     ],
@@ -315,7 +315,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 5816,
     usableSf: 4950,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 34, summary: "20 desks, 13 private offices, conference for 8, meeting room, break room, reception" },
+      { key: "open", name: "Max", desks: 34, summary: "20 desks, 13 private offices, conference for 8, meeting room, break room, reception" },
       { key: "balanced", name: "Balanced", desks: 24, summary: "6 desks, 4 8×8 cubicles, 13 private offices, conference for 8, meeting room, break room" },
       { key: "roomy", name: "Roomy", desks: 18, summary: "4 private 8×8 cubicles, 13 private offices, lounge, conference for 8, meeting room, break room" },
     ],
@@ -326,7 +326,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 4342,
     usableSf: 3443,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 29, summary: "27 desks, private office, conference for 6, lounge" },
+      { key: "open", name: "Max", desks: 29, summary: "27 desks, private office, conference for 6, lounge" },
       { key: "balanced", name: "Balanced", desks: 24, summary: "22 desks, private office, conference for 6, team table" },
       { key: "roomy", name: "Roomy", desks: 17, summary: "15 private 8×8 cubicles, private office, team table, lounge" },
     ],
@@ -337,7 +337,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 6254,
     usableSf: 5192,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 36, summary: "32 desks, 3 private offices, conference for 8, break room, reception" },
+      { key: "open", name: "Max", desks: 36, summary: "32 desks, 3 private offices, conference for 8, break room, reception" },
       { key: "balanced", name: "Balanced", desks: 24, summary: "20 desks, 3 private offices, training room for 16, conference for 8, break room" },
       { key: "roomy", name: "Roomy", desks: 18, summary: "14 private 8×8 cubicles, 3 private offices, conference for 8, break room" },
     ],
@@ -348,7 +348,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 8569,
     usableSf: 6487,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 56, summary: "45 desks, 10 private offices, multi-purpose room, reception" },
+      { key: "open", name: "Max", desks: 56, summary: "45 desks, 10 private offices, multi-purpose room, reception" },
       { key: "balanced", name: "Balanced", desks: 39, summary: "22 desks, 6 8×8 cubicles, 10 private offices, team room, multi-purpose room" },
       { key: "roomy", name: "Roomy", desks: 23, summary: "12 private 8×8 cubicles, 10 private offices, team room, multi-purpose room" },
     ],
@@ -359,7 +359,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 17723,
     usableSf: 16850,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 116, summary: "112 desks, 3 private offices, training room for 16, conference for 8, break room, reception" },
+      { key: "open", name: "Max", desks: 116, summary: "112 desks, 3 private offices, training room for 16, conference for 8, break room, reception" },
       { key: "balanced", name: "Balanced", desks: 80, summary: "52 desks, 24 8×8 cubicles, 3 private offices, training room for 16, conference for 8, break room" },
       { key: "roomy", name: "Roomy", desks: 54, summary: "50 private 8×8 cubicles, 3 private offices, training room for 16, conference for 8, break room" },
     ],
@@ -370,7 +370,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 3375,
     usableSf: 2862,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 22, summary: "20 desks, private office, conference for 8, break room, reception" },
+      { key: "open", name: "Max", desks: 22, summary: "20 desks, private office, conference for 8, break room, reception" },
       { key: "balanced", name: "Balanced", desks: 17, summary: "15 6×6 cubicles, private office, conference for 8, break room, reception" },
       { key: "roomy", name: "Roomy", desks: 12, summary: "10 private 8×8 cubicles, private office, conference for 8, lounge" },
     ],
@@ -381,7 +381,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 3124,
     usableSf: 2786,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 20, summary: "20 desks, meeting table for 8, lounge, café, phone booths" },
+      { key: "open", name: "Max", desks: 20, summary: "20 desks, meeting table for 8, lounge, café, phone booths" },
       { key: "balanced", name: "Balanced", desks: 18, summary: "18 6×6 cubicles, meeting table for 8, lounge, café" },
       { key: "roomy", name: "Roomy", desks: 12, summary: "12 private 8×8 cubicles, meeting table for 8, lounge, café" },
     ],
@@ -392,7 +392,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 2447,
     usableSf: 2008,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 15, summary: "Two 6-desk benches, 2 private offices, conference for 8, lunch room, reception" },
+      { key: "open", name: "Max", desks: 15, summary: "Two 6-desk benches, 2 private offices, conference for 8, lunch room, reception" },
       { key: "balanced", name: "Balanced", desks: 11, summary: "8 desks at the windows, 2 private offices, conference for 8, lunch room, reception" },
       { key: "roomy", name: "Roomy", desks: 9, summary: "6 private 8×8 cubicles, 2 private offices, conference for 8, lunch room, reception" },
     ],
@@ -403,7 +403,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     rsf: 2305,
     usableSf: 1929,
     layouts: [
-      { key: "open", name: "Open Plan", desks: 15, summary: "7 private offices, 8-desk bench" },
+      { key: "open", name: "Max", desks: 15, summary: "7 private offices, 8-desk bench" },
       { key: "balanced", name: "Balanced", desks: 12, summary: "7 private offices, reception, 4-desk pod, round table" },
       { key: "roomy", name: "Roomy", desks: 9, summary: "5 private offices, small meeting room, reception, two 8×8 cubicles" },
     ],
