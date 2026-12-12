@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronRight, CircleCheck, Download, Link2, Mail, Phone, TriangleAlert } from "lucide-react";
+import { ChevronRight, CircleCheck, Download, Link2, TriangleAlert } from "lucide-react";
 import { SectionLabel } from "@/app/properties/PropertyDetail";
 import type { VacancyLeasing } from "@/lib/leasing/vacancyLoad";
 
@@ -90,16 +90,6 @@ export default function LeasingCard({ unitRef }: { unitRef: string }) {
                   <Meta>Not on Available Space — check the rent roll shows it vacant and rentable.</Meta>
                 </>
               )}
-            </Row>
-          )}
-
-          {l?.contactName && (
-            <Row label="Leasing contact">
-              <div style={{ fontWeight: 700 }}>{l.contactName}</div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 4, fontSize: "var(--fs-13)" }}>
-                {l.contactPhone && <a className="text-link" href={`tel:${l.contactPhone}`}><Phone {...ICON} /> {l.contactPhone}</a>}
-                {l.contactEmail && <a className="text-link" href={`mailto:${l.contactEmail}`}><Mail {...ICON} /> {l.contactEmail}</a>}
-              </div>
             </Row>
           )}
 
