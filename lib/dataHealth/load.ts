@@ -22,6 +22,8 @@ import { loadStatement } from "@/lib/financials/operating-statements/loadStateme
 import { loadReprojection } from "@/lib/financials/reprojections/load";
 import { disagreements, inPool, occupancyDisagreement, reprojYtd } from "./consistency";
 import { resolveCurrentRentroll } from "@/lib/rentroll/current";
+import { spacesFromRoll, type RollPropertyForSpace } from "@/lib/interplex/spaces";
+import { testFitGaps } from "@/lib/testfits";
 import { BUSINESS_PARK_CODES, SHOPPING_CENTER_CODES, occupancyOf } from "@/lib/properties/portfolioGroups";
 import { buildMonthlyReport } from "@/lib/reports/monthly";
 import { getKeptEstimates } from "@/lib/financials/budgets/keptEstimates";
@@ -240,6 +242,23 @@ export async function loadDataHealth(now = new Date()): Promise<{ checks: Health
     // 13. Occupancy: the rent-roll parser's totals (the dashboard's Portfolio
     // Occupancy card) vs the units by the occupancy rule (the Monthly Review,
     // the rent roll page) — and the Review's group totals vs the card's.
+    run("testfits", "Vacant offices have test-fits", "/rentroll", async () => {
+      const roll = await resolveCurrentRentroll();
+      if (!roll) return { status: "unknown" as HealthStatus, summary: "No rent roll imported", items: [] };
+      const g = testFitGaps(spacesFromRoll((roll.properties ?? []) as RollPropertyForSpace[]).map((s) => s.unit));
+      const items: HealthCheck["items"] = [
+        ...g.missing.map((u) => ({ label: u, detail: "Vacant, no test-fit yet — the weekly test-fit routine builds it", href: `/units/${u}` })),
+        ...g.awaiting.map((u) => ({ label: u, detail: "Waiting on a clean floor plan (only a scan on file)", href: `/units/${u}` })),
+      ];
+      return {
+        status: (g.missing.length ? "warn" : "ok") as HealthStatus,
+        summary: g.missing.length
+          ? `${g.missing.length} vacant suite${g.missing.length === 1 ? "" : "s"} without test-fits`
+          : `${g.done.length} of ${g.done.length + g.awaiting.length} vacant suites have test-fits${g.awaiting.length ? ` · ${g.awaiting.length} waiting on a clean plan` : ""}`,
+        todo: g.missing.length ? "Run the build-testfit skill (the weekly routine does)." : undefined,
+        items,
+      };
+    }),
     run("same-occupancy", "Occupancy agrees across pages", "/rentroll", async () => {
       const roll = await resolveCurrentRentroll();
       if (!roll) return { status: "unknown" as HealthStatus, summary: "No rent roll imported", items: [] };

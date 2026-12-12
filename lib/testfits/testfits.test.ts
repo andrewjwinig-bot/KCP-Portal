@@ -237,3 +237,15 @@ describe("suite walls", () => {
     }
   });
 });
+
+describe("the roll-over rule", () => {
+  it("a suite waiting on a clean plan has no test-fit yet, and a built one is not waiting", async () => {
+    const { AWAITING_CLEAN_PLAN, TEST_FITS: T } = await import("./index");
+    for (const u of Object.keys(AWAITING_CLEAN_PLAN)) expect(T[u], u).toBeUndefined();
+  });
+  it("splits the vacancies into done, waiting and still to build", async () => {
+    const { testFitGaps } = await import("./index");
+    const g = testFitGaps(["4080-208", "3640-203", "9999-101"]);
+    expect(g).toEqual({ done: ["4080-208"], awaiting: ["3640-203"], missing: ["9999-101"] });
+  });
+});

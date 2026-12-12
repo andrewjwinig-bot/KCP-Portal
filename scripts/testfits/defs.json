@@ -1,0 +1,506 @@
+{
+ "cube-8x8": {
+  "w": 2.44,
+  "d": 2.44,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 1
+ },
+ "cube-8x8-pair": {
+  "w": 4.88,
+  "d": 2.44,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 2
+ },
+ "cube-6x6": {
+  "w": 1.83,
+  "d": 1.83,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 1
+ },
+ "cube-6x6-pair": {
+  "w": 3.66,
+  "d": 1.83,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 2
+ },
+ "cube-single": {
+  "w": 1.85,
+  "d": 1.85,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 1
+ },
+ "ws-sitstand-140-dual": {
+  "w": 1.4,
+  "d": 1.3,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 1
+ },
+ "pod-4": {
+  "w": 2.8,
+  "d": 2.64,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 4
+ },
+ "desk-exec-180": {
+  "w": 1.83,
+  "d": 0.91,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 0
+ },
+ "seat-exec-leather": {
+  "w": 0.68,
+  "d": 0.68,
+  "cat": "seating",
+  "mount": "floor",
+  "work": 1
+ },
+ "seat-dining": {
+  "w": 0.5,
+  "d": 0.54,
+  "cat": "seating",
+  "mount": "floor",
+  "work": 0
+ },
+ "tech-copier-mfp": {
+  "w": 0.64,
+  "d": 0.68,
+  "cat": "tech",
+  "mount": "floor",
+  "work": 0
+ },
+ "store-credenza": {
+  "w": 1.8,
+  "d": 0.45,
+  "cat": "storage",
+  "mount": "floor",
+  "work": 0
+ },
+ "store-cabinet-supply": {
+  "w": 0.92,
+  "d": 0.48,
+  "cat": "storage",
+  "mount": "floor",
+  "work": 0
+ },
+ "meet-table-6": {
+  "w": 3,
+  "d": 2.2,
+  "cat": "meeting",
+  "mount": "floor",
+  "work": 0
+ },
+ "plant-fiddle": {
+  "w": 0.8,
+  "d": 0.8,
+  "cat": "plants",
+  "mount": "floor",
+  "work": 0
+ },
+ "art-neutral-pair-36": {
+  "w": 1.93,
+  "d": 0.04,
+  "cat": "decor",
+  "mount": "wall",
+  "work": 0
+ },
+ "art-neutral-48": {
+  "w": 1.219,
+  "d": 0.04,
+  "cat": "decor",
+  "mount": "wall",
+  "work": 0
+ },
+ "lounge-set-group": {
+  "w": 3.2,
+  "d": 3.05,
+  "cat": "lounge",
+  "mount": "floor",
+  "work": 0
+ },
+ "meet-table-8": {
+  "w": 3.8,
+  "d": 2.5,
+  "cat": "meeting",
+  "mount": "floor",
+  "work": 0
+ },
+ "store-rack-industrial": {
+  "w": 1.8,
+  "d": 0.62,
+  "cat": "storage",
+  "mount": "floor",
+  "work": 0
+ },
+ "desk-fixed-140": {
+  "w": 1.4,
+  "d": 0.7,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 0
+ },
+ "recep-desk-straight-180": {
+  "w": 1.8,
+  "d": 1.4,
+  "cat": "reception",
+  "mount": "floor",
+  "work": 1
+ },
+ "meet-round-4": {
+  "w": 2.1,
+  "d": 2.1,
+  "cat": "meeting",
+  "mount": "floor",
+  "work": 0
+ },
+ "ws-sitstand-160-dual": {
+  "w": 1.6,
+  "d": 1.3,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 1
+ },
+ "sofa-2": {
+  "w": 1.6,
+  "d": 0.9,
+  "cat": "lounge",
+  "mount": "floor",
+  "work": 0
+ },
+ "coffee-table-round": {
+  "w": 0.9,
+  "d": 0.9,
+  "cat": "lounge",
+  "mount": "floor",
+  "work": 0
+ },
+ "ws-sitstand-180-dual": {
+  "w": 1.8,
+  "d": 1.3,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 1
+ },
+ "art-neutral-framed-48": {
+  "w": 1.219,
+  "d": 0.04,
+  "cat": "decor",
+  "mount": "wall",
+  "work": 0
+ },
+ "sofa-3": {
+  "w": 2.22,
+  "d": 0.9,
+  "cat": "lounge",
+  "mount": "floor",
+  "work": 0
+ },
+ "fix-column-square-40": {
+  "w": 0.43,
+  "d": 0.43,
+  "cat": "fixtures",
+  "mount": "floor",
+  "work": 0
+ },
+ "kitchen-sink-120": {
+  "w": 1.2,
+  "d": 0.62,
+  "cat": "kitchen",
+  "mount": "floor",
+  "work": 0
+ },
+ "kitchen-base-120": {
+  "w": 1.2,
+  "d": 0.62,
+  "cat": "kitchen",
+  "mount": "floor",
+  "work": 0
+ },
+ "fridge": {
+  "w": 0.76,
+  "d": 0.74,
+  "cat": "kitchen",
+  "mount": "floor",
+  "work": 0
+ },
+ "kitchen-cafe-table-4": {
+  "w": 1.8,
+  "d": 1.8,
+  "cat": "kitchen",
+  "mount": "floor",
+  "work": 0
+ },
+ "recep-desk-l": {
+  "w": 2.4,
+  "d": 1.7,
+  "cat": "reception",
+  "mount": "floor",
+  "work": 1
+ },
+ "art-neutral-36": {
+  "w": 0.914,
+  "d": 0.04,
+  "cat": "decor",
+  "mount": "wall",
+  "work": 0
+ },
+ "plant-snake-tall": {
+  "w": 0.6,
+  "d": 0.6,
+  "cat": "plants",
+  "mount": "floor",
+  "work": 0
+ },
+ "tech-rack-42u": {
+  "w": 0.6,
+  "d": 1.1,
+  "cat": "tech",
+  "mount": "floor",
+  "work": 0
+ },
+ "whiteboard-mobile": {
+  "w": 1.9,
+  "d": 0.6,
+  "cat": "meeting",
+  "mount": "floor",
+  "work": 0
+ },
+ "kitchen-microwave": {
+  "w": 0.5,
+  "d": 0.38,
+  "cat": "kitchen",
+  "mount": "surface",
+  "work": 0
+ },
+ "armchair": {
+  "w": 0.82,
+  "d": 0.8,
+  "cat": "lounge",
+  "mount": "floor",
+  "work": 0
+ },
+ "desk-bench-6": {
+  "w": 4.5,
+  "d": 2.7,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 6
+ },
+ "meet-credenza-av": {
+  "w": 1.82,
+  "d": 0.5,
+  "cat": "meeting",
+  "mount": "floor",
+  "work": 0
+ },
+ "fix-column-square-60": {
+  "w": 0.63,
+  "d": 0.63,
+  "cat": "fixtures",
+  "mount": "floor",
+  "work": 0
+ },
+ "desk-bench-8": {
+  "w": 6,
+  "d": 2.7,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 8
+ },
+ "kitchen-dishwasher": {
+  "w": 0.6,
+  "d": 0.62,
+  "cat": "kitchen",
+  "mount": "floor",
+  "work": 0
+ },
+ "meet-square-4": {
+  "w": 2.14,
+  "d": 2.14,
+  "cat": "meeting",
+  "mount": "floor",
+  "work": 0
+ },
+ "plant-snake": {
+  "w": 0.45,
+  "d": 0.45,
+  "cat": "plants",
+  "mount": "floor",
+  "work": 0
+ },
+ "phone-booth": {
+  "w": 1,
+  "d": 1,
+  "cat": "pods",
+  "mount": "floor",
+  "work": 0
+ },
+ "kitchen-base-60": {
+  "w": 0.6,
+  "d": 0.62,
+  "cat": "kitchen",
+  "mount": "floor",
+  "work": 0
+ },
+ "desk-bench-12": {
+  "w": 9,
+  "d": 2.7,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 12
+ },
+ "tv-cart-65": {
+  "w": 1.5,
+  "d": 0.7,
+  "cat": "tech",
+  "mount": "floor",
+  "work": 0
+ },
+ "store-bookcase-low": {
+  "w": 1.2,
+  "d": 0.34,
+  "cat": "storage",
+  "mount": "floor",
+  "work": 0
+ },
+ "kitchen-water-cooler": {
+  "w": 0.36,
+  "d": 0.38,
+  "cat": "kitchen",
+  "mount": "floor",
+  "work": 0
+ },
+ "rug-rect-300": {
+  "w": 3,
+  "d": 2,
+  "cat": "decor",
+  "mount": "floor",
+  "work": 0
+ },
+ "lamp-floor-drum": {
+  "w": 0.45,
+  "d": 0.45,
+  "cat": "lighting",
+  "mount": "floor",
+  "work": 0
+ },
+ "plant-monstera": {
+  "w": 1.3,
+  "d": 1.3,
+  "cat": "plants",
+  "mount": "floor",
+  "work": 0
+ },
+ "ws-fixed-120": {
+  "w": 1.2,
+  "d": 1.3,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 1
+ },
+ "espresso-machine": {
+  "w": 0.72,
+  "d": 0.56,
+  "cat": "kitchen",
+  "mount": "surface",
+  "work": 0
+ },
+ "ws-sitstand-140": {
+  "w": 1.4,
+  "d": 1.3,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 1
+ },
+ "cube-quad": {
+  "w": 3.66,
+  "d": 3.66,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 4
+ },
+ "chair-task": {
+  "w": 0.66,
+  "d": 0.66,
+  "cat": "seating",
+  "mount": "floor",
+  "work": 1
+ },
+ "desk-bench-10": {
+  "w": 7.5,
+  "d": 2.7,
+  "cat": "desks",
+  "mount": "floor",
+  "work": 10
+ },
+ "chair-guest": {
+  "w": 0.5,
+  "d": 0.52,
+  "cat": "seating",
+  "mount": "floor",
+  "work": 0
+ },
+ "table-meet-240": {
+  "w": 2.4,
+  "d": 1.1,
+  "cat": "meeting",
+  "mount": "floor",
+  "work": 0
+ },
+ "meet-whiteboard-wall-120": {
+  "w": 1.2,
+  "d": 0.08,
+  "cat": "meeting",
+  "mount": "wall",
+  "work": 0
+ },
+ "rug-round-200": {
+  "w": 2,
+  "d": 2,
+  "cat": "decor",
+  "mount": "floor",
+  "work": 0
+ },
+ "kitchen-wall-cab-120": {
+  "w": 1.2,
+  "d": 0.35,
+  "cat": "kitchen",
+  "mount": "wall",
+  "work": 0
+ },
+ "bookcase-open": {
+  "w": 1,
+  "d": 0.36,
+  "cat": "storage",
+  "mount": "floor",
+  "work": 0
+ },
+ "store-pedestal-mobile": {
+  "w": 0.42,
+  "d": 0.56,
+  "cat": "storage",
+  "mount": "floor",
+  "work": 0
+ },
+ "lockers-12": {
+  "w": 1.2,
+  "d": 0.5,
+  "cat": "storage",
+  "mount": "floor",
+  "work": 0
+ },
+ "reception-desk": {
+  "w": 2.5,
+  "d": 1.3,
+  "cat": "reception",
+  "mount": "floor",
+  "work": 1
+ }
+}

@@ -410,6 +410,38 @@ export const TEST_FITS: Record<string, TestFit> = {
   },
 };
 
+/** Vacant suites whose only floor plan is a SCAN (no CAD lines, no
+ *  dimensions), so their walls cannot be traced to the standard the others
+ *  are. They get test-fits the moment a clean PDF is on their unit page —
+ *  the weekly test-fit routine (`scripts/testfits/vacancies.py`) checks. */
+export const AWAITING_CLEAN_PLAN: Record<string, string> = {
+  "3610-207": "scan",
+  "3610-301": "scan",
+  "3610-304": "scan",
+  "3610-306": "scan",
+  "3620-208": "scan",
+  "3640-203": "scan",
+  "4060-310": "scan",
+  "40A0-204": "scan",
+  "4070-303": "scan labelled Suite 315",
+};
+
+/** THE ROLL-OVER RULE (owner, 12/2026: "when an occupied office space becomes
+ *  vacant … make rendered like the rest"): every vacant Interplex suite should
+ *  have test-fits. Splits the vacancies into done / waiting on a clean plan /
+ *  still to build. A suite keeps its test-fits when it leases, so one that
+ *  rolls again shows them with no work at all. */
+export function testFitGaps(vacantUnits: string[]): { done: string[]; awaiting: string[]; missing: string[] } {
+  const out = { done: [] as string[], awaiting: [] as string[], missing: [] as string[] };
+  for (const u of vacantUnits) {
+    const k = u.toUpperCase();
+    if (TEST_FITS[k]) out.done.push(k);
+    else if (AWAITING_CLEAN_PLAN[k]) out.awaiting.push(k);
+    else out.missing.push(k);
+  }
+  return out;
+}
+
 export function testFitFor(unit: string | null | undefined): TestFit | null {
   if (!unit) return null;
   return TEST_FITS[unit.toUpperCase()] ?? null;

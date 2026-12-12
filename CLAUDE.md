@@ -1746,6 +1746,19 @@ buildings; a "how many people?" matcher on Available Space after that.
   people, RSF per person, the note. A sales sheet, not an invoice.
 - **A new suite**: its plan from the PDF, 2–3 layouts checked in the planner,
   the JSON + renders in its folder, one `TEST_FITS` entry.
+- **THE ROLL-OVER RULE — every vacant Interplex office suite gets test-fits,
+  automatically** (owner, 12/2026: "when an occupied office space becomes
+  vacant … make rendered like the rest. So as they roll they'll automatically
+  have 3d capabilities"). A WEEKLY scheduled task (a fresh cloud session) runs
+  the `build-testfit` skill (`.claude/skills/build-testfit/`):
+  `scripts/testfits/vacancies.py` reads the public Interplex page's vacancies
+  (the current rent roll), finds any not in `TEST_FITS`, downloads its unit
+  page's floor plan and builds it if it is a CAD drawing, then PR + merge. A
+  SCAN is never traced — it goes in `AWAITING_CLEAN_PLAN` (9 today) and is
+  built the week a clean PDF is on its unit page. Test-fits are kept when a
+  suite leases, so one that rolls again needs nothing. Data Health's **Vacant
+  offices have test-fits** (`testFitGaps`) shows the gap. The build tools
+  live in `scripts/testfits/` (README there), never scratch.
 
 # Shopping-center pages — DESIGNED pages replace the template one by one
 
