@@ -288,11 +288,14 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
         <>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
             <div style={{ minWidth: 0, flex: "1 1 300px" }}>
-              <div style={{ fontSize: "var(--fs-14)", fontWeight: 600, color: "var(--text)" }}>{layout.summary}</div>
-              <div style={{ fontSize: "var(--fs-13)", color: "var(--muted)" }}>
-                {shown} {shown === 1 ? "person" : "people"} · {Math.round(fit.rsf / Math.max(1, shown))} RSF each · {fit.rsf.toLocaleString("en-US")} RSF
-                {meta?.savedAt ? ` · Edited ${when(meta.savedAt)}${meta.savedBy ? ` by ${meta.savedBy}` : ""}` : " · Original layout"}
+              <div style={{ fontSize: "var(--fs-14)", fontWeight: 600, color: "var(--text)" }}>
+                {shown} {shown === 1 ? "Employee" : "Employees"} · {Math.round(fit.rsf / Math.max(1, shown)).toLocaleString("en-US")} SF/Employee
               </div>
+              {meta?.savedAt && (
+                <div style={{ fontSize: "var(--fs-13)", color: "var(--muted)" }}>
+                  Edited {when(meta.savedAt)}{meta.savedBy ? ` by ${meta.savedBy}` : ""}
+                </div>
+              )}
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               {canEdit && (
