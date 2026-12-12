@@ -413,7 +413,7 @@ export const TEST_FITS: Record<string, TestFit> = {
 /** Vacant suites whose only floor plan is a SCAN (no CAD lines, no
  *  dimensions), so their walls cannot be traced to the standard the others
  *  are. They get test-fits the moment a clean PDF is on their unit page —
- *  the weekly test-fit routine (`scripts/testfits/vacancies.py`) checks. */
+ *  the monthly test-fit routine (`scripts/testfits/vacancies.py`) checks. */
 export const AWAITING_CLEAN_PLAN: Record<string, string> = {
   "3610-207": "scan",
   "3610-301": "scan",

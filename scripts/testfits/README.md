@@ -2,7 +2,7 @@
 
 The scripts behind every suite's test-fits (`public/site/testfits/<unit>/`).
 The workflow is the `build-testfit` skill (`.claude/skills/build-testfit/`),
-which the weekly test-fit routine follows.
+which the monthly test-fit routine follows.
 
 - `vacancies.py` — which vacant suites still need test-fits, and whether each floor plan is buildable.
 - `disp.py`, `segs45.py`, `disp45.py` — read a CAD floor plan's walls.

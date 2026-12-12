@@ -247,7 +247,7 @@ export async function loadDataHealth(now = new Date()): Promise<{ checks: Health
       if (!roll) return { status: "unknown" as HealthStatus, summary: "No rent roll imported", items: [] };
       const g = testFitGaps(spacesFromRoll((roll.properties ?? []) as RollPropertyForSpace[]).map((s) => s.unit));
       const items: HealthCheck["items"] = [
-        ...g.missing.map((u) => ({ label: u, detail: "Vacant, no test-fit yet — the weekly test-fit routine builds it", href: `/units/${u}` })),
+        ...g.missing.map((u) => ({ label: u, detail: "Vacant, no test-fit yet — the monthly test-fit routine builds it", href: `/units/${u}` })),
         ...g.awaiting.map((u) => ({ label: u, detail: "Waiting on a clean floor plan (only a scan on file)", href: `/units/${u}` })),
       ];
       return {
@@ -255,7 +255,7 @@ export async function loadDataHealth(now = new Date()): Promise<{ checks: Health
         summary: g.missing.length
           ? `${g.missing.length} vacant suite${g.missing.length === 1 ? "" : "s"} without test-fits`
           : `${g.done.length} of ${g.done.length + g.awaiting.length} vacant suites have test-fits${g.awaiting.length ? ` · ${g.awaiting.length} waiting on a clean plan` : ""}`,
-        todo: g.missing.length ? "Run the build-testfit skill (the weekly routine does)." : undefined,
+        todo: g.missing.length ? "Run the build-testfit skill (the monthly routine does, on the 4th)." : undefined,
         items,
       };
     }),
