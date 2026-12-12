@@ -363,10 +363,6 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
             title={`${fit.label}, ${layout.name} layout`}
             style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 12, display: "block", background: "var(--canvas)" }}
           />
-          <div style={{ fontSize: "var(--fs-13)", color: "var(--muted)", marginTop: 8 }}>
-            {canEdit ? "Drag furniture to move it; add pieces from the catalog on the left. " : ""}
-            Conceptual layout, field verify · {fit.usableSf.toLocaleString("en-US")} SF inside the walls
-          </div>
         </>
       )}
     </div>
