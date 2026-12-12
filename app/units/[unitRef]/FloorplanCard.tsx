@@ -7,6 +7,9 @@ import type { SuiteAttachment } from "@/lib/suites/information";
 import { blobSrc } from "@/lib/blobProxy";
 import FloorplanPdf from "@/app/components/FloorplanPdf";
 import { chosenTurn, type PlanCrop, type Turn } from "@/lib/suites/floorplanTurn";
+import { Crop, FileText, RotateCcw, RotateCw, Trash2 } from "lucide-react";
+
+const ICON = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
 
 // Standalone Floorplan card — sits in the top row of the unit page next
 // to Lease Term and the shared-drive folder. Reads the floorplan field
@@ -35,6 +38,7 @@ export default function FloorplanCard({ unitRef, bare = false }: { unitRef: stri
   const inputRef = useRef<HTMLInputElement>(null);
   const [shownAuto, setShownAuto] = useState<Turn>(0);
   const [cropping, setCropping] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const api = `/api/suites/${encodeURIComponent(unitRef)}/information`;
 
@@ -124,6 +128,21 @@ export default function FloorplanCard({ unitRef, bare = false }: { unitRef: stri
     return ((((cur + by) % 360) + 360) % 360) as Turn;
   };
 
+  const isPdf = !!floorplan && (floorplan.contentType === "application/pdf" || floorplan.name.toLowerCase().endsWith(".pdf"));
+  // One click arms it, the second removes — an icon is easy to hit by mistake.
+  const removeButton = confirmRemove ? (
+    <>
+      <button type="button" className="btn sm" disabled={busy} style={{ color: "var(--c-b42318)" }}
+        onClick={() => { setConfirmRemove(false); void remove(); }}>{busy ? "Removing…" : "Remove floorplan"}</button>
+      <button type="button" className="btn sm" disabled={busy} onClick={() => setConfirmRemove(false)}>Keep</button>
+    </>
+  ) : (
+    <button type="button" className="btn sm icon-tip" disabled={busy} onClick={() => setConfirmRemove(true)}
+      aria-label="Remove floorplan" data-tip="Remove floorplan">
+      <Trash2 {...ICON} />
+    </button>
+  );
+
   return (
     <div className={bare ? undefined : "card"}>
       {!bare && <SectionLabel>Floorplan</SectionLabel>}
@@ -150,54 +169,45 @@ export default function FloorplanCard({ unitRef, bare = false }: { unitRef: stri
             </a>
           ) : floorplan.contentType === "application/pdf" || floorplan.name.toLowerCase().endsWith(".pdf") ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <a
-                href={blobSrc(floorplan.url)}
-                target="_blank"
-                rel="noreferrer"
-                title={floorplan.name}
-                style={{ fontSize: "var(--fs-12)", fontWeight: 600, color: "var(--c-0b4a7d)", textDecoration: "none",
-                  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-              >
-                {floorplan.name} ↗
-              </a>
-              <FloorplanPdf src={blobSrc(floorplan.url)} turn={chosenTurn(unitRef, floorplan) ?? null}
-                maxHeight={bare ? bigHeight : undefined}
-                crop={floorplan.crop ?? null} editing={cropping}
-                onTurn={(t) => setShownAuto(t as Turn)} onCrop={(c) => void setCrop(c)} />
-              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: "var(--fs-12)", color: "var(--muted)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: "var(--fs-13)", color: "var(--muted)" }}>
                 {cropping ? (
                   <>
                     <span style={{ fontWeight: 600, color: "var(--text)" }}>Drag a box around the suite</span>
                     {floorplan.crop && (
-                      <button type="button" className="btn" disabled={busy} style={{ fontSize: "var(--fs-12)", padding: "3px 10px" }}
-                        onClick={() => void setCrop(null)}>Show the whole sheet</button>
+                      <button type="button" className="btn sm" disabled={busy} onClick={() => void setCrop(null)}>Show the whole sheet</button>
                     )}
-                    <button type="button" className="linkBtn" disabled={busy} onClick={() => setCropping(false)}
-                      style={{ fontSize: "var(--fs-12)", fontWeight: 600, color: "var(--c-0b4a7d)" }}>Cancel</button>
+                    <button type="button" className="btn sm" disabled={busy} onClick={() => setCropping(false)}>Cancel</button>
                   </>
-                ) : (
-                  <button type="button" className="btn" disabled={busy} style={{ fontSize: "var(--fs-12)", padding: "3px 10px" }}
-                    title="The website shows this part of the sheet, large; the whole PDF stays a click away"
-                    onClick={() => setCropping(true)}>{floorplan.crop ? "Re-crop" : "Crop to the suite"}</button>
-                )}
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "var(--fs-12)", color: "var(--muted)" }}>
-                <button type="button" className="btn" disabled={busy} title="Rotate left" aria-label="Rotate left"
-                  style={{ fontSize: "var(--fs-13)", padding: "3px 10px" }} onClick={() => void setTurn(nextTurn(-90))}>↺</button>
-                <button type="button" className="btn" disabled={busy} title="Rotate right" aria-label="Rotate right"
-                  style={{ fontSize: "var(--fs-13)", padding: "3px 10px" }} onClick={() => void setTurn(nextTurn(90))}>↻</button>
-                {chosenTurn(unitRef, floorplan) == null ? (
-                  <span>Turned automatically · shown as on the website</span>
                 ) : (
                   <>
-                    <span>Turned by hand · shown as on the website</span>
+                    <button type="button" className="btn sm icon-tip" disabled={busy} onClick={() => setCropping(true)}
+                      aria-label={floorplan.crop ? "Re-crop to the suite" : "Crop to the suite"} data-tip={floorplan.crop ? "Re-crop to the suite" : "Crop to the suite"}>
+                      <Crop {...ICON} />
+                    </button>
+                    <button type="button" className="btn sm icon-tip" disabled={busy} onClick={() => void setTurn(nextTurn(-90))}
+                      aria-label="Rotate left" data-tip="Rotate left">
+                      <RotateCcw {...ICON} />
+                    </button>
+                    <button type="button" className="btn sm icon-tip" disabled={busy} onClick={() => void setTurn(nextTurn(90))}
+                      aria-label="Rotate right" data-tip="Rotate right">
+                      <RotateCw {...ICON} />
+                    </button>
                     {floorplan.turn != null && (
-                      <button type="button" className="linkBtn" disabled={busy} onClick={() => void setTurn(null)}
-                        style={{ fontSize: "var(--fs-12)", fontWeight: 600, color: "var(--c-0b4a7d)" }}>Auto</button>
+                      <button type="button" className="btn sm" disabled={busy} onClick={() => void setTurn(null)}>Auto turn</button>
                     )}
+                    <span style={{ flex: 1 }} />
+                    <a className="btn sm icon-tip" href={blobSrc(floorplan.url)} target="_blank" rel="noreferrer"
+                      aria-label={`Open PDF — ${floorplan.name}`} data-tip="Open PDF">
+                      <FileText {...ICON} />
+                    </a>
+                    {removeButton}
                   </>
                 )}
               </div>
+              <FloorplanPdf src={blobSrc(floorplan.url)} turn={chosenTurn(unitRef, floorplan) ?? null}
+                maxHeight={bare ? bigHeight : undefined}
+                crop={floorplan.crop ?? null} editing={cropping}
+                onTurn={(t) => setShownAuto(t as Turn)} onCrop={(c) => void setCrop(c)} />
             </div>
           ) : (
             <a
@@ -209,17 +219,7 @@ export default function FloorplanCard({ unitRef, bare = false }: { unitRef: stri
               {floorplan.name}
             </a>
           )}
-          <div>
-            <button
-              type="button"
-              onClick={remove}
-              disabled={busy}
-              className="btn"
-              style={{ fontSize: "var(--fs-12)", padding: "5px 12px", fontWeight: 600 }}
-            >
-              {busy ? "Removing…" : "Remove floorplan"}
-            </button>
-          </div>
+          {!isPdf && <div style={{ display: "flex" }}>{removeButton}</div>}
         </div>
       ) : (
         <div
