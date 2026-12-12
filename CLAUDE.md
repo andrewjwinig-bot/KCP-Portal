@@ -1742,6 +1742,7 @@ buildings; a "how many people?" matcher on Available Space after that.
   under The space — layout tabs, 3D / Plan, **Explore in 3D** (read-only) and
   **Download layouts (PDF)**, with the "conceptual, field verify" note; the
   headline links "See layout options". Styles at the end of `site.css`.
+- **EVERY SAVED 2D PLAN CARRIES A TITLE BLOCK** (owner, 12/11/26: "building number, suite number, sf … so if someone saves it its got all the info there"; "format professionally with Korman Commercial and Neshaminy Interplex logos"; `public/site/designer/titleblock.js`, `window.__kcpTitleBlock`): a band under the plan — the Korman logo and, on an Interplex suite, the Interplex logo; "Building 8 · Suite 208"; RSF · layout · people · RSF / person; "Conceptual layout — dimensions approximate, field verify". ONE drawing, used by SpaceCard when it saves a layout and by `render.cjs` (`--2d` re-renders only the plans), so the space page, the Layouts PDF and a picture saved off either carry it. A layout saved before 12/11/26 gets it the next time it is saved. **A north arrow ("TRUE N") is drawn only where `north` is set on the suite's TEST_FITS entry** (degrees clockwise from plan-up to true north) — from a surveyed source (the building's GIS outline checked against the architect's arrow), never a guess; none is set yet.
 - **Layouts PDF** (`lib/testfits/pdf.ts`, pdf-lib, built in the browser from
   the same images): one landscape page per layout — plan and 3D side by side,
   people, RSF per person, the note. A sales sheet, not an invoice.

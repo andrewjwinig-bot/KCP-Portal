@@ -48,6 +48,8 @@ type Kcp = {
   canRedo?: () => boolean;
 };
 
+type TitleBlock = (plan: HTMLCanvasElement, info: { unit: string; building?: string; suite?: string; rsf: number; layout: string; people: number; north: number | null }) => Promise<HTMLCanvasElement>;
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** A canvas as a JPEG data URL no wider than 1600px. */
@@ -172,16 +174,22 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     if (!k || !layout || !tf) return;
     setBusy("save"); setError(null);
     try {
-      k.clear();
-      k.view("2d"); await wait(700);
-      const c2 = k.snap(); if (!c2) throw new Error("The planner did not draw the plan.");
-      const img2 = jpeg(c2);
-      k.view("3d"); await wait(900);
-      const c3 = k.snap(); if (!c3) throw new Error("The planner did not draw the 3D view.");
-      const img3 = jpeg(c3);
       // People: the planner's own count of what is on the floor (workstations,
       // private-office chairs, reception) — the figure every tab shows.
       const desks = Math.max(1, k.desks());
+      k.clear();
+      k.view("2d"); await wait(700);
+      const c2 = k.snap(); if (!c2) throw new Error("The planner did not draw the plan.");
+      // The saved plan carries its title block (public/site/designer/titleblock.js):
+      // logos, building · suite, RSF, layout, people — so a picture saved off the
+      // space page or the PDF says what it is.
+      const block = (frame.current?.contentWindow as unknown as { __kcpTitleBlock?: TitleBlock } | null)?.__kcpTitleBlock;
+      const [building, suite] = tf.label.split(" · ");
+      const sheet = block ? await block(c2, { unit: tf.unit, building, suite, rsf: tf.rsf, layout: layout.name, people: desks, north: tf.north ?? null }) : c2;
+      const img2 = jpeg(sheet);
+      k.view("3d"); await wait(900);
+      const c3 = k.snap(); if (!c3) throw new Error("The planner did not draw the 3D view.");
+      const img3 = jpeg(c3);
       const r = await fetch(`/api/suites/${encodeURIComponent(unitRef)}/testfit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
