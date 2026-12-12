@@ -137,7 +137,7 @@ export default function FloorplanCard({ unitRef, bare = false }: { unitRef: stri
       <button type="button" className="btn sm" disabled={busy} onClick={() => setConfirmRemove(false)}>Keep</button>
     </>
   ) : (
-    <button type="button" className="btn sm icon-tip" disabled={busy} onClick={() => setConfirmRemove(true)}
+    <button type="button" className="btn sm icon-tip tip-left" disabled={busy} onClick={() => setConfirmRemove(true)}
       aria-label="Remove floorplan" data-tip="Remove floorplan">
       <Trash2 {...ICON} />
     </button>
@@ -169,45 +169,47 @@ export default function FloorplanCard({ unitRef, bare = false }: { unitRef: stri
             </a>
           ) : floorplan.contentType === "application/pdf" || floorplan.name.toLowerCase().endsWith(".pdf") ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: "var(--fs-13)", color: "var(--muted)" }}>
-                {cropping ? (
-                  <>
-                    <span style={{ fontWeight: 600, color: "var(--text)" }}>Drag a box around the suite</span>
-                    {floorplan.crop && (
-                      <button type="button" className="btn sm" disabled={busy} onClick={() => void setCrop(null)}>Show the whole sheet</button>
-                    )}
-                    <button type="button" className="btn sm" disabled={busy} onClick={() => setCropping(false)}>Cancel</button>
-                  </>
-                ) : (
-                  <>
-                    <button type="button" className="btn sm icon-tip" disabled={busy} onClick={() => setCropping(true)}
+              {cropping && (
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: "var(--fs-13)" }}>
+                  <span style={{ fontWeight: 600, color: "var(--text)" }}>Drag a box around the suite</span>
+                  {floorplan.crop && (
+                    <button type="button" className="btn sm" disabled={busy} onClick={() => void setCrop(null)}>Show the whole sheet</button>
+                  )}
+                  <button type="button" className="btn sm" disabled={busy} onClick={() => setCropping(false)}>Cancel</button>
+                </div>
+              )}
+              <div style={{ position: "relative" }}>
+                <FloorplanPdf src={blobSrc(floorplan.url)} turn={chosenTurn(unitRef, floorplan) ?? null}
+                  maxHeight={bare ? bigHeight : undefined}
+                  crop={floorplan.crop ?? null} editing={cropping}
+                  onTurn={(t) => setShownAuto(t as Turn)} onCrop={(c) => void setCrop(c)} />
+                {!cropping && (
+                  // The controls stand down the plan's top-right corner, in
+                  // the sheet's margin, rather than taking a row of their own.
+                  <div style={{ position: "absolute", top: 10, right: 10, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6, zIndex: 2 }}>
+                    <button type="button" className="btn sm icon-tip tip-left" disabled={busy} onClick={() => setCropping(true)}
                       aria-label={floorplan.crop ? "Re-crop to the suite" : "Crop to the suite"} data-tip={floorplan.crop ? "Re-crop to the suite" : "Crop to the suite"}>
                       <Crop {...ICON} />
                     </button>
-                    <button type="button" className="btn sm icon-tip" disabled={busy} onClick={() => void setTurn(nextTurn(-90))}
+                    <button type="button" className="btn sm icon-tip tip-left" disabled={busy} onClick={() => void setTurn(nextTurn(-90))}
                       aria-label="Rotate left" data-tip="Rotate left">
                       <RotateCcw {...ICON} />
                     </button>
-                    <button type="button" className="btn sm icon-tip" disabled={busy} onClick={() => void setTurn(nextTurn(90))}
+                    <button type="button" className="btn sm icon-tip tip-left" disabled={busy} onClick={() => void setTurn(nextTurn(90))}
                       aria-label="Rotate right" data-tip="Rotate right">
                       <RotateCw {...ICON} />
                     </button>
                     {floorplan.turn != null && (
                       <button type="button" className="btn sm" disabled={busy} onClick={() => void setTurn(null)}>Auto turn</button>
                     )}
-                    <span style={{ flex: 1 }} />
-                    <a className="btn sm icon-tip" href={blobSrc(floorplan.url)} target="_blank" rel="noreferrer"
+                    <a className="btn sm icon-tip tip-left" href={blobSrc(floorplan.url)} target="_blank" rel="noreferrer"
                       aria-label={`Open PDF — ${floorplan.name}`} data-tip="Open PDF">
                       <FileText {...ICON} />
                     </a>
                     {removeButton}
-                  </>
+                  </div>
                 )}
               </div>
-              <FloorplanPdf src={blobSrc(floorplan.url)} turn={chosenTurn(unitRef, floorplan) ?? null}
-                maxHeight={bare ? bigHeight : undefined}
-                crop={floorplan.crop ?? null} editing={cropping}
-                onTurn={(t) => setShownAuto(t as Turn)} onCrop={(c) => void setCrop(c)} />
             </div>
           ) : (
             <a
