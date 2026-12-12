@@ -1614,6 +1614,8 @@ select.header-select-native { position: absolute; inset: 0; width: 100%; height:
   padding: 5px 10px; font-size: 13px; font-weight: 700; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
 }
 .icon-tip[aria-expanded="true"]::after { display: none; }
+/* A column of icons (the floor plan's corner controls) names each to its left. */
+.icon-tip.tip-left:hover::after, .icon-tip.tip-left:focus-visible::after { top: 50%; right: calc(100% + 8px); transform: translateY(-50%); }
 
 /* The new look: the sidebar's header already carries KORMAN | COMMERCIAL
  * PROPERTIES, so a second wordmark beside each page title repeated it on
