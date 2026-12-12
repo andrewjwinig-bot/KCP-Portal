@@ -64,7 +64,7 @@ function jpeg(c: HTMLCanvasElement): string {
   return out.toDataURL("image/jpeg", 0.85);
 }
 
-export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; tf: TestFit | null; canEdit: boolean }) {
+export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRef: string; tf: TestFit | null; canEdit: boolean; onCapacity?: (text: string) => void }) {
   const [tab, setTab] = useState<string>("plan");
   const [saved, setSaved] = useState<Record<string, SavedLayoutMeta>>({});
   const [dirty, setDirty] = useState(false);
@@ -96,6 +96,10 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
   useEffect(() => { void loadSaved(); }, [loadSaved]);
 
   const fit = tf ? withSaved(tf, saved) : null;
+  // The page's Test-Fit tile reads the SAME figure as this card — the saved
+  // layouts' counts, not the shipped ones.
+  const capacity = fit ? capacityText(fit) : "";
+  useEffect(() => { if (capacity) onCapacity?.(capacity); }, [capacity, onCapacity]);
   const layout = fit?.layouts.find((l) => l.key === tab) ?? null;
   const shown = live ?? layout?.desks ?? 0;
   const maxPeople = fit ? codeMaxPeople(fit) : 0;

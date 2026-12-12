@@ -137,6 +137,8 @@ export default function UnitDetailPage() {
 
   const [rentroll, setRentroll] = useState<RentRollData | null>(null);
   const [loading, setLoading] = useState(true);
+  // The Test-Fit tile follows The Space card (saved layouts), never the shipped counts.
+  const [fitCapacity, setFitCapacity] = useState<string | null>(null);
   const [tenantMeta, setTenantMeta] = useState<Record<string, { baseYear?: number | string | null }>>({});
   const [resets, setResets] = useState<Record<string, BaseYearReset>>({});
   const [snowExclusions, setSnowExclusions] = useState<Record<string, SnowBaseExclusion>>({});
@@ -412,7 +414,7 @@ export default function UnitDetailPage() {
           </>
         )}
         {leasingMode && testFit && (
-          <StatPill label="Test-Fit" value={capacityText(testFit).replace(/^Fits /, "")} sub="Across its layouts" />
+          <StatPill label="Test-Fit" value={(fitCapacity ?? capacityText(testFit)).replace(/^Fits /, "")} sub="Across its layouts" />
         )}
         {!leasingMode && (
           <StatPill
@@ -450,7 +452,7 @@ export default function UnitDetailPage() {
             else to show. */}
         {leasingMode ? (
           <>
-            <SpaceCard unitRef={unit.unitRef} tf={testFit} canEdit={!isMaint && !isService} />
+            <SpaceCard unitRef={unit.unitRef} tf={testFit} canEdit={!isMaint && !isService} onCapacity={setFitCapacity} />
             <div style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))",
