@@ -1732,7 +1732,7 @@ buildings; a "how many people?" matcher on Available Space after that.
     `testfits.test.ts`). Service logins see it read-only.
   - **Leasing** (`LeasingCard.tsx`, `GET /api/suites/<ref>/leasing` →
     `lib/leasing/vacancyLoad.ts`): Listed / Not listed on the website (View,
-    Copy Link, Flyer), the leasing contact, website inquiries for this space
+    Copy Link, Flyer), website inquiries (no leasing contact — Nancy leases all the office space, owner 12/11/26), for this space
     (Website Leads viewers only), the LAST TENANT and their $/SF off the rent
     rolls (`lastTenantOf`), and the budget's leasing call (budget viewers
     only). Beside it the share-drive folder.
