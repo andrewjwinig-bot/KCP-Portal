@@ -253,17 +253,19 @@ export default function SpaceCard({ unitRef, tf, canEdit }: { unitRef: string; t
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-14)", fontWeight: 700, color: "var(--text)", marginRight: 4 }}>
               <Users {...ICON} /> {capacityText(fit)}
             </span>
-            <button type="button" className="btn sm" onClick={copy}>
-              {copied ? <><CircleCheck {...ICON} /> Link Copied</> : <><Link2 {...ICON} /> Copy Prospect Link</>}
+            <button type="button" className="btn sm icon-tip" onClick={copy}
+              aria-label={copied ? "Link copied" : "Copy prospect link"} data-tip={copied ? "Link copied" : "Copy prospect link"}>
+              {copied ? <CircleCheck {...ICON} /> : <Link2 {...ICON} />}
             </button>
-            <button type="button" className="btn sm" onClick={pdf} disabled={busy === "pdf"}>
-              <Download {...ICON} /> {busy === "pdf" ? "Building PDF…" : "Layouts PDF"}
+            <button type="button" className="btn sm icon-tip" onClick={pdf} disabled={busy === "pdf"}
+              aria-label={busy === "pdf" ? "Building PDF" : "Download layouts PDF"} data-tip={busy === "pdf" ? "Building PDF…" : "Download layouts PDF"}>
+              <Download {...ICON} />
             </button>
           </div>
         )}
       </div>
 
-      {fit && <div style={{ display: "flex", gap: 2, borderBottom: "1px solid var(--border)", margin: "4px 0 12px", overflowX: "auto" }}>
+      {fit && <div style={{ display: "flex", gap: 2, borderBottom: "1px solid var(--border)", margin: "4px 0 12px", flexWrap: "wrap" }}>
         <TabButton active={tab === "plan"} onClick={() => pick("plan")}>Architect&apos;s Plan</TabButton>
         {fit.layouts.map((l) => (
           <TabButton key={l.key} active={tab === l.key} onClick={() => pick(l.key)}>
