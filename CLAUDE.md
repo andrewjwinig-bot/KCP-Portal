@@ -1750,13 +1750,17 @@ buildings; a "how many people?" matcher on Available Space after that.
 - **THE ROLL-OVER RULE — every vacant Interplex office suite gets test-fits,
   automatically** (owner, 12/2026: "when an occupied office space becomes
   vacant … make rendered like the rest. So as they roll they'll automatically
-  have 3d capabilities"). A WEEKLY scheduled task (a fresh cloud session) runs
+  have 3d capabilities"; "do monthly not weekly … or upon rent roll import"). A
+  MONTHLY scheduled task on the 4th (the rent roll is due by the 1st; a fresh
+  cloud session) runs
   the `build-testfit` skill (`.claude/skills/build-testfit/`):
   `scripts/testfits/vacancies.py` reads the public Interplex page's vacancies
   (the current rent roll), finds any not in `TEST_FITS`, downloads its unit
   page's floor plan and builds it if it is a CAD drawing, then PR + merge. A
   SCAN is never traced — it goes in `AWAITING_CLEAN_PLAN` (9 today) and is
-  built the week a clean PDF is on its unit page. Test-fits are kept when a
+  built the month a clean PDF is on its unit page. The portal cannot start a
+  Claude session itself on an import (that needs a Claude account token in
+  Vercel), so it is the 4th, not the import. Test-fits are kept when a
   suite leases, so one that rolls again needs nothing. Data Health's **Vacant
   offices have test-fits** (`testFitGaps`) shows the gap. The build tools
   live in `scripts/testfits/` (README there), never scratch.

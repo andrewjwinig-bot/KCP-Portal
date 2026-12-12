@@ -1,6 +1,6 @@
 ---
 name: build-testfit
-description: Build furniture test-fits (2–3 layouts, 2D/3D pictures) for a VACANT office suite in the KCP Portal from its architect's floor plan, so it rolls onto the unit page, the website and the Layouts PDF like the rest. Use when the weekly test-fit routine runs, when Data Health says "vacant suite without test-fits", or when the owner asks for a suite's test-fit.
+description: Build furniture test-fits (2–3 layouts, 2D/3D pictures) for a VACANT office suite in the KCP Portal from its architect's floor plan, so it rolls onto the unit page, the website and the Layouts PDF like the rest. Use when the monthly test-fit routine runs, when Data Health says "vacant suite without test-fits", or when the owner asks for a suite's test-fit.
 ---
 
 # Build a suite's test-fits
