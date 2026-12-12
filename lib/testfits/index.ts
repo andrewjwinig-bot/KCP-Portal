@@ -53,8 +53,12 @@ export type TestFit = {
   /** Floor area inside the walls, measured off the plan. */
   usableSf: number;
   /** Degrees clockwise from the top of the plan to TRUE north, for the title
-   *  block's arrow. Only from a surveyed source (the building's GIS outline
-   *  checked against the architect's arrow) — left unset, no arrow is drawn. */
+   *  block's arrow. Measured, never guessed (12/2026): the building's roof on
+   *  north-up satellite imagery (the Interplex grid runs 5.5° clockwise of
+   *  true north) matched to its floor plan, the suite matched to the floor,
+   *  and checked against the sheet's key plan. Left unset, no arrow is drawn —
+   *  Buildings 1, 2 and 4 are near-symmetric squares, so their 180° can't be
+   *  read off the roof yet. */
   north?: number;
   layouts: TestFitLayout[];
 };
@@ -76,6 +80,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 6 · Suite 600",
     rsf: 18474,
     usableSf: 16083,
+    north: 84.5,
     layouts: [
       { key: "open", name: "Max", desks: 104, summary: "71 desks (benches along the wings), 32 private offices, conference for 8, break room, file room, reception" },
       { key: "balanced", name: "Balanced", desks: 82, summary: "45 desks + 4 8×8 cubicles, 32 private offices, lounge, conference for 8, break room, file room, reception" },
@@ -219,6 +224,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 5 · Suite 101",
     rsf: 9434,
     usableSf: 8260,
+    north: 354.5,
     layouts: [
       { key: "open", name: "Max", desks: 46, summary: "32 desks, 14 private offices, two training rooms, conference for 8, lunch room, copy room" },
       { key: "balanced", name: "Balanced", desks: 30, summary: "16 desks, 14 private offices, two training rooms, conference for 8, lunch room, copy room" },
@@ -230,6 +236,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 5 · Suite 117",
     rsf: 3637,
     usableSf: 3107,
+    north: 354.5,
     layouts: [
       { key: "open", name: "Max", desks: 20, summary: "14 desks, 6 private offices, two huddle rooms for 8, small huddle, kitchenette" },
       { key: "balanced", name: "Balanced", desks: 14, summary: "8 desks, 6 private offices, lounge, two huddle rooms for 8, small huddle, kitchenette" },
@@ -241,6 +248,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 5 · Suite 303",
     rsf: 2877,
     usableSf: 2334,
+    north: 354.5,
     layouts: [
       { key: "open", name: "Max", desks: 19, summary: "17 desks, private office, lunch room, reception" },
       { key: "balanced", name: "Balanced", desks: 14, summary: "6 desks, 6 8×8 cubicles, private office, lounge, team table, lunch room, reception" },
@@ -252,6 +260,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 5 · Suite 305",
     rsf: 6422,
     usableSf: 5349,
+    north: 354.5,
     layouts: [
       { key: "open", name: "Max", desks: 41, summary: "36 desks, 4 private offices, two conference rooms, meeting room, lunch room, reception" },
       { key: "balanced", name: "Balanced", desks: 29, summary: "24 desks, 4 private offices, lounge, two conference rooms, meeting room, lunch room, reception" },
@@ -263,6 +272,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 5 · Suite 119",
     rsf: 1850,
     usableSf: 1636,
+    north: 354.5,
     layouts: [
       { key: "open", name: "Max", desks: 12, summary: "9 desks, 2 private offices, training room for 8, break room, reception" },
       { key: "balanced", name: "Balanced", desks: 8, summary: "5 desks, 2 private offices, meeting table, training room for 8, break room, reception" },
@@ -274,6 +284,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 5 · Suite 215",
     rsf: 1707,
     usableSf: 1360,
+    north: 354.5,
     layouts: [
       { key: "open", name: "Max", desks: 11, summary: "6 desks, 4 private offices, break room, reception" },
       { key: "balanced", name: "Balanced", desks: 5, summary: "4 private offices, conference for 8, break room, reception" },
@@ -285,6 +296,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 6 · Suite 101",
     rsf: 5643,
     usableSf: 4899,
+    north: 84.5,
     layouts: [
       { key: "open", name: "Max", desks: 36, summary: "30 desks, 6 private offices, conference for 8, training room, break room, workroom" },
       { key: "balanced", name: "Balanced", desks: 22, summary: "12 desks, 4 8×8 cubicles, 6 private offices, lounge, conference for 8, training room, break room" },
@@ -296,6 +308,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 6 · Suite 110",
     rsf: 1992,
     usableSf: 1653,
+    north: 39.5,
     layouts: [
       { key: "open", name: "Max", desks: 13, summary: "12 desks, private office, break room, mail room" },
       { key: "balanced", name: "Balanced", desks: 8, summary: "4 desks, 3 8×8 cubicles, private office, meeting table for 6, break room, mail room" },
@@ -307,6 +320,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 6 · Suite 400",
     rsf: 3047,
     usableSf: 2407,
+    north: 39.5,
     layouts: [
       { key: "open", name: "Max", desks: 19, summary: "14 desks, 5 private offices, conference for 6" },
       { key: "balanced", name: "Balanced", desks: 11, summary: "2 desks, 4 8×8 cubicles, 5 private offices, lounge, team table, conference for 6" },
@@ -318,6 +332,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 7 · Suite 200",
     rsf: 5816,
     usableSf: 4950,
+    north: 219.5,
     layouts: [
       { key: "open", name: "Max", desks: 34, summary: "20 desks, 13 private offices, conference for 8, meeting room, break room, reception" },
       { key: "balanced", name: "Balanced", desks: 24, summary: "6 desks, 4 8×8 cubicles, 13 private offices, conference for 8, meeting room, break room" },
@@ -329,6 +344,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 8 · Suite 208",
     rsf: 4342,
     usableSf: 3443,
+    north: 309.5,
     layouts: [
       { key: "open", name: "Max", desks: 29, summary: "27 desks, private office, conference for 6, lounge" },
       { key: "balanced", name: "Balanced", desks: 24, summary: "22 desks, private office, conference for 6, team table" },
@@ -340,6 +356,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 8 · Suite 103",
     rsf: 6254,
     usableSf: 5192,
+    north: 219.5,
     layouts: [
       { key: "open", name: "Max", desks: 36, summary: "32 desks, 3 private offices, conference for 8, break room, reception" },
       { key: "balanced", name: "Balanced", desks: 24, summary: "20 desks, 3 private offices, training room for 16, conference for 8, break room" },
@@ -351,6 +368,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 8 · Suite 300",
     rsf: 8569,
     usableSf: 6487,
+    north: 264.5,
     layouts: [
       { key: "open", name: "Max", desks: 56, summary: "45 desks, 10 private offices, multi-purpose room, reception" },
       { key: "balanced", name: "Balanced", desks: 39, summary: "22 desks, 6 8×8 cubicles, 10 private offices, team room, multi-purpose room" },
@@ -362,6 +380,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 8 · Suite 317",
     rsf: 17723,
     usableSf: 16850,
+    north: 264.5,
     layouts: [
       { key: "open", name: "Max", desks: 116, summary: "112 desks, 3 private offices, training room for 16, conference for 8, break room, reception" },
       { key: "balanced", name: "Balanced", desks: 80, summary: "52 desks, 24 8×8 cubicles, 3 private offices, training room for 16, conference for 8, break room" },
@@ -373,6 +392,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 8 · Suite 218",
     rsf: 3375,
     usableSf: 2862,
+    north: 309.5,
     layouts: [
       { key: "open", name: "Max", desks: 22, summary: "20 desks, private office, conference for 8, break room, reception" },
       { key: "balanced", name: "Balanced", desks: 17, summary: "15 6×6 cubicles, private office, conference for 8, break room, reception" },
@@ -384,6 +404,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 8 · Suite 301",
     rsf: 3124,
     usableSf: 2786,
+    north: 309.5,
     layouts: [
       { key: "open", name: "Max", desks: 20, summary: "20 desks, meeting table for 8, lounge, café, phone booths" },
       { key: "balanced", name: "Balanced", desks: 18, summary: "18 6×6 cubicles, meeting table for 8, lounge, café" },
@@ -395,6 +416,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 8 · Suite 105",
     rsf: 2447,
     usableSf: 2008,
+    north: 264.5,
     layouts: [
       { key: "open", name: "Max", desks: 15, summary: "Two 6-desk benches, 2 private offices, conference for 8, lunch room, reception" },
       { key: "balanced", name: "Balanced", desks: 11, summary: "8 desks at the windows, 2 private offices, conference for 8, lunch room, reception" },
@@ -406,6 +428,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     label: "Building 8 · Suite 106",
     rsf: 2305,
     usableSf: 1929,
+    north: 264.5,
     layouts: [
       { key: "open", name: "Max", desks: 15, summary: "7 private offices, 8-desk bench" },
       { key: "balanced", name: "Balanced", desks: 12, summary: "7 private offices, reception, 4-desk pod, round table" },
