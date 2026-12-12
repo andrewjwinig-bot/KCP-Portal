@@ -1,0 +1,259 @@
+import { describe, it, expect } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { capacity, capacityText, codeMaxPeople, imagePath, planPath, staticImagePath, rsfPerDesk, TEST_FITS, testFitFor, testFitForListing, viewerUrl, withSaved, isLayoutOf } from "./index";
+import { buildTestFitPdf } from "./pdf";
+import { PDFDocument } from "pdf-lib";
+
+const pub = (p: string) => join(process.cwd(), "public", p);
+
+/** The planner draws a suite's outer (shell) walls ~0.22 m thick and an
+ *  inside wall ~0.11 m, centred on the room outline. A piece whose footprint
+ *  comes nearer a wall's centre line than half that thickness is drawn in the
+ *  wall (owner, 12/11/26: "you made these desk chairs inside the walls"). */
+type Foot = { w: number; d: number; mount?: string };
+const FOOT = JSON.parse(readFileSync(join(__dirname, "footprints.json"), "utf8")) as Record<string, Foot>;
+type Pt = [number, number];
+function corners(i: { x: number; z: number; r?: number }, f: Foot): Pt[] {
+  const a = (-(i.r ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as Pt[]).map(([u, v]) => {
+    const x = (u * f.w) / 2, z = (v * f.d) / 2;
+    return [i.x + x * c - z * s, i.z + x * s + z * c];
+  });
+}
+const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+function ptSeg(p: Pt, a: Pt, b: Pt) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz;
+  const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dz);
+}
+function segSeg(a: Pt, b: Pt, c: Pt, d: Pt) {
+  const d1 = cross(a, b, c), d2 = cross(a, b, d), d3 = cross(c, d, a), d4 = cross(c, d, b);
+  if (d1 * d2 < 0 && d3 * d4 < 0) return 0;
+  return Math.min(ptSeg(a, c, d), ptSeg(b, c, d), ptSeg(c, a, b), ptSeg(d, a, b));
+}
+function inside(p: Pt, poly: Pt[]) {
+  return poly.every((q, k) => cross(q, poly[(k + 1) % poly.length], p) >= 0) || poly.every((q, k) => cross(q, poly[(k + 1) % poly.length], p) <= 0);
+}
+/** Point in any polygon (ray casting) — a suite outline is not convex. */
+function inPoly([x, z]: Pt, poly: Pt[]) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+/** Two convex polygons overlap by more than `tol` (separating axis test). */
+function overlap(a: Pt[], b: Pt[], tol = 0.01) {
+  for (const poly of [a, b]) {
+    for (let k = 0; k < poly.length; k++) {
+      const p = poly[k], q = poly[(k + 1) % poly.length];
+      const nx = -(q[1] - p[1]), nz = q[0] - p[0], L = Math.hypot(nx, nz);
+      const proj = (pts: Pt[]) => pts.map(([x, z]) => (x * nx + z * nz) / L);
+      const A = proj(a), B = proj(b);
+      if (Math.min(Math.max(...A), Math.max(...B)) - Math.max(Math.min(...A), Math.min(...B)) < tol) return false;
+    }
+  }
+  return true;
+}
+/** Furniture inside a door's swing (0.9 m wide × 0.9 m deep, either side). */
+function furnitureAtDoors(rooms: { name: string; shell?: boolean; pts: Pt[]; openings?: { type: string; edge: number; t: number }[] }[], items: { type: string; x: number; z: number; r?: number }[]) {
+  const bad: string[] = [];
+  const shell = rooms.find((r) => r.shell)!.pts;
+  for (const rm of rooms) for (const o of rm.openings ?? []) {
+    if (!/door/.test(o.type)) continue;
+    const a = rm.pts[o.edge], b = rm.pts[(o.edge + 1) % rm.pts.length];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+    const cx = a[0] + ux * o.t, cz = a[1] + uz * o.t, w = 0.45, d = 0.9;
+    for (const s of [1, -1]) {
+      const nx = -uz * s, nz = ux * s;
+      const zone: Pt[] = [[cx - ux * w, cz - uz * w], [cx + ux * w, cz + uz * w], [cx + ux * w + nx * d, cz + uz * w + nz * d], [cx - ux * w + nx * d, cz - uz * w + nz * d]];
+      if (!inPoly([cx + nx * 0.3, cz + nz * 0.3], shell)) continue; // the corridor outside the suite
+      for (const i of items) {
+        const f = FOOT[i.type];
+        if (!f || f.mount || /rug|column/.test(i.type)) continue;
+        if (overlap(corners(i, f), zone)) bad.push(`${i.type} at ${i.x.toFixed(2)},${i.z.toFixed(2)} blocks the ${rm.name} door`);
+      }
+    }
+  }
+  return bad;
+}
+function furnitureInWalls(rooms: { name: string; shell?: boolean; pts: Pt[] }[], items: { type: string; x: number; z: number; r?: number }[]) {
+  const bad: string[] = [];
+  for (const i of items) {
+    const f = FOOT[i.type];
+    if (!f) { bad.push(`${i.type}: no footprint`); continue; }
+    if (f.mount || /rug|column/.test(i.type)) continue;
+    const box = corners(i, f);
+    for (const rm of rooms) {
+      const half = rm.shell ? 0.11 : 0.056;
+      rm.pts.forEach((a, k) => {
+        const b = rm.pts[(k + 1) % rm.pts.length];
+        const near = inside(a, box) ? 0 : Math.min(...box.map((p, j) => segSeg(p, box[(j + 1) % 4], a, b)));
+        if (near < half - 0.005) bad.push(`${i.type} at ${i.x.toFixed(2)},${i.z.toFixed(2)} in the ${rm.name} wall`);
+      });
+    }
+  }
+  return bad;
+}
+
+describe("test-fits", () => {
+  for (const tf of Object.values(TEST_FITS)) {
+    describe(tf.unit, () => {
+      it("has 2–3 layouts, each with its plan file and both images", () => {
+        expect(tf.layouts.length).toBeGreaterThanOrEqual(2);
+        expect(tf.layouts.length).toBeLessThanOrEqual(3);
+        for (const l of tf.layouts) {
+          expect(existsSync(pub(planPath(tf.unit, l.key))), planPath(tf.unit, l.key)).toBe(true);
+          expect(existsSync(pub(staticImagePath(tf.unit, l.key, "2d")))).toBe(true);
+          expect(existsSync(pub(staticImagePath(tf.unit, l.key, "3d")))).toBe(true);
+        }
+      });
+
+      it("each plan is ONE layout of this suite with no seating data (vacancies only)", () => {
+        for (const l of tf.layouts) {
+          const plan = JSON.parse(readFileSync(pub(planPath(tf.unit, l.key)), "utf8"));
+          expect(plan.meta.unit).toBe(tf.unit);
+          expect(plan.meta.layout).toBe(l.key);
+          expect(plan.scenarios).toHaveLength(1);
+          expect(plan.people).toEqual([]);
+          expect(plan.teams).toEqual([]);
+          expect(plan.scenarios[0].assign).toEqual({});
+          const items = Object.values(plan.scenarios[0].items).flat() as { tag?: string }[];
+          expect(items.length).toBeGreaterThan(10);
+          expect(items.some((i) => i.tag)).toBe(false);
+          expect(plan.floors[0].rooms.some((r: { shell?: boolean }) => r.shell)).toBe(true);
+        }
+      });
+
+      it("no piece of furniture sits inside a wall", () => {
+        for (const l of tf.layouts) {
+          const plan = JSON.parse(readFileSync(pub(planPath(tf.unit, l.key)), "utf8"));
+          const fl = plan.floors[0];
+          expect(furnitureInWalls(fl.rooms, plan.scenarios[0].items[fl.id]), l.key).toEqual([]);
+        }
+      });
+
+      it("no piece blocks a door — a 3-ft-wide, 3-ft-deep clear swing on both sides", () => {
+        for (const l of tf.layouts) {
+          const plan = JSON.parse(readFileSync(pub(planPath(tf.unit, l.key)), "utf8"));
+          const fl = plan.floors[0];
+          expect(furnitureAtDoors(fl.rooms, plan.scenarios[0].items[fl.id]), l.key).toEqual([]);
+        }
+      });
+
+      it("every layout keeps the same walls — no new offices", () => {
+        const walls = (k: string) => {
+          const plan = JSON.parse(readFileSync(pub(planPath(tf.unit, k)), "utf8"));
+          return JSON.stringify(plan.floors[0].rooms.map((r: { name: string; pts: number[][] }) => [r.name, r.pts]));
+        };
+        const first = walls(tf.layouts[0].key);
+        for (const l of tf.layouts) expect(walls(l.key)).toBe(first);
+      });
+
+      it("the densest layout is to code (RSF ÷ 150 or fewer)", () => {
+        expect(capacity(tf).max).toBeLessThanOrEqual(codeMaxPeople(tf));
+      });
+
+      it("desk counts are distinct and ordered most to fewest", () => {
+        const d = tf.layouts.map((l) => l.desks);
+        expect(new Set(d).size).toBe(d.length);
+        expect([...d].sort((a, b) => b - a)).toEqual(d);
+      });
+    });
+  }
+
+  it("4080-208: fits 17–29, 150 / 181 / 255 RSF per person", () => {
+    const tf = testFitFor("4080-208")!;
+    expect(capacity(tf)).toEqual({ min: 17, max: 29 });
+    expect(capacityText(tf)).toBe("Fits 17–29 people");
+    expect(codeMaxPeople(tf)).toBe(29);
+    expect(tf.layouts.map((l) => rsfPerDesk(tf, l))).toEqual([150, 181, 255]);
+  });
+
+  it("finds a suite by unit ref or by its website listing, and nothing else", () => {
+    expect(testFitFor("4080-208")?.unit).toBe("4080-208");
+    expect(testFitForListing("interplex-4080-208")?.unit).toBe("4080-208");
+    expect(testFitFor("4080-201")).toBeNull();
+    expect(testFitForListing("brookwood-4080-208")).toBeNull();
+  });
+
+  it("the viewer link passes the planner page's own guard", () => {
+    const html = readFileSync(pub("site/designer/index.html"), "utf8");
+    expect(html).toContain(String.raw`/^[a-z0-9]+-[a-z0-9]+$/i`);
+    expect(html).toContain(String.raw`/^\/site\/testfits\/[a-z0-9-]+\/[a-z0-9-]+\.json$/`);
+    const url = new URL(viewerUrl("4080-208", "open", { view: true }), "https://x");
+    expect(url.pathname).toBe("/site/designer/index.html");
+    expect(/^[a-z0-9]+-[a-z0-9]+$/i.test(url.searchParams.get("unit")!)).toBe(true);
+    expect(url.searchParams.get("layout")).toBe("open");
+    expect(url.searchParams.get("view")).toBe("1");
+    // The planner exposes its hook for the unit page's Save.
+    const js = readFileSync(pub("site/designer/app.js"), "utf8");
+    expect(js).toContain("window.__kcp={def:");
+    // Walls, doors and rooms are fixed in the portal — only furniture moves
+    // (owner, 12/11/26: "dont let users drag walls … i just accidentally moved
+    // a whole office"): no architectural edit, drag or selection.
+    expect(js).toContain('function ft(t,e){/*KQlock*/if(window.__KCP_PLAN&&e&&e.arch)');
+    expect(js).toContain("function zl(t,e){/*KQlock*/if(window.__KCP_PLAN&&e&&e.arch)");
+    expect(js).toContain("function Qt(t){if(window.__KCP_PLAN&&(t.room||t.opening||t.zone||t.edge!=null)&&!t.items)return;");
+    expect(html).toContain("#tool-room,#tool-opening,#tool-zone{display:none!important}");
+    // A piece can be FLIPPED as well as turned (owner, 12/11/26: "the L shaped
+    // desk would be nice to flip"): \`m\` on the item mirrors it — its own
+    // mirrored geometry in 3D (winding reversed, website screens read the
+    // right way), a mirrored sprite in 2D, the Flip button and the H key.
+    expect(js).toContain("function KQmir(g,cls){");
+    expect(js).toContain('let K=l.m?l.type+"|m":l.type,c=r.get(K);');
+    expect(js).toContain("w.m&&a.scale(-1,1),");
+    expect(js).toContain('if(n==="h"&&!s){this.flipSel();return}');
+  });
+
+  it("a saved layout's people count replaces the original's", () => {
+    const tf = testFitFor("4080-208")!;
+    const w = withSaved(tf, { open: { desks: 32 } });
+    expect(w.layouts.find((l) => l.key === "open")!.desks).toBe(32);
+    expect(w.layouts.find((l) => l.key === "roomy")!.desks).toBe(17);
+    expect(capacityText(w)).toBe("Fits 17–32 people");
+    expect(isLayoutOf("4080-208", "open")).toBe(true);
+    expect(isLayoutOf("4080-208", "../x")).toBe(false);
+  });
+
+  it("the layouts PDF has one page per layout", async () => {
+    const tf = testFitFor("4080-208")!;
+    const bytes = await buildTestFitPdf(tf, async (p) => {
+      const q = new URL(p, "https://x").searchParams;
+      const b = readFileSync(pub(staticImagePath(q.get("unit")!, q.get("layout")!, q.get("image") as "2d" | "3d")));
+      return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+    });
+    const doc = await PDFDocument.load(bytes);
+    expect(doc.getPageCount()).toBe(tf.layouts.length);
+  });
+});
+
+describe("suite walls", () => {
+  it("every shipped layout carries its suite's canonical rooms", async () => {
+    const { readFileSync } = await import("fs");
+    const { SUITE_ROOMS, withSuiteRooms } = await import("./rooms");
+    for (const unit of Object.keys(SUITE_ROOMS)) {
+      expect(TEST_FITS[unit], unit).toBeTruthy();
+      for (const { key: k } of TEST_FITS[unit].layouts) {
+        const p = JSON.parse(readFileSync(`public/site/testfits/${unit}/${k}.json`, "utf8"));
+        expect(p.floors[0].rooms).toEqual(SUITE_ROOMS[unit]);
+        const old = { ...p, floors: [{ ...p.floors[0], rooms: [] }] };
+        expect((withSuiteRooms(unit, old).floors as { rooms: unknown[] }[])[0].rooms).toEqual(SUITE_ROOMS[unit]);
+      }
+    }
+  });
+});
+
+describe("the roll-over rule", () => {
+  it("a suite waiting on a clean plan has no test-fit yet, and a built one is not waiting", async () => {
+    const { AWAITING_CLEAN_PLAN, TEST_FITS: T } = await import("./index");
+    for (const u of Object.keys(AWAITING_CLEAN_PLAN)) expect(T[u], u).toBeUndefined();
+  });
+  it("splits the vacancies into done, waiting and still to build", async () => {
+    const { testFitGaps } = await import("./index");
+    const g = testFitGaps(["4080-208", "3640-203", "9999-101"]);
+    expect(g).toEqual({ done: ["4080-208"], awaiting: ["3640-203"], missing: ["9999-101"] });
+  });
+});
