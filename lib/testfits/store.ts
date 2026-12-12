@@ -14,6 +14,12 @@ import type { SavedLayoutMeta } from "./index";
 //   testfit-images/<unit>__<layout>__2d { data: base64 JPEG }   (and __3d)
 //
 // The pictures sit apart from the plan so the planner's read stays small.
+//
+// CUSTOM LAYOUTS (owner, 12/2026: "copy and make new versions of floor plans
+// that they can save … at the top with the 3 stock layouts … name custom and
+// delete and share") live in the same two stores under a key `c-xxxxxxxx`
+// (CUSTOM_KEY), marked `custom` with their name, who made them and what they
+// were copied from. A stock layout's DELETE resets it; a custom one's removes it.
 
 const PLANS = "testfit-layouts";
 const IMAGES = "testfit-images";
@@ -46,13 +52,33 @@ export async function savedLayoutsFor(unit: string): Promise<Record<string, Save
   const out: Record<string, SavedLayoutMeta> = {};
   for (const s of all) {
     if (s?.unit?.toUpperCase() !== unit.toUpperCase()) continue;
-    out[s.layout] = { savedAt: s.savedAt, savedBy: s.savedBy, desks: s.desks, ...(s.summary ? { summary: s.summary } : {}) };
+    out[s.layout] = metaOf(s);
   }
   return out;
 }
 
+function metaOf(s: SavedLayout): SavedLayoutMeta {
+  return {
+    savedAt: s.savedAt, savedBy: s.savedBy, desks: s.desks,
+    ...(s.summary ? { summary: s.summary } : {}),
+    ...(s.custom ? { custom: true, name: s.name, createdAt: s.createdAt, createdBy: s.createdBy, ...(s.copiedFrom ? { copiedFrom: s.copiedFrom } : {}) } : {}),
+  };
+}
+
+/** A fresh custom key no layout of the unit already uses. */
+export function newCustomKey(taken: Iterable<string>): string {
+  const used = new Set(taken);
+  for (;;) {
+    const k = "c-" + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
+    if (!used.has(k)) return k;
+  }
+}
+
 export async function saveLayout(unit: string, layout: string, data: {
   plan: Record<string, unknown>; desks: number | null; savedBy: string; summary?: string | null; images: { "2d"?: string; "3d"?: string };
+  /** A custom layout: its name (kept from the record when omitted) and, when
+   *  it is made, what it was copied from. */
+  custom?: { name?: string; copiedFrom?: string | null };
 }): Promise<SavedLayoutMeta> {
   const savedAt = new Date().toISOString();
   // Pictures first: a plan saved without its pictures would show the old ones.
@@ -60,22 +86,32 @@ export async function saveLayout(unit: string, layout: string, data: {
     const b64 = data.images[view];
     if (b64) await storeJSON(IMAGES, `${id(unit, layout)}__${view}`, { data: b64, savedAt });
   }
+  const prior = data.custom ? await getSavedLayout(unit, layout) : null;
   const doc: SavedLayout = {
     unit: unit.toUpperCase(), layout, plan: cleanPlan(data.plan),
     ...(data.desks != null && data.desks > 0 ? { desks: data.desks } : {}),
-    ...(data.summary ? { summary: data.summary } : {}),
+    ...(data.summary ? { summary: data.summary } : prior?.summary ? { summary: prior.summary } : {}),
     savedAt, savedBy: data.savedBy,
+    ...(data.custom ? {
+      custom: true,
+      name: data.custom.name || prior?.name || "Custom layout",
+      createdAt: prior?.createdAt ?? savedAt,
+      createdBy: prior?.createdBy ?? data.savedBy,
+      ...((prior?.copiedFrom ?? data.custom.copiedFrom) ? { copiedFrom: prior?.copiedFrom ?? data.custom.copiedFrom ?? undefined } : {}),
+    } : {}),
   };
   await storeJSON(PLANS, id(unit, layout), doc);
-  return { savedAt, savedBy: data.savedBy, desks: doc.desks, ...(doc.summary ? { summary: doc.summary } : {}) };
+  return metaOf(doc);
 }
+
 
 export async function getSavedImage(unit: string, layout: string, view: "2d" | "3d"): Promise<Buffer | null> {
   const d = (await getJSON(IMAGES, `${id(unit, layout)}__${view}`)) as { data?: string } | null;
   return d?.data ? Buffer.from(d.data, "base64") : null;
 }
 
-/** Back to the original: the save and its pictures go. */
+/** Back to the original (a stock layout), or gone (a custom one): the save
+ *  and its pictures go. */
 export async function resetLayout(unit: string, layout: string): Promise<void> {
   await deleteJSON(PLANS, id(unit, layout));
   await deleteJSON(IMAGES, `${id(unit, layout)}__2d`).catch(() => false);

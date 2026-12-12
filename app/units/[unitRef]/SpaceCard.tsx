@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleCheck, Download, LayoutGrid, Link2, Maximize2, Plus, Redo2, RotateCcw, Save, Undo2, Shuffle, Users, X } from "lucide-react";
+import { CircleCheck, CopyPlus, LayoutGrid, Link2, Maximize2, Pencil, Plus, Redo2, RotateCcw, Save, Undo2, Shuffle, Trash2, Users, X } from "lucide-react";
 import { SectionLabel } from "@/app/properties/PropertyDetail";
 import { StatusBanner } from "@/app/components/StatusBanner";
+import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { TabButton } from "@/app/components/TabButton";
 import { canonicalUrl } from "@/lib/site/seo";
 import { spacePath } from "@/lib/site/spaces";
 import {
-  capacityText, codeMaxPeople, spaceSlugFor, viewerUrl, withSaved,
+  capacityText, cleanLayoutName, codeMaxPeople, isCustomKey, MAX_CUSTOM_LAYOUTS, spaceSlugFor, viewerUrl, withSaved,
   type SavedLayoutMeta, type TestFit,
 } from "@/lib/testfits";
 import { generateLayout, STYLE_LABEL, type Generated, type LayoutStyle, type PieceDef } from "@/lib/testfits/generate";
@@ -28,6 +29,13 @@ import FloorplanCard from "./FloorplanCard";
 // optimal layout"): type the people and a workstation style; the planner's
 // open floor is refilled (lib/testfits/generate.ts, walls and rooms kept) and
 // shown unsaved — Try Another for a different arrangement, Save to keep it.
+// CUSTOM LAYOUTS (owner, 12/2026: "copy and make new versions of floor plans …
+// saved at the top with the 3 stock layouts … name custom and delete and
+// share"; "one space can have 5 different options depending on what people
+// inquire about"): Save as New Layout copies whatever is on the floor (edits
+// included) into a named layout with its own tab after Max · Balanced ·
+// Roomy; a custom one can be renamed and deleted (a stock one only resets).
+// Its link opens the space page on it — the only place the public sees it.
 
 const DRAFT_KEY = "kcp-testfit-draft";
 
@@ -87,6 +95,8 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   const [style, setStyle] = useState<LayoutStyle>("auto");
   const [draft, setDraft] = useState<(Generated & { variant: number; people: number; ask: LayoutStyle }) | null>(null);
   const basePlan = useRef<string | null>(null);
+  // Save as New / Rename / Delete: the dialog and its name box.
+  const [dialog, setDialog] = useState<null | { mode: "copy" | "rename" | "delete"; name: string }>(null);
 
   const loadSaved = useCallback(async () => {
     if (!tf) return;
@@ -99,8 +109,11 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
 
   const fit = tf ? withSaved(tf, saved) : null;
   // The page's Test-Fit tile reads the SAME figure as this card — the saved
-  // layouts' counts, not the shipped ones.
-  const capacity = fit ? capacityText(fit) : "";
+  // layouts' counts, not the shipped ones — over the stock layouts only, as
+  // the space page shows them (a custom layout is one prospect's option).
+  const stockFit = fit ? { ...fit, layouts: fit.layouts.filter((l) => !isCustomKey(l.key)) } : null;
+  const capacity = stockFit ? capacityText(stockFit) : "";
+  const customCount = fit ? fit.layouts.filter((l) => isCustomKey(l.key)).length : 0;
   useEffect(() => { if (capacity) onCapacity?.(capacity); }, [capacity, onCapacity]);
   const layout = fit?.layouts.find((l) => l.key === tab) ?? null;
   const shown = live ?? layout?.desks ?? 0;
@@ -169,34 +182,44 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     generate(0, n, style);
   };
 
+  /** What is on the floor now: the plan, its people and its two pictures. */
+  const capture = async (k: Kcp, name: string) => {
+    if (!tf) throw new Error("No test-fit for this suite.");
+    // People: the planner's own count of what is on the floor (workstations,
+    // private-office chairs, reception) — the figure every tab shows.
+    const desks = Math.max(1, k.desks());
+    const plan = JSON.parse(k.json());
+    k.clear();
+    k.view("2d"); await wait(700);
+    const c2 = k.snap(); if (!c2) throw new Error("The planner did not draw the plan.");
+    // The saved plan carries its title block (public/site/designer/titleblock.js):
+    // logos, building · suite, RSF, layout, people — so a picture saved off the
+    // space page or the PDF says what it is.
+    const block = (frame.current?.contentWindow as unknown as { __kcpTitleBlock?: TitleBlock } | null)?.__kcpTitleBlock;
+    const [building, suite] = tf.label.split(" · ");
+    const sheet = block ? await block(c2, { unit: tf.unit, building, suite, rsf: tf.rsf, layout: name, people: desks, north: tf.north ?? null }) : c2;
+    const img2 = jpeg(sheet);
+    k.view("3d"); await wait(900);
+    const c3 = k.snap(); if (!c3) throw new Error("The planner did not draw the 3D view.");
+    return { plan, desks, images: { "2d": img2, "3d": jpeg(c3) } };
+  };
+
+  const post = async (body: Record<string, unknown>) => {
+    const r = await fetch(`/api/suites/${encodeURIComponent(unitRef)}/testfit`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `Saving failed (${r.status}).`);
+    return j as { layout?: string };
+  };
+
   const save = async () => {
     const k = kcp();
     if (!k || !layout || !tf) return;
     setBusy("save"); setError(null);
     try {
-      // People: the planner's own count of what is on the floor (workstations,
-      // private-office chairs, reception) — the figure every tab shows.
-      const desks = Math.max(1, k.desks());
-      k.clear();
-      k.view("2d"); await wait(700);
-      const c2 = k.snap(); if (!c2) throw new Error("The planner did not draw the plan.");
-      // The saved plan carries its title block (public/site/designer/titleblock.js):
-      // logos, building · suite, RSF, layout, people — so a picture saved off the
-      // space page or the PDF says what it is.
-      const block = (frame.current?.contentWindow as unknown as { __kcpTitleBlock?: TitleBlock } | null)?.__kcpTitleBlock;
-      const [building, suite] = tf.label.split(" · ");
-      const sheet = block ? await block(c2, { unit: tf.unit, building, suite, rsf: tf.rsf, layout: layout.name, people: desks, north: tf.north ?? null }) : c2;
-      const img2 = jpeg(sheet);
-      k.view("3d"); await wait(900);
-      const c3 = k.snap(); if (!c3) throw new Error("The planner did not draw the 3D view.");
-      const img3 = jpeg(c3);
-      const r = await fetch(`/api/suites/${encodeURIComponent(unitRef)}/testfit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ layout: layout.key, plan: JSON.parse(k.json()), desks, summary: draft?.summary ?? null, images: { "2d": img2, "3d": img3 } }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || `Saving failed (${r.status}).`);
+      const shot = await capture(k, layout.name);
+      await post({ layout: layout.key, ...shot, summary: draft?.summary ?? null });
       base.current = { rev: k.rev(), desks: k.desks() };
       setDirty(false);
       const wasDraft = !!draft;
@@ -205,6 +228,67 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
       if (wasDraft) setFrameKey((x) => x + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Saving failed.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Save as New Layout: what is on the floor, edits included, as a named
+   *  custom layout with its own tab. The layout it came from is left as it was. */
+  const saveAsNew = async (name: string) => {
+    const k = kcp();
+    if (!k || !layout || !tf) return;
+    const clean = cleanLayoutName(name);
+    if (!clean) { setError("Give the new layout a name."); return; }
+    setDialog(null);
+    setBusy("copy"); setError(null);
+    try {
+      const shot = await capture(k, clean);
+      const j = await post({ layout: "new", name: clean, from: layout.name, ...shot, summary: draft?.summary ?? null });
+      clearDraft();
+      setDirty(false);
+      await loadSaved();
+      if (j.layout) setTab(j.layout);
+      setFrameKey((x) => x + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The layout could not be saved.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // A rename re-takes the pictures, so the plan's title block carries the new name.
+  const rename = async (name: string) => {
+    const k = kcp();
+    if (!k || !layout) return;
+    const clean = cleanLayoutName(name);
+    if (!clean) { setError("Give the layout a name."); return; }
+    setDialog(null);
+    setBusy("rename"); setError(null);
+    try {
+      const shot = await capture(k, clean);
+      await post({ layout: layout.key, name: clean, ...shot });
+      base.current = { rev: k.rev(), desks: k.desks() };
+      await loadSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Rename failed.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = async () => {
+    if (!layout) return;
+    setDialog(null);
+    setBusy("delete"); setError(null);
+    try {
+      const r = await fetch(`/api/suites/${encodeURIComponent(unitRef)}/testfit?layout=${encodeURIComponent(layout.key)}`, { method: "DELETE" });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Delete failed (${r.status}).`);
+      clearDraft();
+      setTab(tf?.layouts[0]?.key ?? "plan");
+      await loadSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Delete failed.");
     } finally {
       setBusy(null);
     }
@@ -232,24 +316,29 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   };
 
   const prospectUrl = tf ? canonicalUrl(spacePath({ id: spaceSlugFor(tf.unit) })) : "";
+  // On a layout tab the link opens the space page ON that layout — for a
+  // custom one, the only way a prospect sees it.
+  const shareUrl = tab !== "plan" && layout ? `${prospectUrl}?layout=${encodeURIComponent(layout.key)}#layouts` : prospectUrl;
   const copy = async () => {
     setError(null);
     try {
-      await navigator.clipboard.writeText(prospectUrl);
+      await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      setError(`Copy didn't work in this browser — the link is ${prospectUrl}`);
+      setError(`Copy didn't work in this browser — the link is ${shareUrl}`);
     }
   };
-  const pdf = async () => {
+  const pdf = async (only?: string) => {
     if (!fit) return;
     setBusy("pdf"); setError(null);
-    try { await downloadTestFitPdf(fit, saved); } catch (e) { setError(e instanceof Error ? e.message : "The PDF could not be built."); }
+    const which = only ? { ...fit, layouts: fit.layouts.filter((l) => l.key === only) } : fit;
+    try { await downloadTestFitPdf(which, saved); } catch (e) { setError(e instanceof Error ? e.message : "The PDF could not be built."); }
     finally { setBusy(null); }
   };
 
   const meta = layout ? saved[layout.key] : undefined;
+  const custom = !!layout && isCustomKey(layout.key);
 
   return (
     <div className="card">
@@ -304,7 +393,27 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                     </button>
                   </>
                 )}
-                {canEdit && !dirty && !draft && meta?.savedAt && (
+                {canEdit && (
+                  <button type="button" className="btn sm icon-tip" aria-label="Save as new layout"
+                    data-tip={customCount >= MAX_CUSTOM_LAYOUTS ? `Up to ${MAX_CUSTOM_LAYOUTS} custom layouts — delete one first` : busy === "copy" ? "Saving…" : "Save as new layout"}
+                    onClick={() => { setError(null); setDialog({ mode: "copy", name: `${layout.name} copy` }); }}
+                    disabled={!!busy || overLimit || customCount >= MAX_CUSTOM_LAYOUTS}>
+                    <CopyPlus {...ICON} />
+                  </button>
+                )}
+                {canEdit && custom && !dirty && !draft && (
+                  <>
+                    <button type="button" className="btn sm icon-tip" aria-label="Rename layout" data-tip="Rename layout"
+                      onClick={() => { setError(null); setDialog({ mode: "rename", name: layout.name }); }} disabled={!!busy}>
+                      <Pencil {...ICON} />
+                    </button>
+                    <button type="button" className="btn sm icon-tip" aria-label="Delete layout" data-tip="Delete layout"
+                      onClick={() => { setError(null); setDialog({ mode: "delete", name: layout.name }); }} disabled={!!busy}>
+                      <Trash2 {...ICON} />
+                    </button>
+                  </>
+                )}
+                {canEdit && !custom && !dirty && !draft && meta?.savedAt && (
                   <button type="button" className="btn sm icon-tip" onClick={reset} disabled={!!busy}
                     aria-label="Reset to original"
                     data-tip={busy === "reset" ? "Resetting…" : "Reset to original"}>
@@ -318,13 +427,18 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
               </>
             )}
             <button type="button" className="btn sm icon-tip" onClick={copy}
-              aria-label={copied ? "Link copied" : "Copy prospect link"} data-tip={copied ? "Link copied" : "Copy prospect link"}>
+              aria-label={copied ? "Link copied" : tab !== "plan" && layout ? "Copy link to this layout" : "Copy prospect link"}
+              data-tip={copied ? "Link copied" : tab !== "plan" && layout ? `Copy link to ${layout.name}` : "Copy prospect link"}>
               {copied ? <CircleCheck {...ICON} /> : <Link2 {...ICON} />}
             </button>
-            <button type="button" className="btn sm icon-tip" onClick={pdf} disabled={busy === "pdf"}
-              aria-label={busy === "pdf" ? "Building PDF" : "Download layouts PDF"} data-tip={busy === "pdf" ? "Building PDF…" : "Download layouts PDF"}>
-              <Download {...ICON} />
-            </button>
+            <DownloadMenu
+              label={busy === "pdf" ? "Building PDF…" : "Download"}
+              disabled={busy === "pdf"}
+              items={[
+                ...(tab !== "plan" && layout ? [{ label: `${layout.name} (PDF)`, description: "This layout only — plan and 3D view", onClick: () => void pdf(layout.key) }] : []),
+                { label: "All layouts (PDF)", description: customCount ? `Max · Balanced · Roomy and ${customCount} custom` : "Max · Balanced · Roomy", onClick: () => void pdf() },
+              ]}
+            />
           </div>
         </div>
       )}
@@ -376,6 +490,47 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
             style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 12, display: "block", background: "var(--canvas)" }}
           />
         </>
+      )}
+
+      {dialog && layout && (
+        <div className="modalOverlay" onClick={() => setDialog(null)}>
+          <div className="modal" role="dialog" aria-label={dialog.mode === "delete" ? "Delete layout" : dialog.mode === "rename" ? "Rename layout" : "Save as new layout"}
+            onClick={(e) => e.stopPropagation()} style={{ width: "min(460px, 100%)", marginTop: "12vh", padding: 20 }}>
+            <div className="modalHeader">
+              <div style={{ fontSize: "var(--fs-14)", fontWeight: 800, color: "var(--text)" }}>
+                {dialog.mode === "delete" ? `Delete "${layout.name}"?` : dialog.mode === "rename" ? "Rename Layout" : "Save as New Layout"}
+              </div>
+              <button type="button" className="btn sm icon-tip" aria-label="Close" data-tip="Close" onClick={() => setDialog(null)}><X {...ICON} /></button>
+            </div>
+            {dialog.mode === "delete" ? (
+              <div style={{ fontSize: "var(--fs-14)", color: "var(--muted)", lineHeight: 1.5 }}>
+                The layout, its pictures and its link go. Max, Balanced and Roomy stay.
+              </div>
+            ) : (
+              <label style={{ display: "grid", gap: 6, fontSize: "var(--fs-13)", color: "var(--muted)", fontWeight: 600 }}>
+                Name
+                <input value={dialog.name} maxLength={40} autoFocus
+                  onChange={(e) => setDialog({ ...dialog, name: e.target.value })}
+                  onKeyDown={(e) => { if (e.key === "Enter") void (dialog.mode === "rename" ? rename(dialog.name) : saveAsNew(dialog.name)); }} />
+                {dialog.mode === "copy" && (
+                  <span style={{ fontWeight: 400 }}>
+                    Copies what is on the floor now{dirty || draft ? ", your unsaved changes included" : ""} — {layout.name} stays as it was.
+                  </span>
+                )}
+              </label>
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 18 }}>
+              <button type="button" className="btn" onClick={() => setDialog(null)}>Cancel</button>
+              {dialog.mode === "delete" ? (
+                <button type="button" className="btn primary" onClick={() => void remove()}><Trash2 {...ICON} /> Delete Layout</button>
+              ) : dialog.mode === "rename" ? (
+                <button type="button" className="btn primary" onClick={() => void rename(dialog.name)} disabled={!cleanLayoutName(dialog.name)}><Save {...ICON} /> Rename</button>
+              ) : (
+                <button type="button" className="btn primary" onClick={() => void saveAsNew(dialog.name)} disabled={!cleanLayoutName(dialog.name)}><CopyPlus {...ICON} /> Save New Layout</button>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

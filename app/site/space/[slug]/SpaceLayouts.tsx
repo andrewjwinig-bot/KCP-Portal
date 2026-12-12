@@ -1,23 +1,33 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { capacityText, imagePath, rsfPerDesk, viewerUrl, withSaved, type SavedLayoutMeta, type TestFit } from "@/lib/testfits";
+import { capacityText, imagePath, isCustomKey, rsfPerDesk, viewerUrl, withSaved, type SavedLayoutMeta, type TestFit } from "@/lib/testfits";
 import { downloadTestFitPdf } from "@/lib/testfits/pdf";
 import { Download, ExternalLink } from "../../_components/icons";
 
 // A space's LAYOUT OPTIONS (lib/testfits) on its public page — the link Nancy
 // sends a prospect: how many people it fits, the furniture layouts as a 3D view
 // and a plan, the planner read-only, and the layouts as a PDF.
+// A link with `?layout=<key>` opens on that layout — and is the ONLY way a
+// CUSTOM layout made on the unit page shows here (its key is unguessable and
+// its name may be a prospect's).
 
 export default function SpaceLayouts({ tf: shipped }: { tf: TestFit }) {
   // A layout edited on the unit page shows as edited (its people and pictures).
   const [saved, setSaved] = useState<Record<string, SavedLayoutMeta>>({});
+  const [key, setKey] = useState(shipped.layouts[0].key);
   useEffect(() => {
-    fetch(`/api/website/testfit?unit=${encodeURIComponent(shipped.unit)}&meta=1`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : { saved: {} })).then((j) => setSaved(j.saved ?? {})).catch(() => {});
-  }, [shipped.unit]);
+    let want = "";
+    try { want = new URLSearchParams(window.location.search).get("layout") ?? ""; } catch { /* no query */ }
+    const q = new URLSearchParams({ unit: shipped.unit, meta: "1", ...(isCustomKey(want) ? { layout: want } : {}) });
+    fetch(`/api/website/testfit?${q.toString()}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { saved: {} })).then((j) => {
+        const s = j.saved ?? {};
+        setSaved(s);
+        if (want && (shipped.layouts.some((l) => l.key === want) || s[want])) setKey(want);
+      }).catch(() => {});
+  }, [shipped]);
   const tf = withSaved(shipped, saved);
-  const [key, setKey] = useState(tf.layouts[0].key);
   const [view, setView] = useState<"3d" | "2d">("3d");
   const [busy, setBusy] = useState(false);
   const l = tf.layouts.find((x) => x.key === key) ?? tf.layouts[0];

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { capacity, capacityText, codeMaxPeople, imagePath, planPath, staticImagePath, rsfPerDesk, TEST_FITS, testFitFor, testFitForListing, viewerUrl, withSaved, isLayoutOf } from "./index";
+import { capacity, capacityText, codeMaxPeople, imagePath, planPath, staticImagePath, rsfPerDesk, TEST_FITS, testFitFor, testFitForListing, viewerUrl, withSaved, isLayoutOf, isCustomKey, cleanLayoutName, customLayouts } from "./index";
 import { buildTestFitPdf } from "./pdf";
 import { PDFDocument } from "pdf-lib";
 
@@ -216,6 +216,25 @@ describe("test-fits", () => {
     expect(capacityText(w)).toBe("Fits 17–32 people");
     expect(isLayoutOf("4080-208", "open")).toBe(true);
     expect(isLayoutOf("4080-208", "../x")).toBe(false);
+  });
+
+  it("custom layouts: their own keys, a clean name, a tab after the stock three", () => {
+    expect(isCustomKey("c-ab12cd34")).toBe(true);
+    for (const k of ["open", "balanced", "roomy", "c-AB12CD34", "c-ab12", "c-ab12cd34/..", "x-ab12cd34"]) expect(isCustomKey(k)).toBe(false);
+    expect(isLayoutOf("4080-208", "c-ab12cd34")).toBe(false);
+    expect(cleanLayoutName("  Acme <b>\n 40 people  ")).toBe("Acme b 40 people");
+    expect(cleanLayoutName("x".repeat(60))).toHaveLength(40);
+    const tf = testFitFor("4080-208")!;
+    const saved = {
+      "c-zzzzzzz2": { custom: true, name: "Second", desks: 22, createdAt: "2026-12-12T10:00:00Z", savedAt: "2026-12-12T10:00:00Z" },
+      "c-zzzzzzz1": { custom: true, name: "First", desks: 35, createdAt: "2026-12-11T10:00:00Z", savedAt: "2026-12-11T10:00:00Z", copiedFrom: "Max" },
+      "c-notcustm": { desks: 9 }, // no custom flag — never shown
+    };
+    expect(customLayouts(saved).map((l) => l.name)).toEqual(["First", "Second"]);
+    const w = withSaved(tf, saved);
+    expect(w.layouts.map((l) => l.key)).toEqual([...tf.layouts.map((l) => l.key), "c-zzzzzzz1", "c-zzzzzzz2"]);
+    expect(w.layouts.at(-2)!.summary).toBe("Copied from Max");
+    expect(viewerUrl("4080-208", "c-zzzzzzz1", { view: true })).toContain("layout=c-zzzzzzz1");
   });
 
   it("the layouts PDF has one page per layout", async () => {
