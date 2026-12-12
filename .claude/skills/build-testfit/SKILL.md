@@ -63,7 +63,7 @@ whole floor with 45° wings) to a scratch `.tf-build/s<unit>.ts`, and change:
 Copy `examples/f4202.ts`: `fill(base, people, style)` fills the OPEN floor
 (styles `desks` · `mix` · `cube6` · `cube8` · `pods`), then lounges / plants
 where free. Conventions:
-- **Open Plan** — the densest, AT OR UNDER the code limit (RSF ÷ 150,
+- **Max** — the densest, AT OR UNDER the code limit (RSF ÷ 150,
   `codeMaxPeople`). **Balanced** — mixed. **Roomy** — 8×8 cubicles, lounges.
 - NEVER add, move or remove a wall (owner: "dont build new offices or add
   walls"). All three layouts carry IDENTICAL rooms.

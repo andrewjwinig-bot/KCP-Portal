@@ -23,7 +23,7 @@ const L = (t: string, w = 40) => near(t, 1571, w, 45);
 const RB = (t: string, u: number) => near(t, u, 1242, 135);
 const RA = (t: string, u: number) => near(t, u, 1043, 135);
 const plans: Record<string, [string, number, string, Step[]]> = {
-  open: ["Open Plan", +(process.argv[2] ?? 70), "desks", [[L("desk-bench-8"), 1], [RB("desk-bench-8", 2445), 1], [RB("desk-bench-8", 2745), 1], [RB("desk-bench-6", 3014), 1], [RA("desk-bench-6", 2590), 1]]],
+  open: ["Max", +(process.argv[2] ?? 70), "desks", [[L("desk-bench-8"), 1], [RB("desk-bench-8", 2445), 1], [RB("desk-bench-8", 2745), 1], [RB("desk-bench-6", 3014), 1], [RA("desk-bench-6", 2590), 1]]],
   balanced: ["Balanced", +(process.argv[3] ?? 55), "mix", [[L("desk-bench-6"), 1], [RB("desk-bench-8", 2445), 1], [RB("desk-bench-8", 2745), 1], [RA("lounge-set-group", 2590), 1]]],
   roomy: ["Roomy", +(process.argv[4] ?? 45), "cube8", [[L("cube-8x8-pair", 0), 1], [L("lounge-set-group", 150), 1], [RB("cube-8x8-pair", 2420), 1], [RB("cube-8x8-pair", 2650), 1], [RB("cube-8x8-pair", 2880), 1], [RA("lounge-set-group", 2590), 1]]],
 };

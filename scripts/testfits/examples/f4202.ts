@@ -19,7 +19,7 @@ const xs = (a: number, b: number, st = 0.3) => Array.from({ length: Math.round((
 const [rx, rz] = m(250, 470);
 const rec: Item = { type: "recep-desk-straight-180", x: rx, z: rz, r: 90 };
 const team: Record<string, Item[]> = { open: [rec], balanced: [rec], roomy: [rec] };
-const spec: [string, string, number, string][] = [["open", "Open Plan", +(process.argv[2] ?? 18), "desks"], ["balanced", "Balanced", +(process.argv[3] ?? 10), "pods"], ["roomy", "Roomy", +(process.argv[4] ?? 4), "cube8"]];
+const spec: [string, string, number, string][] = [["open", "Max", +(process.argv[2] ?? 18), "desks"], ["balanced", "Balanced", +(process.argv[3] ?? 10), "pods"], ["roomy", "Roomy", +(process.argv[4] ?? 4), "cube8"]];
 for (const [k, n, ppl, style] of spec) {
   const g = fill(base(team[k]), ppl, style as never, 0); const p = name(g.plan as any, k, n); nudgeBlockers(p);
   addWhereFree(p, [grid("lounge-set-group", xs(m(600,0)[0], m(1100,0)[0]), xs(m(0,400)[1], m(0,900)[1])), grid("plant-fiddle", xs(m(600,0)[0], m(1150,0)[0]), xs(m(0,340)[1], m(0,360)[1]))].filter((_, i) => k !== "open" || i === 1));
