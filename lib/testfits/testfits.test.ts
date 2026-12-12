@@ -198,6 +198,14 @@ describe("test-fits", () => {
     expect(js).toContain("function zl(t,e){/*KQlock*/if(window.__KCP_PLAN&&e&&e.arch)");
     expect(js).toContain("function Qt(t){if(window.__KCP_PLAN&&(t.room||t.opening||t.zone||t.edge!=null)&&!t.items)return;");
     expect(html).toContain("#tool-room,#tool-opening,#tool-zone{display:none!important}");
+    // A piece can be FLIPPED as well as turned (owner, 12/11/26: "the L shaped
+    // desk would be nice to flip"): \`m\` on the item mirrors it — its own
+    // mirrored geometry in 3D (winding reversed, website screens read the
+    // right way), a mirrored sprite in 2D, the Flip button and the H key.
+    expect(js).toContain("function KQmir(g,cls){");
+    expect(js).toContain('let K=l.m?l.type+"|m":l.type,c=r.get(K);');
+    expect(js).toContain("w.m&&a.scale(-1,1),");
+    expect(js).toContain('if(n==="h"&&!s){this.flipSel();return}');
   });
 
   it("a saved layout's people count replaces the original's", () => {
