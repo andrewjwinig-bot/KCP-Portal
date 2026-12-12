@@ -52,6 +52,10 @@ export type TestFit = {
   rsf: number;
   /** Floor area inside the walls, measured off the plan. */
   usableSf: number;
+  /** Degrees clockwise from the top of the plan to TRUE north, for the title
+   *  block's arrow. Only from a surveyed source (the building's GIS outline
+   *  checked against the architect's arrow) — left unset, no arrow is drawn. */
+  north?: number;
   layouts: TestFitLayout[];
 };
 
