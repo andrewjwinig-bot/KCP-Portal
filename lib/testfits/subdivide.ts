@@ -74,3 +74,21 @@ export function subdivision(rooms: Room[], suiteRsf: number): Subdivision | null
     suite: { sf: Math.round(shellM2 * SQFT_PER_M2), rsf: suiteRsf || Math.round(shellM2 * SQFT_PER_M2) },
   };
 }
+
+/** The planner's own reading of a study (`__kcp.spaces()`): every enclosed
+ *  area its walls make, joined through doors — so a wall drawn across a room
+ *  or a door taken out makes new spaces without drawing their outlines. Each
+ *  takes its share of the suite's RSF by area. */
+export type PlannerSpace = { name: string; m2: number; entries: number; windows: number };
+export function fromSpaces(spaces: PlannerSpace[], suiteRsf: number): Subdivision {
+  const total = spaces.reduce((s, g) => s + g.m2, 0);
+  return {
+    pieces: spaces.map((g) => ({
+      name: g.name, sf: Math.round(g.m2 * SQFT_PER_M2),
+      rsf: total && suiteRsf ? Math.round((g.m2 / total) * suiteRsf) : Math.round(g.m2 * SQFT_PER_M2),
+      entries: g.entries, windows: g.windows,
+    })),
+    unassigned: { sf: 0, rsf: 0 },
+    suite: { sf: Math.round(total * SQFT_PER_M2), rsf: suiteRsf || Math.round(total * SQFT_PER_M2) },
+  };
+}
