@@ -27,7 +27,7 @@ export function polish(p: any, opts: { art: number; plants: number }) {
     // desk front edge at face + 1.0 + 0.91: centre moves +0.105 toward the visitors; guests to front + 0.08 + 0.27
     desk.type = "desk-exec-180"; desk.x = +(desk.x + back[0] * 0.105).toFixed(3); desk.z = +(desk.z + back[1] * 0.105).toFixed(3);
     for (const g of guests) { g.x = +(g.x + back[0] * 0.31).toFixed(3); g.z = +(g.z + back[1] * 0.31).toFixed(3); }
-    if (!ok()) { [desk, ...guests].forEach((i, k) => Object.assign(i, save[k])); log.push("office kept 1.4 m desk"); } else log.push("exec desk");
+    if (!ok()) { [desk, ...guests].forEach((i, k) => Object.assign(i, save[k])); log.push("office kept 1.4 m desk"); } else { log.push("exec desk"); items.splice(items.indexOf(exec), 1); } // the 6 ft desk carries its own chair
     void exec;
   }
   // 2. workstations: stretch each run of 1.4 m desks (back-to-back pairs together) to 1.8, else 1.6

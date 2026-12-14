@@ -17,6 +17,7 @@ const DEFS: Record<string, PieceDef> = {"cube-8x8":{"w":2.44,"d":2.44,"cat":"des
   "meet-credenza-av":{"w":1.82,"d":0.5,"cat":"meeting","mount":"floor","work":0},
   "plant-snake":{"w":0.45,"d":0.45,"cat":"plants","mount":"floor","work":0},
   "desk-fixed-140":{"w":1.4,"d":0.7,"cat":"desks","mount":"floor","work":0},
+  "desk-exec-180":{"w":1.83,"d":0.91,"cat":"desks","mount":"floor","work":1},
   "seat-exec-leather":{"w":0.68,"d":0.68,"cat":"seating","mount":"floor","work":1},
   "seat-dining":{"w":0.5,"d":0.54,"cat":"seating","mount":"floor","work":0},
   "store-bookcase-low":{"w":1.2,"d":0.34,"cat":"storage","mount":"floor","work":0},
