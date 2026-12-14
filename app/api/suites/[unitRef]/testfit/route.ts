@@ -4,7 +4,7 @@ import { USERS, accessGroup, isPathAllowed, type UserId } from "@/lib/users";
 import { MAX_CUSTOM_LAYOUTS, cleanLayoutName, isCustomKey, isLayoutOf, testFitFor } from "@/lib/testfits";
 import { getSavedLayout, newCustomKey, resetLayout, saveLayout, savedLayoutsFor } from "@/lib/testfits/store";
 import { logAudit } from "@/lib/audit";
-import { canEditWalls } from "@/lib/testfits/walls";
+import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
 import { SUITE_ROOMS } from "@/lib/testfits/rooms";
 import { getSuiteWalls, saveSuiteWalls } from "@/lib/testfits/wallStore";
 
@@ -61,10 +61,11 @@ export async function POST(req: Request, { params }: Ctx) {
   const unit = decodeURIComponent(params.unitRef).toUpperCase();
   const b = (await req.json().catch(() => null)) as {
     layout?: string; plan?: Record<string, unknown>; desks?: number; summary?: string; images?: { "2d"?: string; "3d"?: string };
-    name?: string; from?: string; walls?: boolean;
+    name?: string; from?: string; walls?: boolean; study?: boolean;
   } | null;
   let layout = String(b?.layout ?? "");
-  let custom: { name?: string; copiedFrom?: string | null } | undefined;
+  let custom: { name?: string; copiedFrom?: string | null; study?: boolean } | undefined;
+  let study = false;
   if (layout === "new") {
     if (!testFitFor(unit)) return NextResponse.json({ error: "No such layout." }, { status: 404 });
     const name = cleanLayoutName(b?.name);
@@ -75,11 +76,17 @@ export async function POST(req: Request, { params }: Ctx) {
       return NextResponse.json({ error: `A suite keeps up to ${MAX_CUSTOM_LAYOUTS} custom layouts — delete one first.` }, { status: 409 });
     }
     layout = newCustomKey([...customs, ...testFitFor(unit)!.layouts.map((l) => l.key)]);
-    custom = { name, copiedFrom: cleanLayoutName(b?.from) || null };
+    study = !!b?.study;
+    if (study && !canSubdivide(me)) return NextResponse.json({ error: "Only Drew or Alison can make a subdivide study." }, { status: 403 });
+    custom = { name, copiedFrom: cleanLayoutName(b?.from) || null, ...(study ? { study: true } : {}) };
   } else {
     const kind = await kindOf(unit, layout);
     if (!kind) return NextResponse.json({ error: "No such layout." }, { status: 404 });
-    if (kind === "custom") custom = { name: cleanLayoutName(b?.name) || undefined };
+    if (kind === "custom") {
+      custom = { name: cleanLayoutName(b?.name) || undefined };
+      study = !!(await getSavedLayout(unit, layout))?.study;
+      if (study && !canSubdivide(me)) return NextResponse.json({ error: "Only Drew or Alison can change a subdivide study." }, { status: 403 });
+    }
   }
   const plan = b?.plan;
   if (!plan || typeof plan !== "object" || !Array.isArray((plan as { floors?: unknown }).floors)) {
@@ -103,7 +110,7 @@ export async function POST(req: Request, { params }: Ctx) {
     // keeps the furniture and is served with the suite's walls as they are.
     let walls = false;
     const rooms = (plan as { floors?: { rooms?: unknown[] }[] }).floors?.[0]?.rooms;
-    if (b?.walls && Array.isArray(rooms) && rooms.length) {
+    if (b?.walls && !study && Array.isArray(rooms) && rooms.length) {
       if (!canEditWalls(me)) return NextResponse.json({ error: "Only Drew can change a suite's walls and doors." }, { status: 403 });
       const current = (await getSuiteWalls(unit))?.rooms ?? SUITE_ROOMS[unit] ?? null;
       if (JSON.stringify(current) !== JSON.stringify(rooms)) {
@@ -129,6 +136,9 @@ export async function DELETE(req: Request, { params }: Ctx) {
   try {
     const kind = await kindOf(unit, layout);
     if (!kind) return NextResponse.json({ error: "No such layout." }, { status: 404 });
+    if (kind === "custom" && (await getSavedLayout(unit, layout))?.study && !canSubdivide(me)) {
+      return NextResponse.json({ error: "Only Drew or Alison can delete a subdivide study." }, { status: 403 });
+    }
     await resetLayout(unit, layout);
     await logAudit({ event: kind === "custom" ? "testfit.delete" : "testfit.reset", user: me, ip: null, detail: `${unit} · ${layout}` }).catch(() => undefined);
     return NextResponse.json({ ok: true });

@@ -61,7 +61,7 @@ function metaOf(s: SavedLayout): SavedLayoutMeta {
   return {
     savedAt: s.savedAt, savedBy: s.savedBy, desks: s.desks,
     ...(s.summary ? { summary: s.summary } : {}),
-    ...(s.custom ? { custom: true, name: s.name, createdAt: s.createdAt, createdBy: s.createdBy, ...(s.copiedFrom ? { copiedFrom: s.copiedFrom } : {}) } : {}),
+    ...(s.custom ? { custom: true, name: s.name, createdAt: s.createdAt, createdBy: s.createdBy, ...(s.copiedFrom ? { copiedFrom: s.copiedFrom } : {}), ...(s.study ? { study: true } : {}) } : {}),
   };
 }
 
@@ -78,7 +78,7 @@ export async function saveLayout(unit: string, layout: string, data: {
   plan: Record<string, unknown>; desks: number | null; savedBy: string; summary?: string | null; images: { "2d"?: string; "3d"?: string };
   /** A custom layout: its name (kept from the record when omitted) and, when
    *  it is made, what it was copied from. */
-  custom?: { name?: string; copiedFrom?: string | null };
+  custom?: { name?: string; copiedFrom?: string | null; study?: boolean };
 }): Promise<SavedLayoutMeta> {
   const savedAt = new Date().toISOString();
   // Pictures first: a plan saved without its pictures would show the old ones.
@@ -98,6 +98,7 @@ export async function saveLayout(unit: string, layout: string, data: {
       createdAt: prior?.createdAt ?? savedAt,
       createdBy: prior?.createdBy ?? data.savedBy,
       ...((prior?.copiedFrom ?? data.custom.copiedFrom) ? { copiedFrom: prior?.copiedFrom ?? data.custom.copiedFrom ?? undefined } : {}),
+      ...((prior?.study ?? data.custom.study) ? { study: true } : {}),
     } : {}),
   };
   await storeJSON(PLANS, id(unit, layout), doc);

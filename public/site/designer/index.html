@@ -306,7 +306,12 @@ h1, h2, .plan-name b, .title-in, .insp-h h3, .guide-h b { letter-spacing: -.01em
   if (window.__KCP_VIEW) document.documentElement.classList.add("kcp-view");
   // Walls and doors are fixed for everyone but Drew / admin (the unit page adds
   // &arch=1 for them; saving walls is checked again on the server).
-  window.__KCP_ARCH = q.get("arch") === "1" && !window.__KCP_VIEW;
+  // A SUBDIVIDE STUDY (&study=1): its walls are its own, so its editors draw
+  // the new suites (Measure → Draw Suite) and change walls and doors in it.
+  window.__KCP_STUDY = q.get("study") === "1" && !window.__KCP_VIEW;
+  window.__KCP_ARCH = (q.get("arch") === "1" || window.__KCP_STUDY) && !window.__KCP_VIEW;
+  // The suite's rentable SF (viewerUrl's sf): an area's ≈ RSF is its share of it.
+  window.__KCP_RSF = Number(q.get("sf")) || 0;
   if (window.__KCP_ARCH) document.documentElement.classList.add("kcp-arch");
   // Embedded on the unit page: the portal draws the controls on its own row.
   if (q.get("embed") === "1") document.documentElement.classList.add("kcp-embed");

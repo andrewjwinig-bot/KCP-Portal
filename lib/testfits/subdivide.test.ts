@@ -1,0 +1,34 @@
+import { describe, it, expect } from "vitest";
+import { subdivision } from "./subdivide";
+
+// A 20 m × 10 m suite (2,153 usable SF) leased at 2,400 RSF, a corridor door
+// on its south wall near each end, glass along the north.
+const shell = {
+  shell: true, pts: [[0, 0], [20, 0], [20, 10], [0, 10]] as [number, number][],
+  openings: [
+    { edge: 0, t: 3, type: "door" }, { edge: 0, t: 17, type: "door" },
+    { edge: 2, t: 5, type: "window" }, { edge: 2, t: 15, type: "window" },
+  ],
+};
+
+describe("a subdivide study", () => {
+  it("measures each new suite, its rentable share, its entries and the balance", () => {
+    const west = { name: "Suite A", sub: 1, pts: [[0, 0], [10, 0], [10, 10], [0, 10]] as [number, number][] };
+    const east = { name: "Suite B", sub: 1, pts: [[10, 0], [16, 0], [16, 10], [10, 10]] as [number, number][] };
+    const s = subdivision([shell, west, east], 2400)!;
+    expect(s.pieces.map((p) => [p.name, p.sf, p.rsf, p.entries, p.windows])).toEqual([
+      ["Suite A", 1076, 1200, 1, 1],
+      ["Suite B", 646, 720, 0, 1],
+    ]);
+    expect(s.unassigned).toEqual({ sf: 431, rsf: 480 });
+    expect(s.suite.rsf).toBe(2400);
+  });
+  it("a door drawn on the new suite's own wall to the corridor is an entry", () => {
+    const east = { name: "Suite B", sub: 1, pts: [[10, 0], [16, 0], [16, 10], [10, 10]] as [number, number][], openings: [{ edge: 0, t: 2, type: "door" }] };
+    expect(subdivision([shell, east], 2400)!.pieces[0].entries).toBe(1);
+  });
+  it("a door between two new suites is not an entry", () => {
+    const east = { name: "Suite B", sub: 1, pts: [[10, 0], [16, 0], [16, 10], [10, 10]] as [number, number][], openings: [{ edge: 3, t: 5, type: "door" }] };
+    expect(subdivision([shell, east], 2400)!.pieces[0].entries).toBe(0);
+  });
+});

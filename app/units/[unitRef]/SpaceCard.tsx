@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleCheck, CopyPlus, LayoutGrid, Link2, Maximize2, Pencil, Plus, Redo2, RotateCcw, Save, Undo2, Shuffle, Trash2, Users, X } from "lucide-react";
+import { CircleCheck, CopyPlus, SquareSplitHorizontal, LayoutGrid, Link2, Maximize2, Pencil, Plus, Redo2, RotateCcw, Save, Undo2, Shuffle, Trash2, Users, X } from "lucide-react";
 import { SectionLabel } from "@/app/properties/PropertyDetail";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
@@ -16,7 +16,9 @@ import { generateLayout, STYLE_LABEL, type Generated, type LayoutStyle, type Pie
 import { downloadTestFitPdf } from "@/lib/testfits/pdf";
 import FloorplanCard from "./FloorplanCard";
 import { useUser } from "@/app/components/UserProvider";
-import { canEditWalls } from "@/lib/testfits/walls";
+import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
+import { subdivision, type Subdivision } from "@/lib/testfits/subdivide";
+import { th, td, thL, tdL } from "@/app/components/tableStyles";
 
 // THE VACANT SUITE'S SPACE CARD (owner, 12/2026: "combine the floorplan and
 // test fit features in to one large interface … allow me to rearrange some of
@@ -82,6 +84,10 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   // Walls and doors: Drew / admin only (lib/testfits/walls.ts); the save route checks again.
   const { user } = useUser();
   const archEditor = canEdit && canEditWalls(user?.id);
+  // Subdivide studies: Drew, Alison and admin make and edit them; the rest read them.
+  const subdivider = canEdit && canSubdivide(user?.id);
+  const [parts, setParts] = useState<Subdivision | null>(null);
+  const studyRef = useRef(false);
   const arch = archEditor ? "&arch=1" : "";
   const [tab, setTab] = useState<string>("plan");
   const [saved, setSaved] = useState<Record<string, SavedLayoutMeta>>({});
@@ -123,10 +129,18 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   const capacity = stockFit ? capacityText(stockFit) : "";
   const customCount = fit ? fit.layouts.filter((l) => isCustomKey(l.key)).length : 0;
   useEffect(() => { if (capacity) onCapacity?.(capacity); }, [capacity, onCapacity]);
-  const layout = fit?.layouts.find((l) => l.key === tab) ?? null;
+  // Subdivide studies sit apart from the layouts (lib/testfits/walls.ts): their
+  // own tabs, their own walls, never a prospect's option.
+  const studies = Object.entries(saved)
+    .filter(([k, m]) => isCustomKey(k) && m?.study)
+    .sort(([, a], [, b]) => String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? "")))
+    .map(([k, m]) => ({ key: k, name: m.name || "Subdivide Study", desks: 0, summary: "Subdivide study" }));
+  const layout = fit?.layouts.find((l) => l.key === tab) ?? studies.find((s) => s.key === tab) ?? null;
+  const isStudy = !!layout && studies.some((s) => s.key === layout.key);
+  studyRef.current = isStudy;
   const shown = live ?? layout?.desks ?? 0;
   const maxPeople = fit ? codeMaxPeople(fit) : 0;
-  const overLimit = !!fit && canEdit && shown > maxPeople;
+  const overLimit = !!fit && canEdit && !isStudy && shown > maxPeople;
   const kcp = (): Kcp | null => (frame.current?.contentWindow as unknown as { __kcp?: Kcp } | null)?.__kcp ?? null;
 
   // Watch the planner for an edit: its plan revision moves on every change.
@@ -140,6 +154,9 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
       const k = kcp();
       if (!k || !k.rev()) return;
       setLive(k.desks());
+      if (studyRef.current && tf) {
+        try { setParts(subdivision(JSON.parse(k.json()).floors[0].rooms, tf.rsf)); } catch { /* keep the last */ }
+      }
       setHistory({ undo: !!k.canUndo?.(), redo: !!k.canRedo?.() });
       if (!canEdit) return;
       if (!base.current) { base.current = { rev: k.rev(), desks: k.desks() }; return; }
@@ -309,6 +326,27 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     }
   };
 
+  /** Subdivide: a study of this suite — its walls and doors, no furniture —
+   *  where the new suites are drawn (Measure → Draw Suite). */
+  const createStudy = async () => {
+    const k = kcp();
+    if (!k || !layout || !tf) return;
+    setBusy("study"); setError(null);
+    try {
+      const plan = JSON.parse(k.json()) as { scenarios?: { items?: Record<string, unknown[]> }[] };
+      for (const sc of plan.scenarios ?? []) for (const f of Object.keys(sc.items ?? {})) sc.items![f] = [];
+      const n = studies.length + 1;
+      const j = await post({ layout: "new", study: true, name: n > 1 ? `Subdivide Study ${n}` : "Subdivide Study", from: layout.name, plan, desks: 0, images: {} });
+      await loadSaved();
+      if (j.layout) setTab(j.layout);
+      setFrameKey((x) => x + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The study could not be made.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const discard = () => {
     if (!window.confirm(draft ? "Discard the new layout?" : "Discard your changes to this layout?")) return;
     clearDraft();
@@ -353,6 +391,13 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   };
 
   const meta = layout ? saved[layout.key] : undefined;
+  // The planner: a study opens with Draw Suite and its own walls for its
+  // editors, read-only for everyone else; a layout carries Drew's wall tools.
+  const frameUrl = fit && layout
+    ? isStudy
+      ? viewerUrl(fit.unit, layout.key, { view: !subdivider }) + (subdivider ? "&study=1" : "")
+      : viewerUrl(fit.unit, layout.key, { view: !canEdit }) + arch
+    : "";
   const custom = !!layout && isCustomKey(layout.key);
 
   return (
@@ -367,11 +412,18 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                 {l.name} · {l.key === layout?.key && live ? live : l.desks}
               </TabButton>
             ))}
+            {studies.map((st) => (
+              <TabButton key={st.key} active={tab === st.key} onClick={() => pick(st.key)}>
+                <SquareSplitHorizontal {...ICON} /> {st.name}
+              </TabButton>
+            ))}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", paddingBottom: 8 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-14)", fontWeight: 700, color: "var(--text)", marginRight: 4 }}>
               <Users {...ICON} />
-              {tab !== "plan" && layout
+              {isStudy && fit
+                ? `Subdivide study · ${fit.rsf.toLocaleString("en-US")} RSF`
+                : tab !== "plan" && layout
                 ? `${shown} ${shown === 1 ? "Employee" : "Employees"} · ${Math.round(fit.rsf / Math.max(1, shown)).toLocaleString("en-US")} SF/Employee`
                 : capacityText(fit)}
             </span>
@@ -389,7 +441,14 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                     </button>
                   </>
                 )}
-                {canEdit && !dirty && !draft && !genOpen && (
+                {subdivider && !isStudy && !dirty && !draft && !genOpen && (
+                  <button type="button" className="btn sm icon-tip" aria-label="Subdivide study"
+                    data-tip={busy === "study" ? "Making the study…" : "Subdivide study — draw new suites"}
+                    onClick={() => void createStudy()} disabled={!!busy || customCount + studies.length >= MAX_CUSTOM_LAYOUTS}>
+                    <SquareSplitHorizontal {...ICON} />
+                  </button>
+                )}
+                {canEdit && !isStudy && !dirty && !draft && !genOpen && (
                   <button type="button" className="btn sm icon-tip" aria-label="New layout" data-tip="New layout"
                     onClick={() => { setPeople(String(layout.desks)); setGenOpen(true); setError(null); }} disabled={!!busy}>
                     <Plus {...ICON} />
@@ -408,7 +467,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                     </button>
                   </>
                 )}
-                {canEdit && (
+                {canEdit && !isStudy && (
                   <button type="button" className="btn sm icon-tip" aria-label="Save as new layout"
                     data-tip={customCount >= MAX_CUSTOM_LAYOUTS ? `Up to ${MAX_CUSTOM_LAYOUTS} custom layouts — delete one first` : busy === "copy" ? "Saving…" : "Save as new layout"}
                     onClick={() => { setError(null); setDialog({ mode: "copy", name: `${layout.name} copy` }); }}
@@ -416,7 +475,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                     <CopyPlus {...ICON} />
                   </button>
                 )}
-                {canEdit && custom && !dirty && !draft && (
+                {canEdit && custom && (!isStudy || subdivider) && !dirty && !draft && (
                   <>
                     <button type="button" className="btn sm icon-tip" aria-label="Rename layout" data-tip="Rename layout"
                       onClick={() => { setError(null); setDialog({ mode: "rename", name: layout.name }); }} disabled={!!busy}>
@@ -435,7 +494,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                     <RotateCcw {...ICON} />
                   </button>
                 )}
-                <a className="btn sm icon-tip" href={viewerUrl(fit.unit, layout.key, { view: !canEdit }) + arch} target="_blank" rel="noreferrer"
+                <a className="btn sm icon-tip" href={frameUrl} target="_blank" rel="noreferrer"
                   aria-label="Full screen" data-tip="Full screen">
                   <Maximize2 {...ICON} />
                 </a>
@@ -500,10 +559,11 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
           <iframe
             key={`${layout.key}-${frameKey}`}
             ref={frame}
-            src={viewerUrl(fit.unit, layout.key, { view: !canEdit }) + arch + "&embed=1" + (draft ? "&draft=1" : "")}
+            src={frameUrl + "&embed=1" + (draft ? "&draft=1" : "")}
             aria-label={`${fit.label}, ${layout.name} layout`}
             style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 12, display: "block", background: "var(--canvas)" }}
           />
+          {isStudy && <StudyTable parts={parts} editable={subdivider} />}
         </>
       )}
 
@@ -547,6 +607,58 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The study's new suites: usable SF off the plan, their share of the suite's
+ *  rentable SF, the doors in from outside the suite, and what is left. */
+function StudyTable({ parts, editable }: { parts: Subdivision | null; editable: boolean }) {
+  const money = (n: number) => n.toLocaleString("en-US");
+  if (!parts || !parts.pieces.length) {
+    return (
+      <div style={{ marginTop: 12, fontSize: "var(--fs-14)", color: "var(--muted)" }}>
+        {editable
+          ? "Measure → Draw Suite: click each corner of a new suite, then the first corner to close it. Door adds an entry; Room draws a wall. Save Changes keeps the study."
+          : "No new suites drawn in this study yet."}
+      </div>
+    );
+  }
+  const noEntry = parts.pieces.filter((p) => p.entries === 0).length;
+  return (
+    <div style={{ marginTop: 14, overflowX: "auto" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead>
+          <tr><th style={thL}>New Suite</th><th style={th}>Usable SF</th><th style={th}>≈ RSF</th><th style={th}>Entries</th><th style={th}>Windows</th></tr>
+        </thead>
+        <tbody>
+          {parts.pieces.map((p) => (
+            <tr key={p.name} className="task-row">
+              <td style={{ ...tdL, fontWeight: 600 }}>{p.name}</td>
+              <td style={td}>{money(p.sf)}</td>
+              <td style={td}>{money(p.rsf)}</td>
+              <td style={{ ...td, color: p.entries ? undefined : "var(--c-b42318)", fontWeight: p.entries ? undefined : 700 }}>{p.entries ? p.entries : "No entry"}</td>
+              <td style={td}>{p.windows || "—"}</td>
+            </tr>
+          ))}
+          <tr>
+            <td style={{ ...tdL, color: "var(--muted)" }}>Unassigned</td>
+            <td style={{ ...td, color: "var(--muted)" }}>{parts.unassigned.sf ? money(parts.unassigned.sf) : "—"}</td>
+            <td style={{ ...td, color: "var(--muted)" }}>{parts.unassigned.rsf ? money(parts.unassigned.rsf) : "—"}</td>
+            <td style={td} /><td style={td} />
+          </tr>
+          <tr>
+            <td style={{ ...tdL, fontWeight: 700, borderTop: "2px solid var(--border)" }}>Suite</td>
+            <td style={{ ...td, fontWeight: 700, borderTop: "2px solid var(--border)" }}>{money(parts.suite.sf)}</td>
+            <td style={{ ...td, fontWeight: 700, borderTop: "2px solid var(--border)" }}>{money(parts.suite.rsf)}</td>
+            <td style={{ ...td, borderTop: "2px solid var(--border)" }} /><td style={{ ...td, borderTop: "2px solid var(--border)" }} />
+          </tr>
+        </tbody>
+      </table>
+      <div style={{ marginTop: 8, fontSize: "var(--fs-13)", color: "var(--muted)" }}>
+        RSF is each suite's share of the suite's {money(parts.suite.rsf)} rentable SF (usable × {(parts.suite.rsf / Math.max(1, parts.suite.sf)).toFixed(3)}).
+        {noEntry ? ` ${noEntry} ${noEntry === 1 ? "suite has" : "suites have"} no way in from the corridor — add a door.` : ""}
+      </div>
     </div>
   );
 }
