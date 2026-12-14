@@ -36,7 +36,7 @@ export function DownloadMenu({ label = "Download", items, variant = "default", d
   }, [open]);
 
   return (
-    <div ref={wrapRef} style={{ position: "relative", display: "inline-flex" }}>
+    <div ref={wrapRef} data-action-root style={{ position: "relative", display: "inline-flex" }}>
       <button
         type="button"
         onClick={() => !disabled && setOpen((v) => !v)}
