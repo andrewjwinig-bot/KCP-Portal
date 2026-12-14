@@ -194,10 +194,19 @@ describe("test-fits", () => {
     // Walls, doors and rooms are fixed in the portal — only furniture moves
     // (owner, 12/11/26: "dont let users drag walls … i just accidentally moved
     // a whole office"): no architectural edit, drag or selection.
-    expect(js).toContain('function ft(t,e){/*KQlock*/if(window.__KCP_PLAN&&e&&e.arch)');
-    expect(js).toContain("function zl(t,e){/*KQlock*/if(window.__KCP_PLAN&&e&&e.arch)");
-    expect(js).toContain("function Qt(t){if(window.__KCP_PLAN&&(t.room||t.opening||t.zone||t.edge!=null)&&!t.items)return;");
+    // Only Drew / admin (lib/testfits/walls.ts) get them back: the unit page
+    // adds &arch=1 for them, never on the website's view.
+    expect(js).toContain('function ft(t,e){/*KQlock*/if(window.__KCP_PLAN&&!window.__KCP_ARCH&&e&&e.arch)');
+    expect(js).toContain("function zl(t,e){/*KQlock*/if(window.__KCP_PLAN&&!window.__KCP_ARCH&&e&&e.arch)");
+    expect(js).toContain("function Qt(t){if(window.__KCP_PLAN&&!window.__KCP_ARCH&&(t.room||t.opening||t.zone||t.edge!=null)&&!t.items)return;");
     expect(html).toContain("#tool-room,#tool-opening,#tool-zone{display:none!important}");
+    expect(html).toContain('window.__KCP_ARCH = q.get("arch") === "1" && !window.__KCP_VIEW;');
+    // Measure: Distance and Area (owner, 12/2026: "polygon area measure
+    // especially helpful when looking at subdividing").
+    expect(js).toContain('/*KQarea*/if(o.measureMode==="area")');
+    // A piece's plan sprite is centred on its own origin, so an executive
+    // chair behind its desk keeps its back (it was cropped off).
+    expect(js).toContain("m=/*KQspr*/Math.max(n.w,2*Math.max(-i.box.min.x,i.box.max.x))");
     // A piece can be FLIPPED as well as turned (owner, 12/11/26: "the L shaped
     // desk would be nice to flip"): \`m\` on the item mirrors it — its own
     // mirrored geometry in 3D (winding reversed, website screens read the

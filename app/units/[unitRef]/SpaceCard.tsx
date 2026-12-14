@@ -15,6 +15,8 @@ import {
 import { generateLayout, STYLE_LABEL, type Generated, type LayoutStyle, type PieceDef } from "@/lib/testfits/generate";
 import { downloadTestFitPdf } from "@/lib/testfits/pdf";
 import FloorplanCard from "./FloorplanCard";
+import { useUser } from "@/app/components/UserProvider";
+import { canEditWalls } from "@/lib/testfits/walls";
 
 // THE VACANT SUITE'S SPACE CARD (owner, 12/2026: "combine the floorplan and
 // test fit features in to one large interface … allow me to rearrange some of
@@ -77,6 +79,10 @@ function jpeg(c: HTMLCanvasElement): string {
 }
 
 export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRef: string; tf: TestFit | null; canEdit: boolean; onCapacity?: (text: string) => void }) {
+  // Walls and doors: Drew / admin only (lib/testfits/walls.ts); the save route checks again.
+  const { user } = useUser();
+  const archEditor = canEdit && canEditWalls(user?.id);
+  const arch = archEditor ? "&arch=1" : "";
   const [tab, setTab] = useState<string>("plan");
   const [saved, setSaved] = useState<Record<string, SavedLayoutMeta>>({});
   const [dirty, setDirty] = useState(false);
@@ -228,7 +234,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     setBusy("save"); setError(null);
     try {
       const shot = await capture(k, layout.name);
-      await post({ layout: layout.key, ...shot, summary: draft?.summary ?? null });
+      await post({ layout: layout.key, ...shot, summary: draft?.summary ?? null, walls: archEditor });
       base.current = { rev: k.rev(), desks: k.desks() };
       setDirty(false);
       const wasDraft = !!draft;
@@ -253,7 +259,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     setBusy("copy"); setError(null);
     try {
       const shot = await capture(k, clean);
-      const j = await post({ layout: "new", name: clean, from: layout.name, ...shot, summary: draft?.summary ?? null });
+      const j = await post({ layout: "new", name: clean, from: layout.name, ...shot, summary: draft?.summary ?? null, walls: archEditor });
       clearDraft();
       setDirty(false);
       await loadSaved();
@@ -429,7 +435,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                     <RotateCcw {...ICON} />
                   </button>
                 )}
-                <a className="btn sm icon-tip" href={viewerUrl(fit.unit, layout.key, { view: !canEdit })} target="_blank" rel="noreferrer"
+                <a className="btn sm icon-tip" href={viewerUrl(fit.unit, layout.key, { view: !canEdit }) + arch} target="_blank" rel="noreferrer"
                   aria-label="Full screen" data-tip="Full screen">
                   <Maximize2 {...ICON} />
                 </a>
@@ -494,7 +500,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
           <iframe
             key={`${layout.key}-${frameKey}`}
             ref={frame}
-            src={viewerUrl(fit.unit, layout.key, { view: !canEdit }) + "&embed=1" + (draft ? "&draft=1" : "")}
+            src={viewerUrl(fit.unit, layout.key, { view: !canEdit }) + arch + "&embed=1" + (draft ? "&draft=1" : "")}
             aria-label={`${fit.label}, ${layout.name} layout`}
             style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 12, display: "block", background: "var(--canvas)" }}
           />
