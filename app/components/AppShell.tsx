@@ -1,6 +1,7 @@
 "use client";
 
 import PageDrop from "./PageDrop";
+import ActionFeedback from "./ActionFeedback";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Sidebar from "./Sidebar";
@@ -85,6 +86,7 @@ export default function AppShell({ children, website = false }: { children: Reac
       <TitleTips enabled={tipsOn} />
       <ScrollSync />
       <PageDrop />
+      <ActionFeedback />
       {isNarrow && (
         <button
           type="button"

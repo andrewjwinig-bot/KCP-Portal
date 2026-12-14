@@ -572,6 +572,20 @@ touched UI to it.
   (`svg.lucide-<name>` and its children's order), so a button gets it by using
   the icon — nothing to add per page. Never a loop at rest; off under
   reduced motion. A new icon's motion goes in that one block.
+  **AND IT SAYS WHAT HAPPENED** (owner, 12/2026: "its good when theres
+  something happening like download, sending, copying, saving"; `ActionFeedback`,
+  mounted once in AppShell; the word from `doneWord` in `lib/ui/actionFeedback.ts`,
+  pinned by its test). The `.btn` just pressed is credited with the `/api/`
+  requests it starts (and any started within 450ms of the last, so a batch
+  send is one action): still out after ~220ms → `data-working` (its icon keeps
+  moving, a soft sheen); all back → `data-done` for 1.6s, the button green
+  with a tick and ONE word — Saved / Sent / Imported / Published / Done by the
+  button's own words, Downloaded for an attachment or a page-saved file
+  (`<a download>` click), Copied for the clipboard; a failure → one shake and
+  a red edge (`data-failed`), the page says why. A plain read says nothing. A
+  click inside `[data-action-root]` (the Export menu) is credited to its
+  button. It only sets state attributes, never what a button does; a button
+  that needs nothing new gets it for free.
 - **ONE LOADER: `LoadingState`** (`app/components/LoadingState.tsx` — the
   skyline + skeleton; owner: "bank rec loading state is different… should it
   be"). Every page's first load and every long run show it; a long one-request
