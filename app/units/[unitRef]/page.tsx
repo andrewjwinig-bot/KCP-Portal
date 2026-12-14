@@ -339,7 +339,10 @@ export default function UnitDetailPage() {
   };
 
   return (
-    <main style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
+    // A vacant suite with test-fits carries the planner, which wants the room:
+    // the page grows past the usual 1400px on a wide window (owner: "so the
+    // furniture selector isnt over the floorplan … so much empty space").
+    <main style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)", ...(testFit ? { maxWidth: 1960 } : {}) }}>
       <header style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           {hasFrom
