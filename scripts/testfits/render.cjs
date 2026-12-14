@@ -33,6 +33,8 @@ function fitInfo(unit, key) {
     const info = fitInfo(U, key);
     for (const [v, w] of only2d ? [['2d', 900]] : [['2d', 900], ['3d', 1500]]) {
       const url = await p.evaluate(async ([v, w, info]) => { __kcp.clear(); __kcp.view(v); await new Promise((r) => setTimeout(r, w));
+        // the whole plan on the sheet, wherever the 3D camera last looked
+        if (v === '2d' && __kcp.fit) { __kcp.fit(); await new Promise((r) => setTimeout(r, 400)); }
         let c = __kcp.snap();
         // the plan carries its title block (public/site/designer/titleblock.js), as a saved one does
         if (v === '2d') c = await window.__kcpTitleBlock(c, { ...info, people: __kcp.desks() });

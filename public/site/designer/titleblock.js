@@ -8,7 +8,7 @@
 //
 //   window.__kcpTitleBlock(planCanvas, {
 //     unit: "4080-208", building: "Building 8", suite: "Suite 208",
-//     rsf: 4342, layout: "Balanced", people: 24,
+//     rsf: 4342, people: 24,       // shown as "4,342 SF · 24 Employees · 181 SF/Employee"
 //     north: null   // degrees clockwise from the top of the plan to TRUE north
 //   }) → Promise<HTMLCanvasElement>
 //
@@ -66,8 +66,31 @@
     g.textAlign = "left";
   }
 
+  // The planner's snapshot is the whole stage: the white sheet of paper the
+  // plan is drawn on, floating in a grey surround. The deliverable is the
+  // SHEET, so the plan is cut to the paper first (owner: "focus on a bigger
+  // 2d view"); a snapshot with no white paper in it is kept as it is.
+  function paperOf(c) {
+    try {
+      var g = c.getContext("2d"), w = c.width, h = c.height, d = g.getImageData(0, 0, w, h).data;
+      var x0 = w, y0 = h, x1 = -1, y1 = -1, step = Math.max(1, Math.round(w / 700));
+      for (var y = 0; y < h; y += step) for (var x = 0; x < w; x += step) {
+        var i = (y * w + x) * 4;
+        if (d[i] > 251 && d[i + 1] > 251 && d[i + 2] > 251) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      if (x1 - x0 < w * 0.2 || y1 - y0 < h * 0.2) return c;
+      x0 = Math.max(0, x0 - step); y0 = Math.max(0, y0 - step);
+      x1 = Math.min(w - 1, x1 + step); y1 = Math.min(h - 1, y1 + step);
+      var o = document.createElement("canvas");
+      o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+      o.getContext("2d").drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+      return o;
+    } catch (e) { return c; }
+  }
+
   window.__kcpTitleBlock = function (plan, info) {
     info = info || {};
+    plan = paperOf(plan);
     var interplex = INTERPLEX.test(info.unit || "");
     return Promise.all([
       img("/site/email/korman-signature.png"),
@@ -122,11 +145,12 @@
       g.fillStyle = INK; g.textAlign = "right";
       g.fillText(title, right, mid - 12 * s);
 
+      // The portal's own words: SF, Employees, SF/Employee — never RSF, and no
+      // layout name (owner: "remove Roomy from the deliverable").
       var parts = [];
-      if (info.rsf) parts.push(Number(info.rsf).toLocaleString("en-US") + " RSF");
-      if (info.layout) parts.push(info.layout + " layout");
-      if (info.people) parts.push(info.people + (info.people === 1 ? " person" : " people"));
-      if (info.rsf && info.people) parts.push(Math.round(info.rsf / info.people) + " RSF / person");
+      if (info.rsf) parts.push(Number(info.rsf).toLocaleString("en-US") + " SF");
+      if (info.people) parts.push(info.people + (info.people === 1 ? " Employee" : " Employees"));
+      if (info.rsf && info.people) parts.push(Math.round(info.rsf / info.people).toLocaleString("en-US") + " SF/Employee");
       var line = parts.join("  ·  ");
       fit(g, line, "700", Math.round(17 * s), avail);
       g.fillStyle = NAVY;

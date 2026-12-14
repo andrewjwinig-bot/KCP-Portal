@@ -525,7 +525,7 @@ export function withSaved(tf: TestFit, saved: Record<string, SavedLayoutMeta | u
 export const CODE_SF_PER_PERSON = 150;
 export const codeMaxPeople = (tf: TestFit) => Math.ceil(tf.rsf / CODE_SF_PER_PERSON);
 
-/** "Fits 17–29 people" — the fewest and most desks across the layouts. */
+/** "Fits 17–29 Employees" — the fewest and most desks across the layouts. */
 export function capacity(tf: TestFit): { min: number; max: number } {
   const n = tf.layouts.map((l) => l.desks);
   return { min: Math.min(...n), max: Math.max(...n) };
@@ -533,10 +533,11 @@ export function capacity(tf: TestFit): { min: number; max: number } {
 
 export const capacityText = (tf: TestFit) => {
   const { min, max } = capacity(tf);
-  return min === max ? `Fits ${max} people` : `Fits ${min}–${max} people`;
+  return min === max ? `Fits ${max} ${max === 1 ? "Employee" : "Employees"}` : `Fits ${min}–${max} Employees`;
 };
 
-/** Rentable SF per desk, rounded — the comparison that holds across suites. */
+/** SF per employee, rounded — the comparison that holds across suites. Shown
+ *  as "SF/Employee", never "RSF" (owner: the portal says SF everywhere). */
 export const rsfPerDesk = (tf: TestFit, l: TestFitLayout) => Math.round(tf.rsf / l.desks);
 
 const folder = (unit: string) => `/site/testfits/${unit.toLowerCase()}`;
@@ -557,6 +558,9 @@ export const isLayoutOf = (unit: string, key: string) => !!testFitFor(unit)?.lay
  *  read-only view; `embed` = the unit page's editor (its own toolbar). */
 export function viewerUrl(unit: string, key: string, opts: { view?: boolean; plan2d?: boolean } = {}): string {
   const q = new URLSearchParams({ unit, layout: key });
+  // The suite and its SF, stamped on the floor of the plan (index.html).
+  const tf = testFitFor(unit);
+  if (tf) { q.set("t", tf.label); q.set("sf", String(tf.rsf)); }
   if (opts.view) q.set("view", "1");
   if (opts.plan2d) q.set("v", "2d");
   return `/site/designer/index.html?${q.toString()}`;
