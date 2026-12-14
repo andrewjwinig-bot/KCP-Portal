@@ -82,8 +82,8 @@ export const TEST_FITS: Record<string, TestFit> = {
     usableSf: 16083,
     north: 84.5,
     layouts: [
-      { key: "open", name: "Max", desks: 104, summary: "71 desks (benches along the wings), 32 private offices, conference for 8, break room, file room, reception" },
-      { key: "balanced", name: "Balanced", desks: 82, summary: "45 desks + 4 8×8 cubicles, 32 private offices, lounge, conference for 8, break room, file room, reception" },
+      { key: "open", name: "Max", desks: 103, summary: "70 desks (benches along the wings), 32 private offices, conference for 8, break room, file room, reception" },
+      { key: "balanced", name: "Balanced", desks: 80, summary: "43 desks + 4 8×8 cubicles, 32 private offices, lounge, conference for 8, break room, file room, reception" },
       { key: "roomy", name: "Roomy", desks: 52, summary: "19 private 8×8 cubicles, 32 private offices, lounge, conference for 8, break room, file room, reception" },
     ],
   },
@@ -334,9 +334,9 @@ export const TEST_FITS: Record<string, TestFit> = {
     usableSf: 4950,
     north: 219.5,
     layouts: [
-      { key: "open", name: "Max", desks: 34, summary: "20 desks, 13 private offices, conference for 8, meeting room, break room, reception" },
-      { key: "balanced", name: "Balanced", desks: 24, summary: "6 desks, 4 8×8 cubicles, 13 private offices, conference for 8, meeting room, break room" },
-      { key: "roomy", name: "Roomy", desks: 18, summary: "4 private 8×8 cubicles, 13 private offices, lounge, conference for 8, meeting room, break room" },
+      { key: "open", name: "Max", desks: 33, summary: "19 desks, 13 private offices, conference for 8, meeting room, break room, reception" },
+      { key: "balanced", name: "Balanced", desks: 22, summary: "6 desks, 2 8×8 cubicles, 13 private offices, conference for 8, meeting room, break room" },
+      { key: "roomy", name: "Roomy", desks: 16, summary: "2 private 8×8 cubicles, 13 private offices, lounge, conference for 8, meeting room, break room" },
     ],
   },
   "4080-208": {
@@ -483,6 +483,10 @@ export type SavedLayoutMeta = {
    *  name custom and delete and share"): its name, who made it and when, and
    *  the layout it was copied from. Absent on the stock three. */
   custom?: boolean; name?: string; createdAt?: string; createdBy?: string; copiedFrom?: string;
+  /** A SUBDIVIDE STUDY (lib/testfits/walls.ts): a custom layout whose walls are
+   *  its own and whose new suites are rooms marked \`sub\`. Never a prospect's
+   *  option: not in withSaved, the capacity or the PDF. */
+  study?: boolean;
 };
 
 /** A custom layout's key: `c-` and eight letters / digits, made on the server.
@@ -516,7 +520,7 @@ export function withSaved(tf: TestFit, saved: Record<string, SavedLayoutMeta | u
     const d = s?.desks;
     return { ...l, ...(d != null && d > 0 ? { desks: d } : {}), ...(s?.summary ? { summary: s.summary } : {}) };
   });
-  const custom = customLayouts(saved).filter((l) => l.desks > 0).map(({ meta: _m, ...l }) => l);
+  const custom = customLayouts(saved).filter((l) => l.desks > 0 && !l.meta.study).map(({ meta: _m, ...l }) => l);
   return { ...tf, layouts: [...stock, ...custom] };
 }
 

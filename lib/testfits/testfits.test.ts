@@ -200,10 +200,14 @@ describe("test-fits", () => {
     expect(js).toContain("function zl(t,e){/*KQlock*/if(window.__KCP_PLAN&&!window.__KCP_ARCH&&e&&e.arch)");
     expect(js).toContain("function Qt(t){if(window.__KCP_PLAN&&!window.__KCP_ARCH&&(t.room||t.opening||t.zone||t.edge!=null)&&!t.items)return;");
     expect(html).toContain("#tool-room,#tool-opening,#tool-zone{display:none!important}");
-    expect(html).toContain('window.__KCP_ARCH = q.get("arch") === "1" && !window.__KCP_VIEW;');
+    expect(html).toContain('window.__KCP_ARCH = (q.get("arch") === "1" || window.__KCP_STUDY) && !window.__KCP_VIEW;');
+    // A subdivide study draws its new suites as rooms marked \`sub\` (Measure →
+    // Draw Suite), and an Area measure shows the balance left in the suite.
+    expect(js).toContain("function KQaddSuite(P){");
+    expect(js).toContain('"Balance "+Lo(KQbal(');
     // Measure: Distance and Area (owner, 12/2026: "polygon area measure
     // especially helpful when looking at subdividing").
-    expect(js).toContain('/*KQarea*/if(o.measureMode==="area")');
+    expect(js).toContain('/*KQarea*/if(o.measureMode==="area"||o.measureMode==="suite")');
     // A piece's plan sprite is centred on its own origin, so an executive
     // chair behind its desk keeps its back (it was cropped off).
     expect(js).toContain("m=/*KQspr*/Math.max(n.w,2*Math.max(-i.box.min.x,i.box.max.x))");

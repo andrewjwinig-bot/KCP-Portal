@@ -82,7 +82,8 @@ async function customLayout(unit: string, layout: string, image: "2d" | "3d" | n
       if (!bytes) return none;
       return new NextResponse(new Uint8Array(bytes), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "no-cache" } });
     }
-    const plan = await walledPlan(unit, saved.plan as Record<string, unknown>, base);
+    // A subdivide study keeps its own walls — that is the point of it.
+    const plan = saved.study ? (saved.plan as Record<string, unknown>) : await walledPlan(unit, saved.plan as Record<string, unknown>, base);
     return NextResponse.json({ plan }, { headers: { "Cache-Control": "no-cache" } });
   } catch {
     return NextResponse.json({ error: "This layout could not be read." }, { status: 503 });
