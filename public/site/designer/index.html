@@ -294,7 +294,7 @@ h1, h2, .plan-name b, .title-in, .insp-h h3, .guide-h b { letter-spacing: -.01em
   window.__KCP_BRAND = {
     mat: "#c9d2de", bg: "#b4c0cf", grid: "vec3(0.094, 0.275, 0.545)",
     logo: /(^|[\/ ])(36[124]0|40[5-8]0|40[abc]0)-/i.test(where) || q.get("draft") === "1" ? "/site/interplex/assets/logo-ip.png" : "",
-    logoAspect: 329 / 1200, logoW: 11, logoOpacity: 1,
+    logoAspect: 329 / 1200, logoW: 10, logoOpacity: 1,
     // every monitor, laptop and display shows our own sites (app.js "webk" / "webi")
     screens: ["/site/designer/screens/korman.jpg", "/site/designer/screens/interplex.jpg"]
   };
@@ -305,13 +305,60 @@ h1, h2, .plan-name b, .title-in, .insp-h h3, .guide-h b { letter-spacing: -.01em
   if (q.get("embed") === "1") document.documentElement.classList.add("kcp-embed");
   var p = q.get("plan") || "";
   var msg = function (t) { var s = document.querySelector(".boot span"); if (s) s.textContent = t; };
+  // THE FLOOR STAMP (owner, 12/2026: "the neshaminy interplex logo here and
+  // suite/building/sf … like its a blueprint come to life"): the Interplex
+  // logo with "BUILDING 8 · SUITE 106" and its SF, printed on the floor in
+  // front of the suite — on the 3D floor (app.js draws __KCP_BRAND.logo there)
+  // and on the 2D sheet (app.js, /*KQstamp*/, through __kcpStampBox). Only
+  // where the link names the suite (viewerUrl's t / sf).
+  var title = (q.get("t") || "").slice(0, 60), sf = Number(q.get("sf")) || 0;
+  var stamp = function () {
+    var B = window.__KCP_BRAND;
+    if (!B.logo || !title) return Promise.resolve();
+    return new Promise(function (ok) {
+      var im = new Image();
+      im.onload = function () {
+        var W = 2000, F = '"Hanken Grotesk", "Helvetica Neue", Arial, sans-serif', NAVY = "#0B4A7D";
+        var lh = Math.round(W * im.height / im.width);
+        var c = document.createElement("canvas"); c.width = W; c.height = lh + 360;
+        var g = c.getContext("2d");
+        g.drawImage(im, 0, 0, W, lh);
+        g.fillStyle = NAVY; g.fillRect(W * 0.12, lh + 44, W * 0.76, 6);
+        var line = function (text, weight, size, y, track, color) {
+          g.font = weight + " " + size + "px " + F; g.fillStyle = color; g.textBaseline = "alphabetic";
+          var w = 0, i;
+          for (i = 0; i < text.length; i++) w += g.measureText(text[i]).width + track;
+          w -= track;
+          var x = (W - w) / 2;
+          for (i = 0; i < text.length; i++) { g.fillText(text[i], x, y); x += g.measureText(text[i]).width + track; }
+        };
+        line(title.toUpperCase().replace(/ · /g, "  ·  "), "800", 150, lh + 230, 10, NAVY);
+        if (sf) line(sf.toLocaleString("en-US") + " SF", "700", 104, lh + 345, 14, "#475467");
+        window.__kcpStamp = { c: c, aspect: c.height / W };
+        B.logo = c.toDataURL("image/png"); B.logoAspect = c.height / W;
+        ok();
+      };
+      im.onerror = function () { ok(); };
+      im.src = B.logo;
+    });
+  };
+  // Where the stamp sits for a floor's bounds — the same box app.js gives the
+  // 3D floor print, so the 2D sheet and the 3D floor agree. Off while the unit
+  // page takes its picture (the saved sheet carries the title block instead).
+  window.__kcpStampBox = function (b) {
+    var S = window.__kcpStamp;
+    if (!S || window.__kcpStampOff || !b) return null;
+    var w = Math.min(window.__KCP_BRAND.logoW || 11, b.w * 0.7), h = w * S.aspect, z0 = b.cz + b.d / 2 + 0.9;
+    return { c: S.c, x0: b.cx - w / 2, x1: b.cx + w / 2, z0: z0, z1: z0 + h };
+  };
   var start = function (plan) {
     window.__KCP_PLAN = plan;
     document.title = (plan.name || "Office Test-Fit") + " · Korman Commercial Properties";
     var load = function () { var s = document.createElement("script"); s.src = "/site/designer/app.js"; document.body.appendChild(s); };
     // the labels on the plan are drawn on a canvas, so the font has to be in first
-    var f = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('600 12px "Hanken Grotesk"'), document.fonts.load('800 12px "Hanken Grotesk"')]) : Promise.resolve();
-    Promise.race([f, new Promise(function (r) { setTimeout(r, 1500); })]).then(load, load);
+    var f = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('600 12px "Hanken Grotesk"'), document.fonts.load('800 12px "Hanken Grotesk"'), document.fonts.load('700 12px "Hanken Grotesk"')]) : Promise.resolve();
+    var ready = function () { return stamp().then(load, load); };
+    Promise.race([f, new Promise(function (r) { setTimeout(r, 1500); })]).then(ready, ready);
   };
   // &draft=1: a NEW LAYOUT the unit page just generated (lib/testfits/generate.ts),
   // handed over in this tab's sessionStorage — same origin, never a URL.

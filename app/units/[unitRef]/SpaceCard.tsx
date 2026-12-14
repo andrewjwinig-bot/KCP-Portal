@@ -50,6 +50,8 @@ type Kcp = {
   rev: () => number;
   json: () => string;
   snap: () => HTMLCanvasElement | null;
+  fit?: () => void;
+  stamp?: (on: boolean) => void;
   undo?: () => void;
   redo?: () => void;
   canUndo?: () => boolean;
@@ -177,8 +179,8 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     if (!tf) return;
     const n = Math.round(Number(people));
     const max = codeMaxPeople(tf);
-    if (!Number.isFinite(n) || n < 1) { setError("Type how many people the layout is for."); return; }
-    if (n > max) { setError(`Code allows up to ${max} people in ${tf.rsf.toLocaleString("en-US")} RSF (150 SF each).`); return; }
+    if (!Number.isFinite(n) || n < 1) { setError("Type how many employees the layout is for."); return; }
+    if (n > max) { setError(`Code allows up to ${max} employees in ${tf.rsf.toLocaleString("en-US")} SF (150 SF each).`); return; }
     generate(0, n, style);
   };
 
@@ -190,10 +192,17 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     const desks = Math.max(1, k.desks());
     const plan = JSON.parse(k.json());
     k.clear();
-    k.view("2d"); await wait(700);
-    const c2 = k.snap(); if (!c2) throw new Error("The planner did not draw the plan.");
+    // The whole plan, fitted to the sheet — not wherever the 3D camera last
+    // looked (a saved 2D came out cropped) — and without the floor stamp: the
+    // saved sheet carries the title block instead.
+    k.stamp?.(false);
+    k.view("2d"); await wait(500);
+    k.fit?.(); await wait(400);
+    const c2 = k.snap();
+    k.stamp?.(true);
+    if (!c2) throw new Error("The planner did not draw the plan.");
     // The saved plan carries its title block (public/site/designer/titleblock.js):
-    // logos, building · suite, RSF, layout, people — so a picture saved off the
+    // logos, building · suite, SF, employees — so a picture saved off the
     // space page or the PDF says what it is.
     const block = (frame.current?.contentWindow as unknown as { __kcpTitleBlock?: TitleBlock } | null)?.__kcpTitleBlock;
     const [building, suite] = tf.label.split(" · ");
@@ -446,8 +455,8 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
       {error && <StatusBanner compact tone="danger" style={{ margin: "0 0 10px" }} title={error} />}
       {tab !== "plan" && overLimit && fit && (
         <StatusBanner compact tone="warning" style={{ margin: "0 0 10px" }}
-          title={`At the limit: ${shown} people on the floor`}>
-          Code allows up to {maxPeople} in {fit.rsf.toLocaleString("en-US")} RSF (150 SF a person). Remove {shown - maxPeople} {shown - maxPeople === 1 ? "desk" : "desks"} to save.
+          title={`At the limit: ${shown} employees on the floor`}>
+          Code allows up to {maxPeople} employees in {fit.rsf.toLocaleString("en-US")} SF (150 SF each). Remove {shown - maxPeople} {shown - maxPeople === 1 ? "desk" : "desks"} to save.
         </StatusBanner>
       )}
 
@@ -458,7 +467,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
           {genOpen && (
             <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid var(--hairline)", marginBottom: 10 }}>
               <label style={{ display: "grid", gap: 4, fontSize: "var(--fs-13)", color: "var(--muted)", fontWeight: 600 }}>
-                People
+                Employees
                 <input type="number" min={1} max={codeMaxPeople(fit)} value={people} onChange={(e) => setPeople(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") create(); }} style={{ width: 110 }} autoFocus />
               </label>
@@ -477,7 +486,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
           )}
           {draft && (
             <StatusBanner compact tone={draft.short ? "warning" : "info"} style={{ margin: "0 0 10px" }}
-              title={draft.short ? `Only ${draft.short} fit with ${STYLE_LABEL[draft.style].toLowerCase()}` : `New layout for ${draft.desks} people`}
+              title={draft.short ? `Only ${draft.short} fit with ${STYLE_LABEL[draft.style].toLowerCase()}` : `New layout for ${draft.desks} employees`}
             >
               {`${draft.summary} · not saved — Save Changes to keep it${draft.options > 1 ? `, or Try Another (${(draft.variant % draft.options) + 1} of ${draft.options})` : ""}`}
             </StatusBanner>
@@ -486,7 +495,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
             key={`${layout.key}-${frameKey}`}
             ref={frame}
             src={viewerUrl(fit.unit, layout.key, { view: !canEdit }) + "&embed=1" + (draft ? "&draft=1" : "")}
-            title={`${fit.label}, ${layout.name} layout`}
+            aria-label={`${fit.label}, ${layout.name} layout`}
             style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 12, display: "block", background: "var(--canvas)" }}
           />
         </>

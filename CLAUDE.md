@@ -1790,10 +1790,31 @@ buildings; a "how many people?" matcher on Available Space after that.
   under The space — layout tabs, 3D / Plan, **Explore in 3D** (read-only) and
   **Download layouts (PDF)**, with the "conceptual, field verify" note; the
   headline links "See layout options". Styles at the end of `site.css`.
-- **EVERY SAVED 2D PLAN CARRIES A TITLE BLOCK** (owner, 12/11/26: "building number, suite number, sf … so if someone saves it its got all the info there"; "format professionally with Korman Commercial and Neshaminy Interplex logos"; `public/site/designer/titleblock.js`, `window.__kcpTitleBlock`): a band under the plan — the Korman logo and, on an Interplex suite, the Interplex logo; "Building 8 · Suite 208"; RSF · layout · people · RSF / person; "Conceptual layout — dimensions approximate, field verify". ONE drawing, used by SpaceCard when it saves a layout and by `render.cjs` (`--2d` re-renders only the plans), so the space page, the Layouts PDF and a picture saved off either carry it. A layout saved before 12/11/26 gets it the next time it is saved. **A north arrow ("TRUE N") is drawn only where `north` is set on the suite's TEST_FITS entry** (degrees clockwise from plan-up to true north) — measured, never guessed (12/2026, off the owner's north-up Google Maps screenshots): the Interplex buildings run on a grid **5.5° clockwise of true north** (Buildings 1–8; 6, 7 and 8 add 45° wings; Kor Center is its own grid, ~35.5°). Each floor image's bearing (`lib/buildings/plans`): **4050 = 5.5°** (its round stair tower juts out at the SW, the entry recess is on the north side), **4060 = 275.5°** (image up = west; the notch faces east), **4070 = 185.5°** (image up = south; the sawtooth faces north), **4080 = 50.5°** (the V opens NE; wings N and E). A suite's arrow = −(floor bearing) − (the turn that lays the test-fit on its suite polygon), cross-checked against the sheet's key plan (Korman's 4080 sheets are drawn north-up −5.5°; Polek's and the 4060 / 4070 ones are not). Set on all of Buildings 5–8 (19 suites). **Buildings 1, 2 and 4 have none**: near-symmetric squares whose corridor has doors at both ends, so the roof can't tell north from south. One fact settles each — whether the elevator (bottom of the core on the floor images) is at the Northgate Drive (south) end — then the arrow is (−5.5) or (174.5) minus the test-fit's turn.
+- **EVERY SAVED 2D PLAN CARRIES A TITLE BLOCK** (owner, 12/11/26: "building number, suite number, sf … so if someone saves it its got all the info there"; "format professionally with Korman Commercial and Neshaminy Interplex logos"; `public/site/designer/titleblock.js`, `window.__kcpTitleBlock`): a band under the plan — the Korman logo and, on an Interplex suite, the Interplex logo; "Building 8 · Suite 208"; "4,342 SF · 24 Employees · 181 SF/Employee" (no layout name, never RSF); "Conceptual layout — dimensions approximate, field verify". ONE drawing, used by SpaceCard when it saves a layout and by `render.cjs` (`--2d` re-renders only the plans), so the space page, the Layouts PDF and a picture saved off either carry it. A layout saved before 12/11/26 gets it the next time it is saved. **A north arrow ("TRUE N") is drawn only where `north` is set on the suite's TEST_FITS entry** (degrees clockwise from plan-up to true north) — measured, never guessed (12/2026, off the owner's north-up Google Maps screenshots): the Interplex buildings run on a grid **5.5° clockwise of true north** (Buildings 1–8; 6, 7 and 8 add 45° wings; Kor Center is its own grid, ~35.5°). Each floor image's bearing (`lib/buildings/plans`): **4050 = 5.5°** (its round stair tower juts out at the SW, the entry recess is on the north side), **4060 = 275.5°** (image up = west; the notch faces east), **4070 = 185.5°** (image up = south; the sawtooth faces north), **4080 = 50.5°** (the V opens NE; wings N and E). A suite's arrow = −(floor bearing) − (the turn that lays the test-fit on its suite polygon), cross-checked against the sheet's key plan (Korman's 4080 sheets are drawn north-up −5.5°; Polek's and the 4060 / 4070 ones are not). Set on all of Buildings 5–8 (19 suites). **Buildings 1, 2 and 4 have none**: near-symmetric squares whose corridor has doors at both ends, so the roof can't tell north from south. One fact settles each — whether the elevator (bottom of the core on the floor images) is at the Northgate Drive (south) end — then the arrow is (−5.5) or (174.5) minus the test-fit's turn.
 - **Layouts PDF** (`lib/testfits/pdf.ts`, pdf-lib, built in the browser from
-  the same images): one landscape page per layout — plan and 3D side by side,
-  people, RSF per person, the note. A sales sheet, not an invoice.
+  the same images): one landscape page per layout — the 2D SHEET (plan + title
+  block) as large as the page allows, NO 3D (owner, 12/14/26: "the 3d is kind
+  of not helpful … focus on a bigger 2d view"), the white Korman logo on the
+  navy band, the suite as the title, "9 Employees · 256 SF/Employee · 2,305 SF",
+  the summary, the note. NO layout name — Max / Balanced / Roomy are our tabs,
+  not the prospect's ("remove Roomy from the deliverable"). A sales sheet, not
+  an invoice.
+- **SF, NEVER RSF, ON ANY TEST-FIT SCREEN OR DOCUMENT** (owner, 12/14/26: "we
+  dont use RSF anywhere in the entire portal … focusing on consistency"):
+  "2,305 SF", "9 Employees", "256 SF/Employee", "Fits 7–15 Employees" — the
+  card header, the Test-Fit tile, the space page, the PDF and the title block
+  alike. `rsf` stays as the field name in code only.
+- **THE FLOOR STAMP — A BLUEPRINT COME TO LIFE** (owner, 12/14/26): on an
+  Interplex suite the planner prints the Interplex logo, "BUILDING 8 · SUITE
+  106" and "2,305 SF" on the floor in front of the suite — the 3D floor print
+  (`__KCP_BRAND.logo`, now that composite) AND the 2D sheet (`/*KQstamp*/` in
+  `md.draw`, the sheet extended to hold it, `md.fit` includes it) — one box
+  (`__kcpStampBox`, index.html) so both agree. Built in index.html from the
+  link's `t` / `sf` (`viewerUrl` adds them from TEST_FITS). Off while the unit
+  page takes its picture (`__kcp.stamp(false)`) — the saved sheet carries the
+  title block instead — and that picture is taken after `__kcp.fit()` (a saved
+  2D used to come out cropped wherever the 3D camera last looked);
+  `__kcpTitleBlock` cuts the snapshot to its white sheet first.
 - **A new suite**: its plan from the PDF, 2–3 layouts checked in the planner,
   the JSON + renders in its folder, one `TEST_FITS` entry.
 - **THE ROLL-OVER RULE — every vacant Interplex office suite gets test-fits,

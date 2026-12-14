@@ -42,11 +42,11 @@ export default function SpaceLayouts({ tf: shipped }: { tf: TestFit }) {
       <div className="sp-lay-tabs" role="tablist" aria-label="Layouts">
         {tf.layouts.map((x) => (
           <button key={x.key} type="button" role="tab" aria-selected={x.key === l.key} className={x.key === l.key ? "on" : ""} onClick={() => setKey(x.key)}>
-            <b>{x.name}</b><span>{x.desks} people</span>
+            <b>{x.name}</b><span>{x.desks} {x.desks === 1 ? "Employee" : "Employees"}</span>
           </button>
         ))}
       </div>
-      <p className="sp-lay-sum">{l.summary} · {rsfPerDesk(tf, l)} RSF per person</p>
+      <p className="sp-lay-sum">{l.summary} · {rsfPerDesk(tf, l).toLocaleString("en-US")} SF/Employee</p>
       <div className="sp-lay-img">
         <img src={imagePath(tf.unit, l.key, view, saved[l.key]?.savedAt)} alt={`${l.name} layout, ${view === "3d" ? "3D view" : "plan"}`} />
         <div className="sp-lay-switch">

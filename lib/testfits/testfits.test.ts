@@ -167,7 +167,7 @@ describe("test-fits", () => {
   it("4080-208: fits 17–29, 150 / 181 / 255 RSF per person", () => {
     const tf = testFitFor("4080-208")!;
     expect(capacity(tf)).toEqual({ min: 17, max: 29 });
-    expect(capacityText(tf)).toBe("Fits 17–29 people");
+    expect(capacityText(tf)).toBe("Fits 17–29 Employees");
     expect(codeMaxPeople(tf)).toBe(29);
     expect(tf.layouts.map((l) => rsfPerDesk(tf, l))).toEqual([150, 181, 255]);
   });
@@ -213,7 +213,7 @@ describe("test-fits", () => {
     const w = withSaved(tf, { open: { desks: 32 } });
     expect(w.layouts.find((l) => l.key === "open")!.desks).toBe(32);
     expect(w.layouts.find((l) => l.key === "roomy")!.desks).toBe(17);
-    expect(capacityText(w)).toBe("Fits 17–32 people");
+    expect(capacityText(w)).toBe("Fits 17–32 Employees");
     expect(isLayoutOf("4080-208", "open")).toBe(true);
     expect(isLayoutOf("4080-208", "../x")).toBe(false);
   });
@@ -240,6 +240,7 @@ describe("test-fits", () => {
   it("the layouts PDF has one page per layout", async () => {
     const tf = testFitFor("4080-208")!;
     const bytes = await buildTestFitPdf(tf, async (p) => {
+      if (p.startsWith("/site/")) { const b = readFileSync(pub(p.slice(1))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); }
       const q = new URL(p, "https://x").searchParams;
       const b = readFileSync(pub(staticImagePath(q.get("unit")!, q.get("layout")!, q.get("image") as "2d" | "3d")));
       return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
