@@ -351,8 +351,28 @@ h1, h2, .plan-name b, .title-in, .insp-h h3, .guide-h b { letter-spacing: -.01em
     var w = Math.min(window.__KCP_BRAND.logoW || 11, b.w * 0.7), h = w * S.aspect, z0 = b.cz + b.d / 2 + 0.9;
     return { c: S.c, x0: b.cx - w / 2, x1: b.cx + w / 2, z0: z0, z1: z0 + h };
   };
+  // An executive desk now comes with its chair (and counts as a seat), so the
+  // loose executive chair older plans placed at it goes — else two chairs and
+  // two people. Only one sitting where the desk's own chair now sits.
+  var dropDeskChairs = function (plan) {
+    (plan.scenarios || []).forEach(function (sc) {
+      Object.keys(sc.items || {}).forEach(function (fid) {
+        var its = sc.items[fid] || [], seats = [];
+        its.forEach(function (it) {
+          if (!/^desk-exec-180/.test(it.type)) return;
+          var z = it.type === "desk-exec-180" ? 0.78 : 0.39, a = (it.r || 0) * Math.PI / 180;
+          seats.push([it.x + z * Math.sin(a), it.z + z * Math.cos(a)]);
+        });
+        if (!seats.length) return;
+        sc.items[fid] = its.filter(function (it) {
+          return it.type !== "seat-exec-leather" || !seats.some(function (p) { return Math.hypot(it.x - p[0], it.z - p[1]) < 0.3; });
+        });
+      });
+    });
+    return plan;
+  };
   var start = function (plan) {
-    window.__KCP_PLAN = plan;
+    window.__KCP_PLAN = dropDeskChairs(plan);
     document.title = (plan.name || "Office Test-Fit") + " · Korman Commercial Properties";
     var load = function () { var s = document.createElement("script"); s.src = "/site/designer/app.js"; document.body.appendChild(s); };
     // the labels on the plan are drawn on a canvas, so the font has to be in first

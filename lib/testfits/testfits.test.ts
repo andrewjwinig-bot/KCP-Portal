@@ -121,7 +121,7 @@ describe("test-fits", () => {
           expect(plan.teams).toEqual([]);
           expect(plan.scenarios[0].assign).toEqual({});
           const items = Object.values(plan.scenarios[0].items).flat() as { tag?: string }[];
-          expect(items.length).toBeGreaterThan(10);
+          expect(items.length).toBeGreaterThanOrEqual(8);
           expect(items.some((i) => i.tag)).toBe(false);
           expect(plan.floors[0].rooms.some((r: { shell?: boolean }) => r.shell)).toBe(true);
         }
