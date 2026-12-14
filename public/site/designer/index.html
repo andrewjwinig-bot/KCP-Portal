@@ -134,6 +134,7 @@ select.in { padding-right: 4px; } .in.short { width: 84px; } .in.area { resize: 
 .tools { position: absolute; top: 12px; left: 14px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px; box-shadow: var(--shadow); max-width: calc(100% - 28px); }
 .tools > button { display: flex; flex-direction: column; align-items: center; gap: 1px; border: 0; background: transparent; border-radius: 8px; padding: 5px 9px; min-width: 52px; cursor: pointer; color: var(--fg-2); font-size: 11.5px; font-weight: 650; }
 .tools > button:hover { background: var(--panel-2); color: var(--fg); } .tools > button.on { background: var(--accent); color: var(--accent-fg); }
+.kq-measure button { height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--fg-2); font: inherit; font-weight: 600; cursor: pointer; } .kq-measure button.on { border-color: #0B4A7D; color: #0B4A7D; background: rgba(11,74,125,.06); }
 .tool-opt { display: flex; align-items: center; gap: 8px; padding: 2px 8px 2px 10px; border-left: 1px solid var(--line); margin-left: 3px; font-size: 13px; color: var(--fg-2); min-width: 0; flex: 1 1 200px; } .tool-opt .in { width: auto; } .tool-opt b { color: var(--fg); }
 .hud { position: absolute; z-index: 5; display: flex; gap: 6px; align-items: center; } .hud-view { left: 14px; bottom: 14px; } .hud-nav { right: 14px; bottom: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 3px; gap: 1px; box-shadow: var(--shadow); }
 .hud .seg.big { box-shadow: var(--shadow); background: var(--panel); border-radius: 11px; padding: 3px; }
@@ -233,6 +234,8 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
 /* KCP: vacancies only — no seating, moves, scenarios, saving or Claude tools.
    Hidden here so the planner bundle (a black box) stays as shipped. */
 .modes,.ctx,.saved,.status,.btn.accent,[title="Plan with Claude"],.remix-note,.remix,#tool-room,#tool-opening,#tool-zone{display:none!important}
+/* Drew (and admin) may correct a suite's walls and doors: &arch=1 from the unit page. */
+.kcp-arch .tools > #tool-room,.kcp-arch .tools > #tool-opening,.kcp-arch .tools > #tool-zone{display:flex!important}
 .app{grid-template-rows:auto minmax(0,1fr)!important}
 .kcp-embed .top{display:none!important}.kcp-embed .app{grid-template-rows:minmax(0,1fr)!important}
 .kcp-view #plan-menu,.kcp-view .side,.kcp-view .side-grip,.kcp-view .title-in{pointer-events:none}
@@ -301,6 +304,10 @@ h1, h2, .plan-name b, .title-in, .insp-h h3, .guide-h b { letter-spacing: -.01em
   window.__KCP_VIEW = q.get("view") === "1";
   window.__KCP_2D = q.get("v") === "2d";
   if (window.__KCP_VIEW) document.documentElement.classList.add("kcp-view");
+  // Walls and doors are fixed for everyone but Drew / admin (the unit page adds
+  // &arch=1 for them; saving walls is checked again on the server).
+  window.__KCP_ARCH = q.get("arch") === "1" && !window.__KCP_VIEW;
+  if (window.__KCP_ARCH) document.documentElement.classList.add("kcp-arch");
   // Embedded on the unit page: the portal draws the controls on its own row.
   if (q.get("embed") === "1") document.documentElement.classList.add("kcp-embed");
   var p = q.get("plan") || "";

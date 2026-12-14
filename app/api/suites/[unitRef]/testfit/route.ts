@@ -4,6 +4,9 @@ import { USERS, accessGroup, isPathAllowed, type UserId } from "@/lib/users";
 import { MAX_CUSTOM_LAYOUTS, cleanLayoutName, isCustomKey, isLayoutOf, testFitFor } from "@/lib/testfits";
 import { getSavedLayout, newCustomKey, resetLayout, saveLayout, savedLayoutsFor } from "@/lib/testfits/store";
 import { logAudit } from "@/lib/audit";
+import { canEditWalls } from "@/lib/testfits/walls";
+import { SUITE_ROOMS } from "@/lib/testfits/rooms";
+import { getSuiteWalls, saveSuiteWalls } from "@/lib/testfits/wallStore";
 
 // The unit page's test-fit editor (owner, 12/2026: "allow me to rearrange some
 // of the furniture on the plans and then save it"). GET → what is saved per
@@ -58,7 +61,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const unit = decodeURIComponent(params.unitRef).toUpperCase();
   const b = (await req.json().catch(() => null)) as {
     layout?: string; plan?: Record<string, unknown>; desks?: number; summary?: string; images?: { "2d"?: string; "3d"?: string };
-    name?: string; from?: string;
+    name?: string; from?: string; walls?: boolean;
   } | null;
   let layout = String(b?.layout ?? "");
   let custom: { name?: string; copiedFrom?: string | null } | undefined;
@@ -95,10 +98,24 @@ export async function POST(req: Request, { params }: Ctx) {
     const who = (await actingAsUser()) ?? me;
     const name = USERS[who]?.label ?? who;
     const summary = typeof b?.summary === "string" ? b.summary.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 140) : null;
+    // WALLS AND DOORS (Drew / admin only): a wall or door changed on this
+    // layout becomes the suite's walls, on every layout. Anyone else's save
+    // keeps the furniture and is served with the suite's walls as they are.
+    let walls = false;
+    const rooms = (plan as { floors?: { rooms?: unknown[] }[] }).floors?.[0]?.rooms;
+    if (b?.walls && Array.isArray(rooms) && rooms.length) {
+      if (!canEditWalls(me)) return NextResponse.json({ error: "Only Drew can change a suite's walls and doors." }, { status: 403 });
+      const current = (await getSuiteWalls(unit))?.rooms ?? SUITE_ROOMS[unit] ?? null;
+      if (JSON.stringify(current) !== JSON.stringify(rooms)) {
+        await saveSuiteWalls(unit, rooms, name);
+        walls = true;
+        await logAudit({ event: "testfit.walls", user: me, ip: null, detail: `${unit} · walls / doors changed on ${layout}` }).catch(() => undefined);
+      }
+    }
     const meta = await saveLayout(unit, layout, { plan, desks, savedBy: name, images, summary, custom });
     const made = b?.layout === "new";
     await logAudit({ event: made ? "testfit.create" : "testfit.save", user: me, ip: null, detail: `${unit} · ${made ? `${meta.name} (${layout})` : layout} · ${desks ?? "?"} people` }).catch(() => undefined);
-    return NextResponse.json({ ok: true, layout, saved: meta });
+    return NextResponse.json({ ok: true, layout, saved: meta, walls });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "The layout could not be saved." }, { status: 500 });
   }

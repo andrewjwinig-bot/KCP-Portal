@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { isCustomKey, isLayoutOf, planPath, staticImagePath, testFitFor } from "@/lib/testfits";
 import { getSavedImage, getSavedLayout, savedLayoutsFor } from "@/lib/testfits/store";
 import { hasRibbonWindows, ribbonWindows } from "@/lib/testfits/windows";
-import { withSuiteRooms } from "@/lib/testfits/rooms";
+import { SUITE_ROOMS, withSuiteRooms } from "@/lib/testfits/rooms";
+import { getSuiteWalls } from "@/lib/testfits/wallStore";
 
 // PUBLIC (the planner and the prospect's space page read it): a test-fit
 // layout as last SAVED on the unit page — the plan (?unit=&layout=) or one of
@@ -41,7 +42,7 @@ export async function GET(req: Request) {
   if (image && image !== "2d" && image !== "3d") return NextResponse.json({ error: "No such layout." }, { status: 404 });
   if (!isLayoutOf(unit, layout)) {
     if (!isCustomKey(layout) || !testFitFor(unit)) return NextResponse.json({ error: "No such layout." }, { status: 404 });
-    return customLayout(unit, layout, image as "2d" | "3d" | null);
+    return customLayout(unit, layout, image as "2d" | "3d" | null, req.url);
   }
   const fallback = new URL(image ? staticImagePath(unit, layout, image as "2d" | "3d") : planPath(unit, layout), req.url);
   try {
@@ -51,11 +52,18 @@ export async function GET(req: Request) {
       return new NextResponse(new Uint8Array(bytes), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "no-cache" } });
     }
     const saved = await getSavedLayout(unit, layout);
-    if (!saved) return NextResponse.redirect(fallback, 302);
+    if (!saved) {
+      // Never saved: the original — with the suite's walls as corrected on the
+      // unit page, when they have been.
+      if (!(await getSuiteWalls(unit).catch(() => null))) return NextResponse.redirect(fallback, 302);
+      const r = await fetch(fallback, { cache: "no-store" });
+      if (!r.ok) return NextResponse.redirect(fallback, 302);
+      const plan = await walledPlan(unit, (await r.json()) as Record<string, unknown>, req.url);
+      return NextResponse.json({ plan }, { headers: { "Cache-Control": "no-cache" } });
+    }
     // A layout never moves a wall: the suite's own rooms (lib/testfits/rooms.ts)
     // over whatever was saved, then Buildings 5–8's ribbon windows.
-    const walled = withSuiteRooms(unit, saved.plan as Record<string, unknown>);
-    const plan = hasRibbonWindows(unit) ? ribbonWindows(walled) : walled;
+    const plan = await walledPlan(unit, saved.plan as Record<string, unknown>, req.url);
     return NextResponse.json({ plan }, { headers: { "Cache-Control": "no-cache" } });
   } catch {
     // A store that can't be read shows the original rather than nothing.
@@ -64,7 +72,7 @@ export async function GET(req: Request) {
 }
 
 /** A custom layout: its saved plan or picture, else not found (no shipped copy). */
-async function customLayout(unit: string, layout: string, image: "2d" | "3d" | null): Promise<NextResponse> {
+async function customLayout(unit: string, layout: string, image: "2d" | "3d" | null, base: string): Promise<NextResponse> {
   const none = NextResponse.json({ error: "No such layout." }, { status: 404 });
   try {
     const saved = await getSavedLayout(unit, layout);
@@ -74,10 +82,33 @@ async function customLayout(unit: string, layout: string, image: "2d" | "3d" | n
       if (!bytes) return none;
       return new NextResponse(new Uint8Array(bytes), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "no-cache" } });
     }
-    const walled = withSuiteRooms(unit, saved.plan as Record<string, unknown>);
-    const plan = hasRibbonWindows(unit) ? ribbonWindows(walled) : walled;
+    const plan = await walledPlan(unit, saved.plan as Record<string, unknown>, base);
     return NextResponse.json({ plan }, { headers: { "Cache-Control": "no-cache" } });
   } catch {
     return NextResponse.json({ error: "This layout could not be read." }, { status: 503 });
   }
+}
+
+/** A layout never moves a wall (owner: "dont build new offices or add walls"):
+ *  a saved plan is served with the suite's CURRENT walls and doors — the
+ *  corrected set in lib/testfits/rooms.ts where there is one, else the shipped
+ *  layout's — so a door added after a layout was saved (4060-101's corridor
+ *  door, 12/2026) reaches it too. Then Buildings 5–8's ribbon windows. */
+async function walledPlan(unit: string, plan: Record<string, unknown>, base: string): Promise<Record<string, unknown>> {
+  let walled = plan;
+  const corrected = await getSuiteWalls(unit).catch(() => null);
+  const floors0 = plan.floors as Array<Record<string, unknown>> | undefined;
+  if (corrected && floors0?.length) walled = { ...plan, floors: [{ ...floors0[0], rooms: corrected.rooms }, ...floors0.slice(1)] };
+  else if (SUITE_ROOMS[unit]) walled = withSuiteRooms(unit, plan);
+  else {
+    const first = testFitFor(unit)?.layouts[0]?.key;
+    try {
+      const r = first ? await fetch(new URL(planPath(unit, first), base), { cache: "no-store" }) : null;
+      const shipped = r?.ok ? ((await r.json()) as { floors?: Array<{ rooms?: unknown[] }> }) : null;
+      const rooms = shipped?.floors?.[0]?.rooms;
+      const floors = plan.floors as Array<Record<string, unknown>> | undefined;
+      if (rooms?.length && floors?.length) walled = { ...plan, floors: [{ ...floors[0], rooms }, ...floors.slice(1)] };
+    } catch { /* the saved walls, as they were */ }
+  }
+  return hasRibbonWindows(unit) ? ribbonWindows(walled) : walled;
 }
