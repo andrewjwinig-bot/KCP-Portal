@@ -190,7 +190,7 @@ describe("test-fits", () => {
     expect(url.searchParams.get("view")).toBe("1");
     // The planner exposes its hook for the unit page's Save.
     const js = readFileSync(pub("site/designer/app.js"), "utf8");
-    expect(js).toContain("window.__kcp={def:");
+    expect(js).toContain(",def:t=>{let d=I0.get(t)");
     // Walls, doors and rooms are fixed in the portal — only furniture moves
     // (owner, 12/11/26: "dont let users drag walls … i just accidentally moved
     // a whole office"): no architectural edit, drag or selection.
@@ -198,7 +198,17 @@ describe("test-fits", () => {
     // adds &arch=1 for them, never on the website's view.
     expect(js).toContain('function ft(t,e){/*KQlock*/if(window.__KCP_PLAN&&!window.__KCP_ARCH&&e&&e.arch)');
     expect(js).toContain("function zl(t,e){/*KQlock*/if(window.__KCP_PLAN&&!window.__KCP_ARCH&&e&&e.arch)");
-    expect(js).toContain("function Qt(t){if(window.__KCP_PLAN&&!window.__KCP_ARCH&&(t.room||t.opening||t.zone||t.edge!=null)&&!t.items)return;");
+    // On the real suite Drew's tools only ADD walls and doors; selecting (to
+    // move or delete) rooms, walls and doors is a subdivide study's alone.
+    expect(js).toContain("function Qt(t){if(window.__KCP_PLAN&&!window.__KCP_STUDY&&(t.room||t.opening||t.zone||t.edge!=null)&&!t.items)return;");
+    // Wall: two clicks, snapped to walls and corners (a two-point room draws as
+    // one wall). Remove (a study only) takes out a stretch of wall or a door.
+    // The study's SPACES are every area its walls close off, joined through doors.
+    expect(js).toContain("function KQaddWall(a,b){");
+    expect(js).toContain('window.__KCP_STUDY&&v(a,{id:"remove",icon:"remove",label:"Remove"})');
+    expect(js).toContain("/*KQgone*/if(t.gone&&t.gone.length)");
+    expect(js).toContain("function KQspaces(F){");
+    expect(js).toContain("window.__kcp={spaces:");
     expect(html).toContain("#tool-room,#tool-opening,#tool-zone{display:none!important}");
     expect(html).toContain('window.__KCP_ARCH = (q.get("arch") === "1" || window.__KCP_STUDY) && !window.__KCP_VIEW;');
     // A subdivide study draws its new suites as rooms marked \`sub\` (Measure →

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { subdivision } from "./subdivide";
+import { fromSpaces, subdivision } from "./subdivide";
 
 // A 20 m × 10 m suite (2,153 usable SF) leased at 2,400 RSF, a corridor door
 // on its south wall near each end, glass along the north.
@@ -30,5 +30,13 @@ describe("a subdivide study", () => {
   it("a door between two new suites is not an entry", () => {
     const east = { name: "Suite B", sub: 1, pts: [[10, 0], [16, 0], [16, 10], [10, 10]] as [number, number][], openings: [{ edge: 3, t: 5, type: "door" }] };
     expect(subdivision([shell, east], 2400)!.pieces[0].entries).toBe(0);
+  });
+});
+
+describe("the planner's spaces", () => {
+  it("each space takes its share of the suite's RSF by area", () => {
+    const s = fromSpaces([{ name: "Space 1", m2: 150, entries: 1, windows: 4 }, { name: "Space 2", m2: 50, entries: 0, windows: 1 }], 2400);
+    expect(s.pieces.map((p) => [p.name, p.rsf, p.entries])).toEqual([["Space 1", 1800, 1], ["Space 2", 600, 0]]);
+    expect(s.suite).toEqual({ sf: 2153, rsf: 2400 });
   });
 });

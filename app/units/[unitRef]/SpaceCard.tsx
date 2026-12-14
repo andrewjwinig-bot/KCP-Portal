@@ -17,7 +17,7 @@ import { downloadTestFitPdf } from "@/lib/testfits/pdf";
 import FloorplanCard from "./FloorplanCard";
 import { useUser } from "@/app/components/UserProvider";
 import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
-import { subdivision, type Subdivision } from "@/lib/testfits/subdivide";
+import { fromSpaces, subdivision, type PlannerSpace, type Subdivision } from "@/lib/testfits/subdivide";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 
 // THE VACANT SUITE'S SPACE CARD (owner, 12/2026: "combine the floorplan and
@@ -53,6 +53,7 @@ type Kcp = {
   desks: () => number;
   rev: () => number;
   json: () => string;
+  spaces?: () => PlannerSpace[] | null;
   snap: () => HTMLCanvasElement | null;
   fit?: () => void;
   stamp?: (on: boolean) => void;
@@ -155,7 +156,10 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
       if (!k || !k.rev()) return;
       setLive(k.desks());
       if (studyRef.current && tf) {
-        try { setParts(subdivision(JSON.parse(k.json()).floors[0].rooms, tf.rsf)); } catch { /* keep the last */ }
+        try {
+          const sp = k.spaces?.();
+          setParts(sp ? fromSpaces(sp, tf.rsf) : subdivision(JSON.parse(k.json()).floors[0].rooms, tf.rsf));
+        } catch { /* keep the last */ }
       }
       setHistory({ undo: !!k.canUndo?.(), redo: !!k.canRedo?.() });
       if (!canEdit) return;
@@ -619,7 +623,7 @@ function StudyTable({ parts, editable }: { parts: Subdivision | null; editable: 
     return (
       <div style={{ marginTop: 12, fontSize: "var(--fs-14)", color: "var(--muted)" }}>
         {editable
-          ? "Measure → Draw Suite: click each corner of a new suite, then the first corner to close it. Door adds an entry; Room draws a wall. Save Changes keeps the study."
+          ? "Wall: click on an existing wall or corner, then where the new wall ends — each space it closes off shows here with its area. Remove takes out a wall or a door; Door adds an entry. Save Changes keeps the study."
           : "No new suites drawn in this study yet."}
       </div>
     );
@@ -629,7 +633,7 @@ function StudyTable({ parts, editable }: { parts: Subdivision | null; editable: 
     <div style={{ marginTop: 14, overflowX: "auto" }}>
       <table style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead>
-          <tr><th style={thL}>New Suite</th><th style={th}>Usable SF</th><th style={th}>≈ RSF</th><th style={th}>Entries</th><th style={th}>Windows</th></tr>
+          <tr><th style={thL}>Space</th><th style={th}>Usable SF</th><th style={th}>≈ RSF</th><th style={th}>Entries</th><th style={th}>Windows</th></tr>
         </thead>
         <tbody>
           {parts.pieces.map((p) => (
@@ -641,12 +645,12 @@ function StudyTable({ parts, editable }: { parts: Subdivision | null; editable: 
               <td style={td}>{p.windows || "—"}</td>
             </tr>
           ))}
-          <tr>
+          {parts.unassigned.sf > 0 && <tr>
             <td style={{ ...tdL, color: "var(--muted)" }}>Unassigned</td>
             <td style={{ ...td, color: "var(--muted)" }}>{parts.unassigned.sf ? money(parts.unassigned.sf) : "—"}</td>
             <td style={{ ...td, color: "var(--muted)" }}>{parts.unassigned.rsf ? money(parts.unassigned.rsf) : "—"}</td>
             <td style={td} /><td style={td} />
-          </tr>
+          </tr>}
           <tr>
             <td style={{ ...tdL, fontWeight: 700, borderTop: "2px solid var(--border)" }}>Suite</td>
             <td style={{ ...td, fontWeight: 700, borderTop: "2px solid var(--border)" }}>{money(parts.suite.sf)}</td>
