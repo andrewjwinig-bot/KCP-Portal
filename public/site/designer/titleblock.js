@@ -91,6 +91,17 @@
   window.__kcpTitleBlock = function (plan, info) {
     info = info || {};
     plan = paperOf(plan);
+    // A tall, narrow suite (4080-300 is 317 px wide) would squeeze the title
+    // block into a strip where the logos run into the text, so the sheet is
+    // widened with white paper to at least square; the plan keeps its size.
+    if (plan.width < plan.height) {
+      var wide = document.createElement("canvas");
+      wide.width = plan.height; wide.height = plan.height;
+      var wg = wide.getContext("2d");
+      wg.fillStyle = "#ffffff"; wg.fillRect(0, 0, wide.width, wide.height);
+      wg.drawImage(plan, Math.round((wide.width - plan.width) / 2), 0);
+      plan = wide;
+    }
     var interplex = INTERPLEX.test(info.unit || "");
     return Promise.all([
       img("/site/email/korman-signature.png"),
@@ -158,10 +169,21 @@
 
       g.font = "700 " + Math.max(8, Math.round(11 * s)) + "px " + FONT;
       g.fillStyle = MUTED; g.textAlign = "left";
-      var note = "CONCEPTUAL LAYOUT — DIMENSIONS APPROXIMATE, FIELD VERIFY";
-      var track = 1.4 * s, nw = spacedWidth(g, note, track);
-      if (nw > avail) { track = 0; nw = g.measureText(note).width; }
-      spaced(g, note, right - nw, mid + 42 * s, track);
+      // The deliverable's one caveat, said once, here (owner: "i like the text
+      // of the longer one but the style/location of the first one"). One line
+      // where it fits, else two at the sentence break.
+      var note = "CONCEPTUAL LAYOUT FOR DISCUSSION. DIMENSIONS ARE APPROXIMATE AND SHOULD BE FIELD VERIFIED; FURNITURE IS ILLUSTRATIVE.";
+      var lines = [note], track = 1.2 * s;
+      if (spacedWidth(g, note, track) > avail) {
+        lines = ["CONCEPTUAL LAYOUT FOR DISCUSSION. DIMENSIONS ARE APPROXIMATE", "AND SHOULD BE FIELD VERIFIED; FURNITURE IS ILLUSTRATIVE."];
+        while (track > 0 && spacedWidth(g, lines[0], track) > avail) track = Math.max(0, track - 0.3 * s);
+        var ns = Math.max(8, Math.round(11 * s));
+        while (ns > 8 && spacedWidth(g, lines[0], track) > avail) { ns -= 1; g.font = "700 " + ns + "px " + FONT; }
+      }
+      lines.forEach(function (t, i) {
+        var nw = spacedWidth(g, t, track);
+        spaced(g, t, right - nw, mid + (lines.length > 1 ? 37 : 42) * s + i * 14 * s, track);
+      });
       return out;
     });
   };
