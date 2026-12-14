@@ -628,6 +628,133 @@ a.btn, a.btn:hover { text-decoration: none; }
   cursor: not-allowed;
 }
 
+/* BUTTONS ANSWER THE PRESS (owner, 12/2026: "when the button is pressed it's
+ * more responsive and dynamic vs static", holding up an animated Lucide
+ * download icon). Every button sinks a touch when pressed and springs back;
+ * its Lucide icon plays ONCE on hover / keyboard focus — the download arrow
+ * drops into its tray, the upload arrow rises out of it, the link arrow
+ * leaves, the sliders slide, the plus turns. Once, not looping: a page full
+ * of moving icons is the clutter the new look removes. Off for anyone whose
+ * computer asks for reduced motion. */
+.btn, .text-link {
+  transition: transform 0.12s cubic-bezier(.3, 1.6, .5, 1);
+}
+.btn:active:not(:disabled) { transform: scale(0.96); transition-duration: 0.06s; }
+.btn svg.lucide *, .text-link svg.lucide * { transform-box: view-box; transform-origin: 12px 12px; }
+
+/* Download — the arrow drops into the tray, the tray takes the bump. */
+:is(.btn, .text-link):is(:hover, :focus-visible) svg.lucide-download > :is(:nth-child(1), :nth-child(3)) {
+  animation: kcp-ic-drop 0.7s ease-out both;
+}
+:is(.btn, .text-link):is(:hover, :focus-visible) svg.lucide-download > :nth-child(2) {
+  animation: kcp-ic-tray 0.7s ease-out both;
+}
+@keyframes kcp-ic-drop {
+  0% { transform: translateY(-7px); opacity: 0; }
+  45% { transform: translateY(0); opacity: 1; }
+  60% { transform: translateY(1.5px); }
+  75%, 100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes kcp-ic-tray {
+  0%, 45% { transform: translateY(0); }
+  60% { transform: translateY(1px); }
+  75%, 100% { transform: translateY(0); }
+}
+
+/* Upload / Import — the arrow rises out of the tray. */
+:is(.btn, .text-link):is(:hover, :focus-visible) svg.lucide-upload > :is(:nth-child(1), :nth-child(2)) {
+  animation: kcp-ic-rise 0.7s ease-out both;
+}
+:is(.btn, .text-link):is(:hover, :focus-visible) svg.lucide-upload > :nth-child(3) {
+  animation: kcp-ic-tray 0.7s ease-out both;
+}
+@keyframes kcp-ic-rise {
+  0% { transform: translateY(7px); opacity: 0; }
+  45% { transform: translateY(0); opacity: 1; }
+  60% { transform: translateY(-1.5px); }
+  75%, 100% { transform: translateY(0); opacity: 1; }
+}
+
+/* Open / external link — the arrow heads out and comes back. */
+:is(.btn, .text-link):is(:hover, :focus-visible) svg.lucide-external-link > :is(:nth-child(1), :nth-child(2)) {
+  animation: kcp-ic-out 0.6s ease-in-out both;
+}
+@keyframes kcp-ic-out {
+  0%, 100% { transform: translate(0, 0); }
+  45% { transform: translate(2px, -2px); }
+}
+
+/* Send — the plane takes off a little and lands. */
+.btn:is(:hover, :focus-visible) svg.lucide-send {
+  animation: kcp-ic-send 0.6s ease-in-out both;
+}
+@keyframes kcp-ic-send {
+  0%, 100% { transform: translate(0, 0); }
+  40% { transform: translate(3px, -3px); opacity: 0.6; }
+  41% { transform: translate(-3px, 3px); opacity: 0; }
+  70% { opacity: 1; }
+}
+
+/* Copy — the back sheet slides out from under the front one. */
+.btn:is(:hover, :focus-visible) svg.lucide-copy > :nth-child(2) {
+  animation: kcp-ic-copy 0.6s ease-out both;
+}
+@keyframes kcp-ic-copy {
+  0% { transform: translate(3px, 3px); opacity: 0; }
+  60%, 100% { transform: translate(0, 0); opacity: 1; }
+}
+
+/* Display — the slider knobs slide. */
+.btn:is(:hover, :focus-visible) svg.lucide-sliders-horizontal > :is(:nth-child(3), :nth-child(4)) {
+  animation: kcp-ic-slide-l 0.7s ease-in-out both;
+}
+.btn:is(:hover, :focus-visible) svg.lucide-sliders-horizontal > :nth-child(8) {
+  animation: kcp-ic-slide-r 0.7s ease-in-out both;
+}
+@keyframes kcp-ic-slide-l { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-3px); } }
+@keyframes kcp-ic-slide-r { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(3px); } }
+
+/* Refresh — one turn. Plus — a quarter turn. */
+.btn:is(:hover, :focus-visible) svg:is(.lucide-refresh-cw, .lucide-rotate-cw) {
+  animation: kcp-ic-spin 0.6s ease-in-out both;
+}
+@keyframes kcp-ic-spin { from { transform: rotate(0); } to { transform: rotate(180deg); } }
+.btn:is(:hover, :focus-visible) svg.lucide-plus {
+  animation: kcp-ic-plus 0.35s ease-out both;
+}
+@keyframes kcp-ic-plus { from { transform: rotate(0); } to { transform: rotate(90deg); } }
+
+/* AI — the star twinkles, the small ones pop. */
+.btn:is(:hover, :focus-visible) svg.lucide-sparkles > :nth-child(1) {
+  animation: kcp-ic-twinkle 0.7s ease-in-out both;
+}
+.btn:is(:hover, :focus-visible) svg.lucide-sparkles > :nth-child(n+2) {
+  animation: kcp-ic-pop 0.7s ease-out both;
+}
+@keyframes kcp-ic-twinkle { 0%, 100% { transform: scale(1); } 45% { transform: scale(0.82) rotate(-8deg); } }
+@keyframes kcp-ic-pop { 0%, 30% { opacity: 0; } 60% { opacity: 1; } 100% { opacity: 1; } }
+
+/* Actions (⋯) — the dots hop in turn. */
+.btn:is(:hover, :focus-visible) svg.lucide-ellipsis > * {
+  animation: kcp-ic-hop 0.5s ease-out both;
+}
+.btn:is(:hover, :focus-visible) svg.lucide-ellipsis > :nth-child(3) { animation-delay: 0s; }
+.btn:is(:hover, :focus-visible) svg.lucide-ellipsis > :nth-child(1) { animation-delay: 0.08s; }
+.btn:is(:hover, :focus-visible) svg.lucide-ellipsis > :nth-child(2) { animation-delay: 0.16s; }
+@keyframes kcp-ic-hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-2.5px); } }
+
+/* "Go somewhere" links — the chevron leans the way you're going. */
+.text-link:is(:hover, :focus-visible) svg.lucide-chevron-right {
+  animation: kcp-ic-lean 0.45s ease-out both;
+}
+@keyframes kcp-ic-lean { 0%, 100% { transform: translateX(0); } 45% { transform: translateX(2.5px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .text-link { transition: none; }
+  .btn:active:not(:disabled) { transform: none; }
+  .btn svg.lucide, .btn svg.lucide *, .text-link svg.lucide, .text-link svg.lucide * { animation: none !important; }
+}
+
 /* Secondary buttons in dark mode: a darker grey surface with light text. The
  * default white background reads as low-contrast (near-white text on white) on
  * dark pages. Primary buttons keep their brand fill. */

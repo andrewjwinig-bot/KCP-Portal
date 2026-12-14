@@ -562,6 +562,16 @@ touched UI to it.
   Eastern time. A page that renders TODAY on the first frame must do the same.
   AppShell clears the look before paint on a public page, and keeps the skin
   cookie in step with the browser's choice.
+- **BUTTONS ANSWER THE PRESS** (owner, 12/2026: "when the button is pressed
+  it's more responsive and dynamic vs static"; globals.css, after `.btn:disabled`).
+  Every `.btn` sinks to 96% on press and springs back; its Lucide icon plays
+  ONCE on hover / focus — download drops into its tray, upload rises, external
+  link heads out, send takes off, copy's back sheet slides out, Display's
+  sliders slide, refresh turns, plus turns, sparkles twinkle, ⋯ hops, a
+  `.text-link` chevron leans right. Keyed on Lucide's own classes
+  (`svg.lucide-<name>` and its children's order), so a button gets it by using
+  the icon — nothing to add per page. Never a loop at rest; off under
+  reduced motion. A new icon's motion goes in that one block.
 - **ONE LOADER: `LoadingState`** (`app/components/LoadingState.tsx` — the
   skyline + skeleton; owner: "bank rec loading state is different… should it
   be"). Every page's first load and every long run show it; a long one-request
