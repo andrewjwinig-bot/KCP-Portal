@@ -21,6 +21,10 @@ export const ADVANCE_FROM = "2026-11-19";
 export const ADVANCE_DUE_DAYS = 7;
 
 export const isAdvanceText = (s: string | undefined | null) => /\badv(ance[sd]?)?\b|\badvance/i.test(s ?? "");
+/** A REPAYMENT, as the owner writes it (12/2026: "in the description i say ADV
+ *  or advance or return"): "return", "repay", "reimburse" — never itself an
+ *  advance, even "ADV return". */
+export const isReturnText = (s: string | undefined | null) => /\b(re-?turn|repa(y|id)|reimburs)/i.test(s ?? "");
 
 export type OpenAdvance = {
   id: string;
@@ -52,19 +56,33 @@ export function openAdvances(transfers: BankTransfer[], today: string): OpenAdva
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
   // Open advances by direction (from → to), oldest first.
   const open = new Map<string, { t: BankTransfer; left: number }[]>();
+  const all: { t: BankTransfer; left: number }[] = [];
   for (const t of ordered) {
     let amt = t.amount;
-    // Money going back the other way repays what went out first.
-    const owed = open.get(pair(t.toLabel, t.fromLabel)) ?? [];
-    for (const a of owed) {
-      if (amt <= 0) break;
-      const take = Math.min(a.left, amt);
-      a.left = cents(a.left - take);
-      amt = cents(amt - take);
+    const repay = (list: { t: BankTransfer; left: number }[]) => {
+      for (const a of list) {
+        if (amt <= 0) break;
+        const take = Math.min(a.left, amt);
+        a.left = cents(a.left - take);
+        amt = cents(amt - take);
+      }
+    };
+    // Money going back the other way between the same accounts repays what
+    // went out first …
+    repay(open.get(pair(t.toLabel, t.fromLabel)) ?? []);
+    // … and one described as a RETURN repays between the same ENTITIES, from
+    // and to any of their accounts (2010's Liberty account paying back an
+    // advance that went out of its Chase account).
+    const returned = isReturnText(t.description);
+    if (returned && amt > 0) {
+      const from = entityOfLabel(t.fromLabel).code, to = entityOfLabel(t.toLabel).code;
+      repay(all.filter((a) => a.left > 0 && entityOfLabel(a.t.fromLabel).code === to && entityOfLabel(a.t.toLabel).code === from));
     }
-    if (t.date >= ADVANCE_FROM && isAdvanceText(t.description) && !t.advanceSettled && amt > 0.004) {
+    if (t.date >= ADVANCE_FROM && isAdvanceText(t.description) && !returned && !t.advanceSettled && amt > 0.004) {
       const k = pair(t.fromLabel, t.toLabel);
-      open.set(k, [...(open.get(k) ?? []), { t, left: amt }]);
+      const entry = { t, left: amt };
+      open.set(k, [...(open.get(k) ?? []), entry]);
+      all.push(entry);
     }
   }
   const out: OpenAdvance[] = [];

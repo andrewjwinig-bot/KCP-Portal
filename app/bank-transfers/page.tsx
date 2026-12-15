@@ -289,7 +289,7 @@ export default function BankTransfersPage() {
                 </div>
               ))}
             </div>
-            <div className="muted small" style={{ marginTop: 6 }}>A transfer back the other way clears it on its own. Emailed a week after it went out if it hasn&apos;t.</div>
+            <div className="muted small" style={{ marginTop: 6 }}>A transfer back the other way clears it on its own, and one described as a return (&ldquo;ADV return&rdquo;) clears it from any of the two entities&apos; accounts. Emailed a week after it went out if it hasn&apos;t.</div>
           </StatusBanner>
         );
       })()}

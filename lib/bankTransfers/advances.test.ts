@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entityOfLabel, isAdvanceText, netAdvancesByEntity, openAdvances } from "./advances";
+import { entityOfLabel, isAdvanceText, isReturnText, netAdvancesByEntity, openAdvances } from "./advances";
 import type { BankTransfer } from "./storage";
 
 const OP = "JPM 2010 Operating (x9629)";
@@ -64,5 +64,20 @@ describe("net due to / due from by entity", () => {
   it("a pair that nets to nothing is left out", () => {
     const open = openAdvances([t("2026-12-02", CLR, OP, 5000, "advance"), t("2026-12-03", "LB 2010 (0250-0000) MM (x8276)", CLR, 5000, "advance")], "2026-12-10");
     expect(netAdvancesByEntity(open)).toEqual([]);
+  });
+});
+
+describe("a return repays", () => {
+  const LB = "LB 2010 (0250-0000) MM (x8276)";
+  it("reads the word, and \"ADV return\" is a repayment, not a new advance", () => {
+    expect(["ADV return", "Return", "repaid advance", "Reimburse"].map(isReturnText)).toEqual([true, true, true, true]);
+    expect(isReturnText("Payroll Advance")).toBe(false);
+    expect(openAdvances([t("2026-12-02", CLR, OP, 1000, "ADV return")], "2026-12-20")).toEqual([]);
+  });
+  it("a return between the same entities repays from any of their accounts", () => {
+    const adv = t("2026-12-02", CLR, OP, 40000, "Payroll Advance");
+    expect(openAdvances([adv, t("2026-12-05", LB, CLR, 25000, "ADV return")], "2026-12-20")).toMatchObject([{ outstanding: 15000 }]);
+    // Without the word, a different account is not read as paying it back.
+    expect(openAdvances([adv, t("2026-12-05", LB, CLR, 25000, "sweep")], "2026-12-20")).toMatchObject([{ outstanding: 40000 }]);
   });
 });
