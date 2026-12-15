@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { CircleCheck, CopyPlus, SquareSplitHorizontal, LayoutGrid, Link2, Maximize2, Pencil, Plus, Redo2, RotateCcw, Save, Undo2, Shuffle, Trash2, Users, X } from "lucide-react";
+import { CircleCheck, CopyPlus, Map as MapIcon, SquareSplitHorizontal, LayoutGrid, Link2, Maximize2, Pencil, Plus, Redo2, RotateCcw, Save, Undo2, Shuffle, Trash2, Users, X } from "lucide-react";
 import { SectionLabel } from "@/app/properties/PropertyDetail";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
@@ -58,6 +58,9 @@ type Kcp = {
   nameAt?: (kind: "space" | "room", x: number, z: number, name: string) => void;
   changes?: () => StudyChanges | null;
   before?: (on: boolean) => void;
+  context?: (on: boolean) => void;
+  hasContext?: () => boolean;
+  contextOn?: () => boolean;
   snap: () => HTMLCanvasElement | null;
   fit?: () => void;
   stamp?: (on: boolean) => void;
@@ -95,6 +98,10 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   const [changes, setChanges] = useState<StudyChanges | null>(null);
   // A study flips back to the suite as it is today (owner: "quickly toggle between existing layout and new layout").
   const [before, setBefore] = useState(false);
+  // The floor plate around the suite, faint under the plan (owner: "see how it fits into the hallways … a toggle").
+  const [plate, setPlate] = useState(false);
+  const plateRef = useRef(false);
+  plateRef.current = plate;
   const studyRef = useRef(false);
   const arch = archEditor ? "&arch=1" : "";
   const [tab, setTab] = useState<string>("plan");
@@ -171,6 +178,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
         } catch { /* keep the last */ }
       }
       setHistory({ undo: !!k.canUndo?.(), redo: !!k.canRedo?.() });
+      if (k.hasContext?.() && k.contextOn?.() !== plateRef.current) k.context?.(plateRef.current);
       if (!canEdit) return;
       if (!base.current) { base.current = { rev: k.rev(), desks: k.desks() }; return; }
       setDirty(k.rev() !== base.current.rev);
@@ -454,6 +462,13 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                       <Redo2 {...ICON} />
                     </button>
                   </>
+                )}
+                {fit?.context && (
+                  <button type="button" className={`btn sm icon-tip${plate ? " primary" : ""}`} aria-pressed={plate}
+                    aria-label="Floor plate" data-tip={plate ? "Hide the floor plate" : "Show the floor plate — hallways, restrooms, elevators and the suites next door"}
+                    onClick={() => { const on = !plate; setPlate(on); kcp()?.context?.(on); }}>
+                    <MapIcon {...ICON} />
+                  </button>
                 )}
                 {isStudy && (
                   <SegChoice options={[{ value: "today", label: "Today" }, { value: "study", label: "Study" }] as const}
