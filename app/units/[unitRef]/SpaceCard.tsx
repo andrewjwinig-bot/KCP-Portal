@@ -6,6 +6,7 @@ import { SectionLabel } from "@/app/properties/PropertyDetail";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { TabButton } from "@/app/components/TabButton";
+import { SegChoice } from "@/app/financials/reprojections/ReprojTable";
 import { canonicalUrl } from "@/lib/site/seo";
 import { spacePath } from "@/lib/site/spaces";
 import {
@@ -56,6 +57,7 @@ type Kcp = {
   spaces?: () => PlannerSpace[] | null;
   nameAt?: (kind: "space" | "room", x: number, z: number, name: string) => void;
   changes?: () => StudyChanges | null;
+  before?: (on: boolean) => void;
   snap: () => HTMLCanvasElement | null;
   fit?: () => void;
   stamp?: (on: boolean) => void;
@@ -91,9 +93,12 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   const subdivider = canEdit && canSubdivide(user?.id);
   const [parts, setParts] = useState<Subdivision | null>(null);
   const [changes, setChanges] = useState<StudyChanges | null>(null);
+  // A study flips back to the suite as it is today (owner: "quickly toggle between existing layout and new layout").
+  const [before, setBefore] = useState(false);
   const studyRef = useRef(false);
   const arch = archEditor ? "&arch=1" : "";
   const [tab, setTab] = useState<string>("plan");
+  useEffect(() => { setBefore(false); }, [tab]);
   const [saved, setSaved] = useState<Record<string, SavedLayoutMeta>>({});
   const [dirty, setDirty] = useState(false);
   // People on the floor right now: the planner's own count of workstations
@@ -256,6 +261,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   const save = async () => {
     const k = kcp();
     if (!k || !layout || !tf) return;
+    if (before) { k.before?.(false); setBefore(false); await new Promise((r) => setTimeout(r, 300)); }
     setBusy("save"); setError(null);
     try {
       const shot = await capture(k, layout.name);
@@ -448,6 +454,11 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                       <Redo2 {...ICON} />
                     </button>
                   </>
+                )}
+                {isStudy && (
+                  <SegChoice options={[{ value: "today", label: "Today" }, { value: "study", label: "Study" }] as const}
+                    value={before ? "today" : "study"}
+                    onChange={(v) => { const on = v === "today"; setBefore(on); kcp()?.before?.(on); }} />
                 )}
                 {subdivider && !isStudy && !dirty && !draft && !genOpen && (
                   <button type="button" className="btn sm icon-tip" aria-label="Subdivide study"
