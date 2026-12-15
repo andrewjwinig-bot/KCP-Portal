@@ -225,7 +225,10 @@ describe("test-fits", () => {
     // A subdivide study draws its new suites as rooms marked \`sub\` (Measure →
     // Draw Suite), and an Area measure shows the balance left in the suite.
     expect(js).toContain("function KQaddSuite(P){");
-    expect(js).toContain('"Balance "+Lo(KQbal(');
+    expect(js).toContain('"Balance "+KQsf(KQbal(');
+    // One figure, the rent roll's SF — never usable sq ft beside an RSF (owner, 12/15/26).
+    expect(js).toContain("function KQsf(m){");
+    expect(js).not.toContain(" RSF`");
     // Measure: Distance and Area (owner, 12/2026: "polygon area measure
     // especially helpful when looking at subdividing").
     expect(js).toContain('/*KQarea*/if(o.measureMode==="area"||o.measureMode==="suite")');

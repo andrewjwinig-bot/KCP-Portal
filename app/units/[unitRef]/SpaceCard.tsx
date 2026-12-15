@@ -430,7 +430,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-14)", fontWeight: 700, color: "var(--text)", marginRight: 4 }}>
               <Users {...ICON} />
               {isStudy && fit
-                ? `Subdivide study · ${fit.rsf.toLocaleString("en-US")} RSF`
+                ? `Subdivide study · ${fit.rsf.toLocaleString("en-US")} SF`
                 : tab !== "plan" && layout
                 ? `${shown} ${shown === 1 ? "Employee" : "Employees"} · ${Math.round(fit.rsf / Math.max(1, shown)).toLocaleString("en-US")} SF/Employee`
                 : capacityText(fit)}
@@ -691,13 +691,12 @@ function StudyTable({ parts, editable, changes, onRename }: { parts: Subdivision
     <div style={{ marginTop: 14, overflowX: "auto" }}>
       <table style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead>
-          <tr><th style={thL}>Space</th><th style={th}>Usable SF</th><th style={th}>≈ RSF</th><th style={th}>Entries</th><th style={th}>Windows</th></tr>
+          <tr><th style={thL}>Space</th><th style={th}>SF</th><th style={th}>Entries</th><th style={th}>Windows</th></tr>
         </thead>
         <tbody>
           {parts.pieces.map((p) => (<Fragment key={p.name}>
             <tr className="task-row">
               <td style={tdL}><NameCell name={p.name} bold editable={editable && !!onRename && p.x != null} onSave={(n) => onRename?.("space", p.x!, p.z!, n)} /></td>
-              <td style={td}>{money(p.sf)}</td>
               <td style={td}>{money(p.rsf)}</td>
               <td style={{ ...td, color: p.entries ? undefined : "var(--c-b42318)", fontWeight: p.entries ? undefined : 700 }}>{p.entries ? p.entries : "No entry"}</td>
               <td style={td}>{p.windows || "—"}</td>
@@ -705,7 +704,6 @@ function StudyTable({ parts, editable, changes, onRename }: { parts: Subdivision
             {(p.rooms ?? []).map((r) => (
               <tr key={`${p.name}-${r.name}`} className="task-row">
                 <td style={{ ...tdL, paddingLeft: 28, color: "var(--muted)" }}><NameCell name={r.name} editable={editable && !!onRename && r.x != null} onSave={(n) => onRename?.("room", r.x!, r.z!, n)} /></td>
-                <td style={{ ...td, color: "var(--muted)" }}>{money(r.sf)}</td>
                 <td style={{ ...td, color: "var(--muted)" }}>{money(r.rsf)}</td>
                 <td style={td} /><td style={td} />
               </tr>
@@ -713,20 +711,18 @@ function StudyTable({ parts, editable, changes, onRename }: { parts: Subdivision
           </Fragment>))}
           {parts.unassigned.sf > 0 && <tr>
             <td style={{ ...tdL, color: "var(--muted)" }}>Unassigned</td>
-            <td style={{ ...td, color: "var(--muted)" }}>{parts.unassigned.sf ? money(parts.unassigned.sf) : "—"}</td>
             <td style={{ ...td, color: "var(--muted)" }}>{parts.unassigned.rsf ? money(parts.unassigned.rsf) : "—"}</td>
             <td style={td} /><td style={td} />
           </tr>}
           <tr>
             <td style={{ ...tdL, fontWeight: 700, borderTop: "2px solid var(--border)" }}>Suite</td>
-            <td style={{ ...td, fontWeight: 700, borderTop: "2px solid var(--border)" }}>{money(parts.suite.sf)}</td>
             <td style={{ ...td, fontWeight: 700, borderTop: "2px solid var(--border)" }}>{money(parts.suite.rsf)}</td>
             <td style={{ ...td, borderTop: "2px solid var(--border)" }} /><td style={{ ...td, borderTop: "2px solid var(--border)" }} />
           </tr>
         </tbody>
       </table>
       <div style={{ marginTop: 8, fontSize: "var(--fs-13)", color: "var(--muted)" }}>
-        RSF is each suite's share of the suite's {money(parts.suite.rsf)} rentable SF (usable × {(parts.suite.rsf / Math.max(1, parts.suite.sf)).toFixed(3)}).
+        SF is each space's share of the suite's {money(parts.suite.rsf)} SF on the rent roll, by floor area.
         {noEntry ? ` ${noEntry} ${noEntry === 1 ? "suite has" : "suites have"} no way in from the corridor — add a door.` : ""}
       </div>
       <ChangesLine c={changes} />
