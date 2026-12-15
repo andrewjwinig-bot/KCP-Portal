@@ -45,7 +45,7 @@ describe("the planner's spaces", () => {
       { name: "Space 2", m2: 100, entries: 1, windows: 2, x: 5, z: 6 },
     ], 5000);
     expect(d.pieces[0].x).toBe(1);
-    expect(d.pieces[0].rooms).toEqual([{ name: "New Room 1", sf: Math.round(15 * 10.7639), rsf: Math.round((15 / 400) * 5000), x: 3, z: 4 }]);
+    expect(d.pieces[0].rooms).toEqual([{ codeMax: 2, desks: 0, name: "New Room 1", sf: Math.round(15 * 10.7639), rsf: Math.round((15 / 400) * 5000), x: 3, z: 4 }]);
     expect(d.pieces[1].rooms).toEqual([]);
   });
 });
@@ -55,5 +55,19 @@ describe("isFixedFixture", () => {
     const { isFixedFixture } = await import("./subdivide");
     for (const t of ["kitchen-sink-120", "kitchen-base-60", "fridge", "fix-toilet", "fix-urinal", "fix-column-square-40", "kitchen-dishwasher"]) expect(isFixedFixture(t)).toBe(true);
     for (const t of ["kitchen-cafe-table-4", "desk-exec-180", "meet-table-8", "cube-8x8", "sofa-2", undefined]) expect(isFixedFixture(t)).toBe(false);
+  });
+});
+
+describe("people in each space", () => {
+  it("gives each space its code limit and SF per employee", async () => {
+    const { fromSpaces, sfPerEmployee, codeMaxFor } = await import("./subdivide");
+    const s = fromSpaces([{ name: "Space 1", m2: 200, entries: 1, windows: 2, desks: 8 }, { name: "Space 2", m2: 100, entries: 1, windows: 1 }], 3000);
+    expect(s.pieces[0].rsf).toBe(2000);
+    expect(s.pieces[0].codeMax).toBe(14); // 2,000 ÷ 150 = 13.3, rounded up as the suite's own limit is
+    expect(s.pieces[0].desks).toBe(8);
+    expect(sfPerEmployee(s.pieces[0].rsf, s.pieces[0].desks)).toBe(250);
+    expect(s.pieces[1].codeMax).toBe(7);
+    expect(sfPerEmployee(1000, 0)).toBeNull();
+    expect(codeMaxFor(0)).toBe(0);
   });
 });

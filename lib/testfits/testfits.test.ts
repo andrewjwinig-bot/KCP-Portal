@@ -356,3 +356,12 @@ describe("planner walls a few cm apart", () => {
     expect(js).toContain("Math.abs(i[0]*G.nx+i[1]*G.nz-G.c)<.06");
   });
 });
+
+describe("a study's spaces carry their people", () => {
+  it("labels each space with its code limit and desks", () => {
+    const js = readFileSync(join(process.cwd(), "public/site/designer/app.js"), "utf8");
+    expect(js).toContain("function KQcode(m){return Math.ceil(KQsfN(m)/150)}");
+    expect(js).toContain("desks:KQdesksIn(g.polys||[])");
+    expect(js).toContain('" \\xB7 fits "+KQcode(g.m2)');
+  });
+});
