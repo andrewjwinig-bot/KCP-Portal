@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAdvanceText, openAdvances } from "./advances";
+import { entityOfLabel, isAdvanceText, netAdvancesByEntity, openAdvances } from "./advances";
 import type { BankTransfer } from "./storage";
 
 const OP = "JPM 2010 Operating (x9629)";
@@ -38,5 +38,31 @@ describe("advances", () => {
   it("only from ADVANCE_FROM on, and a hand-marked repayment closes it", () => {
     expect(openAdvances([t("2026-11-18", OP, CLR, 1000, "advance")], "2026-12-20")).toEqual([]);
     expect(openAdvances([t("2026-12-02", OP, CLR, 1000, "advance", { advanceSettled: { at: "x", by: "Drew" } })], "2026-12-20")).toEqual([]);
+  });
+});
+
+describe("net due to / due from by entity", () => {
+  it("reads each account as its entity — the clearing accounts are 2000's", () => {
+    expect(entityOfLabel(CLR).code).toBe("2000");
+    expect(entityOfLabel("M&T 2000 Clear (x6055)").code).toBe("2000");
+    expect(entityOfLabel(OP)).toEqual({ code: "2010", name: "LIK Management" });
+    expect(entityOfLabel("LB 2010 (0250-0000) MM (x8276)").code).toBe("2010");
+  });
+
+  it("nets the open advances per pair, across each entity's accounts", () => {
+    const LB = "LB 2010 (0250-0000) MM (x8276)";
+    const open = openAdvances([
+      t("2026-12-02", CLR, OP, 40000, "Payroll Advance"),
+      t("2026-12-03", LB, CLR, 10000, "ADV"),
+      t("2026-12-04", OP, OP.replace("x9629", "x0613"), 5000, "advance"), // inside 2010
+    ], "2026-12-10");
+    expect(netAdvancesByEntity(open)).toMatchObject([
+      { debtor: { code: "2010" }, creditor: { code: "2000" }, net: 30000, out: 40000, back: 10000, count: 2 },
+    ]);
+  });
+
+  it("a pair that nets to nothing is left out", () => {
+    const open = openAdvances([t("2026-12-02", CLR, OP, 5000, "advance"), t("2026-12-03", "LB 2010 (0250-0000) MM (x8276)", CLR, 5000, "advance")], "2026-12-10");
+    expect(netAdvancesByEntity(open)).toEqual([]);
   });
 });

@@ -6702,7 +6702,14 @@ weekdays) emails Drew (`ADVANCE_REMIND_TO`) every week it stays out
 (`createdBy`, owner: "log the user who makes the advance … DREW vs HARRY"):
 set once on the server from the session, kept on every edit, shown in the
 transfer's modal, on each open advance (banner, Work Queue) and in the
-reminder email's By column. Transfers logged before 12/2/26 carry none.
+reminder email's By column. Transfers logged before 12/2/26 carry none. **THE BANNER LEADS WITH THE NET OUTSTANDING BY ENTITY** (owner, 12/2026:
+"net amount due to due from 2010 and 2000 for the advances";
+`netAdvancesByEntity` / `entityOfLabel` in `advances.ts`, pinned by its test):
+each open advance's accounts read as their ENTITY (the two clearing accounts,
+x1622 and x6055, are 2000's — the bank-rec registry files them under 2010),
+netted per pair — "2010 LIK Management owes 2000 LIK Clearing $30,000", with
+what went out each way under it. An advance between two accounts of one
+entity is not a balance between entities.
 
 # Check Requests — /check-requests (the "Request for Check" form)
 
