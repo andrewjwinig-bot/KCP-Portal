@@ -349,6 +349,7 @@ export const TEST_FITS: Record<string, TestFit> = {
   "4080-208": {
     unit: "4080-208",
     label: "Building 8 · Suite 208",
+    context: true,
     rsf: 4342,
     usableSf: 3443,
     north: 309.5,
@@ -361,6 +362,7 @@ export const TEST_FITS: Record<string, TestFit> = {
   "4080-103": {
     unit: "4080-103",
     label: "Building 8 · Suite 103",
+    context: true,
     rsf: 6254,
     usableSf: 5192,
     north: 219.5,
@@ -386,6 +388,7 @@ export const TEST_FITS: Record<string, TestFit> = {
   "4080-317": {
     unit: "4080-317",
     label: "Building 8 · Suite 317",
+    context: true,
     rsf: 17723,
     usableSf: 16850,
     north: 264.5,
@@ -398,6 +401,7 @@ export const TEST_FITS: Record<string, TestFit> = {
   "4080-218": {
     unit: "4080-218",
     label: "Building 8 · Suite 218",
+    context: true,
     rsf: 3375,
     usableSf: 2862,
     north: 309.5,
@@ -410,6 +414,7 @@ export const TEST_FITS: Record<string, TestFit> = {
   "4080-301": {
     unit: "4080-301",
     label: "Building 8 · Suite 301",
+    context: true,
     rsf: 3124,
     usableSf: 2786,
     north: 309.5,
@@ -422,6 +427,7 @@ export const TEST_FITS: Record<string, TestFit> = {
   "4080-105": {
     unit: "4080-105",
     label: "Building 8 · Suite 105",
+    context: true,
     rsf: 2447,
     usableSf: 2008,
     north: 264.5,
@@ -434,6 +440,7 @@ export const TEST_FITS: Record<string, TestFit> = {
   "4080-106": {
     unit: "4080-106",
     label: "Building 8 · Suite 106",
+    context: true,
     rsf: 2305,
     usableSf: 1929,
     north: 264.5,
