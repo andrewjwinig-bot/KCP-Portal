@@ -54,6 +54,7 @@ type Kcp = {
   rev: () => number;
   json: () => string;
   spaces?: () => PlannerSpace[] | null;
+  changes?: () => StudyChanges | null;
   snap: () => HTMLCanvasElement | null;
   fit?: () => void;
   stamp?: (on: boolean) => void;
@@ -88,6 +89,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   // Subdivide studies: Drew, Alison and admin make and edit them; the rest read them.
   const subdivider = canEdit && canSubdivide(user?.id);
   const [parts, setParts] = useState<Subdivision | null>(null);
+  const [changes, setChanges] = useState<StudyChanges | null>(null);
   const studyRef = useRef(false);
   const arch = archEditor ? "&arch=1" : "";
   const [tab, setTab] = useState<string>("plan");
@@ -159,6 +161,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
         try {
           const sp = k.spaces?.();
           setParts(sp ? fromSpaces(sp, tf.rsf) : subdivision(JSON.parse(k.json()).floors[0].rooms, tf.rsf));
+          setChanges(k.changes?.() ?? null);
         } catch { /* keep the last */ }
       }
       setHistory({ undo: !!k.canUndo?.(), redo: !!k.canRedo?.() });
@@ -567,7 +570,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
             aria-label={`${fit.label}, ${layout.name} layout`}
             style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 12, display: "block", background: "var(--canvas)" }}
           />
-          {isStudy && <StudyTable parts={parts} editable={subdivider} />}
+          {isStudy && <StudyTable parts={parts} editable={subdivider} changes={changes} />}
         </>
       )}
 
@@ -617,7 +620,32 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
 
 /** The study's new suites: usable SF off the plan, their share of the suite's
  *  rentable SF, the doors in from outside the suite, and what is left. */
-function StudyTable({ parts, editable }: { parts: Subdivision | null; editable: boolean }) {
+/** What the study changes from the suite as it is (app.js, KQdiff). */
+type StudyChanges = { newWallFt: number; removedWallFt: number; doorsAdded: number; doorsRemoved: number };
+
+/** The level of work a study implies: new walls and doors in orange, what comes
+ *  out in red, as the plan draws them (owner: "so we know what the level of
+ *  modifications would be"). */
+function ChangesLine({ c }: { c: StudyChanges | null }) {
+  if (!c) return null;
+  const n = (v: number, one: string, many: string) => `${v.toLocaleString("en-US")} ${v === 1 ? one : many}`;
+  const added = [c.newWallFt ? `${n(c.newWallFt, "ft", "ft")} of new wall` : "", c.doorsAdded ? n(c.doorsAdded, "new door", "new doors") : ""].filter(Boolean);
+  const gone = [c.removedWallFt ? `${n(c.removedWallFt, "ft", "ft")} of wall` : "", c.doorsRemoved ? n(c.doorsRemoved, "door", "doors") : ""].filter(Boolean);
+  const swatch = (color: string, dashed = false) => (
+    <span style={{ display: "inline-block", width: 18, height: 4, verticalAlign: "middle", marginRight: 6, background: dashed ? `repeating-linear-gradient(90deg, ${color} 0 5px, transparent 5px 8px)` : color }} />
+  );
+  return (
+    <div style={{ marginTop: 12, display: "flex", flexWrap: "wrap", gap: "6px 22px", fontSize: "var(--fs-14)", alignItems: "center" }}>
+      <span style={{ fontWeight: 700 }}>Changes from the suite</span>
+      {!added.length && !gone.length ? <span style={{ color: "var(--muted)" }}>None yet — the walls and doors are as built</span> : <>
+        <span>{swatch("var(--c-ea580c)")}New: {added.length ? added.join(" · ") : "none"}</span>
+        <span>{swatch("var(--c-b42318)", true)}Removed: {gone.length ? gone.join(" · ") : "none"}</span>
+      </>}
+    </div>
+  );
+}
+
+function StudyTable({ parts, editable, changes }: { parts: Subdivision | null; editable: boolean; changes: StudyChanges | null }) {
   const money = (n: number) => n.toLocaleString("en-US");
   if (!parts || !parts.pieces.length) {
     return (
@@ -625,6 +653,7 @@ function StudyTable({ parts, editable }: { parts: Subdivision | null; editable: 
         {editable
           ? "Wall: click on an existing wall or corner, then where the new wall ends — each space it closes off shows here with its area. Remove takes out a wall or a door; Door adds an entry. Save Changes keeps the study."
           : "No new suites drawn in this study yet."}
+        <ChangesLine c={changes} />
       </div>
     );
   }
@@ -663,6 +692,7 @@ function StudyTable({ parts, editable }: { parts: Subdivision | null; editable: 
         RSF is each suite's share of the suite's {money(parts.suite.rsf)} rentable SF (usable × {(parts.suite.rsf / Math.max(1, parts.suite.sf)).toFixed(3)}).
         {noEntry ? ` ${noEntry} ${noEntry === 1 ? "suite has" : "suites have"} no way in from the corridor — add a door.` : ""}
       </div>
+      <ChangesLine c={changes} />
     </div>
   );
 }

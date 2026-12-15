@@ -82,12 +82,24 @@ async function customLayout(unit: string, layout: string, image: "2d" | "3d" | n
       if (!bytes) return none;
       return new NextResponse(new Uint8Array(bytes), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "no-cache" } });
     }
-    // A subdivide study keeps its own walls — that is the point of it.
-    const plan = saved.study ? (saved.plan as Record<string, unknown>) : await walledPlan(unit, saved.plan as Record<string, unknown>, base);
+    // A subdivide study keeps its own walls — that is the point of it. It also
+    // carries the suite's walls AS THEY ARE (baseRooms), so the planner can
+    // colour what the study adds and takes away (app.js /*KQdiff*/).
+    const plan = saved.study
+      ? withBaseRooms(saved.plan as Record<string, unknown>, await walledPlan(unit, saved.plan as Record<string, unknown>, base))
+      : await walledPlan(unit, saved.plan as Record<string, unknown>, base);
     return NextResponse.json({ plan }, { headers: { "Cache-Control": "no-cache" } });
   } catch {
     return NextResponse.json({ error: "This layout could not be read." }, { status: 503 });
   }
+}
+
+/** The study's plan with the suite's real walls laid beside its own. */
+function withBaseRooms(plan: Record<string, unknown>, walled: Record<string, unknown>): Record<string, unknown> {
+  const floors = plan.floors as Array<Record<string, unknown>> | undefined;
+  const rooms = (walled.floors as Array<Record<string, unknown>> | undefined)?.[0]?.rooms;
+  if (!floors?.length || !Array.isArray(rooms)) return plan;
+  return { ...plan, floors: [{ ...floors[0], baseRooms: rooms }, ...floors.slice(1)] };
 }
 
 /** A layout never moves a wall (owner: "dont build new offices or add walls"):

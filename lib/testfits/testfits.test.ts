@@ -208,7 +208,11 @@ describe("test-fits", () => {
     expect(js).toContain('window.__KCP_STUDY&&v(a,{id:"remove",icon:"remove",label:"Remove"})');
     expect(js).toContain("/*KQgone*/if(t.gone&&t.gone.length)");
     expect(js).toContain("function KQspaces(F){");
-    expect(js).toContain("window.__kcp={spaces:");
+    // a study colours what it changes from the suite (owner: "the level of modifications")
+    expect(js).toContain("function KQdiff(F){if(!F||!Array.isArray(F.baseRooms))return null;");
+    expect(js).toContain("window.__KCP_STUDY&&KQdiffDraw(a,this.floor,n,o);");
+    expect(js).toContain("window.__kcp={changes:");
+    expect(js).toContain(",spaces:()=>{let SP=KQspacesC();");
     expect(html).toContain("#tool-room,#tool-opening,#tool-zone{display:none!important}");
     expect(html).toContain('window.__KCP_ARCH = (q.get("arch") === "1" || window.__KCP_STUDY) && !window.__KCP_VIEW;');
     // A subdivide study draws its new suites as rooms marked \`sub\` (Measure →
