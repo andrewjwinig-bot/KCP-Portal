@@ -212,6 +212,10 @@ describe("test-fits", () => {
     expect(js).toContain("function KQdiff(F){if(!F||!Array.isArray(F.baseRooms))return null;");
     expect(js).toContain("window.__KCP_STUDY&&KQdiffDraw(a,this.floor,n,o);");
     expect(js).toContain("window.__kcp={changes:");
+    // the study names its spaces and new rooms, and shows its changes in 3D too
+    expect(js).toContain("nameAt:(k,x,z,nm)=>KQnameAt(k,x,z,nm)");
+    expect(js).toContain("window.__KCP_STUDY&&KQdiff3D(r,a);");
+    expect(js).toContain('name:r?r.name:"New Room "+ ++rn');
     // a wall drawn close to square snaps square to the wall it starts from (or 45°), preview included
     expect(js).toContain("/*KQsquare: square to the wall it starts from, else to 45°*/");
     expect(js).toContain("let KC=KQsnapW(s,s.cursor,null,r.wallA)");
