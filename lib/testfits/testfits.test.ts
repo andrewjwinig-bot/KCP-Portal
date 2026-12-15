@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { capacity, capacityText, codeMaxPeople, imagePath, planPath, staticImagePath, rsfPerDesk, TEST_FITS, testFitFor, testFitForListing, viewerUrl, withSaved, isLayoutOf, isCustomKey, cleanLayoutName, customLayouts } from "./index";
 import { buildTestFitPdf } from "./pdf";
+import { SUITE_COLUMNS, withSuiteColumns } from "./columns";
 import { PDFDocument } from "pdf-lib";
 
 const pub = (p: string) => join(process.cwd(), "public", p);
@@ -143,6 +144,19 @@ describe("test-fits", () => {
         }
       });
 
+      it("carries the suite's structural columns, and nothing stands on one", () => {
+        const cols = SUITE_COLUMNS[tf.unit] ?? [];
+        for (const l of tf.layouts) {
+          const plan = JSON.parse(readFileSync(pub(planPath(tf.unit, l.key)), "utf8"));
+          const items = plan.scenarios[0].items[plan.floors[0].id] as { type: string; x: number; z: number; r?: number }[];
+          const here = items.filter((i) => /^fix-column/.test(i.type)).map((i) => `${i.type}@${(+i.x).toFixed(3)},${(+i.z).toFixed(3)}`).sort();
+          expect(here, l.key).toEqual(cols.map((c) => `${c.type}@${c.x.toFixed(3)},${c.z.toFixed(3)}`).sort());
+          const colBoxes = items.filter((i) => /^fix-column/.test(i.type)).map((c) => corners(c, FOOT[c.type]));
+          const on = items.filter((i) => { const f = FOOT[i.type]; return f && !f.mount && !/rug|column/.test(i.type) && colBoxes.some((b) => overlap(corners(i, f), b, 0.03)); });
+          expect(on.map((i) => `${i.type} at ${i.x},${i.z}`), l.key).toEqual([]);
+        }
+      });
+
       it("every layout keeps the same walls — no new offices", () => {
         const walls = (k: string) => {
           const plan = JSON.parse(readFileSync(pub(planPath(tf.unit, k)), "utf8"));
@@ -222,7 +236,7 @@ describe("test-fits", () => {
     // On the real suite Drew's tools only ADD walls and doors; selecting (to
     // move or delete) rooms, walls and doors is a subdivide study's alone.
     // A room may be selected (to furnish it — owner, 12/15/26); a wall edge, door or zone may not, and prospects select no room.
-    expect(js).toContain("function Qt(t){if(window.__KCP_PLAN&&!window.__KCP_STUDY&&(t.opening||t.zone||t.edge!=null||t.room&&(window.__KCP_VIEW||U.ui.readOnly))&&!t.items)return;");
+    expect(js).toContain("}}if(window.__KCP_PLAN&&!window.__KCP_STUDY&&(t.opening||t.zone||t.edge!=null||t.room&&(window.__KCP_VIEW||U.ui.readOnly))&&!t.items)return;");
     // Wall: two clicks, snapped to walls and corners (a two-point room draws as
     // one wall). Remove (a study only) takes out a stretch of wall or a door.
     // The study's SPACES are every area its walls close off, joined through doors.
@@ -363,5 +377,24 @@ describe("a study's spaces carry their people", () => {
     expect(js).toContain("function KQcode(m){return Math.ceil(KQsfN(m)/150)}");
     expect(js).toContain("desks:KQdesksIn(g.polys||[])");
     expect(js).toContain('" \\xB7 fits "+KQcode(g.m2)');
+  });
+});
+
+describe("building columns", () => {
+  it("a saved plan is served with the suite's own columns, never its stale copy", () => {
+    const unit = Object.keys(SUITE_COLUMNS)[0];
+    const plan = { scenarios: [{ items: { f1: [{ id: "a", type: "fix-column-square-40", x: 99, z: 99 }, { id: "b", type: "desk-fixed-140", x: 1, z: 1 }] } }] };
+    const out = withSuiteColumns(unit, plan);
+    const items = out.scenarios[0].items.f1;
+    expect(items.filter((i) => i.type === "desk-fixed-140")).toHaveLength(1);
+    expect(items.filter((i) => /^fix-column/.test(i.type))).toHaveLength(SUITE_COLUMNS[unit].length);
+    expect(items.some((i) => i.x === 99)).toBe(false);
+    expect(withSuiteColumns("9999-999", plan)).toBe(plan);
+  });
+  it("the planner locks a column for everyone but Drew, and Empty / Furnish leave it alone", () => {
+    const js = readFileSync(pub("site/designer/app.js"), "utf8");
+    expect(js).toContain("function KQcolLock(it){return!!(window.__KCP_PLAN&&!window.__KCP_ARCH&&it&&/^fix-column/.test(it.type))}");
+    expect(js).toContain('let w=new Set(b().filter(y=>!/^fix-column/.test(y.type)).map(y=>y.id))');
+    expect(js).toContain('function KQclearDoors(L){let y=ga().filter(c=>/^fix-column/.test(c.type)');
   });
 });

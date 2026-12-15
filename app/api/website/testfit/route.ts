@@ -4,6 +4,7 @@ import { getSavedImage, getSavedLayout, savedLayoutsFor } from "@/lib/testfits/s
 import { hasRibbonWindows, ribbonWindows } from "@/lib/testfits/windows";
 import { SUITE_ROOMS, withSuiteRooms } from "@/lib/testfits/rooms";
 import { getSuiteWalls } from "@/lib/testfits/wallStore";
+import { withSuiteColumns } from "@/lib/testfits/columns";
 
 // PUBLIC (the planner and the prospect's space page read it): a test-fit
 // layout as last SAVED on the unit page — the plan (?unit=&layout=) or one of
@@ -123,5 +124,7 @@ async function walledPlan(unit: string, plan: Record<string, unknown>, base: str
       if (rooms?.length && floors?.length) walled = { ...plan, floors: [{ ...floors[0], rooms }, ...floors.slice(1)] };
     } catch { /* the saved walls, as they were */ }
   }
+  // The building's columns are structural too: every plan carries the suite's own.
+  walled = withSuiteColumns(unit, walled);
   return hasRibbonWindows(unit) ? ribbonWindows(walled) : walled;
 }
