@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fromSpaces, subdivision } from "./subdivide";
+import { fromSpaces, subdivision, withStudyFixtures } from "./subdivide";
 
 // A 20 m × 10 m suite (2,153 usable SF) leased at 2,400 RSF, a corridor door
 // on its south wall near each end, glass along the north.
@@ -69,5 +69,23 @@ describe("people in each space", () => {
     expect(s.pieces[1].codeMax).toBe(7);
     expect(sfPerEmployee(1000, 0)).toBeNull();
     expect(codeMaxFor(0)).toBe(0);
+  });
+});
+
+describe("a study made before it kept the plumbing", () => {
+  const shipped = { scenarios: [{ items: { f1: [
+    { id: "k", type: "kitchen-sink-120", x: 1, z: 2 },
+    { id: "f", type: "fridge", x: 2, z: 2 },
+    { id: "c", type: "fix-column-square-40", x: 5, z: 5 },
+    { id: "d", type: "desk-exec-180", x: 3, z: 3 },
+  ] } }] };
+  it("gets the suite's kitchen and restroom fixtures — never its furniture or columns", () => {
+    const study = { scenarios: [{ items: { f1: [] as { type: string }[] } }] };
+    const out = withStudyFixtures(study, shipped);
+    expect(out.scenarios[0].items.f1.map((i) => i.type).sort()).toEqual(["fridge", "kitchen-sink-120"]);
+  });
+  it("leaves a study that already has any alone", () => {
+    const study = { scenarios: [{ items: { f1: [{ type: "kitchen-base-120", x: 9, z: 9 }] } }] };
+    expect(withStudyFixtures(study, shipped)).toBe(study);
   });
 });

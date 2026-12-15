@@ -5,6 +5,7 @@ import { hasRibbonWindows, ribbonWindows } from "@/lib/testfits/windows";
 import { SUITE_ROOMS, withSuiteRooms } from "@/lib/testfits/rooms";
 import { getSuiteWalls } from "@/lib/testfits/wallStore";
 import { withSuiteColumns } from "@/lib/testfits/columns";
+import { withStudyFixtures } from "@/lib/testfits/subdivide";
 
 // PUBLIC (the planner and the prospect's space page read it): a test-fit
 // layout as last SAVED on the unit page — the plan (?unit=&layout=) or one of
@@ -87,12 +88,22 @@ async function customLayout(unit: string, layout: string, image: "2d" | "3d" | n
     // carries the suite's walls AS THEY ARE (baseRooms), so the planner can
     // colour what the study adds and takes away (app.js /*KQdiff*/).
     const plan = saved.study
-      ? withBaseRooms(saved.plan as Record<string, unknown>, await walledPlan(unit, saved.plan as Record<string, unknown>, base))
+      ? withBaseRooms(withSuiteColumns(unit, withStudyFixtures(saved.plan as Record<string, unknown>, await shippedPlan(unit, base))), await walledPlan(unit, saved.plan as Record<string, unknown>, base))
       : await walledPlan(unit, saved.plan as Record<string, unknown>, base);
     return NextResponse.json({ plan }, { headers: { "Cache-Control": "no-cache" } });
   } catch {
     return NextResponse.json({ error: "This layout could not be read." }, { status: 503 });
   }
+}
+
+/** The suite's first shipped layout (its kitchen and restroom fixtures). */
+async function shippedPlan(unit: string, base: string): Promise<Record<string, unknown> | null> {
+  const first = testFitFor(unit)?.layouts[0]?.key;
+  if (!first) return null;
+  try {
+    const r = await fetch(new URL(planPath(unit, first), base), { cache: "no-store" });
+    return r.ok ? ((await r.json()) as Record<string, unknown>) : null;
+  } catch { return null; }
 }
 
 /** The study's plan with the suite's real walls laid beside its own. */
