@@ -376,7 +376,13 @@ describe("a study's spaces carry their people", () => {
     const js = readFileSync(join(process.cwd(), "public/site/designer/app.js"), "utf8");
     expect(js).toContain("function KQcode(m){return Math.ceil(KQsfN(m)/150)}");
     expect(js).toContain("desks:KQdesksIn(g.polys||[])");
-    expect(js).toContain('" \\xB7 fits "+KQcode(g.m2)');
+    expect(js).toContain('"fits "+KQcode(g.m2)');
+  });
+  it("draws the labels beside the plan and names the spaces by suite", () => {
+    const js = readFileSync(join(process.cwd(), "public/site/designer/app.js"), "utf8");
+    expect(js).toContain("function KQlabels(t,u,SP,o)");
+    expect(js).toContain("g.name=nm?nm.name:s?s.name:KQspaceName(++n)");
+    expect(js).toContain('"Suite "+s+(n>1?String.fromCharCode(63+n):"")');
   });
 });
 
