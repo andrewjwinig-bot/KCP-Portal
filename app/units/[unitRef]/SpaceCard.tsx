@@ -14,7 +14,7 @@ import {
   type SavedLayoutMeta, type TestFit,
 } from "@/lib/testfits";
 import { generateLayout, STYLE_LABEL, type Generated, type LayoutStyle, type PieceDef } from "@/lib/testfits/generate";
-import { downloadTestFitPdf } from "@/lib/testfits/pdf";
+import { downloadStudyPdf, downloadTestFitPdf, type StudyPdfRow } from "@/lib/testfits/pdf";
 import FloorplanCard from "./FloorplanCard";
 import { useUser } from "@/app/components/UserProvider";
 import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
@@ -73,6 +73,24 @@ type Kcp = {
 type TitleBlock = (plan: HTMLCanvasElement, info: { unit: string; building?: string; suite?: string; rsf: number; layout: string; people: number; north: number | null }) => Promise<HTMLCanvasElement>;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** A data URL's bytes. */
+function dataBytes(url: string): Uint8Array {
+  const b = atob(url.slice(url.indexOf(",") + 1));
+  const out = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+  return out;
+}
+
+/** What a study changes, in one line (the card's ChangesLine, for the PDF). */
+function changesText(c: StudyChanges | null): string | null {
+  if (!c) return null;
+  const n = (v: number, one: string, many: string) => `${v.toLocaleString("en-US")} ${v === 1 ? one : many}`;
+  const added = [c.newWallFt ? `${n(c.newWallFt, "ft", "ft")} of new wall` : "", c.doorsAdded ? n(c.doorsAdded, "new door", "new doors") : ""].filter(Boolean);
+  const gone = [c.removedWallFt ? `${n(c.removedWallFt, "ft", "ft")} of wall` : "", c.doorsRemoved ? n(c.doorsRemoved, "door", "doors") : ""].filter(Boolean);
+  if (!added.length && !gone.length) return "None — the walls and doors are as built.";
+  return `New: ${added.length ? added.join(" · ") : "none"}   ·   Removed: ${gone.length ? gone.join(" · ") : "none"}`;
+}
 
 /** A canvas as a JPEG data URL no wider than 1600px. */
 function jpeg(c: HTMLCanvasElement): string {
@@ -416,6 +434,47 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     finally { setBusy(null); }
   };
 
+  /** A study's PDF: its plan as proposed, its suites, then the suite today
+   *  (owner: "include the proposed subdivisions but also include the TODAY
+   *  layout after"). Both plans are taken from the planner now. */
+  const studyPdf = async () => {
+    const k = kcp();
+    if (!k || !fit || !layout) return;
+    setBusy("pdf"); setError(null);
+    const wasToday = before;
+    const block = (frame.current?.contentWindow as unknown as { __kcpTitleBlock?: TitleBlock } | null)?.__kcpTitleBlock;
+    const [building, suite] = fit.label.split(" · ");
+    const sheetNow = async (name: string) => {
+      k.clear();
+      k.stamp?.(false);
+      k.view("2d"); await wait(500);
+      k.fit?.(); await wait(400);
+      const c = k.snap();
+      k.stamp?.(true);
+      if (!c) throw new Error("The planner did not draw the plan.");
+      const out = block ? await block(c, { unit: fit.unit, building, suite, rsf: fit.rsf, layout: name, people: 0, north: fit.north ?? null }) : c;
+      return dataBytes(jpeg(out));
+    };
+    try {
+      if (wasToday) { k.before?.(false); await wait(400); }
+      const proposed = await sheetNow(layout.name);
+      k.before?.(true); await wait(500);
+      const today = await sheetNow("Today");
+      k.before?.(wasToday); await wait(300);
+      const rows: StudyPdfRow[] = [];
+      for (const p of parts?.pieces ?? []) {
+        rows.push({ name: p.name, sf: p.rsf, fits: p.codeMax, desks: p.desks, entries: p.entries, windows: p.windows });
+        for (const r of p.rooms ?? []) rows.push({ name: r.name, sf: r.rsf, fits: r.codeMax, desks: r.desks, room: true });
+      }
+      await downloadStudyPdf({ label: fit.label, studyName: layout.name, proposed, today, rows, suiteSf: parts?.suite.rsf ?? fit.rsf, changes: changesText(changes) });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The PDF could not be built.");
+      k.before?.(wasToday);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const meta = layout ? saved[layout.key] : undefined;
   // The planner: a study opens with Draw Suite and its own walls for its
   // editors, read-only for everyone else; a layout carries Drew's wall tools.
@@ -546,7 +605,9 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
             <DownloadMenu
               label={busy === "pdf" ? "Building PDF…" : "Download"}
               disabled={busy === "pdf"}
-              items={[
+              items={isStudy && layout ? [
+                { label: `${layout.name} (PDF)`, description: "Proposed suites, then the suite today", onClick: () => void studyPdf() },
+              ] : [
                 ...(tab !== "plan" && layout ? [{ label: `${layout.name} (PDF)`, description: "This layout only — plan and 3D view", onClick: () => void pdf(layout.key) }] : []),
                 { label: "All layouts (PDF)", description: customCount ? `Max · Balanced · Roomy and ${customCount} custom` : "Max · Balanced · Roomy", onClick: () => void pdf() },
               ]}
