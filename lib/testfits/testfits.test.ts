@@ -196,11 +196,13 @@ describe("test-fits", () => {
     // a whole office"): no architectural edit, drag or selection.
     // Only Drew / admin (lib/testfits/walls.ts) get them back: the unit page
     // adds &arch=1 for them, never on the website's view.
-    expect(js).toContain('function ft(t,e){/*KQlock*/if(window.__KCP_PLAN&&!window.__KCP_ARCH&&e&&e.arch)');
+    expect(js).toContain('function ft(t,e){/*KQlock*/if(window.__KQbefore&&e&&(e.arch||e.items))');
+    expect(js).toContain('return}if(window.__KCP_PLAN&&!window.__KCP_ARCH&&e&&e.arch){window.__kcpLockMsg');
     expect(js).toContain("function zl(t,e){/*KQlock*/if(window.__KCP_PLAN&&!window.__KCP_ARCH&&e&&e.arch)");
     // On the real suite Drew's tools only ADD walls and doors; selecting (to
     // move or delete) rooms, walls and doors is a subdivide study's alone.
-    expect(js).toContain("function Qt(t){if(window.__KCP_PLAN&&!window.__KCP_STUDY&&(t.room||t.opening||t.zone||t.edge!=null)&&!t.items)return;");
+    // A room may be selected (to furnish it — owner, 12/15/26); a wall edge, door or zone may not, and prospects select no room.
+    expect(js).toContain("function Qt(t){if(window.__KCP_PLAN&&!window.__KCP_STUDY&&(t.opening||t.zone||t.edge!=null||t.room&&(window.__KCP_VIEW||U.ui.readOnly))&&!t.items)return;");
     // Wall: two clicks, snapped to walls and corners (a two-point room draws as
     // one wall). Remove (a study only) takes out a stretch of wall or a door.
     // The study's SPACES are every area its walls close off, joined through doors.
@@ -210,11 +212,11 @@ describe("test-fits", () => {
     expect(js).toContain("function KQspaces(F){");
     // a study colours what it changes from the suite (owner: "the level of modifications")
     expect(js).toContain("function KQdiff(F){if(!F||!Array.isArray(F.baseRooms))return null;");
-    expect(js).toContain("window.__KCP_STUDY&&KQdiffDraw(a,this.floor,n,o);");
-    expect(js).toContain("window.__kcp={changes:");
+    expect(js).toContain("window.__KCP_STUDY&&!window.__KQbefore&&KQdiffDraw(a,this.floor,n,o);");
+    expect(js).toContain("changes:()=>{let d=KQdiff(Fe());");
     // the study names its spaces and new rooms, and shows its changes in 3D too
     expect(js).toContain("nameAt:(k,x,z,nm)=>KQnameAt(k,x,z,nm)");
-    expect(js).toContain("window.__KCP_STUDY&&KQdiff3D(r,a);");
+    expect(js).toContain("window.__KCP_STUDY&&!window.__KQbefore&&KQdiff3D(r,a);");
     expect(js).toContain('name:r?r.name:"New Room "+ ++rn');
     // a wall drawn close to square snaps square to the wall it starts from (or 45°), preview included
     expect(js).toContain("/*KQsquare: square to the wall it starts from, else to 45°*/");
@@ -228,6 +230,18 @@ describe("test-fits", () => {
     expect(js).toContain('"Balance "+KQsf(KQbal(');
     // One figure, the rent roll's SF — never usable sq ft beside an RSF (owner, 12/15/26).
     expect(js).toContain("function KQsf(m){");
+    // Fill never seats more than code allows; Furnish keeps doorways and desk walkways clear;
+    // anyone may furnish one room; a new room in a study becomes a real room; Today / Study toggle.
+    expect(js).toContain("function KQcapFill(L,type){");
+    expect(js).toContain("d=KQcapFill(d,l);let g=d.length");
+    expect(js).toContain("let w=KQclearDoors(p3(t,KQR));");
+    expect(js).toContain("function KQfront(t,n,x,front){");
+    expect(js).toContain("let KF=!!(window.__KCP_PLAN&&!window.__KCP_ARCH);");
+    expect(js).toContain("Qt({room:window.__KCP_STUDY&&KQpromote(r.point)||r.room.id})");
+    expect(js).toContain("!y.nameSet&&Qe[w]&&(y.name=Qe[w].name)");
+    expect(js).toContain("window.__kcp={before:on=>KQsetBefore(on),");
+    expect(js).toContain("setArch(e,a){a=KQshow(a),this.plan=e,this.floor=a,this.walls=a1(a)");
+    expect(js).toContain("/*KQtol: walls drawn a few cm apart are one wall");
     expect(js).not.toContain(" RSF`");
     // Measure: Distance and Area (owner, 12/2026: "polygon area measure
     // especially helpful when looking at subdividing").
