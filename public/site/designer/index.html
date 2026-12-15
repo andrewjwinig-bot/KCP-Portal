@@ -313,6 +313,16 @@ h1, h2, .plan-name b, .title-in, .insp-h h3, .guide-h b { letter-spacing: -.01em
   window.__KCP_ARCH = (q.get("arch") === "1" || window.__KCP_STUDY) && !window.__KCP_VIEW;
   // The suite's rentable SF (viewerUrl's sf): an area's ≈ RSF is its share of it.
   window.__KCP_RSF = Number(q.get("sf")) || 0;
+  // THE FLOOR PLATE (viewerUrl's ctx=1): a crop of the architect's sheet around
+  // the suite, lined up to the plan, drawn faint under the 2D plan (app.js,
+  // /*KQctx*/) when the card's Floor Plate switch is on. Only a test-fit's own folder.
+  if (q.get("ctx") === "1" && !window.__KCP_VIEW && /^[a-z0-9]+-[a-z0-9]+$/i.test(q.get("unit") || "")) {
+    var cu = q.get("unit");
+    fetch("/site/testfits/" + cu + "/context.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+      if (!m || !/^[a-z0-9-]+\.(webp|png|jpg)$/i.test(m.src || "")) return;
+      m.src = "/site/testfits/" + cu + "/" + m.src; window.__KCP_CONTEXT = m;
+    }).catch(function () {});
+  }
   if (window.__KCP_ARCH) document.documentElement.classList.add("kcp-arch");
   // Embedded on the unit page: the portal draws the controls on its own row.
   if (q.get("embed") === "1") document.documentElement.classList.add("kcp-embed");

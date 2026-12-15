@@ -179,6 +179,23 @@ describe("test-fits", () => {
     expect(testFitForListing("brookwood-4080-208")).toBeNull();
   });
 
+  it("a suite with a floor plate carries its image and lined-up corners, and only staff get it", () => {
+    const withCtx = Object.values(TEST_FITS).filter((f) => f.context);
+    expect(withCtx.map((f) => f.unit)).toContain("4080-300");
+    for (const f of withCtx) {
+      const m = JSON.parse(readFileSync(pub(`site/testfits/${f.unit}/context.json`), "utf8"));
+      expect(m.src).toMatch(/^[a-z0-9-]+\.(webp|png|jpg)$/);
+      expect(existsSync(pub(`site/testfits/${f.unit}/${m.src}`))).toBe(true);
+      for (const k of ["p0", "px", "py"]) expect(m[k]).toHaveLength(2);
+      expect(m.w).toBeGreaterThan(0); expect(m.h).toBeGreaterThan(0);
+      expect(viewerUrl(f.unit, f.layouts[0].key)).toContain("ctx=1");
+      expect(viewerUrl(f.unit, f.layouts[0].key, { view: true })).not.toContain("ctx=1");
+    }
+    const js = readFileSync(pub("site/designer/app.js"), "utf8");
+    expect(js).toContain("/*KQctx*/if(window.__KQctxOn){");
+    expect(js).toContain("context:on=>KQsetCtx(on),hasContext:()=>!!window.__KCP_CONTEXT,");
+  });
+
   it("the viewer link passes the planner page's own guard", () => {
     const html = readFileSync(pub("site/designer/index.html"), "utf8");
     expect(html).toContain(String.raw`/^[a-z0-9]+-[a-z0-9]+$/i`);

@@ -60,6 +60,13 @@ export type TestFit = {
    *  Buildings 1, 2 and 4 are near-symmetric squares, so their 180° can't be
    *  read off the roof yet. */
   north?: number;
+  /** The FLOOR PLATE around the suite (owner, 12/2026: "see how it fits into
+   *  the hallways and hall baths and elevators … or even just a piece of the
+   *  floorplate"): `public/site/testfits/<unit>/context.json` + `context.webp`,
+   *  a crop of the architect's sheet lined up to the plan (the corners of the
+   *  image in plan metres), drawn faint under the 2D plan behind the card's
+   *  Floor Plate switch. Portal only — never on the prospect's viewer. */
+  context?: boolean;
   layouts: TestFitLayout[];
 };
 
@@ -366,6 +373,7 @@ export const TEST_FITS: Record<string, TestFit> = {
   "4080-300": {
     unit: "4080-300",
     label: "Building 8 · Suite 300",
+    context: true,
     rsf: 8569,
     usableSf: 6487,
     north: 264.5,
@@ -566,6 +574,7 @@ export function viewerUrl(unit: string, key: string, opts: { view?: boolean; pla
   const tf = testFitFor(unit);
   if (tf) { q.set("t", tf.label); q.set("sf", String(tf.rsf)); }
   if (opts.view) q.set("view", "1");
+  else if (tf?.context) q.set("ctx", "1");
   if (opts.plan2d) q.set("v", "2d");
   return `/site/designer/index.html?${q.toString()}`;
 }
