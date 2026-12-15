@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { CircleCheck, CopyPlus, SquareSplitHorizontal, LayoutGrid, Link2, Maximize2, Pencil, Plus, Redo2, RotateCcw, Save, Undo2, Shuffle, Trash2, Users, X } from "lucide-react";
 import { SectionLabel } from "@/app/properties/PropertyDetail";
 import { StatusBanner } from "@/app/components/StatusBanner";
@@ -54,6 +54,7 @@ type Kcp = {
   rev: () => number;
   json: () => string;
   spaces?: () => PlannerSpace[] | null;
+  nameAt?: (kind: "space" | "room", x: number, z: number, name: string) => void;
   changes?: () => StudyChanges | null;
   snap: () => HTMLCanvasElement | null;
   fit?: () => void;
@@ -570,7 +571,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
             aria-label={`${fit.label}, ${layout.name} layout`}
             style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 12, display: "block", background: "var(--canvas)" }}
           />
-          {isStudy && <StudyTable parts={parts} editable={subdivider} changes={changes} />}
+          {isStudy && <StudyTable parts={parts} editable={subdivider} changes={changes} onRename={(kind, x, z, name) => kcp()?.nameAt?.(kind, x, z, name)} />}
         </>
       )}
 
@@ -645,7 +646,35 @@ function ChangesLine({ c }: { c: StudyChanges | null }) {
   );
 }
 
-function StudyTable({ parts, editable, changes }: { parts: Subdivision | null; editable: boolean; changes: StudyChanges | null }) {
+/** A space's or new room's name, renamed in place (owner: "allow user to
+ *  name/modify name of new rooms"). The name is kept on the study's plan by
+ *  the planner (`__kcp.nameAt`), so Save Changes keeps it. */
+function NameCell({ name, editable, onSave, bold }: { name: string; editable: boolean; onSave: (n: string) => void; bold?: boolean }) {
+  const [editing, setEditing] = useState(false);
+  const [v, setV] = useState(name);
+  useEffect(() => { if (!editing) setV(name); }, [name, editing]);
+  const commit = () => { setEditing(false); if (v.trim() && v.trim() !== name) onSave(v.trim()); };
+  if (editing) {
+    return (
+      <input autoFocus value={v} maxLength={40} aria-label="Name" style={{ width: "100%", maxWidth: 260 }}
+        onChange={(e) => setV(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape") { setV(name); setEditing(false); } }} />
+    );
+  }
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: bold ? 600 : 500 }}>
+      {name}
+      {editable && (
+        <button type="button" className="icon-tip" data-tip="Rename" aria-label={`Rename ${name}`} onClick={() => setEditing(true)}
+          style={{ border: 0, background: "none", padding: 2, cursor: "pointer", color: "var(--muted)", display: "inline-flex" }}>
+          <Pencil size={14} strokeWidth={1.75} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+function StudyTable({ parts, editable, changes, onRename }: { parts: Subdivision | null; editable: boolean; changes: StudyChanges | null; onRename?: (kind: "space" | "room", x: number, z: number, name: string) => void }) {
   const money = (n: number) => n.toLocaleString("en-US");
   if (!parts || !parts.pieces.length) {
     return (
@@ -665,15 +694,23 @@ function StudyTable({ parts, editable, changes }: { parts: Subdivision | null; e
           <tr><th style={thL}>Space</th><th style={th}>Usable SF</th><th style={th}>≈ RSF</th><th style={th}>Entries</th><th style={th}>Windows</th></tr>
         </thead>
         <tbody>
-          {parts.pieces.map((p) => (
-            <tr key={p.name} className="task-row">
-              <td style={{ ...tdL, fontWeight: 600 }}>{p.name}</td>
+          {parts.pieces.map((p) => (<Fragment key={p.name}>
+            <tr className="task-row">
+              <td style={tdL}><NameCell name={p.name} bold editable={editable && !!onRename && p.x != null} onSave={(n) => onRename?.("space", p.x!, p.z!, n)} /></td>
               <td style={td}>{money(p.sf)}</td>
               <td style={td}>{money(p.rsf)}</td>
               <td style={{ ...td, color: p.entries ? undefined : "var(--c-b42318)", fontWeight: p.entries ? undefined : 700 }}>{p.entries ? p.entries : "No entry"}</td>
               <td style={td}>{p.windows || "—"}</td>
             </tr>
-          ))}
+            {(p.rooms ?? []).map((r) => (
+              <tr key={`${p.name}-${r.name}`} className="task-row">
+                <td style={{ ...tdL, paddingLeft: 28, color: "var(--muted)" }}><NameCell name={r.name} editable={editable && !!onRename && r.x != null} onSave={(n) => onRename?.("room", r.x!, r.z!, n)} /></td>
+                <td style={{ ...td, color: "var(--muted)" }}>{money(r.sf)}</td>
+                <td style={{ ...td, color: "var(--muted)" }}>{money(r.rsf)}</td>
+                <td style={td} /><td style={td} />
+              </tr>
+            ))}
+          </Fragment>))}
           {parts.unassigned.sf > 0 && <tr>
             <td style={{ ...tdL, color: "var(--muted)" }}>Unassigned</td>
             <td style={{ ...td, color: "var(--muted)" }}>{parts.unassigned.sf ? money(parts.unassigned.sf) : "—"}</td>

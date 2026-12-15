@@ -46,7 +46,12 @@ export function openingPoint(r: Room, o: Opening): Pt | null {
   return [a[0] + ((b[0] - a[0]) / L) * o.t, a[1] + ((b[1] - a[1]) / L) * o.t];
 }
 
-export type Piece = { name: string; sf: number; rsf: number; entries: number; windows: number };
+/** A new room inside a space — an area a new wall closed off, joined to the
+ *  space through a door (owner: "new rooms should show sf as well"). */
+export type NewRoom = { name: string; sf: number; rsf: number; x?: number; z?: number };
+/** x / z: a point inside the space on the plan, so the card can rename it
+ *  through the planner (`__kcp.nameAt`). */
+export type Piece = { name: string; sf: number; rsf: number; entries: number; windows: number; x?: number; z?: number; rooms?: NewRoom[] };
 export type Subdivision = { pieces: Piece[]; unassigned: { sf: number; rsf: number }; suite: { sf: number; rsf: number } };
 
 export function subdivision(rooms: Room[], suiteRsf: number): Subdivision | null {
@@ -79,14 +84,15 @@ export function subdivision(rooms: Room[], suiteRsf: number): Subdivision | null
  *  area its walls make, joined through doors — so a wall drawn across a room
  *  or a door taken out makes new spaces without drawing their outlines. Each
  *  takes its share of the suite's RSF by area. */
-export type PlannerSpace = { name: string; m2: number; entries: number; windows: number };
+export type PlannerSpace = { name: string; m2: number; entries: number; windows: number; x?: number; z?: number; rooms?: { name: string; m2: number; x?: number; z?: number }[] };
 export function fromSpaces(spaces: PlannerSpace[], suiteRsf: number): Subdivision {
   const total = spaces.reduce((s, g) => s + g.m2, 0);
+  const rsfOf = (m2: number) => (total && suiteRsf ? Math.round((m2 / total) * suiteRsf) : Math.round(m2 * SQFT_PER_M2));
   return {
     pieces: spaces.map((g) => ({
-      name: g.name, sf: Math.round(g.m2 * SQFT_PER_M2),
-      rsf: total && suiteRsf ? Math.round((g.m2 / total) * suiteRsf) : Math.round(g.m2 * SQFT_PER_M2),
-      entries: g.entries, windows: g.windows,
+      name: g.name, sf: Math.round(g.m2 * SQFT_PER_M2), rsf: rsfOf(g.m2),
+      entries: g.entries, windows: g.windows, x: g.x, z: g.z,
+      rooms: (g.rooms ?? []).map((r) => ({ name: r.name, sf: Math.round(r.m2 * SQFT_PER_M2), rsf: rsfOf(r.m2), x: r.x, z: r.z })),
     })),
     unassigned: { sf: 0, rsf: 0 },
     suite: { sf: Math.round(total * SQFT_PER_M2), rsf: suiteRsf || Math.round(total * SQFT_PER_M2) },

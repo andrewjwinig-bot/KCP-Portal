@@ -39,4 +39,13 @@ describe("the planner's spaces", () => {
     expect(s.pieces.map((p) => [p.name, p.rsf, p.entries])).toEqual([["Space 1", 1800, 1], ["Space 2", 600, 0]]);
     expect(s.suite).toEqual({ sf: 2153, rsf: 2400 });
   });
+  it("carries each space's new rooms with their SF and share of the RSF", () => {
+    const d = fromSpaces([
+      { name: "Space 1", m2: 300, entries: 1, windows: 4, x: 1, z: 2, rooms: [{ name: "New Room 1", m2: 15, x: 3, z: 4 }] },
+      { name: "Space 2", m2: 100, entries: 1, windows: 2, x: 5, z: 6 },
+    ], 5000);
+    expect(d.pieces[0].x).toBe(1);
+    expect(d.pieces[0].rooms).toEqual([{ name: "New Room 1", sf: Math.round(15 * 10.7639), rsf: Math.round((15 / 400) * 5000), x: 3, z: 4 }]);
+    expect(d.pieces[1].rooms).toEqual([]);
+  });
 });
