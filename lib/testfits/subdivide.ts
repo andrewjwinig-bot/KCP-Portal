@@ -98,3 +98,13 @@ export function fromSpaces(spaces: PlannerSpace[], suiteRsf: number): Subdivisio
     suite: { sf: Math.round(total * SQFT_PER_M2), rsf: suiteRsf || Math.round(total * SQFT_PER_M2) },
   };
 }
+
+/** What a subdivide study keeps from the layout it is made from: the plumbing
+ *  (kitchen cabinets, sink, appliances, restroom fixtures) and the building's
+ *  columns — fixed whatever the subdivision (owner: "keep the restrooms and
+ *  kitchens since those are fixed … since theres plumbing"). Furniture goes. */
+export function isFixedFixture(type: string | undefined): boolean {
+  if (!type) return false;
+  if (type === "kitchen-cafe-table-4") return false;
+  return /^fix-|^kitchen-|^fridge$|^espresso-machine$|^decor-mirror-round$/.test(type);
+}

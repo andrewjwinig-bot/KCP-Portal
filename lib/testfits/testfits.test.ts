@@ -348,3 +348,11 @@ describe("the roll-over rule", () => {
     expect(g).toEqual({ done: ["4080-208"], awaiting: ["3640-203"], missing: ["9999-101"] });
   });
 });
+
+describe("planner walls a few cm apart", () => {
+  it("are drawn as one wall so a door cuts both sides (4050-117)", () => {
+    const js = readFileSync(join(process.cwd(), "public/site/designer/app.js"), "utf8");
+    expect(js).toContain("/*KQsnapLine");
+    expect(js).toContain("Math.abs(i[0]*G.nx+i[1]*G.nz-G.c)<.06");
+  });
+});

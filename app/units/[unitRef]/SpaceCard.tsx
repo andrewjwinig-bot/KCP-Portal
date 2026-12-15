@@ -18,7 +18,7 @@ import { downloadTestFitPdf } from "@/lib/testfits/pdf";
 import FloorplanCard from "./FloorplanCard";
 import { useUser } from "@/app/components/UserProvider";
 import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
-import { fromSpaces, subdivision, type PlannerSpace, type Subdivision } from "@/lib/testfits/subdivide";
+import { fromSpaces, isFixedFixture, subdivision, type PlannerSpace, type Subdivision } from "@/lib/testfits/subdivide";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 
 // THE VACANT SUITE'S SPACE CARD (owner, 12/2026: "combine the floorplan and
@@ -348,15 +348,19 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     }
   };
 
-  /** Subdivide: a study of this suite — its walls and doors, no furniture —
+  /** Subdivide: a study of this suite — its walls and doors, its kitchen and
+   *  restroom fixtures and columns, no other furniture —
    *  where the new suites are drawn (Measure → Draw Suite). */
   const createStudy = async () => {
     const k = kcp();
     if (!k || !layout || !tf) return;
     setBusy("study"); setError(null);
     try {
-      const plan = JSON.parse(k.json()) as { scenarios?: { items?: Record<string, unknown[]> }[] };
-      for (const sc of plan.scenarios ?? []) for (const f of Object.keys(sc.items ?? {})) sc.items![f] = [];
+      const plan = JSON.parse(k.json()) as { scenarios?: { items?: Record<string, { type?: string }[]> }[] };
+      // The kitchen and restroom fixtures and the building columns stay —
+      // plumbing and structure are fixed whatever the subdivision (owner:
+      // "keep the restrooms and kitchens since those are fixed").
+      for (const sc of plan.scenarios ?? []) for (const f of Object.keys(sc.items ?? {})) sc.items![f] = sc.items![f].filter((i) => isFixedFixture(i?.type));
       const n = studies.length + 1;
       const j = await post({ layout: "new", study: true, name: n > 1 ? `Subdivide Study ${n}` : "Subdivide Study", from: layout.name, plan, desks: 0, images: {} });
       await loadSaved();

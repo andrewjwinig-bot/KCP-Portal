@@ -49,3 +49,11 @@ describe("the planner's spaces", () => {
     expect(d.pieces[1].rooms).toEqual([]);
   });
 });
+
+describe("isFixedFixture", () => {
+  it("keeps plumbing and columns, drops furniture", async () => {
+    const { isFixedFixture } = await import("./subdivide");
+    for (const t of ["kitchen-sink-120", "kitchen-base-60", "fridge", "fix-toilet", "fix-urinal", "fix-column-square-40", "kitchen-dishwasher"]) expect(isFixedFixture(t)).toBe(true);
+    for (const t of ["kitchen-cafe-table-4", "desk-exec-180", "meet-table-8", "cube-8x8", "sofa-2", undefined]) expect(isFixedFixture(t)).toBe(false);
+  });
+});
