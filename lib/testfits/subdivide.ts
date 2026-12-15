@@ -48,10 +48,17 @@ export function openingPoint(r: Room, o: Opening): Pt | null {
 
 /** A new room inside a space — an area a new wall closed off, joined to the
  *  space through a door (owner: "new rooms should show sf as well"). */
-export type NewRoom = { name: string; sf: number; rsf: number; x?: number; z?: number };
+export type NewRoom = { name: string; sf: number; rsf: number; x?: number; z?: number; desks?: number; codeMax?: number };
 /** x / z: a point inside the space on the plan, so the card can rename it
  *  through the planner (`__kcp.nameAt`). */
-export type Piece = { name: string; sf: number; rsf: number; entries: number; windows: number; x?: number; z?: number; rooms?: NewRoom[] };
+/** desks: the work seats placed in it (desks, cubicles, office chairs);
+ *  codeMax: the most people the code allows — its SF ÷ 150, rounded up as the
+ *  suite's own limit is (owner: "how many people can fit in each one"). */
+export type Piece = { name: string; sf: number; rsf: number; entries: number; windows: number; x?: number; z?: number; rooms?: NewRoom[]; desks?: number; codeMax?: number };
+export const CODE_SF_PER_PERSON = 150;
+export const codeMaxFor = (sf: number) => (sf > 0 ? Math.ceil(sf / CODE_SF_PER_PERSON) : 0);
+/** SF per employee at the desks placed; null with none placed. */
+export const sfPerEmployee = (sf: number, desks: number | undefined) => (desks ? Math.round(sf / desks) : null);
 export type Subdivision = { pieces: Piece[]; unassigned: { sf: number; rsf: number }; suite: { sf: number; rsf: number } };
 
 export function subdivision(rooms: Room[], suiteRsf: number): Subdivision | null {
@@ -69,7 +76,7 @@ export function subdivision(rooms: Room[], suiteRsf: number): Subdivision | null
     const own = (r.openings ?? []).filter((o) => o.type === "door").map((o) => openingPoint(r, o)).filter((p): p is Pt => !!p && nearBoundary(p, shell.pts));
     const entries = shellOpen.filter((x) => x.o.type === "door" && onPiece(x.p)).length + own.length;
     const windows = shellOpen.filter((x) => x.o.type === "window" && onPiece(x.p)).length;
-    return { name: r.name || "Suite", sf: Math.round(m2 * SQFT_PER_M2), rsf: rsfOf(m2), entries, windows };
+    return { name: r.name || "Suite", sf: Math.round(m2 * SQFT_PER_M2), rsf: rsfOf(m2), entries, windows, codeMax: codeMaxFor(rsfOf(m2)) };
   });
   const usedM2 = subs.reduce((s, r) => s + polyArea(r.pts), 0);
   const leftM2 = Math.max(0, shellM2 - usedM2);
@@ -84,7 +91,7 @@ export function subdivision(rooms: Room[], suiteRsf: number): Subdivision | null
  *  area its walls make, joined through doors — so a wall drawn across a room
  *  or a door taken out makes new spaces without drawing their outlines. Each
  *  takes its share of the suite's RSF by area. */
-export type PlannerSpace = { name: string; m2: number; entries: number; windows: number; x?: number; z?: number; rooms?: { name: string; m2: number; x?: number; z?: number }[] };
+export type PlannerSpace = { name: string; m2: number; entries: number; windows: number; x?: number; z?: number; desks?: number; rooms?: { name: string; m2: number; x?: number; z?: number; desks?: number }[] };
 export function fromSpaces(spaces: PlannerSpace[], suiteRsf: number): Subdivision {
   const total = spaces.reduce((s, g) => s + g.m2, 0);
   const rsfOf = (m2: number) => (total && suiteRsf ? Math.round((m2 / total) * suiteRsf) : Math.round(m2 * SQFT_PER_M2));
@@ -92,7 +99,8 @@ export function fromSpaces(spaces: PlannerSpace[], suiteRsf: number): Subdivisio
     pieces: spaces.map((g) => ({
       name: g.name, sf: Math.round(g.m2 * SQFT_PER_M2), rsf: rsfOf(g.m2),
       entries: g.entries, windows: g.windows, x: g.x, z: g.z,
-      rooms: (g.rooms ?? []).map((r) => ({ name: r.name, sf: Math.round(r.m2 * SQFT_PER_M2), rsf: rsfOf(r.m2), x: r.x, z: r.z })),
+      desks: g.desks ?? 0, codeMax: codeMaxFor(rsfOf(g.m2)),
+      rooms: (g.rooms ?? []).map((r) => ({ name: r.name, sf: Math.round(r.m2 * SQFT_PER_M2), rsf: rsfOf(r.m2), x: r.x, z: r.z, desks: r.desks ?? 0, codeMax: codeMaxFor(rsfOf(r.m2)) })),
     })),
     unassigned: { sf: 0, rsf: 0 },
     suite: { sf: Math.round(total * SQFT_PER_M2), rsf: suiteRsf || Math.round(total * SQFT_PER_M2) },
