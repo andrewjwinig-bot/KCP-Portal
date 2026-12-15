@@ -1,10 +1,10 @@
 {
  "src": "context.webp",
- "w": 721,
+ "w": 716,
  "h": 1481,
  "p0": [
   -0.891,
-  7.732
+  7.673
  ],
  "px": [
   -0.891,
@@ -12,7 +12,13 @@
  ],
  "py": [
   16.444,
-  7.732
+  7.673
  ],
- "source": "the suite's own architect sheet"
+ "source": "the suite's own architect sheet",
+ "box": [
+  -0.06,
+  -0.7,
+  15.72,
+  7.53
+ ]
 }

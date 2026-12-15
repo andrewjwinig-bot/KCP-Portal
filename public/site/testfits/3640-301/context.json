@@ -14,5 +14,11 @@
   -0.135,
   18.101
  ],
- "source": "the suite's own architect sheet"
+ "source": "the suite's own architect sheet",
+ "box": [
+  -0.11,
+  -1.35,
+  41.27,
+  18.07
+ ]
 }

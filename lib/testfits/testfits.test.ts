@@ -194,6 +194,9 @@ describe("test-fits", () => {
     const js = readFileSync(pub("site/designer/app.js"), "utf8");
     expect(js).toContain("/*KQctx*/if(window.__KQctxOn){");
     expect(js).toContain("context:on=>KQsetCtx(on),hasContext:()=>!!window.__KCP_CONTEXT,");
+    // the sheet grows to hold the plate, and the plate is clipped to the sheet
+    expect(js).toContain("cb=KQpaper(c,m),u=n(cb.x0-m,cb.z0-m)");
+    expect(js).toContain("a.save(),a.beginPath(),a.rect(u[0],u[1],h[0]-u[0],h[1]-u[1]),a.clip(),a.globalAlpha=r.dark?.35:.55");
   });
 
   it("the viewer link passes the planner page's own guard", () => {
