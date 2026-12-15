@@ -11,6 +11,7 @@
 // Due a week after it went out; a reminder is owed from then until it is back.
 
 import type { BankTransfer } from "./storage";
+import { UNIQUE_BANK_ACCOUNTS } from "@/lib/bank-rec/accounts";
 
 /** Advances are tracked from 11/19/26 on (owner: "start going forward today
  *  and not look in the past", then "start tracking from 11/19 so the 40k shows
@@ -79,4 +80,69 @@ export function openAdvances(transfers: BankTransfer[], today: string): OpenAdva
     });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// ─── Net due to / due from, by ENTITY ────────────────────────────────────
+// (owner, 12/2026: "see like net amount due to due from 2010 and 2000 for the
+// advances to see what the net outstanding is"). The open advances above are
+// per account; an entity can hold several accounts (2010 banks at Chase,
+// Liberty …), so here each account is read as its ENTITY and the open
+// advances are netted per pair: 2000 → 2010 $40,000 out and 2010 → 2000
+// $10,000 out reads "2010 owes 2000 $30,000".
+
+/** The entity behind an account label "<name> (x1622)". The two clearing
+ *  accounts are 2000's (the registry files them under 2010 for the bank rec). */
+export function entityOfLabel(label: string): { code: string; name: string } {
+  const last4 = /\((x\d{3,4})\)\s*$/i.exec(label)?.[1]?.toLowerCase();
+  const acc = last4 ? UNIQUE_BANK_ACCOUNTS.find((a) => a.last4.toLowerCase() === last4) : undefined;
+  if (!acc) return { code: label.trim(), name: label.trim() };
+  if (/\b2000\b/.test(acc.key) || /\b2000\b/.test(acc.accountName)) return { code: "2000", name: "LIK Clearing" };
+  const code = acc.propertyCode ?? acc.accountName;
+  return { code, name: ENTITY_NAMES[code] ?? acc.accountName.replace(new RegExp(`^${code}\\s+`), "") };
+}
+
+const ENTITY_NAMES: Record<string, string> = {
+  "2010": "LIK Management",
+  "4000": "NI LLC",
+  "3610": "JV III",
+};
+
+export type AdvanceNet = {
+  /** Owes the money. */
+  debtor: { code: string; name: string };
+  /** Is owed it. */
+  creditor: { code: string; name: string };
+  /** Net outstanding, > 0. */
+  net: number;
+  /** Open advances creditor → debtor (what went out) and the other way. */
+  out: number;
+  back: number;
+  count: number;
+};
+
+/** The open advances netted per pair of entities, largest first. A pair that
+ *  nets to nothing is left out; an advance inside one entity (between two of
+ *  its own accounts) is not a balance between entities. */
+export function netAdvancesByEntity(open: OpenAdvance[]): AdvanceNet[] {
+  const pairs = new Map<string, { a: { code: string; name: string }; b: { code: string; name: string }; ab: number; ba: number; count: number }>();
+  for (const adv of open) {
+    const from = entityOfLabel(adv.fromLabel), to = entityOfLabel(adv.toLabel);
+    if (from.code === to.code) continue;
+    const [a, b] = from.code < to.code ? [from, to] : [to, from];
+    const k = `${a.code}|${b.code}`;
+    const p = pairs.get(k) ?? { a, b, ab: 0, ba: 0, count: 0 };
+    // a → b: b received a's money, so b owes a.
+    if (from.code === a.code) p.ab = cents(p.ab + adv.outstanding); else p.ba = cents(p.ba + adv.outstanding);
+    p.count++;
+    pairs.set(k, p);
+  }
+  const out: AdvanceNet[] = [];
+  for (const p of pairs.values()) {
+    const net = cents(p.ab - p.ba);
+    if (Math.abs(net) < 0.005) continue;
+    out.push(net > 0
+      ? { debtor: p.b, creditor: p.a, net, out: p.ab, back: p.ba, count: p.count }
+      : { debtor: p.a, creditor: p.b, net: -net, out: p.ba, back: p.ab, count: p.count });
+  }
+  return out.sort((x, y) => y.net - x.net);
 }

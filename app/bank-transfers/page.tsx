@@ -12,7 +12,7 @@ import { Pill, TONE_RED } from "@/app/components/Pill";
 import { blobSrc } from "@/lib/blobProxy";
 import { UNIQUE_BANK_ACCOUNTS, type BankGroup } from "@/lib/bank-rec/accounts";
 import type { BankTransfer } from "@/lib/bankTransfers/storage";
-import type { OpenAdvance } from "@/lib/bankTransfers/advances";
+import { netAdvancesByEntity, type OpenAdvance } from "@/lib/bankTransfers/advances";
 import { confirmationTextReadable, parseTransferConfirmation, type ParsedTransfer } from "@/lib/bankTransfers/confirmation";
 import { pickInto } from "@/app/components/pickFiles";
 
@@ -249,9 +249,25 @@ export default function BankTransfersPage() {
       {advances.length > 0 && (() => {
         const owed = advances.reduce((s, a) => s + a.outstanding, 0);
         const late = advances.filter((a) => a.overdue).length;
+        const nets = netAdvancesByEntity(advances);
         return (
           <StatusBanner tone={late ? "danger" : "warning"} icon={late ? undefined : "clock"}
             title={`${advances.length === 1 ? "1 advance" : `${advances.length} advances`} to repay · ${fmtMoney(owed)}`}>
+            {nets.length > 0 && (
+              <div style={{ display: "grid", gap: 2, margin: "4px 0 8px" }}>
+                <div className="muted" style={{ fontSize: "var(--fs-12)", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" }}>Net outstanding</div>
+                {nets.map((x) => (
+                  <div key={`${x.debtor.code}|${x.creditor.code}`} style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 16, fontWeight: 700 }}>
+                      {x.debtor.code} {x.debtor.name} owes {x.creditor.code} {x.creditor.name} {fmtMoney(x.net)}
+                    </span>
+                    {x.back > 0 && (
+                      <span className="muted">· {fmtMoney(x.out)} out to {x.debtor.code}, {fmtMoney(x.back)} out to {x.creditor.code}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
             <div style={{ display: "grid", marginTop: 4 }}>
               {advances.map((a) => (
                 <div key={a.id} className="task-row" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "8px 2px", borderBottom: "1px solid var(--hairline)" }}>
