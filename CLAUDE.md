@@ -6709,7 +6709,9 @@ each open advance's accounts read as their ENTITY (the two clearing accounts,
 x1622 and x6055, are 2000's — the bank-rec registry files them under 2010),
 netted per pair — "2010 LIK Management owes 2000 LIK Clearing $30,000", with
 what went out each way under it. An advance between two accounts of one
-entity is not a balance between entities. **A DESCRIPTION SAYING "RETURN" IS A REPAYMENT** (owner, 12/2026: "in
+entity is not a balance between entities. **PAYROLL FUNDING FROM 2010 IS AN ADVANCE** (owner, 12/2026;
+`isAdvanceTransfer`): "Payroll funding" out of a 2010 account counts as an
+advance without the word, and is repaid like any other. **A DESCRIPTION SAYING "RETURN" IS A REPAYMENT** (owner, 12/2026: "in
 the description i say ADV or advance or return"; `isReturnText` — return /
 repay / reimburse): it is never itself an advance (so "ADV return" is not a
 new one), and it repays across the two ENTITIES' accounts, not just the same

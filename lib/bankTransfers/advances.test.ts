@@ -81,3 +81,15 @@ describe("a return repays", () => {
     expect(openAdvances([adv, t("2026-12-05", LB, CLR, 25000, "sweep")], "2026-12-20")).toMatchObject([{ outstanding: 40000 }]);
   });
 });
+
+describe("payroll funding from 2010 is an advance", () => {
+  it("counts out of a 2010 account, whatever else the description says", () => {
+    expect(openAdvances([t("2026-12-03", OP, CLR, 40000, "Payroll funding")], "2026-12-20"))
+      .toMatchObject([{ outstanding: 40000, overdue: true }]);
+    expect(openAdvances([t("2026-12-03", OP, CLR, 40000, "12/4 payroll funding")], "2026-12-05")).toHaveLength(1);
+  });
+  it("not from another entity, and a transfer back still repays it", () => {
+    expect(openAdvances([t("2026-12-03", CLR, OP, 40000, "Payroll funding")], "2026-12-20")).toEqual([]);
+    expect(openAdvances([t("2026-12-03", OP, CLR, 40000, "Payroll funding"), t("2026-12-10", CLR, OP, 40000, "Return")], "2026-12-20")).toEqual([]);
+  });
+});
