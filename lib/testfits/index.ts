@@ -227,6 +227,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "4050-101": {
+    context: true,
     unit: "4050-101",
     label: "Building 5 · Suite 101",
     rsf: 9434,
@@ -239,6 +240,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "4050-117": {
+    context: true,
     unit: "4050-117",
     label: "Building 5 · Suite 117",
     rsf: 3637,
@@ -251,6 +253,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "4050-303": {
+    context: true,
     unit: "4050-303",
     label: "Building 5 · Suite 303",
     rsf: 2877,
@@ -263,6 +266,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "4050-305": {
+    context: true,
     unit: "4050-305",
     label: "Building 5 · Suite 305",
     rsf: 6422,
@@ -275,6 +279,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "4050-119": {
+    context: true,
     unit: "4050-119",
     label: "Building 5 · Suite 119",
     rsf: 1850,
@@ -287,6 +292,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "4050-215": {
+    context: true,
     unit: "4050-215",
     label: "Building 5 · Suite 215",
     rsf: 1707,
@@ -299,6 +305,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "4060-101": {
+    context: true,
     unit: "4060-101",
     label: "Building 6 · Suite 101",
     rsf: 5643,
@@ -311,6 +318,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "4060-110": {
+    context: true,
     unit: "4060-110",
     label: "Building 6 · Suite 110",
     rsf: 1992,
@@ -323,6 +331,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "4060-400": {
+    context: true,
     unit: "4060-400",
     label: "Building 6 · Suite 400",
     rsf: 3047,
@@ -335,6 +344,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "4070-200": {
+    context: true,
     unit: "4070-200",
     label: "Building 7 · Suite 200",
     rsf: 5816,
