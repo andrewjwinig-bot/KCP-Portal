@@ -212,6 +212,9 @@ describe("test-fits", () => {
     expect(js).toContain("function KQdiff(F){if(!F||!Array.isArray(F.baseRooms))return null;");
     expect(js).toContain("window.__KCP_STUDY&&KQdiffDraw(a,this.floor,n,o);");
     expect(js).toContain("window.__kcp={changes:");
+    // a wall drawn close to square snaps square to the wall it starts from (or 45°), preview included
+    expect(js).toContain("/*KQsquare: square to the wall it starts from, else to 45°*/");
+    expect(js).toContain("let KC=KQsnapW(s,s.cursor,null,r.wallA)");
     expect(js).toContain(",spaces:()=>{let SP=KQspacesC();");
     expect(html).toContain("#tool-room,#tool-opening,#tool-zone{display:none!important}");
     expect(html).toContain('window.__KCP_ARCH = (q.get("arch") === "1" || window.__KCP_STUDY) && !window.__KCP_VIEW;');
