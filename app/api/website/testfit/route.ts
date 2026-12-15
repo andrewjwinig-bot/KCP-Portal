@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isCustomKey, isLayoutOf, planPath, staticImagePath, testFitFor } from "@/lib/testfits";
 import { getSavedImage, getSavedLayout, savedLayoutsFor } from "@/lib/testfits/store";
 import { hasRibbonWindows, ribbonWindows } from "@/lib/testfits/windows";
-import { SUITE_ROOMS, withSuiteRooms } from "@/lib/testfits/rooms";
+import { SUITE_ROOMS, withSuiteRooms, withWallRevisions } from "@/lib/testfits/rooms";
 import { getSuiteWalls } from "@/lib/testfits/wallStore";
 import { withSuiteColumns } from "@/lib/testfits/columns";
 import { withStudyFixtures } from "@/lib/testfits/subdivide";
@@ -87,8 +87,11 @@ async function customLayout(unit: string, layout: string, image: "2d" | "3d" | n
     // A subdivide study keeps its own walls — that is the point of it. It also
     // carries the suite's walls AS THEY ARE (baseRooms), so the planner can
     // colour what the study adds and takes away (app.js /*KQdiff*/).
+    // A study made before the suite's walls were corrected takes the
+    // correction where it never redrew that wall (rooms.ts WALL_REVISIONS).
+    const shipped = saved.study ? await shippedPlan(unit, base) : null;
     const plan = saved.study
-      ? withBaseRooms(withSuiteColumns(unit, withStudyFixtures(saved.plan as Record<string, unknown>, await shippedPlan(unit, base))), await walledPlan(unit, saved.plan as Record<string, unknown>, base))
+      ? withBaseRooms(withSuiteColumns(unit, withStudyFixtures(withWallRevisions(unit, saved.plan as Record<string, unknown>, saved.createdAt ?? saved.savedAt, shipped), shipped)), await walledPlan(unit, saved.plan as Record<string, unknown>, base))
       : await walledPlan(unit, saved.plan as Record<string, unknown>, base);
     return NextResponse.json({ plan }, { headers: { "Cache-Control": "no-cache" } });
   } catch {

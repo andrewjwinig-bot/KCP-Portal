@@ -93,3 +93,73 @@ export function withSuiteRooms(unit: string, plan: Plan): Plan {
     ],
   };
 }
+
+// ─── A study made before a wall was corrected ────────────────────────────
+// A subdivide study keeps ITS OWN walls, so a correction to the suite's walls
+// (4080-105 as walked, 12/15/26) never reached one made before it — and the
+// study then read the corrected wall as "removed" and the old corner as "new"
+// (owner: "you show this corner that isnt really there"). Each correction is
+// recorded here: the room's shape BEFORE it, and rooms / fixtures it added. A
+// study made before the correction whose room is still that old shape takes
+// the corrected one; rooms and fixtures it never had are added. A room the
+// study itself redrew is left alone.
+export type WallRevision = {
+  at: string;
+  was: Record<string, number[][]>;
+  addRooms?: string[];
+  addItems?: string[];
+};
+export const WALL_REVISIONS: Record<string, WallRevision[]> = {
+  "4080-105": [{
+    at: "2026-12-15T20:37:44Z",
+    was: { r4o8752: [[4.476, 0], [10.026, 0], [10.026, 4.941], [4.476, 4.941]] },
+    addRooms: ["w105-n", "w105-s"],
+    addItems: ["cab105-1", "cab105-2"],
+  }],
+};
+
+type RevRoom = { id?: string; pts?: number[][] } & Record<string, unknown>;
+type RevItem = { id?: string } & Record<string, unknown>;
+const samePts = (a: number[][] | undefined, b: number[][]) =>
+  !!a && a.length === b.length && a.every((p, i) => Math.abs(p[0] - b[i][0]) < 0.01 && Math.abs(p[1] - b[i][1]) < 0.01);
+
+/** A study brought up to the suite's corrected walls (see WALL_REVISIONS).
+ *  `createdAt` is when the study was made; `shipped` is the suite's first
+ *  shipped layout, for the fixtures a correction added. */
+export function withWallRevisions(unit: string, study: Plan, createdAt: string | undefined, shipped?: Plan | null): Plan {
+  const revs = (WALL_REVISIONS[unit.toUpperCase()] ?? []).filter((r) => !createdAt || createdAt < r.at);
+  const canon = SUITE_ROOMS[unit.toUpperCase()] as RevRoom[] | undefined;
+  const floors = study.floors as Array<Record<string, unknown>> | undefined;
+  if (!revs.length || !canon || !floors?.length) return study;
+  let rooms = [...((floors[0].rooms as RevRoom[]) ?? [])];
+  for (const rev of revs) {
+    rooms = rooms.map((r) => {
+      const old = r.id ? rev.was[r.id] : undefined;
+      const now = old && samePts(r.pts, old) ? canon.find((c) => c.id === r.id) : undefined;
+      return now ? { ...r, pts: structuredClone(now.pts), openings: structuredClone(now.openings) } : r;
+    });
+    for (const id of rev.addRooms ?? []) {
+      const c = canon.find((x) => x.id === id);
+      if (c && !rooms.some((r) => r.id === id)) rooms.push(structuredClone(c));
+    }
+  }
+  let out: Plan = { ...study, floors: [{ ...floors[0], rooms }, ...floors.slice(1)] };
+  const want = revs.flatMap((r) => r.addItems ?? []);
+  const sc0 = (shipped?.scenarios as Array<{ items?: Record<string, RevItem[]> }> | undefined)?.[0]?.items;
+  const from = sc0 ? Object.values(sc0)[0] ?? [] : [];
+  const add = from.filter((i) => i.id && want.includes(i.id));
+  const scenarios = out.scenarios as Array<{ items?: Record<string, RevItem[]> }> | undefined;
+  if (add.length && Array.isArray(scenarios)) {
+    out = {
+      ...out,
+      scenarios: scenarios.map((sc) => {
+        const keys = Object.keys(sc?.items ?? {});
+        if (!keys.length) return sc;
+        const list = sc.items![keys[0]] ?? [];
+        const missing = add.filter((a) => !list.some((i) => i.id === a.id));
+        return missing.length ? { ...sc, items: { ...sc.items, [keys[0]]: [...list, ...structuredClone(missing)] } } : sc;
+      }),
+    };
+  }
+  return out;
+}
