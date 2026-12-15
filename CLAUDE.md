@@ -6709,7 +6709,12 @@ each open advance's accounts read as their ENTITY (the two clearing accounts,
 x1622 and x6055, are 2000's — the bank-rec registry files them under 2010),
 netted per pair — "2010 LIK Management owes 2000 LIK Clearing $30,000", with
 what went out each way under it. An advance between two accounts of one
-entity is not a balance between entities.
+entity is not a balance between entities. **A DESCRIPTION SAYING "RETURN" IS A REPAYMENT** (owner, 12/2026: "in
+the description i say ADV or advance or return"; `isReturnText` — return /
+repay / reimburse): it is never itself an advance (so "ADV return" is not a
+new one), and it repays across the two ENTITIES' accounts, not just the same
+two accounts — 2010's Liberty account returning what went out of its Chase.
+An undescribed transfer back still repays only between the same accounts.
 
 # Check Requests — /check-requests (the "Request for Check" form)
 
