@@ -5,7 +5,10 @@
 // wall's windows are replaced by panes laid edge to edge (a slim mullion
 // between), clear of the corners and of any door on that wall. Applied to the
 // shipped plans and to every plan served for those buildings, so a layout
-// saved before this still shows the ribbon. Pure; pinned by generate.test.ts.
+// saved before this still shows the ribbon. Every pane is 5 FT WIDE (owner,
+// 12/2026: "nancy told me all windows at the interplex 5678 buildings are 5
+// feet wide"): as many as fit in each run, the run's spare length split at
+// its two ends. Pure; pinned by generate.test.ts.
 
 type Opening = { id?: string; edge: number; t: number; type: string; w?: number; [k: string]: unknown };
 type Room = { pts: [number, number][]; openings?: Opening[]; [k: string]: unknown };
@@ -14,7 +17,9 @@ type Plan = { floors?: { rooms?: Room[] }[]; [k: string]: unknown };
 export const RIBBON_BUILDINGS = ["4050", "4060", "4070", "4080"];
 export const hasRibbonWindows = (unit: string) => RIBBON_BUILDINGS.includes(unit.slice(0, 4));
 
-const CORNER = 0.25, MULLION = 0.08, PANE = 2.0, DOOR_GAP = 0.7;
+/** One pane: 5 ft. */
+export const PANE = 1.524;
+const CORNER = 0.25, MULLION = 0.08, DOOR_GAP = 0.7;
 
 export function ribbonWindows<P extends Plan>(planIn: P): P {
   const plan = JSON.parse(JSON.stringify(planIn)) as P;
@@ -37,11 +42,11 @@ export function ribbonWindows<P extends Plan>(planIn: P): P {
       let k = 0;
       for (const [s, f] of runs) {
         const run = f - s;
-        if (run < 0.8) continue;
-        const n = Math.max(1, Math.ceil(run / PANE));
-        const w = (run - (n - 1) * MULLION) / n;
+        const n = Math.floor((run + MULLION) / (PANE + MULLION));
+        if (n < 1) continue;
+        const lead = (run - (n * PANE + (n - 1) * MULLION)) / 2;
         for (let i = 0; i < n; i++) {
-          out.push({ id: `rw${e}-${k++}`, edge: e, t: +(s + w / 2 + i * (w + MULLION)).toFixed(3), type: "window", w: +w.toFixed(3) });
+          out.push({ id: `rw${e}-${k++}`, edge: e, t: +(s + lead + PANE / 2 + i * (PANE + MULLION)).toFixed(3), type: "window", w: PANE });
         }
       }
     }

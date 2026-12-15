@@ -161,7 +161,8 @@ describe("ribbon windows (Buildings 5–8)", () => {
     ] };
     const out = ribbonWindows({ floors: [{ rooms: [room] }] }).floors![0].rooms![0].openings!;
     const covered = out.filter((o) => o.edge === 0).reduce((s, o) => s + Number((o as { w?: number }).w ?? 0), 0);
-    expect(covered).toBeGreaterThan(9);
+    expect(covered).toBeGreaterThan(7.5);
+    expect(out.filter((o) => o.edge === 0).every((o) => (o as { w?: number }).w === 1.524)).toBe(true);
     expect(out.some((o) => o.type === "door" && o.edge === 2)).toBe(true);
     expect(out.filter((o) => o.edge === 2 && o.type === "window")).toHaveLength(0);
   });
@@ -169,7 +170,7 @@ describe("ribbon windows (Buildings 5–8)", () => {
   it("the shipped 4080-208 plans carry the ribbon", () => {
     for (const k of ["open", "balanced", "roomy"]) {
       const suite = plan(k).floors[0].rooms[0];
-      expect(suite.openings.filter((o: { type: string }) => o.type === "window").length).toBeGreaterThan(20);
+      expect(suite.openings.filter((o: { type: string }) => o.type === "window").length).toBeGreaterThan(15);
     }
   });
 });
