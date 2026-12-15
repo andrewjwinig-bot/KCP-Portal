@@ -6664,7 +6664,7 @@ his own mailbox to his distribution lists. Afterwards he clicks "I sent it —
 mark sent" (`POST /api/communications { action: "sent" }`), recorded as
 `viaOutlook` so the seasonal dashboard prompt clears and the history keeps it.
 The API refuses any other action — there is no send or test path any more. **A download lands silently and a web page cannot launch Outlook** (Greg: "nothing happened"), so after the click the modal SAYS where the file went, and **Copy Email** puts the same HTML on the clipboard to paste into a New Email — the path that works in the new Outlook for Windows and Outlook on the web, which do not open an `.eml` as a draft.
-Pinned by `draftEml.test.ts`. Tenant Emails sits in the sidebar's Service
+**OPEN IN OUTLOOK IS THE PRIMARY WAY** (Greg, 12/2026: the winter notice "didnt open a draft"): it copies the email (HTML, hosted graphic) to the clipboard, then opens Outlook on the web's new-message window (`outlook.office.com/mail/deeplink/compose?subject=`) in his own mailbox with the subject filled — he pastes the body with Ctrl+V. Clipboard first, then the tab (a page that has lost focus cannot write the clipboard). Download .eml and Copy Email stay as the other ways. Pinned by `draftEml.test.ts`. Tenant Emails sits in the sidebar's Service
 group.
 
 # Bank Transfers — a confirmation PDF fills the transfer in

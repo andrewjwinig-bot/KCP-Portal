@@ -12,7 +12,7 @@
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { CircleCheck, Copy, Download, Eye, Mail, Plus, Trash2, TriangleAlert, X } from "lucide-react";
+import { CircleCheck, Copy, Download, ExternalLink, Eye, Mail, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import { PageHeader } from "../components/PageHeader";
 import LoadingState from "../components/LoadingState";
 import { renderTenantEmail, scheduleLabel, type TenantTemplate } from "@/lib/communications/templates";
@@ -57,8 +57,8 @@ export default function CommunicationsPage() {
         title="Tenant Communications"
         info={<>
           Emails to the tenants at the Neshaminy Interplex. Each one is a designed graphic with a button to the
-          service request page — the subject line and the graphic, nothing else. Draft in Outlook opens it as a new
-          email in Outlook: add your distribution lists in To (or Bcc) and send it from there, then mark it sent
+          service request page — the subject line and the graphic, nothing else. Open in Outlook opens a new message
+          in Outlook with the email copied to paste in: add your distribution lists in To (or Bcc) and send it from there, then mark it sent
           here. Seasonal tips have a send-by date and remind you on your dashboard; weather alerts are sent when
           the forecast calls for them.
         </>}
@@ -170,7 +170,7 @@ function DraftModal({ t, onClose, onSent }: { t: TenantTemplate; onClose: () => 
   const [marked, setMarked] = useState(false);
   // What the last click did, said in words — a download lands silently, and
   // "nothing happened" is what Greg saw (11/2026).
-  const [done, setDone] = useState<"downloaded" | "copied" | null>(null);
+  const [done, setDone] = useState<"downloaded" | "copied" | "opened" | null>(null);
 
   // The draft is built here from the preview's own HTML and handed to the
   // browser as an .eml — Outlook opens it as a new, unsent email.
@@ -199,6 +199,31 @@ function DraftModal({ t, onClose, onSent }: { t: TenantTemplate; onClose: () => 
     } catch {
       setNote("Could not copy — use Download Draft for Outlook instead.");
     }
+  };
+
+  // THE WAY THAT ALWAYS WORKS (Greg, 12/2026: the winter notice "didnt open a
+  // draft"): a web page cannot open a draft in desktop Outlook, and the new
+  // Outlook opens an .eml read-only. So the email goes on the clipboard as HTML
+  // (the graphic is hosted, so it pastes whole) and Outlook on the web opens a
+  // NEW MESSAGE in his own mailbox with the subject filled in — he pastes the
+  // body with Ctrl+V. Clipboard first: opening the tab moves focus away, and a
+  // page without focus may not write the clipboard.
+  const openInOutlook = async () => {
+    const subj = subject.trim() || t.subject;
+    const { html, text } = renderTenantEmail(t, undefined, work);
+    let copied = false;
+    try {
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) })]);
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
+      copied = true;
+    } catch { /* said below */ }
+    window.open(`https://outlook.office.com/mail/deeplink/compose?subject=${encodeURIComponent(subj)}`, "_blank", "noopener");
+    setDrafted(true);
+    if (copied) { setDone("opened"); setNote(null); }
+    else setNote("Outlook opened, but the email could not be copied — click Copy Email, then paste it into the new message.");
   };
 
   const markSent = async () => {
@@ -236,7 +261,7 @@ function DraftModal({ t, onClose, onSent }: { t: TenantTemplate; onClose: () => 
         <div className="modalHeader">
           <div>
             <div className="modalTitle">Draft {t.name} in Outlook</div>
-            <div className="muted">Opens as a new email from your Outlook. Add your distribution lists, then send it there.</div>
+            <div className="muted">Opens a new message in your Outlook with the email ready to paste. Add your distribution lists, then send it there.</div>
           </div>
           <button className="btn sm" aria-label="Close" onClick={onClose} disabled={busy}><X size={16} strokeWidth={1.75} /></button>
         </div>
@@ -255,6 +280,13 @@ function DraftModal({ t, onClose, onSent }: { t: TenantTemplate; onClose: () => 
             </StatusBanner>
           </div>
         )}
+        {done === "opened" && (
+          <div style={{ marginTop: 10 }}>
+            <StatusBanner tone="success" compact title="New message opened in Outlook — click in the body and press Ctrl+V">
+              The email is copied, graphic and all. The subject is already filled in. Add your distribution lists, then Send. No new tab? Allow pop-ups for the portal, or use Copy Email and paste into a New Email in Outlook.
+            </StatusBanner>
+          </div>
+        )}
         {done === "copied" && (
           <div style={{ marginTop: 10 }}>
             <StatusBanner tone="success" compact title="Email copied">
@@ -265,11 +297,14 @@ function DraftModal({ t, onClose, onSent }: { t: TenantTemplate; onClose: () => 
         {note && <div style={{ marginTop: 10 }}><StatusBanner tone="danger" compact title="Something went wrong">{note}</StatusBanner></div>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
           <button className="btn" onClick={onClose} disabled={busy}>Close</button>
+          <button className="btn" disabled={!subject.trim()} onClick={openDraft}>
+            <Download size={16} strokeWidth={1.75} /> Download .eml
+          </button>
           <button className="btn" disabled={!subject.trim()} onClick={copyEmail}>
             <Copy size={16} strokeWidth={1.75} /> Copy Email
           </button>
-          <button className={drafted ? "btn" : "btn primary"} disabled={!subject.trim()} onClick={openDraft}>
-            <Download size={16} strokeWidth={1.75} /> {drafted ? "Download Again" : "Download Draft for Outlook"}
+          <button className={drafted ? "btn" : "btn primary"} disabled={!subject.trim()} onClick={openInOutlook}>
+            <ExternalLink size={16} strokeWidth={1.75} /> {drafted ? "Open Outlook Again" : "Open in Outlook"}
           </button>
           {drafted && <button className="btn primary" disabled={busy || !subject.trim()} onClick={markSent}>{busy ? "Saving…" : "I sent it — mark sent"}</button>}
         </div>
@@ -284,7 +319,7 @@ function DraftModal({ t, onClose, onSent }: { t: TenantTemplate; onClose: () => 
 function DraftSteps({ drafted, needsDetails }: { drafted: boolean; needsDetails: boolean }) {
   const steps = [
     { title: needsDetails ? "Check the subject and fill in the details above" : "Check the subject", done: drafted },
-    { title: "Click Download Draft for Outlook and open the file — or Copy Email and paste it into a new Outlook message", done: drafted },
+    { title: "Click Open in Outlook — a new message opens with the subject; click in the body and press Ctrl+V", done: drafted },
     { title: "In Outlook, add your distribution lists in To or Bcc, then click Send", done: false },
     { title: "Come back here and click I sent it — mark sent", done: false },
   ];
