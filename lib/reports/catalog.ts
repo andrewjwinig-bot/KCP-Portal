@@ -145,6 +145,9 @@ export const REPORTS: ReportEntry[] = [
   { id: "insurance-sov", category: "Insurance", name: "Insurance Schedule of Values",
     description: "The broker's SOV, imported and filled back in from property info and the rent roll.",
     formats: ["Excel"], href: "/insurance" },
+  { id: "insurance-program", category: "Insurance", name: "Insurance Program",
+    description: "Policies in force — carriers, policy numbers, limits, premiums by property, lender certificates.",
+    formats: [], href: "/insurance/program" },
 ];
 
 /** Case-insensitive match on name, description and category. */

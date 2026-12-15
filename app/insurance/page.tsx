@@ -147,7 +147,7 @@ export default function InsurancePage() {
         today&rsquo;s data — construction, occupancy, stories, sprinklers and the rest from each property&rsquo;s
         <b> Building Facts</b>, floor area and units from the <b>rent roll</b>. <b>Export</b> gives you the Excel file
         in the broker&rsquo;s own layout, ready to send. Nothing to upload.</>}
-        actions={<DownloadMenu
+        actions={<><Link href="/insurance/program" className="btn">Insurance Program</Link><DownloadMenu
             label="Export"
             disabled={!data?.stored}
             items={[{
@@ -157,7 +157,7 @@ export default function InsurancePage() {
                 : "The broker's workbook with property info and rent-roll area / suites written in",
               href: `/api/insurance/sov/download?bi=${updateBi ? 1 : 0}`,
             }]}
-          />} />
+          /></>} />
 
       {error && <StatusBanner tone="danger" title="Something went wrong">{error}</StatusBanner>}
       {notice && <StatusBanner tone="success" title={notice} />}
