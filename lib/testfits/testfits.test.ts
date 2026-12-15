@@ -273,7 +273,7 @@ describe("test-fits", () => {
     expect(js).toContain("let KF=!!(window.__KCP_PLAN&&!window.__KCP_ARCH);");
     expect(js).toContain("Qt({room:window.__KCP_STUDY&&KQpromote(r.point)||r.room.id})");
     expect(js).toContain("!y.nameSet&&Qe[w]&&(y.name=Qe[w].name)");
-    expect(js).toContain("window.__kcp={before:on=>KQsetBefore(on),");
+    expect(js).toContain("window.__kcp={todayItems:it=>{window.__KQtodayItems=it||null;U.rev.arch++,U.rev.ui++,de()},before:on=>KQsetBefore(on),");
     expect(js).toContain("setArch(e,a){a=KQshow(a),this.plan=e,this.floor=a,this.walls=a1(a)");
     expect(js).toContain("/*KQtol: walls drawn a few cm apart are one wall");
     expect(js).not.toContain(" RSF`");

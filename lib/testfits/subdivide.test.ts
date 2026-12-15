@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fromSpaces, subdivision, withStudyFixtures } from "./subdivide";
+import { fromSpaces, subdivision, withStudyFixtures, nearestStockLayout } from "./subdivide";
 
 // A 20 m × 10 m suite (2,153 usable SF) leased at 2,400 RSF, a corridor door
 // on its south wall near each end, glass along the north.
@@ -87,5 +87,19 @@ describe("a study made before it kept the plumbing", () => {
   it("leaves a study that already has any alone", () => {
     const study = { scenarios: [{ items: { f1: [{ type: "kitchen-base-120", x: 9, z: 9 }] } }] };
     expect(withStudyFixtures(study, shipped)).toBe(study);
+  });
+});
+
+describe("a study's Today is the stock layout nearest its headcount", () => {
+  const stock = [{ key: "open", desks: 15 }, { key: "balanced", desks: 11 }, { key: "roomy", desks: 9 }];
+  it("picks the nearest", () => {
+    expect(nearestStockLayout(stock, 12)?.key).toBe("balanced");
+    expect(nearestStockLayout(stock, 14)?.key).toBe("open");
+    expect(nearestStockLayout(stock, 3)?.key).toBe("roomy");
+  });
+  it("a tie goes to the larger, no desks takes the middle", () => {
+    expect(nearestStockLayout(stock, 10)?.key).toBe("balanced");
+    expect(nearestStockLayout(stock, 0)?.key).toBe("balanced");
+    expect(nearestStockLayout([], 5)).toBeNull();
   });
 });

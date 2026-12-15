@@ -144,3 +144,20 @@ export function withStudyFixtures<T extends Record<string, unknown>>(study: T, s
   });
   return { ...(study as object), scenarios } as unknown as T;
 }
+
+/** A STUDY'S "TODAY" IS THE STOCK LAYOUT NEAREST ITS HEADCOUNT (owner,
+ *  12/15/26: "its weird you show todays layout with the subdivided furniture
+ *  … as built should be the layout that has similar enough # employees …
+ *  weird to compare the furniture where there arent walls"). Of Max /
+ *  Balanced / Roomy, the one whose people are closest to the study's desks
+ *  (a tie goes to the larger); a study with no desks yet takes the middle. */
+export function nearestStockLayout<T extends { key: string; desks: number }>(stock: T[], desks: number): T | null {
+  if (!stock.length) return null;
+  if (!(desks > 0)) return stock[Math.floor((stock.length - 1) / 2)];
+  let best = stock[0];
+  for (const l of stock) {
+    const d = Math.abs(l.desks - desks), b = Math.abs(best.desks - desks);
+    if (d < b || (d === b && l.desks > best.desks)) best = l;
+  }
+  return best;
+}
