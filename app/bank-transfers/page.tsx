@@ -1,6 +1,6 @@
 "use client";
 import { StatusBanner } from "@/app/components/StatusBanner";
-import { ChevronRight, FileText, FolderOpen, Plus, RefreshCw, Upload, X } from "lucide-react";
+import { ChevronRight, CircleCheck, FileText, FolderOpen, Plus, RefreshCw, Upload, X } from "lucide-react";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { upload as blobUpload } from "@vercel/blob/client";
@@ -240,6 +240,11 @@ export default function BankTransfersPage() {
         meta={<MetaLine>
           <span>{loading ? "Loading…" : `${filtered.length} of ${(transfers ?? []).length} transfers`}</span>
           {!shareFolderUrl && <span>· No SharePoint folder linked yet</span>}
+          {!loading && !error && transfers && advances.length === 0 && (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+              · <CircleCheck size={16} strokeWidth={1.75} aria-hidden style={{ color: "var(--c-067647, #067647)" }} /> No advances outstanding
+            </span>
+          )}
         </MetaLine>} />
 
       {error && (
