@@ -3,7 +3,8 @@
 // the advance if it hasnt been made already … that way no advances get
 // forgotten"). Pure: the transfer log in, the advances still open out.
 //
-// An ADVANCE is a transfer whose description says "advance" / "adv", dated on
+// An ADVANCE is a transfer whose description says "advance" / "adv" (or
+// "payroll funding" out of a 2010 account), dated on
 // or after ADVANCE_FROM (going forward only). It is REPAID by any later
 // transfer going the OTHER way between the same two accounts — however it is
 // described — oldest advance first, in part if need be. A transfer marked
@@ -25,6 +26,14 @@ export const isAdvanceText = (s: string | undefined | null) => /\badv(ance[sd]?)
  *  or advance or return"): "return", "repay", "reimburse" — never itself an
  *  advance, even "ADV return". */
 export const isReturnText = (s: string | undefined | null) => /\b(re-?turn|repa(y|id)|reimburs)/i.test(s ?? "");
+
+/** PAYROLL FUNDING FROM 2010 IS AN ADVANCE (owner, 12/2026: "payroll funding
+ *  from 2010 is an advance") — LIK fronts the payroll and the properties pay it
+ *  back, so "Payroll funding" out of a 2010 account counts whatever else the
+ *  description says. Payroll funding from any other entity is not. */
+export const isPayrollFundingText = (s: string | undefined | null) => /\bpayroll\s*fund/i.test(s ?? "");
+export const isAdvanceTransfer = (t: Pick<BankTransfer, "description" | "fromLabel">) =>
+  isAdvanceText(t.description) || (isPayrollFundingText(t.description) && entityOfLabel(t.fromLabel).code === "2010");
 
 export type OpenAdvance = {
   id: string;
@@ -78,7 +87,7 @@ export function openAdvances(transfers: BankTransfer[], today: string): OpenAdva
       const from = entityOfLabel(t.fromLabel).code, to = entityOfLabel(t.toLabel).code;
       repay(all.filter((a) => a.left > 0 && entityOfLabel(a.t.fromLabel).code === to && entityOfLabel(a.t.toLabel).code === from));
     }
-    if (t.date >= ADVANCE_FROM && isAdvanceText(t.description) && !returned && !t.advanceSettled && amt > 0.004) {
+    if (t.date >= ADVANCE_FROM && isAdvanceTransfer(t) && !returned && !t.advanceSettled && amt > 0.004) {
       const k = pair(t.fromLabel, t.toLabel);
       const entry = { t, left: amt };
       open.set(k, [...(open.get(k) ?? []), entry]);
