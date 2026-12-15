@@ -116,3 +116,31 @@ export function isFixedFixture(type: string | undefined): boolean {
   if (type === "kitchen-cafe-table-4") return false;
   return /^fix-|^kitchen-|^fridge$|^espresso-machine$|^decor-mirror-round$/.test(type);
 }
+
+/** A STUDY MADE BEFORE STUDIES KEPT THE PLUMBING gets it back (owner,
+ *  12/2026: "youre sure now kitchens will auto-populate into spaces and stay
+ *  there for subdivisions" — 4050-117's study was made with no furniture at
+ *  all). Where a study carries none of the suite's kitchen / restroom
+ *  fixtures, the shipped layout's are laid in; a study that already has any is
+ *  left exactly as it is, so one a person changed stays changed. Columns are
+ *  laid on separately (`withSuiteColumns`). */
+type FixItem = { type?: string; x?: number; z?: number; [k: string]: unknown };
+type FixPlan = { scenarios?: Array<{ items?: Record<string, FixItem[]> }> } & Record<string, unknown>;
+const isPlumbing = (t: string | undefined) => isFixedFixture(t) && !/^fix-column/.test(t ?? "");
+
+export function withStudyFixtures<T extends Record<string, unknown>>(study: T, shipped: Record<string, unknown> | null | undefined): T {
+  const s = study as unknown as FixPlan, sh = shipped as unknown as FixPlan | undefined;
+  const from = sh?.scenarios?.[0]?.items ? Object.values(sh.scenarios[0].items)[0] ?? [] : [];
+  const fixtures = from.filter((i) => isPlumbing(i?.type));
+  if (!fixtures.length || !Array.isArray(s.scenarios)) return study;
+  const has = s.scenarios.some((sc) => Object.values(sc?.items ?? {}).some((list) => (list ?? []).some((i) => isPlumbing(i?.type))));
+  if (has) return study;
+  const scenarios = s.scenarios.map((sc) => {
+    if (!sc?.items) return sc;
+    const floors = Object.keys(sc.items);
+    if (!floors.length) return sc;
+    const items = { ...sc.items, [floors[0]]: [...(sc.items[floors[0]] ?? []), ...fixtures.map((f, k) => ({ ...f, id: `fix-${k}-${String(f.id ?? k)}` }))] };
+    return { ...sc, items };
+  });
+  return { ...(study as object), scenarios } as unknown as T;
+}
