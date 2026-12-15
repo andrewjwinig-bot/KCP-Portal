@@ -72,6 +72,7 @@ export type TestFit = {
 
 export const TEST_FITS: Record<string, TestFit> = {
   "3620-201": {
+    context: true,
     unit: "3620-201",
     label: "Building 2 · Suite 201",
     rsf: 7474,
@@ -95,6 +96,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "3640-105": {
+    context: true,
     unit: "3640-105",
     label: "Building 4 · Suite 105",
     rsf: 1157,
@@ -106,6 +108,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "3640-202": {
+    context: true,
     unit: "3640-202",
     label: "Building 4 · Suite 202",
     rsf: 3678,
@@ -117,6 +120,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "3640-300": {
+    context: true,
     unit: "3640-300",
     label: "Building 4 · Suite 300",
     rsf: 9561,
@@ -128,6 +132,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "3640-301": {
+    context: true,
     unit: "3640-301",
     label: "Building 4 · Suite 301",
     rsf: 7400,
@@ -139,6 +144,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "3620-301": {
+    context: true,
     unit: "3620-301",
     label: "Building 2 · Suite 301",
     rsf: 5671,
@@ -150,6 +156,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "3620-203": {
+    context: true,
     unit: "3620-203",
     label: "Building 2 · Suite 203",
     rsf: 2100,
@@ -161,6 +168,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "3620-204": {
+    context: true,
     unit: "3620-204",
     label: "Building 2 · Suite 204",
     rsf: 2761,
@@ -172,6 +180,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "3620-307": {
+    context: true,
     unit: "3620-307",
     label: "Building 2 · Suite 307",
     rsf: 2067,
@@ -183,6 +192,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "3610-109": {
+    context: true,
     unit: "3610-109",
     label: "Building 1 · Suite 109",
     rsf: 1759,
@@ -194,6 +204,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "3610-201": {
+    context: true,
     unit: "3610-201",
     label: "Building 1 · Suite 201",
     rsf: 1429,
@@ -205,6 +216,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "3610-203": {
+    context: true,
     unit: "3610-203",
     label: "Building 1 · Suite 203",
     rsf: 1311,
@@ -216,6 +228,7 @@ export const TEST_FITS: Record<string, TestFit> = {
     ],
   },
   "3610-310": {
+    context: true,
     unit: "3610-310",
     label: "Building 1 · Suite 310",
     rsf: 2251,
