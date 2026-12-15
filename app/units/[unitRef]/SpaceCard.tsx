@@ -10,7 +10,7 @@ import { SegChoice } from "@/app/financials/reprojections/ReprojTable";
 import { canonicalUrl } from "@/lib/site/seo";
 import { spacePath } from "@/lib/site/spaces";
 import {
-  capacityText, cleanLayoutName, codeMaxPeople, isCustomKey, MAX_CUSTOM_LAYOUTS, spaceSlugFor, viewerUrl, withSaved,
+  capacityText, cleanLayoutName, codeMaxPeople, imagePath, isCustomKey, MAX_CUSTOM_LAYOUTS, spaceSlugFor, viewerUrl, withSaved,
   type SavedLayoutMeta, type TestFit,
 } from "@/lib/testfits";
 import { generateLayout, STYLE_LABEL, type Generated, type LayoutStyle, type PieceDef } from "@/lib/testfits/generate";
@@ -18,7 +18,7 @@ import { downloadStudyPdf, downloadTestFitPdf, type StudyPdfRow } from "@/lib/te
 import FloorplanCard from "./FloorplanCard";
 import { useUser } from "@/app/components/UserProvider";
 import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
-import { fromSpaces, isFixedFixture, sfPerEmployee, subdivision, type PlannerSpace, type Subdivision } from "@/lib/testfits/subdivide";
+import { fromSpaces, isFixedFixture, nearestStockLayout, sfPerEmployee, subdivision, type PlannerSpace, type Subdivision } from "@/lib/testfits/subdivide";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 
 // THE VACANT SUITE'S SPACE CARD (owner, 12/2026: "combine the floorplan and
@@ -58,6 +58,7 @@ type Kcp = {
   nameAt?: (kind: "space" | "room", x: number, z: number, name: string) => void;
   changes?: () => StudyChanges | null;
   before?: (on: boolean) => void;
+  todayItems?: (items: Record<string, unknown[]> | null) => void;
   context?: (on: boolean) => void;
   hasContext?: () => boolean;
   contextOn?: () => boolean;
@@ -437,6 +438,33 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   /** A study's PDF: its plan as proposed, its suites, then the suite today
    *  (owner: "include the proposed subdivisions but also include the TODAY
    *  layout after"). Both plans are taken from the planner now. */
+  /** The stock layout a study's Today shows (owner: "as built should be the
+   *  layout that has similar enough # employees"), and its furniture laid on
+   *  the study's floor — today's walls with today's furniture, never the
+   *  study's furniture where its walls are not. */
+  const todayOf = (k: Kcp) => nearestStockLayout(stockFit?.layouts ?? [], k.desks());
+  const loadToday = async (k: Kcp, key: string) => {
+    if (!fit) return;
+    const r = await fetch(`/api/website/testfit?${new URLSearchParams({ unit: fit.unit, layout: key })}`, { cache: "no-store" });
+    if (!r.ok) throw new Error("Today's layout could not be loaded.");
+    const p = await r.json();
+    const from = p?.floors?.[0]?.id, items = from ? p?.scenarios?.[0]?.items?.[from] : null;
+    const to = JSON.parse(k.json())?.floors?.[0]?.id;
+    k.todayItems?.(to && Array.isArray(items) ? { [to]: items } : null);
+  };
+  const [todayName, setTodayName] = useState<string | null>(null);
+  const showToday = async (on: boolean) => {
+    const k = kcp();
+    if (!k) return;
+    setBefore(on);
+    if (on) {
+      const t = todayOf(k);
+      setTodayName(t ? `${t.name} · ${t.desks}` : null);
+      try { if (t) await loadToday(k, t.key); } catch { k.todayItems?.(null); }
+    }
+    k.before?.(on);
+  };
+
   const studyPdf = async () => {
     const k = kcp();
     if (!k || !fit || !layout) return;
@@ -457,16 +485,27 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     };
     try {
       if (wasToday) { k.before?.(false); await wait(400); }
+      const nearest = todayOf(k);
       const proposed = await sheetNow(layout.name);
-      k.before?.(true); await wait(500);
-      const today = await sheetNow("Today");
-      k.before?.(wasToday); await wait(300);
+      if (wasToday) { k.before?.(true); await wait(300); }
+      // Today: the stock layout nearest the study's headcount, as its own
+      // sheet (title block and all) — the same picture the Layouts PDF uses.
+      let today: Uint8Array;
+      if (nearest) {
+        const r = await fetch(imagePath(fit.unit, nearest.key, "2d", saved[nearest.key]?.savedAt), { cache: "no-store" });
+        if (!r.ok) throw new Error("Today's layout picture could not be loaded.");
+        today = new Uint8Array(await r.arrayBuffer());
+      } else {
+        k.before?.(true); await wait(500);
+        today = await sheetNow("Today");
+        k.before?.(wasToday); await wait(300);
+      }
       const rows: StudyPdfRow[] = [];
       for (const p of parts?.pieces ?? []) {
         rows.push({ name: p.name, sf: p.rsf, fits: p.codeMax, desks: p.desks, entries: p.entries, windows: p.windows });
         for (const r of p.rooms ?? []) rows.push({ name: r.name, sf: r.rsf, fits: r.codeMax, desks: r.desks, room: true });
       }
-      await downloadStudyPdf({ label: fit.label, studyName: layout.name, proposed, today, rows, suiteSf: parts?.suite.rsf ?? fit.rsf, changes: changesText(changes) });
+      await downloadStudyPdf({ label: fit.label, studyName: layout.name, proposed, today, todayPeople: nearest?.desks ?? null, rows, suiteSf: parts?.suite.rsf ?? fit.rsf, changes: changesText(changes) });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The PDF could not be built.");
       k.before?.(wasToday);
@@ -536,7 +575,10 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                 {isStudy && (
                   <SegChoice options={[{ value: "today", label: "Today" }, { value: "study", label: "Study" }] as const}
                     value={before ? "today" : "study"}
-                    onChange={(v) => { const on = v === "today"; setBefore(on); kcp()?.before?.(on); }} />
+                    onChange={(v) => void showToday(v === "today")} />
+                )}
+                {isStudy && before && todayName && (
+                  <span style={{ fontSize: "var(--fs-13)", color: "var(--muted)" }}>Today shown as {todayName}</span>
                 )}
                 {subdivider && !isStudy && !dirty && !draft && !genOpen && (
                   <button type="button" className="btn sm icon-tip" aria-label="Subdivide study"

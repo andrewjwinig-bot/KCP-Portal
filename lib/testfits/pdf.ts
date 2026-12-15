@@ -80,6 +80,8 @@ export type StudyPdfRow = { name: string; sf: number; fits?: number; desks?: num
 export type StudyPdfInput = {
   label: string; studyName: string;
   proposed: Uint8Array; today: Uint8Array;
+  /** People in the stock layout shown as today (its own sheet), when one is. */
+  todayPeople?: number | null;
   rows: StudyPdfRow[]; suiteSf: number; changes?: string | null;
 };
 
@@ -184,7 +186,7 @@ export async function buildStudyPdf(input: StudyPdfInput, fetchBytes: (path: str
   ];
   for (const t of notes) { page.drawText(t, { x: M, y, size: 9, font, color: muted, maxWidth: W - 2 * M }); y -= 14; }
 
-  await sheet(input.today, "Today · As Built");
+  await sheet(input.today, input.todayPeople ? `Today · As Built · ${input.todayPeople} Employees` : "Today · As Built");
   return pdf.save();
 }
 
