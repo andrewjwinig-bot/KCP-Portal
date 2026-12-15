@@ -69,3 +69,137 @@ export async function downloadTestFitPdf(tf: TestFit, saved?: Record<string, Sav
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+
+/** A SUBDIVIDE STUDY's PDF (owner, 12/2026: "when user downloads subdivision
+ *  study include the proposed subdivisions but also include the TODAY layout
+ *  after"): the proposed plan, its suites as a table (SF, the code's limit,
+ *  desks, SF per employee, entries, windows) and what it changes, then the
+ *  suite as it is today. Every page carries the letterhead band and says which
+ *  it is. The two plans are the planner's own sheets, taken on download. */
+export type StudyPdfRow = { name: string; sf: number; fits?: number; desks?: number; entries?: number | null; windows?: number | null; room?: boolean };
+export type StudyPdfInput = {
+  label: string; studyName: string;
+  proposed: Uint8Array; today: Uint8Array;
+  rows: StudyPdfRow[]; suiteSf: number; changes?: string | null;
+};
+
+export async function buildStudyPdf(input: StudyPdfInput, fetchBytes: (path: string) => Promise<ArrayBuffer>): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  pdf.setTitle(`${input.label} · ${input.studyName}`);
+  pdf.setAuthor("Korman Commercial Properties");
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const navy = rgb(11 / 255, 74 / 255, 125 / 255);
+  const ink = rgb(16 / 255, 24 / 255, 40 / 255);
+  const muted = rgb(71 / 255, 84 / 255, 103 / 255);
+  const rule = rgb(0.82, 0.84, 0.87);
+  const hair = rgb(0.92, 0.93, 0.94);
+  const red = rgb(180 / 255, 35 / 255, 24 / 255);
+  const logo = await fetchBytes(PDF_LOGO).then((b) => pdf.embedPng(b)).catch(() => null);
+  const band = 38;
+
+  const header = (caption: string) => {
+    const page = pdf.addPage([W, H]);
+    page.drawRectangle({ x: 0, y: H - band, width: W, height: band, color: navy });
+    if (logo) {
+      const lh = 14, lw = logo.width * lh / logo.height;
+      page.drawImage(logo, { x: M, y: H - band / 2 - lh / 2, width: lw, height: lh });
+    } else {
+      page.drawText("KORMAN COMMERCIAL PROPERTIES", { x: M, y: H - band / 2 - 4, size: 11, font: bold, color: rgb(1, 1, 1) });
+    }
+    const right = `${input.label}   |   ${caption}`;
+    page.drawText(right, { x: W - M - bold.widthOfTextAtSize(right, 10), y: H - band / 2 - 3.5, size: 10, font: bold, color: rgb(1, 1, 1) });
+    return page;
+  };
+  const sheet = async (bytes: Uint8Array, caption: string) => {
+    const page = header(caption);
+    const img = await pdf.embedJpg(bytes);
+    const top = H - band - G, bottom = G, boxW = W - 2 * G, boxH = top - bottom;
+    const sc = Math.min(boxW / img.width, boxH / img.height);
+    const w = img.width * sc, h = img.height * sc;
+    const x0 = G + (boxW - w) / 2, y0 = bottom + (boxH - h) / 2;
+    page.drawImage(img, { x: x0, y: y0, width: w, height: h });
+    page.drawRectangle({ x: x0, y: y0, width: w, height: h, borderColor: rule, borderWidth: 0.75 });
+  };
+
+  await sheet(input.proposed, `Proposed · ${input.studyName}`);
+
+  // The suites, as the card's table reads.
+  const page = header(`Proposed Suites · ${input.studyName}`);
+  let y = H - band - 44;
+  page.drawText("Proposed Suites", { x: M, y, size: 18, font: bold, color: ink });
+  y -= 18;
+  page.drawText(`${input.label} · ${input.suiteSf.toLocaleString("en-US")} SF on the rent roll`, { x: M, y, size: 10.5, font, color: muted });
+  y -= 30;
+  const cols = [
+    { h: "SPACE", x: M, w: 250, left: true },
+    { h: "SF", x: M + 250, w: 70 },
+    { h: "FITS (CODE)", x: M + 320, w: 80 },
+    { h: "DESKS", x: M + 400, w: 60 },
+    { h: "SF / EMPLOYEE", x: M + 460, w: 95 },
+    { h: "ENTRIES", x: M + 555, w: 70 },
+    { h: "WINDOWS", x: M + 625, w: 103 },
+  ];
+  const cell = (s: string, c: typeof cols[number], yy: number, f = font, size = 10.5, color = ink) => {
+    const tw = f.widthOfTextAtSize(s, size);
+    page.drawText(s, { x: c.left ? c.x : c.x + c.w - tw, y: yy, size, font: f, color });
+  };
+  cols.forEach((c) => cell(c.h, c, y, bold, 8.5, muted));
+  y -= 8;
+  page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.75, color: rule });
+  const n = (v: number | null | undefined) => (v ? v.toLocaleString("en-US") : "—");
+  for (const r of input.rows) {
+    if (y < 90) break;
+    y -= 22;
+    const c0 = { ...cols[0], x: cols[0].x + (r.room ? 16 : 0) };
+    cell(r.name, c0, y, r.room ? font : bold, 10.5, r.room ? muted : ink);
+    cell(n(r.sf), cols[1], y, font, 10.5, r.room ? muted : ink);
+    cell(n(r.fits), cols[2], y, r.room ? font : bold, 10.5, r.room ? muted : ink);
+    cell(n(r.desks), cols[3], y, font, 10.5, r.desks && r.fits && r.desks > r.fits ? red : r.room ? muted : ink);
+    cell(r.desks ? Math.round(r.sf / r.desks).toLocaleString("en-US") : "—", cols[4], y, font, 10.5, r.room ? muted : ink);
+    if (!r.room) {
+      cell(r.entries === 0 ? "No entry" : n(r.entries), cols[5], y, r.entries === 0 ? bold : font, 10.5, r.entries === 0 ? red : ink);
+      cell(n(r.windows), cols[6], y);
+    }
+    page.drawLine({ start: { x: M, y: y - 8 }, end: { x: W - M, y: y - 8 }, thickness: 0.5, color: hair });
+  }
+  const pieces = input.rows.filter((r) => !r.room);
+  y -= 24;
+  page.drawLine({ start: { x: M, y: y + 14 }, end: { x: W - M, y: y + 14 }, thickness: 1.5, color: rule });
+  cell("Suite", cols[0], y, bold);
+  cell(n(input.suiteSf), cols[1], y, bold);
+  cell(n(pieces.reduce((s, r) => s + (r.fits ?? 0), 0)), cols[2], y, bold);
+  const d = pieces.reduce((s, r) => s + (r.desks ?? 0), 0);
+  cell(d ? d.toLocaleString("en-US") : "—", cols[3], y, bold);
+  y -= 34;
+  if (input.changes) {
+    page.drawText("Changes from the suite", { x: M, y, size: 10.5, font: bold, color: ink });
+    y -= 16;
+    page.drawText(input.changes, { x: M, y, size: 10.5, font, color: muted, maxWidth: W - 2 * M });
+    y -= 26;
+  }
+  const notes = [
+    "SF is each space's share of the suite's rent-roll SF, by floor area. Fits is the most people the code allows (SF ÷ 150).",
+    "Conceptual study for discussion. Dimensions are approximate and should be field verified.",
+  ];
+  for (const t of notes) { page.drawText(t, { x: M, y, size: 9, font, color: muted, maxWidth: W - 2 * M }); y -= 14; }
+
+  await sheet(input.today, "Today · As Built");
+  return pdf.save();
+}
+
+export async function downloadStudyPdf(input: StudyPdfInput): Promise<void> {
+  const bytes = await buildStudyPdf(input, async (p) => {
+    const r = await fetch(p);
+    if (!r.ok) throw new Error(`Could not load ${p} (${r.status}).`);
+    return r.arrayBuffer();
+  });
+  const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${`${input.label} ${input.studyName}`.replace(/[^A-Za-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim()}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
