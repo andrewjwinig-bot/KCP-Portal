@@ -32,7 +32,7 @@ export function ribbonWindows<P extends Plan>(planIn: P): P {
       const a = room.pts[e], b = room.pts[(e + 1) % room.pts.length];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       // The runs of wall between the doors on this edge.
-      const doors = ops.filter((o) => o.edge === e && o.type !== "window" && o.type !== "bigwindow")
+      const doors = ops.filter((o) => o.edge === e && o.type !== "window" && o.type !== "bigwindow" && o.type !== "sidelight")
         .map((o) => [o.t - (o.w ?? 1) / 2 - DOOR_GAP, o.t + (o.w ?? 1) / 2 + DOOR_GAP] as const)
         .sort((x, y) => x[0] - y[0]);
       let from = CORNER;

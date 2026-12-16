@@ -464,8 +464,13 @@ describe("the tall window is one pane, floor to the door head", () => {
     expect(app).toContain('door:{name:"Door",w:.92,h:2.1,sill:0}');
   });
   it("draws no mullion or transom across it", () => {
-    expect(app).toContain('let z=y.type==="bigwindow"?1:Math.round(y.w/1.15)');
-    expect(app).toContain('y.type!=="bigwindow"&&y.sill<.3&&y.h>1.8');
+    expect(app).toContain('let z=y.type==="bigwindow"||y.type==="sidelight"?1:Math.round(y.w/1.15)');
+    expect(app).toContain('y.type!=="bigwindow"&&y.type!=="sidelight"&&y.sill<.3&&y.h>1.8');
+  });
+  it("a sidelight is an 18-inch pane that snaps beside a door and is never a way in", () => {
+    expect(app).toContain('sidelight:{name:"Sidelight",w:.46,h:2.1,sill:.02}');
+    expect(app).toContain('/*KQsidelight*/if(o.openingType==="sidelight")');
+    expect(app).toContain('door=op.some(o=>o.type!=="window"&&o.type!=="bigwindow"&&o.type!=="sidelight")');
   });
 });
 
