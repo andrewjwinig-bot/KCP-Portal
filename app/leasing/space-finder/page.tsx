@@ -25,6 +25,13 @@ export default function SpaceFinderPage() {
   const [error, setError] = useState<string | null>(null);
   const [offices, setOffices] = useState("");
   const [people, setPeople] = useState("");
+  // The dashboard's Space Finder card opens here with ?offices=&people= —
+  // read after mount, so the first frame matches the server's.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("offices")) setOffices(q.get("offices")!);
+    if (q.get("people")) setPeople(q.get("people")!);
+  }, []);
   const [minSf, setMinSf] = useState("");
   const [maxSf, setMaxSf] = useState("");
   const [building, setBuilding] = useState("");
