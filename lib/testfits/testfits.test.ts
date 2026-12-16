@@ -204,6 +204,9 @@ describe("test-fits", () => {
       expect(m.w).toBeGreaterThan(0); expect(m.h).toBeGreaterThan(0);
       expect(viewerUrl(f.unit, f.layouts[0].key)).toContain("ctx=1");
       expect(viewerUrl(f.unit, f.layouts[0].key, { view: true })).not.toContain("ctx=1");
+      // Opens on the 2D plan; only the website's Explore in 3D asks for 3D.
+      expect(viewerUrl(f.unit, f.layouts[0].key)).toContain("v=2d");
+      expect(viewerUrl(f.unit, f.layouts[0].key, { view: true, plan2d: false })).not.toContain("v=2d");
     }
     const js = readFileSync(pub("site/designer/app.js"), "utf8");
     expect(js).toContain("/*KQctx*/if(window.__KQctxOn){");

@@ -605,7 +605,9 @@ export function viewerUrl(unit: string, key: string, opts: { view?: boolean; pla
   if (tf) { q.set("t", tf.label); q.set("sf", String(tf.rsf)); }
   if (opts.view) q.set("view", "1");
   else if (tf?.context) q.set("ctx", "1");
-  if (opts.plan2d) q.set("v", "2d");
+  // Opens on the 2D plan (owner, 12/16/26: "open to 2d by default not 3d");
+  // only "Explore in 3D" on the website asks for 3D.
+  if (opts.plan2d !== false) q.set("v", "2d");
   return `/site/designer/index.html?${q.toString()}`;
 }
 
