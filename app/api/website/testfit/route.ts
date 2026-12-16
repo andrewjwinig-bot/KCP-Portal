@@ -128,7 +128,14 @@ async function walledPlan(unit: string, plan: Record<string, unknown>, base: str
   let walled = plan;
   const corrected = await getSuiteWalls(unit).catch(() => null);
   const floors0 = plan.floors as Array<Record<string, unknown>> | undefined;
-  if (corrected && floors0?.length) walled = { ...plan, floors: [{ ...floors0[0], rooms: corrected.rooms }, ...floors0.slice(1)] };
+  if (corrected && floors0?.length) {
+    // Walls Drew saved BEFORE a correction in WALL_REVISIONS take it too
+    // (owner, 12/16/26: 4050-101's doubled wall was "still there" — his saved
+    // set overrode the fix, and a study read the corrected walls as new).
+    const revised = withWallRevisions(unit, { floors: [{ rooms: corrected.rooms }] }, corrected.savedAt);
+    const rooms = (revised.floors as Array<{ rooms?: unknown[] }>)[0]?.rooms ?? corrected.rooms;
+    walled = { ...plan, floors: [{ ...floors0[0], rooms }, ...floors0.slice(1)] };
+  }
   else if (SUITE_ROOMS[unit]) walled = withSuiteRooms(unit, plan);
   else {
     const first = testFitFor(unit)?.layouts[0]?.key;
