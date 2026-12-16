@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { budgetUser, actingAsUser } from "@/lib/financials/budgets/currentUser";
 import { USERS, accessGroup, isPathAllowed, type UserId } from "@/lib/users";
-import { MAX_CUSTOM_LAYOUTS, cleanLayoutName, isCustomKey, isLayoutOf, testFitFor } from "@/lib/testfits";
-import { getSavedLayout, newCustomKey, resetLayout, retakePictures, saveLayout, savedLayoutsFor } from "@/lib/testfits/store";
+import { MAX_CUSTOM_LAYOUTS, cleanLayoutName, cleanStudySpaces, isCustomKey, isLayoutOf, testFitFor } from "@/lib/testfits";
+import { getSavedLayout, newCustomKey, resetLayout, retakePictures, saveLayout, savedLayoutsFor, setStudySpaces } from "@/lib/testfits/store";
 import { logAudit } from "@/lib/audit";
 import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
 import { SUITE_ROOMS } from "@/lib/testfits/rooms";
@@ -74,6 +74,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const b = (await req.json().catch(() => null)) as {
     layout?: string; plan?: Record<string, unknown>; desks?: number; summary?: string; images?: { "2d"?: string; "3d"?: string };
     name?: string; from?: string; walls?: boolean; study?: boolean; retake?: boolean;
+    spaces?: unknown; spacesOnly?: boolean;
   } | null;
   let layout = String(b?.layout ?? "");
   let custom: { name?: string; copiedFrom?: string | null; study?: boolean } | undefined;
@@ -99,6 +100,14 @@ export async function POST(req: Request, { params }: Ctx) {
       study = !!(await getSavedLayout(unit, layout))?.study;
       if (study && !canSubdivide(me)) return NextResponse.json({ error: "Only Drew or Alison can change a subdivide study." }, { status: 403 });
     }
+  }
+  // A study's spaces only (saved before the Space Finder): the plan stays.
+  if (b?.spacesOnly) {
+    const spaces = cleanStudySpaces(b?.spaces);
+    if (!spaces) return NextResponse.json({ error: "No spaces." }, { status: 400 });
+    const meta = await setStudySpaces(unit, layout, spaces);
+    if (!meta) return NextResponse.json({ error: "That study has not been saved." }, { status: 404 });
+    return NextResponse.json({ ok: true, layout, saved: meta });
   }
   // RE-TAKE (picturesStale): only the pictures of a layout already saved —
   // its plan, who saved it and when are left as they were.
@@ -136,7 +145,7 @@ export async function POST(req: Request, { params }: Ctx) {
         await logAudit({ event: "testfit.walls", user: me, ip: null, detail: `${unit} · walls / doors changed on ${layout}` }).catch(() => undefined);
       }
     }
-    const meta = await saveLayout(unit, layout, { plan, desks, savedBy: name, images, summary, custom });
+    const meta = await saveLayout(unit, layout, { plan, desks, savedBy: name, images, summary, custom, spaces: study ? cleanStudySpaces(b?.spaces) : null });
     const made = b?.layout === "new";
     await logAudit({ event: made ? "testfit.create" : "testfit.save", user: me, ip: null, detail: `${unit} · ${made ? `${meta.name} (${layout})` : layout} · ${desks ?? "?"} people` }).catch(() => undefined);
     return NextResponse.json({ ok: true, layout, saved: meta, walls });

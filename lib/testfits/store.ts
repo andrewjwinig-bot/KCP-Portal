@@ -1,6 +1,6 @@
 import "server-only";
 import { deleteJSON, getJSON, listJSON, storeJSON } from "@/lib/storage";
-import type { SavedLayoutMeta } from "./index";
+import type { SavedLayoutMeta, StudySpace } from "./index";
 
 // A test-fit layout as last SAVED on the unit page (owner, 12/2026: "allow me
 // to rearrange some of the furniture on the plans and then save it … i like
@@ -61,6 +61,7 @@ function metaOf(s: SavedLayout): SavedLayoutMeta {
   return {
     savedAt: s.savedAt, savedBy: s.savedBy, desks: s.desks,
     ...(s.picturesAt ? { picturesAt: s.picturesAt } : {}),
+    ...(s.spaces ? { spaces: s.spaces } : {}),
     ...(s.summary ? { summary: s.summary } : {}),
     ...(s.custom ? { custom: true, name: s.name, createdAt: s.createdAt, createdBy: s.createdBy, ...(s.copiedFrom ? { copiedFrom: s.copiedFrom } : {}), ...(s.study ? { study: true } : {}) } : {}),
   };
@@ -80,6 +81,8 @@ export async function saveLayout(unit: string, layout: string, data: {
   /** A custom layout: its name (kept from the record when omitted) and, when
    *  it is made, what it was copied from. */
   custom?: { name?: string; copiedFrom?: string | null; study?: boolean };
+  /** A study's spaces, for the Space Finder. */
+  spaces?: StudySpace[] | null;
 }): Promise<SavedLayoutMeta> {
   const savedAt = new Date().toISOString();
   // Pictures first: a plan saved without its pictures would show the old ones.
@@ -102,11 +105,27 @@ export async function saveLayout(unit: string, layout: string, data: {
       ...((prior?.copiedFrom ?? data.custom.copiedFrom) ? { copiedFrom: prior?.copiedFrom ?? data.custom.copiedFrom ?? undefined } : {}),
       ...((prior?.study ?? data.custom.study) ? { study: true } : {}),
     } : {}),
+    ...(data.spaces ? { spaces: data.spaces } : prior?.spaces ? { spaces: prior.spaces } : {}),
   };
   await storeJSON(PLANS, id(unit, layout), doc);
   return metaOf(doc);
 }
 
+
+/** A study's spaces only (the unit page sends them when a study saved before
+ *  the Space Finder is opened): the plan and who saved it stay. */
+export async function setStudySpaces(unit: string, layout: string, spaces: StudySpace[]): Promise<SavedLayoutMeta | null> {
+  const doc = await getSavedLayout(unit, layout);
+  if (!doc?.study) return null;
+  const next: SavedLayout = { ...doc, spaces };
+  await storeJSON(PLANS, id(unit, layout), next);
+  return metaOf(next);
+}
+
+/** Every subdivide study, every suite — the Space Finder's subdivisions. */
+export async function allStudies(): Promise<SavedLayout[]> {
+  return ((await listJSON(PLANS, { fresh: true })) as SavedLayout[]).filter((s) => s?.study && s.custom);
+}
 
 /** Re-take a saved layout's PICTURES only (picturesStale): the plan, who saved
  *  it and when stay as they were; `picturesAt` says when they were re-shot. */

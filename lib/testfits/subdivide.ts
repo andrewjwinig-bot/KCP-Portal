@@ -54,7 +54,7 @@ export type NewRoom = { name: string; sf: number; rsf: number; x?: number; z?: n
 /** desks: the work seats placed in it (desks, cubicles, office chairs);
  *  codeMax: the most people the code allows — its SF ÷ 150, rounded up as the
  *  suite's own limit is (owner: "how many people can fit in each one"). */
-export type Piece = { name: string; sf: number; rsf: number; entries: number; windows: number; x?: number; z?: number; rooms?: NewRoom[]; desks?: number; codeMax?: number };
+export type Piece = { name: string; sf: number; rsf: number; entries: number; windows: number; x?: number; z?: number; rooms?: NewRoom[]; desks?: number; codeMax?: number; offices?: number; meeting?: number };
 export const CODE_SF_PER_PERSON = 150;
 /** A new suite's RSF is its usable SF plus a 10% load factor for the common
  *  area (owner, 12/16/26: "put back the RSF for the subdivisions about 10%";
@@ -96,7 +96,7 @@ export function subdivision(rooms: Room[], suiteRsf: number): Subdivision | null
  *  area its walls make, joined through doors — so a wall drawn across a room
  *  or a door taken out makes new spaces without drawing their outlines. Each
  *  takes its share of the suite's RSF by area. */
-export type PlannerSpace = { name: string; m2: number; entries: number; windows: number; x?: number; z?: number; desks?: number; rooms?: { name: string; m2: number; x?: number; z?: number; desks?: number }[] };
+export type PlannerSpace = { name: string; m2: number; entries: number; windows: number; x?: number; z?: number; desks?: number; offices?: number; meeting?: number; rooms?: { name: string; m2: number; x?: number; z?: number; desks?: number }[] };
 export function fromSpaces(spaces: PlannerSpace[], suiteRsf: number): Subdivision {
   const total = spaces.reduce((s, g) => s + g.m2, 0);
   const rsfOf = rsfFromUsable;
@@ -104,7 +104,7 @@ export function fromSpaces(spaces: PlannerSpace[], suiteRsf: number): Subdivisio
     pieces: spaces.map((g) => ({
       name: g.name, sf: Math.round(g.m2 * SQFT_PER_M2), rsf: rsfOf(g.m2),
       entries: g.entries, windows: g.windows, x: g.x, z: g.z,
-      desks: g.desks ?? 0, codeMax: codeMaxFor(rsfOf(g.m2)),
+      desks: g.desks ?? 0, codeMax: codeMaxFor(rsfOf(g.m2)), offices: g.offices ?? 0, meeting: g.meeting ?? 0,
       rooms: (g.rooms ?? []).map((r) => ({ name: r.name, sf: Math.round(r.m2 * SQFT_PER_M2), rsf: rsfOf(r.m2), x: r.x, z: r.z, desks: r.desks ?? 0, codeMax: codeMaxFor(rsfOf(r.m2)) })),
     })),
     unassigned: { sf: 0, rsf: 0 },
