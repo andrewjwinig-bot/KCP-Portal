@@ -368,10 +368,15 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     const clean = cleanLayoutName(name);
     if (!clean) { setError("Give the new layout a name."); return; }
     setDialog(null);
+    // A study copies as a STUDY — its own walls, doors, drawn suites, names
+    // and furniture — so the next option starts from this one (owner: "copy it
+    // into another subdivide study but keeping the existing furniture … just
+    // tweak part of it").
+    if (isStudy && before) { k.before?.(false); setBefore(false); await new Promise((r) => setTimeout(r, 300)); }
     setBusy("copy"); setError(null);
     try {
       const shot = await capture(k, clean);
-      const j = await post({ layout: "new", name: clean, from: layout.name, ...shot, summary: draft?.summary ?? null, walls: archEditor });
+      const j = await post({ layout: "new", name: clean, from: layout.name, ...shot, summary: draft?.summary ?? null, walls: archEditor, ...(isStudy ? { study: true, spaces: studySpaces(parts) } : {}) });
       clearDraft();
       setDirty(false);
       await loadSaved();
@@ -660,11 +665,11 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                     </button>
                   </>
                 )}
-                {canEdit && !isStudy && (
-                  <button type="button" className="btn sm icon-tip" aria-label="Save as new layout"
-                    data-tip={customCount >= MAX_CUSTOM_LAYOUTS ? `Up to ${MAX_CUSTOM_LAYOUTS} custom layouts — delete one first` : busy === "copy" ? "Saving…" : "Save as new layout"}
+                {canEdit && (!isStudy || subdivider) && (
+                  <button type="button" className="btn sm icon-tip" aria-label={isStudy ? "Copy study" : "Save as new layout"}
+                    data-tip={customCount >= MAX_CUSTOM_LAYOUTS ? `Up to ${MAX_CUSTOM_LAYOUTS} custom layouts — delete one first` : busy === "copy" ? "Saving…" : isStudy ? "Copy study" : "Save as new layout"}
                     onClick={() => { setError(null); setDialog({ mode: "copy", name: `${layout.name} copy` }); }}
-                    disabled={!!busy || overLimit || customCount >= MAX_CUSTOM_LAYOUTS}>
+                    disabled={!!busy || (overLimit && !isStudy) || customCount >= MAX_CUSTOM_LAYOUTS}>
                     <CopyPlus {...ICON} />
                   </button>
                 )}
@@ -780,7 +785,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
             onClick={(e) => e.stopPropagation()} style={{ width: "min(460px, 100%)", marginTop: "12vh", padding: 20 }}>
             <div className="modalHeader">
               <div style={{ fontSize: "var(--fs-14)", fontWeight: 800, color: "var(--text)" }}>
-                {dialog.mode === "delete" ? `Delete "${layout.name}"?` : dialog.mode === "rename" ? "Rename Layout" : "Save as New Layout"}
+                {dialog.mode === "delete" ? `Delete "${layout.name}"?` : dialog.mode === "rename" ? (isStudy ? "Rename Study" : "Rename Layout") : isStudy ? "Copy Study" : "Save as New Layout"}
               </div>
               <button type="button" className="btn sm icon-tip" aria-label="Close" data-tip="Close" onClick={() => setDialog(null)}><X {...ICON} /></button>
             </div>
@@ -796,7 +801,9 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                   onKeyDown={(e) => { if (e.key === "Enter") void (dialog.mode === "rename" ? rename(dialog.name) : saveAsNew(dialog.name)); }} />
                 {dialog.mode === "copy" && (
                   <span style={{ fontWeight: 400 }}>
-                    Copies what is on the floor now{dirty || draft ? ", your unsaved changes included" : ""} — {layout.name} stays as it was.
+                    {isStudy
+                      ? <>Copies this study — walls, doors, new suites, names and furniture{dirty ? ", your unsaved changes included" : ""} — as a new study to tweak. {layout.name} stays as it was.</>
+                      : <>Copies what is on the floor now{dirty || draft ? ", your unsaved changes included" : ""} — {layout.name} stays as it was.</>}
                   </span>
                 )}
               </label>
@@ -808,7 +815,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
               ) : dialog.mode === "rename" ? (
                 <button type="button" className="btn primary" onClick={() => void rename(dialog.name)} disabled={!cleanLayoutName(dialog.name)}><Save {...ICON} /> Rename</button>
               ) : (
-                <button type="button" className="btn primary" onClick={() => void saveAsNew(dialog.name)} disabled={!cleanLayoutName(dialog.name)}><CopyPlus {...ICON} /> Save New Layout</button>
+                <button type="button" className="btn primary" onClick={() => void saveAsNew(dialog.name)} disabled={!cleanLayoutName(dialog.name)}><CopyPlus {...ICON} /> {isStudy ? "Copy Study" : "Save New Layout"}</button>
               )}
             </div>
           </div>
