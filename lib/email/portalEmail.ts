@@ -94,9 +94,20 @@ function leadHtml(lead: string, bold?: string): string {
   return `${esc(lead.slice(0, i))}<strong style="color:${INK};font-weight:700;">${esc(bold!)}</strong>${esc(lead.slice(i + bold!.length))}`;
 }
 
+/** A link in a staff email carries `from=email`, so it lands on its page even
+ *  on the day's first sign-in — which otherwise goes to the dashboard
+ *  (`loginDestination`; owner, 12/2026: Greg's "Review and send notices"
+ *  opened his dashboard, not Tenant Notices). Kept before any #fragment. */
+export function fromEmail(path: string): string {
+  const h = path.indexOf("#");
+  const base = h < 0 ? path : path.slice(0, h), hash = h < 0 ? "" : path.slice(h);
+  if (/[?&]from=email\b/.test(base)) return path;
+  return `${base}${base.includes("?") ? "&" : "?"}from=email${hash}`;
+}
+
 export function portalEmail(e: PortalEmail): { subject: string; html: string; text: string } {
   const origin = portalOrigin();
-  const link = (path: string) => (/^(https?:|mailto:|tel:)/.test(path) ? path : `${origin}${path}`);
+  const link = (path: string) => (/^(https?:|mailto:|tel:)/.test(path) ? path : `${origin}${fromEmail(path)}`);
   const url = e.link ? link(e.link.path) : "";
   const rows = e.rows.filter((r) => r.value !== "");
   const footerLine = [e.footer, e.systemFooter === false ? "" : "Sent by the KCP Portal"].filter(Boolean).join(" \u00b7 ");

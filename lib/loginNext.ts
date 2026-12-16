@@ -12,7 +12,8 @@ export function safeNext(raw: string | null | undefined): string {
 
 /** The first sign-in of the day lands on the dashboard (the day's tasks) —
  *  unless the link names a specific record (it carries a query string), which
- *  is why the person is signing in at all. */
+ *  is why the person is signing in at all. Every link in a portal email
+ *  carries `from=email` (`fromEmail` in lib/email/portalEmail.ts) for this. */
 export function loginDestination(next: string, firstLoginToday: boolean): string {
   if (firstLoginToday && !next.includes("?")) return "/dashboard";
   return next;
