@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { creditPlan, creditSchedule, monthlyReminderParts, oldestChargeMonths, openAfterCredit, renderCreditAppliedEmail, renderMonthlyReminder, tierOf } from "./monthlyReminder";
+import { creditPlan, creditSchedule, monthlyReminderParts, oldestChargeMonths, openAfterCredit, renderCreditAppliedEmail, renderMonthlyReminder, splitCurrentMonth, tierOf } from "./monthlyReminder";
 import { applicationClassOf, type Account } from "./receiptMatch";
 
 let n = 0;
@@ -71,5 +71,28 @@ describe("the emails", () => {
     const e = renderCreditAppliedEmail({ ...base, plan, charges: 2480, balanceAfter: 0, stillOpen: [], requestedAtISO: "2026-11-17" });
     expect(e.html).toContain("Credit still on your account");
     expect(e.html).toContain("$1,952.50");
+  });
+});
+
+describe("this month's charges are listed apart from the amount due (owner, 12/2026)", () => {
+  const a = acct([ch("2026-11-01", "Base Rent", 1000), ch("2026-12-01", "Base Rent", 1000), ch("2026-12-01", "CAM Estimate", 200)]);
+  it("the amount due is only what was open before this month", () => {
+    const { due, current } = splitCurrentMonth(a, "2026-12-16");
+    expect(due.net).toBe(1000);
+    expect(current.map((c) => c.amount)).toEqual([1000, 200]);
+  });
+  it("a credit covering the older charges leaves no notice — only this month's is open", () => {
+    const b = acct([ch("2026-11-01", "Base Rent", 300), ch("2026-12-01", "Base Rent", 1000)], [{ dateISO: null, description: "Open Credits", amount: 300 }]);
+    expect(tierOf(b, "2026-12-16")).toBeNull();
+  });
+  it("the notice shows the past-due balance and lists December under it, to disregard if paid", () => {
+    const { due, current } = splitCurrentMonth(a, "2026-12-16");
+    const x = { ...base, asOfISO: "2026-12-16", nextYM: "2027-01", tier: "courtesy" as const, acct: due, current, monthlyCharges: 1200 };
+    const parts = monthlyReminderParts(x);
+    expect(parts.subject).toContain("$1,000.00");
+    const r = renderMonthlyReminder(x, parts.opening, parts.closing);
+    expect(r.html).toContain("This month&#39;s charges · December 2026".replace("&#39;", "'"));
+    expect(r.text).toMatch(/THIS MONTH'S CHARGES \(December 2026\) — not part of the amount above; if already paid, please disregard/);
+    expect(r.text).toContain("Balance due: $1,000.00");
   });
 });

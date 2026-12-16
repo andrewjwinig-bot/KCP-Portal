@@ -4,7 +4,7 @@
 // page and the send read it.
 
 import type { Account } from "./receiptMatch";
-import { creditPlan, tierOf, oldestChargeMonths, type CreditPlan, type ReminderTier } from "./monthlyReminder";
+import { creditPlan, tierOf, oldestChargeMonths, splitCurrentMonth, type CreditPlan, type CurrentCharge, type ReminderTier } from "./monthlyReminder";
 
 export type BatchItemStatus = "pending" | "sent" | "failed";
 
@@ -15,8 +15,11 @@ export type BatchItem = {
   tenantName: string;
   suite: string;
   tier: ReminderTier;
-  /** The account as the notice shows it (snapshot at build). */
+  /** The account as the notice shows it (snapshot at build) — for a balance
+   *  notice, only what was open before this month (`splitCurrentMonth`). */
   acct: Account;
+  /** A balance notice: this month's charges, listed apart. */
+  current?: CurrentCharge[];
   /** The laser-statement month the account was read from (the PDF attached). */
   period: string;
   asOf: string;
@@ -127,8 +130,9 @@ export function buildItems(accounts: AccountIn[], previous: BatchItem[] = []): B
     const tier = tierOf(a.acct, a.asOf);
     if (!tier) continue;
     const blocked = a.recipients.length ? null : "No email on file";
+    const split = tier === "credit" ? null : splitCurrentMonth(a.acct, a.asOf);
     out.push({
-      ...a, tier, oldestMonths: oldestChargeMonths(a.acct, a.asOf),
+      ...a, ...(split ? { acct: split.due, current: split.current } : {}), tier, oldestMonths: oldestChargeMonths(split?.due ?? a.acct, a.asOf),
       send: before ? before.send : true, toggledBy: before?.toggledBy ?? null,
       blocked, status: "pending", error: null,
     });
