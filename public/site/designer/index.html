@@ -422,4 +422,46 @@ h1, h2, .plan-name b, .title-in, .insp-h h3, .guide-h b { letter-spacing: -.01em
 })();
 </script>
 
+<style>
+/* WALK THROUGH (owner, 12/16/26: "like a google maps style drop a pin and see
+   the 3d from a humans perspective from a point inside") — app.js, KQwalk. */
+.kq-walk { position: fixed; left: 200px; bottom: 14px; z-index: 6; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.kq-walk button { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: #101828; font: 600 13.5px "Hanken Grotesk", system-ui, sans-serif; cursor: pointer; box-shadow: var(--shadow); }
+.kq-walk button.on { background: #0B4A7D; border-color: #0B4A7D; color: #fff; }
+.kq-walk .hint { background: rgba(16,24,40,.82); color: #fff; border-radius: 8px; padding: 7px 11px; font: 500 13px "Hanken Grotesk", system-ui, sans-serif; }
+.kq-picking canvas { cursor: crosshair !important; }
+@media (max-width: 760px) { .kq-walk .hint { display: none; } }
+</style>
+<div class="kq-walk" id="kq-walk" hidden><button type="button" id="kq-walk-btn"></button><span class="hint" id="kq-walk-hint" hidden></span></div>
+<script>
+(function () {
+  var box = document.getElementById("kq-walk"), btn = document.getElementById("kq-walk-btn"), hint = document.getElementById("kq-walk-hint");
+  var ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1"/><path d="m9 20 3-6 3 6"/><path d="m6 8 6 2 6-2"/><path d="M12 10v4"/></svg>';
+  var picking = false, last = "";
+  function state() { var w = window.__kqWalk; return w && w.on() ? "walk" : picking ? "pick" : "idle"; }
+  function paint() {
+    var st = state();
+    var S = window.__KQstage;
+    box.hidden = !(window.__kqWalk && S && S.s3);
+    var hv = document.querySelector(".hud-view");
+    if (hv) { var rc = hv.getBoundingClientRect(); box.style.left = Math.round(rc.right + 8) + "px"; box.style.bottom = Math.round(window.innerHeight - rc.bottom) + "px"; }
+    if (st === last) return; last = st;
+    btn.className = st === "idle" ? "" : "on";
+    btn.innerHTML = ICON + (st === "walk" ? "Exit Walk-Through" : st === "pick" ? "Cancel" : "Walk Through");
+    hint.hidden = st === "idle";
+    hint.textContent = st === "pick" ? "Click a spot on the plan to stand there"
+      : "Drag to look around · click the floor to walk there · arrows or W/A/S/D to move · Esc to exit";
+    document.documentElement.classList.toggle("kq-picking", st === "pick");
+  }
+  btn.addEventListener("click", function () {
+    var w = window.__kqWalk; if (!w) return;
+    var st = state();
+    if (st === "walk") { w.end(); picking = false; }
+    else if (st === "pick") { picking = false; w.pick(false); }
+    else { picking = true; w.pick(true); }
+    paint();
+  });
+  setInterval(function () { if (picking && window.__kqWalk && (window.__kqWalk.on() || !window.__KQpick)) picking = false; paint(); }, 250);
+})();
+</script>
 </body></html>
