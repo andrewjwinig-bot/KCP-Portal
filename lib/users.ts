@@ -276,7 +276,10 @@ export const USERS: Record<UserId, UserDef> = {
     // "my-card": his own credit-card charges at /expenses/mine, under Invoicing
     // — ONLY his; the full statement stays behind /expenses.
     // "check-requests": he requests checks too (owner, 12/2026).
-    navKeys: new Set([...SERVICE_NAV, "financials-budgets", "communications", "tenant-notices", "open-credits", "my-card", "uo-tax", "check-requests"]),
+    // Open Credits is a TAB of Tenant Notices for him, not its own sidebar
+    // item (owner, 12/2026: "confused about going to tenant notices page or
+    // Open Credits page"); the page path stays open for old links.
+    navKeys: new Set([...SERVICE_NAV, "financials-budgets", "communications", "tenant-notices", "my-card", "uo-tax", "check-requests"]),
     allowedPathPrefixes: [...SERVICE_PATHS, "/financials/budgets", "/communications", TENANT_NOTICES_PAGE, OPEN_CREDITS_PAGE, MY_CARD_PAGE, UO_PAGE, CHECK_REQUESTS_PAGE],
   },
   charles: serviceUser("charles", "CHARLES"),

@@ -18,6 +18,8 @@ import { useCreditBalanceImport } from "../useCreditBalanceImport";
 import { SharePullButton } from "@/app/components/SharePullButton";
 import { CREDIT_BALANCE_PULL } from "@/lib/shareDrive/pullSpecs";
 import { PageHeader } from "@/app/components/PageHeader";
+import { TabButton } from "@/app/components/TabButton";
+import { OpenCreditsView } from "../credits/OpenCreditsView";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { StatPill } from "@/app/components/Pill";
 import { RoundCheck } from "@/app/components/RoundCheck";
@@ -57,6 +59,21 @@ export default function TenantNoticesPage() {
   const { user } = useUser();
   const canImport = !!user && canWorkCredits(user.id);
   const fileRef = useRef<HTMLInputElement>(null);
+  // ONE page for Greg: the month's notices and the open credits behind them
+  // (owner, 12/2026: he "was confused about going to tenant notices page or
+  // Open Credits page"). ?tab=credits opens the second.
+  const [tab, setTab] = useState<"notices" | "credits">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "credits" ? "credits" : "notices");
+  const [creditCount, setCreditCount] = useState<number | null>(null);
+  useEffect(() => {
+    fetch("/api/tenant-statements/aging", { cache: "no-store" }).then((r) => r.json()).then((j) => setCreditCount(Array.isArray(j?.tenants) ? j.tenants.length : null)).catch(() => {});
+  }, []);
+  const pickTab = (t: "notices" | "credits") => {
+    setTab(t);
+    const u = new URL(window.location.href);
+    if (t === "credits") u.searchParams.set("tab", "credits"); else u.searchParams.delete("tab");
+    window.history.replaceState(null, "", u.toString());
+  };
 
   const load = useCallback(async () => {
     try {
@@ -112,6 +129,14 @@ export default function TenantNoticesPage() {
           {b && !sentAll && c && <button className="btn primary" disabled={!!busy || !c.toSend || stale} onClick={() => setConfirm(true)}><Send {...ICON} /> Send {c.toSend} Notice{c.toSend === 1 ? "" : "s"}</button>}
         </>}
         meta={b ? <span className="muted">{monthName(b.month)} · built {when(b.builtAt)}{b.builtBy ? ` by ${b.builtBy}` : ""}{b.dataAsOf ? ` · data through ${dayName(b.dataAsOf)}` : ""}</span> : undefined} />
+
+      <div style={{ display: "flex", gap: 4, borderBottom: "1px solid var(--border)" }}>
+        <TabButton active={tab === "notices"} onClick={() => pickTab("notices")}>Notices to Send{c ? ` · ${c.toSend}` : ""}</TabButton>
+        <TabButton active={tab === "credits"} onClick={() => pickTab("credits")}>Open Credits{creditCount != null ? ` · ${creditCount}` : ""}</TabButton>
+      </div>
+
+      {tab === "credits" && <OpenCreditsView embedded />}
+      {tab === "notices" && <>
 
       {error && <StatusBanner tone="danger" title="Something went wrong">{error}</StatusBanner>}
 
@@ -240,6 +265,7 @@ export default function TenantNoticesPage() {
 
       {data && (b?.approvedAt || data.requests.length > 0) && <CreditRequests data={data} onChange={load} post={post} busy={busy} />}
 
+      </>}
       {editing && b && (
         <RecipientsModal item={editing} onClose={() => setEditing(null)}
           onSave={async (emails) => {

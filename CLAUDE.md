@@ -3163,6 +3163,7 @@ batch), `reminderSchedule.ts` (the calendar), `reminderInternalEmails.ts`
 - **THE BUSINESS DAY BEFORE THE 25TH** (`creditSummaryDay`; weekends,
   Thanksgiving, Dec 24–25): `/api/cron/credit-summary` (13:30 UTC daily) emails
   Drew + Tami (`CREDIT_SUMMARY_TO`) every credit asked for, unposted first.
+- **GREG HAS ONE PAGE** (owner, 12/2026: "confused about going to tenant notices page or Open Credits page"): Tenant Notices carries two tabs — **Notices to Send** and **Open Credits** (`OpenCreditsView embedded`, `app/tenant-statements/credits/OpenCreditsView.tsx`, the same list as the Open Credits page; `?tab=credits`). Open Credits is off Greg's sidebar; the page itself stays for everyone else.
 - **Open Credits counts the asks** — "Attempts" beside Last asked: open-credit
   notices + monthly notices. Greg VIEWS Open Credits.
 - **GREG IS TOLD WHERE HE LOOKS** (owner: "should also be on his action items
