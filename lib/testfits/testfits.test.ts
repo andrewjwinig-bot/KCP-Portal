@@ -378,6 +378,12 @@ describe("a study's spaces carry their people", () => {
     expect(js).toContain("desks:KQdesksIn(g.polys||[])");
     expect(js).toContain('"fits "+KQcode(g.m2)');
   });
+  it("lays the floor plate on the ground in 3D as well as 2D", () => {
+    const js = readFileSync(pub("site/designer/app.js"), "utf8");
+    expect(js).toContain("function KQctx3D(G){");
+    expect(js).toContain("window.__KQctxOn&&KQctx3D(r);let c=14;");
+  });
+
   it("draws the labels beside the plan and names the spaces by suite", () => {
     const js = readFileSync(join(process.cwd(), "public/site/designer/app.js"), "utf8");
     expect(js).toContain("function KQlabels(t,u,SP,o)");
