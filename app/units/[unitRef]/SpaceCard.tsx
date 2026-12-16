@@ -6,6 +6,7 @@ import { SectionLabel } from "@/app/properties/PropertyDetail";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { TabButton } from "@/app/components/TabButton";
+import { moveKey, orderTabs } from "@/lib/testfits/tabOrder";
 import { SegChoice } from "@/app/financials/reprojections/ReprojTable";
 import { canonicalUrl } from "@/lib/site/seo";
 import { spacePath } from "@/lib/site/spaces";
@@ -130,6 +131,10 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   useEffect(() => { const k = new URLSearchParams(window.location.search).get("layout"); if (k) setTab(k); }, []);
   useEffect(() => { setBefore(false); }, [tab]);
   const [saved, setSaved] = useState<Record<string, SavedLayoutMeta>>({});
+  // The tabs' order, dragged like browser tabs (lib/testfits/tabOrder.ts).
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const dragFrom = useRef<string>("");
   const [dirty, setDirty] = useState(false);
   // People on the floor right now: the planner's own count of workstations
   // (desks, cubicles, office and reception chairs — not meeting or kitchen
@@ -155,7 +160,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     if (!tf) return;
     try {
       const r = await fetch(`/api/suites/${encodeURIComponent(unitRef)}/testfit`, { cache: "no-store" });
-      if (r.ok) setSaved((await r.json()).saved ?? {});
+      if (r.ok) { const j = await r.json(); setSaved(j.saved ?? {}); if (Array.isArray(j.order)) setOrder(j.order); }
     } catch { /* the originals still show */ }
   }, [tf, unitRef]);
   useEffect(() => { void loadSaved(); }, [loadSaved]);
@@ -192,6 +197,26 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     .sort(([, a], [, b]) => String(a.createdAt ?? "").localeCompare(String(b.createdAt ?? "")))
     .map(([k, m]) => ({ key: k, name: m.name || "Subdivide Study", desks: 0, summary: "Subdivide study" }));
   const layout = fit?.layouts.find((l) => l.key === tab) ?? studies.find((s) => s.key === tab) ?? null;
+  const studyKeys = new Set(studies.map((s) => s.key));
+  const tabs = fit ? orderTabs([...fit.layouts, ...studies], order) : [];
+  const dragTo = (key: string, e: React.DragEvent) => {
+    if (!dragKey || dragKey === key) return;
+    e.preventDefault();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const next = moveKey(tabs.map((t) => t.key), dragKey, key, e.clientX > r.left + r.width / 2);
+    if (next.join() !== tabs.map((t) => t.key).join()) setOrder(next);
+  };
+  const dropOrder = async () => {
+    setDragKey(null);
+    const keys = tabs.map((t) => t.key);
+    if (keys.join() === dragFrom.current) return;
+    try {
+      const r = await fetch(`/api/suites/${encodeURIComponent(unitRef)}/testfit`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ order: keys }),
+      });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "The new order did not save.");
+    } catch (e) { setError(e instanceof Error ? e.message : "The new order did not save."); void loadSaved(); }
+  };
   const isStudy = !!layout && studies.some((s) => s.key === layout.key);
   studyRef.current = isStudy;
   // A study saved before the Space Finder carries no spaces: send them once,
@@ -592,14 +617,18 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap", borderBottom: "1px solid var(--border)", marginBottom: 12 }}>
           <div style={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
             <TabButton active={tab === "plan"} onClick={() => pick("plan")}>Floor Plan</TabButton>
-            {fit.layouts.map((l) => (
-              <TabButton key={l.key} active={tab === l.key} onClick={() => pick(l.key)}>
-                {l.name} · {l.key === layout?.key && live ? live : l.desks}
-              </TabButton>
-            ))}
-            {studies.map((st) => (
-              <TabButton key={st.key} active={tab === st.key} onClick={() => pick(st.key)}>
-                <SquareSplitHorizontal {...ICON} /> {st.name}
+            {tabs.map((l) => (
+              <TabButton key={l.key} active={tab === l.key} onClick={() => pick(l.key)}
+                drag={canEdit ? {
+                  draggable: true, dragging: dragKey === l.key, title: "Drag to reorder",
+                  onDragStart: (e) => { setDragKey(l.key); dragFrom.current = tabs.map((t) => t.key).join(); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", l.key); },
+                  onDragOver: (e) => dragTo(l.key, e),
+                  onDrop: (e) => e.preventDefault(),
+                  onDragEnd: () => void dropOrder(),
+                } : undefined}>
+                {studyKeys.has(l.key)
+                  ? <><SquareSplitHorizontal {...ICON} /> {l.name}</>
+                  : <>{l.name} · {l.key === layout?.key && live ? live : l.desks}</>}
               </TabButton>
             ))}
           </div>

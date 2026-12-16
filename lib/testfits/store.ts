@@ -154,3 +154,16 @@ export async function resetLayout(unit: string, layout: string): Promise<void> {
   await deleteJSON(IMAGES, `${id(unit, layout)}__2d`).catch(() => false);
   await deleteJSON(IMAGES, `${id(unit, layout)}__3d`).catch(() => false);
 }
+
+// ─── Tab order (lib/testfits/tabOrder.ts) ────────────────────────────────
+const ORDER = "testfit-tab-order";
+
+/** The suite's saved tab order, or none. */
+export async function getTabOrder(unit: string): Promise<string[] | null> {
+  const doc = (await getJSON(ORDER, unit.toUpperCase())) as { order?: string[] } | null;
+  return Array.isArray(doc?.order) ? doc!.order : null;
+}
+
+export async function saveTabOrder(unit: string, order: string[], by: string): Promise<void> {
+  await storeJSON(ORDER, unit.toUpperCase(), { unit: unit.toUpperCase(), order, savedAt: new Date().toISOString(), savedBy: by });
+}

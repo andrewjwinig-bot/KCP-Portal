@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { budgetUser, actingAsUser } from "@/lib/financials/budgets/currentUser";
 import { USERS, accessGroup, isPathAllowed, type UserId } from "@/lib/users";
 import { MAX_CUSTOM_LAYOUTS, cleanLayoutName, cleanStudySpaces, isCustomKey, isLayoutOf, testFitFor } from "@/lib/testfits";
-import { getSavedLayout, newCustomKey, resetLayout, retakePictures, saveLayout, savedLayoutsFor, setStudySpaces } from "@/lib/testfits/store";
+import { getSavedLayout, getTabOrder, newCustomKey, resetLayout, retakePictures, saveLayout, saveTabOrder, savedLayoutsFor, setStudySpaces } from "@/lib/testfits/store";
+import { cleanOrder } from "@/lib/testfits/tabOrder";
 import { logAudit } from "@/lib/audit";
 import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
 import { SUITE_ROOMS } from "@/lib/testfits/rooms";
@@ -49,7 +50,8 @@ export async function GET(_req: Request, { params }: Ctx) {
   const unit = decodeURIComponent(params.unitRef).toUpperCase();
   if (!testFitFor(unit)) return NextResponse.json({ saved: {} });
   try {
-    return NextResponse.json({ saved: await savedLayoutsFor(unit) });
+    const [saved, order] = await Promise.all([savedLayoutsFor(unit), getTabOrder(unit).catch(() => null)]);
+    return NextResponse.json({ saved, order });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not read the layouts." }, { status: 503 });
   }
@@ -74,8 +76,16 @@ export async function POST(req: Request, { params }: Ctx) {
   const b = (await req.json().catch(() => null)) as {
     layout?: string; plan?: Record<string, unknown>; desks?: number; summary?: string; images?: { "2d"?: string; "3d"?: string };
     name?: string; from?: string; walls?: boolean; study?: boolean; retake?: boolean;
-    spaces?: unknown; spacesOnly?: boolean;
+    spaces?: unknown; spacesOnly?: boolean; order?: unknown;
   } | null;
+  // The tabs' order, dragged on the unit page (lib/testfits/tabOrder.ts).
+  if (b && "order" in b) {
+    if (!testFitFor(unit)) return NextResponse.json({ error: "No such suite." }, { status: 404 });
+    const order = cleanOrder(b.order);
+    if (!order) return NextResponse.json({ error: "No order." }, { status: 400 });
+    await saveTabOrder(unit, order, USERS[me]?.label ?? me);
+    return NextResponse.json({ ok: true, order });
+  }
   let layout = String(b?.layout ?? "");
   let custom: { name?: string; copiedFrom?: string | null; study?: boolean } | undefined;
   let study = false;
