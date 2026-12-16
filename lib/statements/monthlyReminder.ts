@@ -48,10 +48,30 @@ export function oldestChargeMonths(acct: Account, asOfISO: string): number | nul
   return Math.max(0, monthIdx(asOfISO) - monthIdx(dated[0]));
 }
 
-/** Which email, if any. null = nothing worth sending. */
+/** A balance notice's account SPLIT (owner, 12/2026: December charges "lumped
+ *  in" — "separate them"): `due` is what was open before this month (and the
+ *  credits), the amount the notice asks for; `current` is this month's charges,
+ *  listed apart as "disregard if already paid" — the Laser Statement behind
+ *  most accounts is run around the 5th, so this month's rent may since be paid.
+ *  An undated charge stays in `due`. */
+export type CurrentCharge = { dateISO: string | null; description: string; amount: number };
+export function splitCurrentMonth(acct: Account, asOfISO: string): { due: Account; current: CurrentCharge[] } {
+  const now = monthIdx(asOfISO);
+  const isCurrent = (d: string | null) => !!d && monthIdx(d) >= now;
+  const charges = acct.charges.filter((c) => !isCurrent(c.dateISO));
+  const current = acct.charges.filter((c) => isCurrent(c.dateISO)).map((c) => ({ dateISO: c.dateISO, description: c.description, amount: c.amount }));
+  const gross = r2(charges.reduce((a, c) => a + c.amount, 0));
+  return { due: { ...acct, charges, gross, net: r2(gross - acct.credit) }, current };
+}
+
+/** Which email, if any. null = nothing worth sending. A balance notice is
+ *  judged on what was open BEFORE this month (`splitCurrentMonth`). */
 export function tierOf(acct: Account, asOfISO: string): ReminderTier | null {
   if (acct.net <= -MIN_REMINDER_AMOUNT) return "credit";
   if (acct.net < MIN_REMINDER_AMOUNT) return null;
+  const { due } = splitCurrentMonth(acct, asOfISO);
+  if (due.net < MIN_REMINDER_AMOUNT) return null;
+  acct = due;
   const age = oldestChargeMonths(acct, asOfISO);
   if (age != null && age >= PAST_DUE_MONTHS) return "past-due";
   // NO courtesy reminder when everything open is THIS month's (owner: "dont
@@ -145,6 +165,8 @@ export type MonthlyReminderInput = {
   attached: boolean;
   /** Credit notice: the signed link to the "apply my credit" page. */
   applyUrl?: string;
+  /** A balance notice: this month's charges, listed apart from the amount due. */
+  current?: CurrentCharge[];
 };
 
 // ─── The email ───────────────────────────────────────────────────────────────
@@ -266,8 +288,18 @@ function itemsTable(x: MonthlyReminderInput): string {
   const body = rowsOf(x.acct).map((r) => `<tr>${td(esc(r.date), `color:${C.muted};white-space:nowrap;`)}${td(esc(r.description))}${td(r.credit ? `(${usd(r.amount)})` : usd(r.amount), `text-align:right;white-space:nowrap;${r.credit ? `color:${C.green};` : ""}`)}</tr>`).join("");
   const n = x.acct.net;
   const total = `<tr><td style="padding:12px 0 0;"></td><td style="padding:12px 0 0;font-family:${FONT};font-size:15px;font-weight:bold;color:${C.ink};">${n < 0 ? "Credit on your account" : "Balance due"}</td><td style="padding:12px 0 0;text-align:right;font-family:${FONT};font-size:15px;font-weight:bold;white-space:nowrap;color:${n < 0 ? C.green : C.ink};">${n < 0 ? `(${usd(n)})` : usd(n)}</td></tr>`;
-  return row(`${cap(x.tier === "credit" ? "Your account" : "Open items")}<div style="height:10px;line-height:10px;font-size:0;">&nbsp;</div>
+  return row(`${cap(x.tier === "credit" ? "Your account" : x.current?.length ? "Past due" : "Open items")}<div style="height:10px;line-height:10px;font-size:0;">&nbsp;</div>
 <table role="presentation" width="528" cellpadding="0" cellspacing="0" border="0" style="width:528px;border-collapse:collapse;"><tr>${th("Date")}${th("Item")}${th("Amount", true)}</tr>${body}${total}</table>`);
+}
+
+/** This month's charges, apart from the amount due. */
+function currentTable(x: MonthlyReminderInput): string {
+  if (x.tier === "credit" || !x.current?.length) return "";
+  const td = (t: string, extra = "") => `<td style="padding:9px 8px 9px 0;border-bottom:1px solid ${C.hair};font-family:${BODY};font-size:14px;color:${C.muted};${extra}">${t}</td>`;
+  const body = x.current.map((c) => `<tr>${td(esc(shortDate(c.dateISO)), "white-space:nowrap;")}${td(esc(c.description))}${td(usd(c.amount), "text-align:right;white-space:nowrap;")}</tr>`).join("");
+  return row(`${cap(`This month's charges · ${monthName(x.asOfISO)}`)}
+<div style="font-family:${BODY};font-size:14px;line-height:1.5;color:${C.soft};margin:6px 0 8px;">Not part of the amount above. If you have already paid them, please disregard.</div>
+<table role="presentation" width="528" cellpadding="0" cellspacing="0" border="0" style="width:528px;border-collapse:collapse;">${body}</table>`);
 }
 
 function scheduleTable(s: CreditSchedule): string {
@@ -380,7 +412,7 @@ export function renderMonthlyReminder(x: MonthlyReminderInput, opening: string, 
   const html = noticeFrame({
     propertyCode: x.propertyCode, tag: TAG[x.tier], eyebrow: `${x.propertyName} · Suite ${x.suite}`, h1, h2,
     sub: `${x.tenantName} · as of ${longDate(x.asOfISO)}`,
-    body: [x.tier === "credit" ? "" : transitStrip(), row(para(opening), "24px 36px 0"), keyPanel(x, sched), itemsTable(x), sched && !x.applyUrl ? scheduleTable(sched) : "", callout(x), row(para(closing), "24px 36px 6px")].join("\n"),
+    body: [x.tier === "credit" ? "" : transitStrip(), row(para(opening), "24px 36px 0"), keyPanel(x, sched), itemsTable(x), currentTable(x), sched && !x.applyUrl ? scheduleTable(sched) : "", callout(x), row(para(closing), "24px 36px 6px")].join("\n"),
   });
   return { html, text: `TENANT NOTICE — ${TAG[x.tier].toUpperCase()}\n${x.propertyName} · Suite ${x.suite}\n\n${h1} ${h2}\n\n${x.tier === "credit" ? "" : `${TRANSIT_NOTE}\n\n`}${opening}\n\n${tablesText(x, sched)}\n\n${creditPlan(x.acct, x.monthlyCharges) && x.applyUrl ? `${applyButtonLabel(x)}: ${x.applyUrl}\nOr reply to this email to apply it to specific charges.\n\n` : ""}${closing}\n\nKorman Commercial Properties · Accounts Receivable · ${AR_CONTACT_EMAIL}\nThis is an automated monthly account notice.` };
 }
@@ -466,6 +498,10 @@ function tablesText(x: MonthlyReminderInput, s: CreditSchedule | null): string {
   const out = [`YOUR ACCOUNT AS OF ${shortDate(x.asOfISO)}`, "",
     ...rowsOf(x.acct).map((r) => `  ${r.date} — ${r.description}: ${r.credit ? `(${usd(r.amount)})` : usd(r.amount)}`),
     "", `  ${x.acct.net < 0 ? "Credit on your account" : "Balance due"}: ${x.acct.net < 0 ? `(${usd(x.acct.net)})` : usd(x.acct.net)}`];
+  if (x.tier !== "credit" && x.current?.length) {
+    out.push("", `THIS MONTH'S CHARGES (${monthName(x.asOfISO)}) — not part of the amount above; if already paid, please disregard`, "",
+      ...x.current.map((c) => `  ${shortDate(c.dateISO)} — ${c.description}: ${usd(c.amount)}`));
+  }
   if (s) {
     out.push("", "HOW TO APPLY YOUR CREDIT", "",
       ...s.months.map((m) => `  ${monthName(m.ym)}: charges ${usd(m.charges)} − credit ${usd(m.credit)} = you pay ${usd(m.pay)}`));

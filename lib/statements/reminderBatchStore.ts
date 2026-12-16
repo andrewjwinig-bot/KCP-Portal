@@ -19,14 +19,14 @@ import { getJSON, listJSON, storeJSON } from "@/lib/storage";
 import { allRuns } from "./store";
 import { allAgingSnapshots, currentAging } from "./agingStore";
 import { statementOf } from "./currentAccount";
-import { accountOf } from "./receiptMatch";
+import { accountOf, type Account } from "./receiptMatch";
 import { propertyLabel, statementPdf, suiteRecipients } from "./tenantMail";
 import { resolveCurrentRentroll } from "@/lib/rentroll/current";
 import { sendMailDetailed, VERIFIED_FROM, type MailMessage, type MailResult } from "@/lib/mail";
 import { newCorrespondenceId, recordTenantEmail } from "./correspondenceStore";
 import {
-  AR_CONTACT_EMAIL, NOTICE_FROM_NAME, creditPlan, monthlyReminderParts, openAfterCredit,
-  renderCreditAppliedEmail, renderMonthlyReminder, type MonthlyReminderInput,
+  AR_CONTACT_EMAIL, NOTICE_FROM_NAME, MIN_REMINDER_AMOUNT, creditPlan, monthlyReminderParts, openAfterCredit, splitCurrentMonth,
+  renderCreditAppliedEmail, renderMonthlyReminder, type CurrentCharge, type MonthlyReminderInput,
 } from "./monthlyReminder";
 import {
   autoSendFreshness, batchCounts, buildItems, creditRequestId, dataFreshness, itemCreditPlan, staleMessage, summaryOrder, willSend,
@@ -57,7 +57,21 @@ export const CREDIT_SUMMARY_TO = (process.env.CREDIT_SUMMARY_TO ?? `dwinig@korma
  *  every notice unsent, saved over the real batch — and the next send re-sent
  *  everything already delivered). */
 export async function getBatch(month: string): Promise<ReminderBatch | null> {
-  return (await getJSON(BATCHES, month, { retryOnMiss: true })) as ReminderBatch | null;
+  const b = (await getJSON(BATCHES, month, { retryOnMiss: true })) as ReminderBatch | null;
+  return b ? withCurrentSplit(b) : null;
+}
+
+/** A batch built before December 2026's split: each balance notice not yet
+ *  sent is split as it is read — this month's charges apart — and one with
+ *  nothing open from before this month is no notice at all. */
+function withCurrentSplit(b: ReminderBatch): ReminderBatch {
+  if (!b.items.some((i) => i.tier !== "credit" && !i.current && i.status !== "sent")) return b;
+  const items = b.items.flatMap((i) => {
+    if (i.tier === "credit" || i.current || i.status === "sent") return [i];
+    const { due, current } = splitCurrentMonth(i.acct, i.asOf);
+    return due.net < MIN_REMINDER_AMOUNT ? [] : [{ ...i, acct: due, current }];
+  });
+  return { ...b, items };
 }
 
 /** ONE writer at a time: Greg's Send, the cron's automatic send and a Credit
@@ -257,10 +271,18 @@ async function applyUrlFor(origin: string, item: BatchItem, month: string): Prom
   return `${origin}/credit-apply/${await signCreditApplyToken(secret, item.unitRef, month)}`;
 }
 
+/** A balance notice built before December 2026's split carries this month's
+ *  charges inside its account — split it as it is read. */
+function noticeAccount(item: BatchItem): { acct: Account; current?: CurrentCharge[] } {
+  if (item.tier === "credit" || item.current) return { acct: item.acct, current: item.current };
+  const { due, current } = splitCurrentMonth(item.acct, item.asOf);
+  return { acct: due, current };
+}
+
 export async function noticeInputFor(b: ReminderBatch, item: BatchItem, attached = true): Promise<MonthlyReminderInput> {
   return {
     tier: item.tier, tenantName: item.tenantName, propertyName: item.propertyName, propertyCode: item.propertyCode, suite: item.suite,
-    acct: item.acct, asOfISO: item.asOf, nextYM: b.nextYM, monthlyCharges: item.monthlyCharges, attached,
+    ...noticeAccount(item), asOfISO: item.asOf, nextYM: b.nextYM, monthlyCharges: item.monthlyCharges, attached,
     applyUrl: await applyUrlFor(b.origin, item, b.month),
   };
 }

@@ -3104,6 +3104,7 @@ batch), `reminderSchedule.ts` (the calendar), `reminderInternalEmails.ts`
   task `m-aging` ("Credit Balance Report") is due the 15th or the NEXT WORK DAY
   (`effDay`; the import reminder `imp-aging` matches via `nextWorkday`), and
   only an import on/after the 15th satisfies it — the import ticks it.
+- **THIS MONTH'S CHARGES ARE LISTED APART** (owner, 12/2026: December charges were "lumped in" — "separate them"; `splitCurrentMonth`): a balance notice's amount due is only what was open BEFORE this month (net of credits), and judged on that; this month's charges are listed under it as "This month's charges — not part of the amount above; if already paid, please disregard" (the Laser Statement behind most accounts is run ~the 5th). A batch built before the split is split as it is read (`withCurrentSplit` in `getBatch`).
 - **THREE NOTICES** (`tierOf`): COURTESY (oldest open charge 1–2 calendar
   months — NONE when everything open is this month's: the Laser Statement is
   run ~the 5th and not re-run, so this month's rent may since be paid; owner), PAST DUE (3+ — firm, NO late fees or default language), CREDIT (the
