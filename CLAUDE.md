@@ -6290,7 +6290,35 @@ behind `GL_VIEW_SHOWN = false` — kept intact, not deleted.
   left pdf-parse bundled and failing ("Object.defineProperty called on
   non-object"), the AP Selection PDF import included.
 
-# Bank Recs — the portal reconciles every account, every month
+# Bank Recs — MARIE'S PROCESS, account by account (/bank-rec)
+
+Owner, 12/2026 (with Marie's "Instructions for Bank Reconciliations": "rework
+the bank rec page to match this … i feel like it doesnt really work right
+now"). Skyline does the reconciliation; the portal follows her steps and
+checks them. `/bank-rec` (sidebar Banking → Bank Recs; the Bank Acc Tracker is
+FOLDED IN and gone from the sidebar; `/bank-rec/reconcile` redirects) shows a
+row per account — TENANT-DEPOSIT accounts first (`TENANT_DEPOSIT_ACCOUNTS`,
+her "start with statements with Tenant Deposits"), then the rest, then those
+not on Skyline — with **Statement → Rec1 → Rec2**, read from the files she
+saves in the month's folder (Import, drag-and-drop, or the folder icon's Pull
+from Share Drive — `…\Bank Account Reconciliations\<NN Month YYYY>`, every PDF
+under it, through the SAME `ingestFile`). Done = an in-balance Rec1 and a Rec2
+(a quiet account's single **Rec1&2** counts for both), or a hand tick
+(`bank-rec/checked`, the old tracker's store). The portal's own checks, in
+words on the row: the statement's beginning = last month's ending (her step
+2), the statement balance typed into Skyline = the bank's ending, a Rec1 saved
+out of balance (with the $), a Rec2 without an in-balance Rec1, items
+unreconciled 60+ days. Her steps are the page's (i) (Skyline menu paths, the
+REC1 / REC2 naming). Once every account is done, **Tell Tanya — Management
+Fees** (a button, owner's choice — never automatic) emails Tanya
+(`BANK_RECS_DONE_TO`, trovkin@), Marie copied (`BANK_RECS_DONE_CC`), recorded
+per month (`bank-rec-tanya/<YYYY-MM>`). Month Close's Bank Recs item reads the
+same checklist. Pure logic `lib/bank-rec/checklist.ts` (pinned by its test),
+loader / email `checklistLoad.ts`, API `/api/bank-rec/checklist`. The Checking
+Account Report and the portal's own line-by-line engine below are no longer
+on the page (the lib and routes remain).
+
+# Bank Recs — the portal's own reconciliation engine (RETIRED from the page 12/2026)
 
 `/bank-rec/reconcile` (sidebar Banking → Bank Recs; owner: "build an automated
 bank rec to let me know if all are in balance and call out inbalances … track

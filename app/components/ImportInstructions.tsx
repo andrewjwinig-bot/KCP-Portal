@@ -55,7 +55,7 @@ export function ImportInstructions({ stop, variant = "charges" }: { stop?: boole
         <div style={LABEL}>Skyline Export Steps</div>
         <ol style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: "var(--fs-12-5)", color: "var(--muted)", lineHeight: 1.7 }}>
           <li>Skyline <ChevronRight size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} /> <strong>Property Management</strong> {step} <strong>Reports</strong> {step} <strong>Financial Reports</strong> {step} <strong>Credit Balance</strong>.</li>
-          <li>When it opens, set <strong>Occupants to Include</strong> to <strong>Any With Open Credits</strong> and hit <strong>Preview</strong>.</li>
+          <li>When it opens, set <strong>Occupants to Include</strong> to <strong>Any With Open Credits</strong> and <strong>Form of History</strong> to <strong>Detail</strong> — Detail is what itemizes each credit with its date. Then hit <strong>Preview</strong>.</li>
           <li>Once it has run: <strong>Export</strong> {step} the third option from the top, <strong>Microsoft Excel (97-2003) (.xls)</strong>, and save.</li>
           <li>Upload the .xls here <strong>unmodified</strong>. Every credit comes in with its description and date, and every tenant is checked against the balance Skyline printed.</li>
         </ol>
