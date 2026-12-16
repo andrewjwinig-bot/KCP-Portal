@@ -885,15 +885,18 @@ export function PropertyDetailBody({
           )}
         </div>
 
-        {/* ── Building Facts (maint-team editable) ── */}
-        <div className="card">
-          <BuildingFacts
-            propId={prop.id}
-            facts={facts}
-            onSaved={(next) => setFacts(next)}
-            canEdit={canEditFacts}
-          />
-        </div>
+        {/* ── Building Facts (maint-team editable) — not for a condo
+             association or holding LLC, which is no building (owner). ── */}
+        {!prop.entityKind && (
+          <div className="card">
+            <BuildingFacts
+              propId={prop.id}
+              facts={facts}
+              onSaved={(next) => setFacts(next)}
+              canEdit={canEditFacts}
+            />
+          </div>
+        )}
 
         {/* ── Ownership ── */}
         {!isMaint && ownershipEntry && ownershipEntry.owners.length > 0 && (

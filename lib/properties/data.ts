@@ -53,7 +53,11 @@ export const PROPERTY_DEFS: PropertyDef[] = [
   { id: "3610",  name: "Building 1",     type: "Office", fundGroup: "JV III", ein: "23-2386090", allocGroup: "BP", ccAccounts: ["8501"], address: "1 Neshaminy Interplex", city: "Feasterville-Trevose", state: "PA", zip: "19053", sqft: 41821, yearBuilt: 1977 },
   { id: "3620",  name: "Building 2",     type: "Office", fundGroup: "JV III", ein: "23-2386090", allocGroup: "BP", ccAccounts: ["8501"], address: "2 Neshaminy Interplex", city: "Feasterville-Trevose", state: "PA", zip: "19053", sqft: 49020, yearBuilt: 1978 },
   { id: "3640",  name: "Building 4",     type: "Office", fundGroup: "JV III", ein: "23-2386090", allocGroup: "BP", ccAccounts: ["8501"], address: "4 Neshaminy Interplex", city: "Feasterville-Trevose", state: "PA", zip: "19053", sqft: 48794, yearBuilt: 1981 },
-  { id: "3610A", name: "JV III Condo",   type: "Office", fundGroup: "JV III", entityKind: "Condo", ccAccounts: ["8501"], notes: "Condo association for buildings 3610 / 3620 / 3640." },
+  { id: "3610A", name: "JV III Condo",   type: "Office", fundGroup: "JV III", entityKind: "Condo", ownerEntity: "Neshaminy III Condominium", ein: "45-4482947", ccAccounts: ["8501"],
+    // From the 2024 Form 1120 (EisnerAmper, owner 12/16/26): a C corporation,
+    // incorporated 2/7/2012, calendar year, accrual basis, activity code 531390
+    // (condo association); its address is the management office.
+    notes: "Condo association for buildings 3610 / 3620 / 3630 / 3640. Files Form 1120 + PA corporate return (EisnerAmper), calendar year, accrual basis; incorporated 2/7/2012. Mailing: 8 Neshaminy Interplex, Ste 400, Trevose, PA 19053." },
   // NI LLC (Neshaminy Interplex LLC)
   { id: "4050", name: "Building 5",      type: "Office", fundGroup: "NI LLC", ein: "61-1723336", allocGroup: "BP", ccAccounts: ["8501"], address: "5 Interplex Dr",        city: "Feasterville-Trevose", state: "PA", zip: "19053", sqft: 54008,  yearBuilt: 1983 },
   { id: "4060", name: "Building 6",      type: "Office", fundGroup: "NI LLC", ein: "61-1723336", allocGroup: "BP", ccAccounts: ["8501"], address: "6 Interplex Dr",        city: "Feasterville-Trevose", state: "PA", zip: "19053", sqft: 107890, yearBuilt: 1985 },
