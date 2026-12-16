@@ -6,6 +6,7 @@ import { SUITE_ROOMS, withSuiteRooms, withWallRevisions } from "@/lib/testfits/r
 import { getSuiteWalls } from "@/lib/testfits/wallStore";
 import { withSuiteColumns } from "@/lib/testfits/columns";
 import { withStudyFixtures } from "@/lib/testfits/subdivide";
+import { withSidelights } from "@/lib/testfits/sidelights";
 
 // PUBLIC (the planner and the prospect's space page read it): a test-fit
 // layout as last SAVED on the unit page — the plan (?unit=&layout=) or one of
@@ -88,10 +89,11 @@ async function customLayout(unit: string, layout: string, image: "2d" | "3d" | n
     // carries the suite's walls AS THEY ARE (baseRooms), so the planner can
     // colour what the study adds and takes away (app.js /*KQdiff*/).
     // A study made before the suite's walls were corrected takes the
-    // correction where it never redrew that wall (rooms.ts WALL_REVISIONS).
+    // correction where it never redrew that wall (rooms.ts WALL_REVISIONS),
+    // and a tall window placed beside a door reads as its sidelight (sidelights.ts).
     const shipped = saved.study ? await shippedPlan(unit, base) : null;
     const plan = saved.study
-      ? withBaseRooms(withSuiteColumns(unit, withStudyFixtures(withWallRevisions(unit, saved.plan as Record<string, unknown>, saved.createdAt ?? saved.savedAt, shipped), shipped)), await walledPlan(unit, saved.plan as Record<string, unknown>, base))
+      ? withBaseRooms(withSidelights(withSuiteColumns(unit, withStudyFixtures(withWallRevisions(unit, saved.plan as Record<string, unknown>, saved.createdAt ?? saved.savedAt, shipped), shipped))), await walledPlan(unit, saved.plan as Record<string, unknown>, base))
       : await walledPlan(unit, saved.plan as Record<string, unknown>, base);
     return NextResponse.json({ plan }, { headers: { "Cache-Control": "no-cache" } });
   } catch {
