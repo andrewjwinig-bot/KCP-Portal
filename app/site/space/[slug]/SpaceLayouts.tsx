@@ -28,7 +28,7 @@ export default function SpaceLayouts({ tf: shipped }: { tf: TestFit }) {
       }).catch(() => {});
   }, [shipped]);
   const tf = withSaved(shipped, saved);
-  const [view, setView] = useState<"3d" | "2d">("3d");
+  const [view, setView] = useState<"3d" | "2d">("2d");
   const [busy, setBusy] = useState(false);
   const l = tf.layouts.find((x) => x.key === key) ?? tf.layouts[0];
   const pdf = async () => { setBusy(true); try { await downloadTestFitPdf(tf, saved); } finally { setBusy(false); } };
@@ -55,7 +55,7 @@ export default function SpaceLayouts({ tf: shipped }: { tf: TestFit }) {
         </div>
       </div>
       <div className="sp-lay-actions">
-        <a className="as-contact-btn primary" href={viewerUrl(tf.unit, l.key, { view: true })} target="_blank" rel="noreferrer">
+        <a className="as-contact-btn primary" href={viewerUrl(tf.unit, l.key, { view: true, plan2d: false })} target="_blank" rel="noreferrer">
           <ExternalLink className="h-4 w-4" /> Explore in 3D
         </a>
         <button type="button" className="as-contact-btn" onClick={pdf} disabled={busy}>

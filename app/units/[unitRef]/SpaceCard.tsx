@@ -273,6 +273,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     const img2 = jpeg(sheet);
     k.view("3d"); await wait(900);
     const c3 = k.snap(); if (!c3) throw new Error("The planner did not draw the 3D view.");
+    k.view("2d"); // back to the plan, where it opens
     return { plan, desks, images: { "2d": img2, "3d": jpeg(c3) } };
   };
 
