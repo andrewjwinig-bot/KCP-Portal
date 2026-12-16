@@ -740,7 +740,7 @@ export function PropertyDetailBody({
             gap: "16px 32px",
             alignItems: "start",
           }}>
-            {(prop.acres != null || prop.ownerEntity || prop.ein || prop.ein2 || (!isMaint && bankAccounts.length > 0)) && (
+            {(prop.acres != null || prop.ownerEntity || prop.ein || prop.ein2 || prop.taxClassification || prop.mailingAddress || (!isMaint && bankAccounts.length > 0)) && (
               <div style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
                 {prop.acres != null && (
                   <BigInfoField label="Acres" value={`${prop.acres} ac`} />
@@ -781,6 +781,19 @@ export function PropertyDetailBody({
                     }}>{prop.ein2}</div>
                   </div>
                 )}
+                {/* W-9 facts (line 3a, lines 5–6) — owner, 12/2026 */}
+                {[["Tax Classification (W-9)", prop.taxClassification], ["Mailing Address", prop.mailingAddress]].filter(([, v]) => v).map(([label, v]) => (
+                  <div key={label}>
+                    <div style={{ fontSize: "var(--fs-11)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--muted)", marginBottom: 6 }}>{label}</div>
+                    <div style={{
+                      padding: "8px 12px",
+                      background: "var(--tint-brand-bg, rgba(11,74,125,0.04))",
+                      border: "1px solid var(--tint-brand-line, rgba(11,74,125,0.12))",
+                      borderRadius: 8,
+                      fontSize: "var(--fs-14)", fontWeight: 700, color: "var(--text)",
+                    }}>{v}</div>
+                  </div>
+                ))}
                 {!isMaint && bankAccounts.length > 0 && (
                   <div>
                     <div style={{ fontSize: "var(--fs-11)", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--muted)", marginBottom: 6 }}>Bank Accounts</div>
