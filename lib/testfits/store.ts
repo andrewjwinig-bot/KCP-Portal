@@ -60,6 +60,7 @@ export async function savedLayoutsFor(unit: string): Promise<Record<string, Save
 function metaOf(s: SavedLayout): SavedLayoutMeta {
   return {
     savedAt: s.savedAt, savedBy: s.savedBy, desks: s.desks,
+    ...(s.picturesAt ? { picturesAt: s.picturesAt } : {}),
     ...(s.summary ? { summary: s.summary } : {}),
     ...(s.custom ? { custom: true, name: s.name, createdAt: s.createdAt, createdBy: s.createdBy, ...(s.copiedFrom ? { copiedFrom: s.copiedFrom } : {}), ...(s.study ? { study: true } : {}) } : {}),
   };
@@ -92,6 +93,7 @@ export async function saveLayout(unit: string, layout: string, data: {
     ...(data.desks != null && data.desks > 0 ? { desks: data.desks } : {}),
     ...(data.summary ? { summary: data.summary } : prior?.summary ? { summary: prior.summary } : {}),
     savedAt, savedBy: data.savedBy,
+    ...(!data.images["2d"] && prior?.picturesAt ? { picturesAt: prior.picturesAt } : {}),
     ...(data.custom ? {
       custom: true,
       name: data.custom.name || prior?.name || "Custom layout",
@@ -105,6 +107,21 @@ export async function saveLayout(unit: string, layout: string, data: {
   return metaOf(doc);
 }
 
+
+/** Re-take a saved layout's PICTURES only (picturesStale): the plan, who saved
+ *  it and when stay as they were; `picturesAt` says when they were re-shot. */
+export async function retakePictures(unit: string, layout: string, images: { "2d"?: string; "3d"?: string }): Promise<SavedLayoutMeta | null> {
+  const doc = await getSavedLayout(unit, layout);
+  if (!doc) return null;
+  const at = new Date().toISOString();
+  for (const view of ["2d", "3d"] as const) {
+    const b64 = images[view];
+    if (b64) await storeJSON(IMAGES, `${id(unit, layout)}__${view}`, { data: b64, savedAt: at });
+  }
+  const next: SavedLayout = { ...doc, picturesAt: at };
+  await storeJSON(PLANS, id(unit, layout), next);
+  return metaOf(next);
+}
 
 export async function getSavedImage(unit: string, layout: string, view: "2d" | "3d"): Promise<Buffer | null> {
   const d = (await getJSON(IMAGES, `${id(unit, layout)}__${view}`)) as { data?: string } | null;

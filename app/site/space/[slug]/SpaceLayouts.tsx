@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { capacityText, imagePath, isCustomKey, rsfPerDesk, viewerUrl, withSaved, type SavedLayoutMeta, type TestFit } from "@/lib/testfits";
+import { capacityText, imagePath, isCustomKey, pictureStamp, picturesStale, rsfPerDesk, viewerUrl, withSaved, type SavedLayoutMeta, type TestFit } from "@/lib/testfits";
 import { downloadTestFitPdf } from "@/lib/testfits/pdf";
 import { Download, ExternalLink } from "../../_components/icons";
 
@@ -48,11 +48,23 @@ export default function SpaceLayouts({ tf: shipped }: { tf: TestFit }) {
       </div>
       <p className="sp-lay-sum">{l.summary} · {rsfPerDesk(tf, l).toLocaleString("en-US")} SF/Employee</p>
       <div className="sp-lay-img">
-        <img src={imagePath(tf.unit, l.key, view, saved[l.key]?.savedAt)} alt={`${l.name} layout, ${view === "3d" ? "3D view" : "plan"}`} />
-        <div className="sp-lay-switch">
+        {picturesStale(saved[l.key]) ? (
+          // A layout saved before the pictures were taken the way they are
+          // now (picturesStale) — cropped, or dark — is drawn LIVE until its
+          // unit page re-shoots them.
+          <iframe
+            key={`${l.key}-${view}`}
+            src={viewerUrl(tf.unit, l.key, { view: true, plan2d: view === "2d" }) + "&embed=1"}
+            title={`${l.name} layout, ${view === "3d" ? "3D view" : "plan"}`}
+            className="sp-lay-live"
+          />
+        ) : (
+          <img src={imagePath(tf.unit, l.key, view, pictureStamp(saved[l.key]))} alt={`${l.name} layout, ${view === "3d" ? "3D view" : "plan"}`} />
+        )}
+        {!picturesStale(saved[l.key]) && <div className="sp-lay-switch">
           <button type="button" className={view === "3d" ? "on" : ""} onClick={() => setView("3d")}>3D</button>
           <button type="button" className={view === "2d" ? "on" : ""} onClick={() => setView("2d")}>Plan</button>
-        </div>
+        </div>}
       </div>
       <div className="sp-lay-actions">
         <a className="as-contact-btn primary" href={viewerUrl(tf.unit, l.key, { view: true, plan2d: false })} target="_blank" rel="noreferrer">

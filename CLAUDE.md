@@ -1828,6 +1828,19 @@ buildings; a "how many people?" matcher on Available Space after that.
   title block instead — and that picture is taken after `__kcp.fit()` (a saved
   2D used to come out cropped wherever the 3D camera last looked);
   `__kcpTitleBlock` cuts the snapshot to its white sheet first.
+- **A SAVED LAYOUT'S PICTURES ARE RE-SHOT WHEN THE PICTURE PIPELINE CHANGES**
+  (owner, 12/16/26: the space page's 4080-105 Max was cropped and Roomy dark —
+  "these all need to be checked"; `PICTURES_CURRENT_FROM` / `picturesStale` /
+  `pictureStamp` in `lib/testfits/index.ts`). Pictures saved before the 12/14/26
+  title-block change came out cropped (the 3D camera's last view), dark, or with
+  the old "RSF / people" block. The unit page re-shoots every stale layout in a
+  HIDDEN planner for anyone who can edit (`heal` in SpaceCard — the same
+  `capture`, furniture exactly as saved; `POST …/testfit { retake: true, images }`
+  → `retakePictures`, which keeps the plan and its save and stamps `picturesAt`).
+  Until then the space page draws that layout LIVE (the read-only planner,
+  2D) and the Layouts PDF draws its sheet live (`liveSheet` in `pdf.ts`). Move
+  `PICTURES_CURRENT_FROM` forward whenever `titleblock.js` or the capture
+  changes, and every saved layout is re-shot on its next visit.
 - **A new suite**: its plan from the PDF, 2–3 layouts checked in the planner,
   the JSON + renders in its folder, one `TEST_FITS` entry.
 - **THE ROLL-OVER RULE — every vacant Interplex office suite gets test-fits,

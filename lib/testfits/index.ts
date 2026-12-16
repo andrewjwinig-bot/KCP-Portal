@@ -525,7 +525,29 @@ export type SavedLayoutMeta = {
    *  its own and whose new suites are rooms marked \`sub\`. Never a prospect's
    *  option: not in withSaved, the capacity or the PDF. */
   study?: boolean;
+  /** When its PICTURES were last taken, if after the plan was saved — a
+   *  picture re-shot on its own (picturesStale). Absent = taken with the save. */
+  picturesAt?: string;
 };
+
+/** Pictures taken before this read wrong: cropped to wherever the 3D camera
+ *  last looked, drawn in the dark theme, or with the old title block ("RSF",
+ *  "people", no caveat) — the title-block change of 12/14/26 (#2628) is the
+ *  last change to how a picture is taken. Move this forward whenever the
+ *  picture pipeline changes (titleblock.js, SpaceCard's capture): every saved
+ *  layout older than it is re-shot the next time its unit page opens. */
+export const PICTURES_CURRENT_FROM = "2026-12-14T20:08:00Z";
+
+/** When a saved layout's pictures were taken — the cache-buster for its images. */
+export const pictureStamp = (m?: SavedLayoutMeta | null): string | undefined => m?.picturesAt ?? m?.savedAt;
+
+/** A saved layout whose pictures predate PICTURES_CURRENT_FROM (owner, 12/16/26:
+ *  "doesnt show the full suite … these all need to be checked"). A study has
+ *  no pictures to show. */
+export function picturesStale(m?: SavedLayoutMeta | null): boolean {
+  const at = pictureStamp(m);
+  return !!at && !m?.study && at < PICTURES_CURRENT_FROM;
+}
 
 /** A custom layout's key: `c-` and eight letters / digits, made on the server.
  *  The stock layouts' keys (open / balanced / roomy) never match it. */

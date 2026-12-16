@@ -7,12 +7,16 @@
 // "Max / Balanced / Roomy" tabs are ours, not the prospect's).
 
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { imagePath, type SavedLayoutMeta, type TestFit } from "./index";
+import { imagePath, pictureStamp, picturesStale, viewerUrl, type SavedLayoutMeta, type TestFit } from "./index";
 
 const W = 792, H = 612, M = 32, G = 14;
 export const PDF_LOGO = "/site/Korman_CORPORATE_logo_WHT.png";
 
-export async function buildTestFitPdf(tf: TestFit, fetchBytes: (path: string) => Promise<ArrayBuffer>, saved?: Record<string, SavedLayoutMeta | undefined>): Promise<Uint8Array> {
+export async function buildTestFitPdf(
+  tf: TestFit, fetchBytes: (path: string) => Promise<ArrayBuffer>, saved?: Record<string, SavedLayoutMeta | undefined>,
+  /** A layout's sheet drawn fresh (a stale saved picture — picturesStale), else null for its picture. */
+  sheetFor?: (key: string) => Promise<ArrayBuffer | null>,
+): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(`${tf.label} · Layout Options`);
   pdf.setAuthor("Korman Commercial Properties");
@@ -43,7 +47,8 @@ export async function buildTestFitPdf(tf: TestFit, fetchBytes: (path: string) =>
     // them above or below it (owner: "remove the crossed out text").
     const top = H - band - G, bottom = G;
     const boxW = W - 2 * G, boxH = top - bottom;
-    const img = await pdf.embedJpg(await fetchBytes(imagePath(tf.unit, l.key, "2d", saved?.[l.key]?.savedAt)));
+    const fresh = sheetFor ? await sheetFor(l.key).catch(() => null) : null;
+    const img = await pdf.embedJpg(fresh ?? await fetchBytes(imagePath(tf.unit, l.key, "2d", pictureStamp(saved?.[l.key]))));
     const sc = Math.min(boxW / img.width, boxH / img.height);
     const w = img.width * sc, h = img.height * sc;
     const x0 = G + (boxW - w) / 2, y0 = bottom + (boxH - h) / 2;
@@ -53,13 +58,44 @@ export async function buildTestFitPdf(tf: TestFit, fetchBytes: (path: string) =>
   return pdf.save();
 }
 
+/** A layout's plan sheet drawn NOW, in a hidden read-only planner — for a
+ *  saved layout whose stored picture predates the way pictures are taken
+ *  (picturesStale: cropped, dark, the old title block). The planner draws the
+ *  plan without WebGL, so this works in any browser. JPEG bytes, or null. */
+async function liveSheet(tf: TestFit, key: string, people: number): Promise<ArrayBuffer | null> {
+  type K = { rev: () => number; clear: () => void; view: (v: "2d" | "3d") => void; fit?: () => void; stamp?: (on: boolean) => void; snap: () => HTMLCanvasElement | null };
+  type Block = (c: HTMLCanvasElement, info: Record<string, unknown>) => Promise<HTMLCanvasElement>;
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const f = document.createElement("iframe");
+  f.src = viewerUrl(tf.unit, key, { view: true }) + "&embed=1";
+  f.setAttribute("aria-hidden", "true");
+  f.style.cssText = "position:fixed;left:-20000px;top:0;width:1400px;height:900px;border:0;pointer-events:none";
+  document.body.appendChild(f);
+  try {
+    let k: K | null = null;
+    for (let i = 0; i < 60 && !(k && k.rev()); i++) { await wait(500); k = (f.contentWindow as unknown as { __kcp?: K } | null)?.__kcp ?? null; }
+    if (!k) return null;
+    await wait(800);
+    k.clear(); k.stamp?.(false); k.view("2d"); await wait(500); k.fit?.(); await wait(400);
+    const c = k.snap();
+    if (!c) return null;
+    const block = (f.contentWindow as unknown as { __kcpTitleBlock?: Block } | null)?.__kcpTitleBlock;
+    const [building, suite] = tf.label.split(" · ");
+    const sheet = block ? await block(c, { unit: tf.unit, building, suite, rsf: tf.rsf, layout: "", people, north: tf.north ?? null }) : c;
+    const b64 = sheet.toDataURL("image/jpeg", 0.88).split(",")[1];
+    return Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)).buffer;
+  } finally {
+    f.remove();
+  }
+}
+
 /** Build it and hand it to the browser as a download. */
 export async function downloadTestFitPdf(tf: TestFit, saved?: Record<string, SavedLayoutMeta | undefined>): Promise<void> {
   const bytes = await buildTestFitPdf(tf, async (p) => {
     const r = await fetch(p);
     if (!r.ok) throw new Error(`Could not load ${p} (${r.status}).`);
     return r.arrayBuffer();
-  }, saved);
+  }, saved, (key) => (picturesStale(saved?.[key]) ? liveSheet(tf, key, tf.layouts.find((l) => l.key === key)?.desks ?? 0) : Promise.resolve(null)));
   const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
