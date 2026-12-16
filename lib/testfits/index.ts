@@ -555,7 +555,7 @@ export function cleanStudySpaces(v: unknown): StudySpace[] | null {
  *  layout older than it is re-shot the next time its unit page opens.
  *  12/16/26: the furniture itself changed — low-wall cubicles and screened
  *  white desks ("lower and modernize"), so every saved picture is re-shot. */
-export const PICTURES_CURRENT_FROM = "2026-12-16T21:10:00Z";
+export const PICTURES_CURRENT_FROM = "2026-12-16T21:40:00Z";
 
 /** When a saved layout's pictures were taken — the cache-buster for its images. */
 export const pictureStamp = (m?: SavedLayoutMeta | null): string | undefined => m?.picturesAt ?? m?.savedAt;
