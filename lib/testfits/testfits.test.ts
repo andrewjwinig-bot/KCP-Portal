@@ -418,13 +418,15 @@ describe("stale saved pictures (owner, 12/16/26: 'doesnt show the full suite')",
   it("reads a layout saved before the picture pipeline last changed as stale, and a re-shoot as current", async () => {
     const { picturesStale, pictureStamp, PICTURES_CURRENT_FROM } = await import("./index");
     expect(picturesStale({ savedAt: "2026-12-11T18:35:49.372Z" })).toBe(true);
-    expect(picturesStale({ savedAt: "2026-12-15T21:16:37.748Z" })).toBe(false);
-    const healed = { savedAt: "2026-12-11T18:35:49.372Z", picturesAt: "2026-12-16T15:00:00Z" };
+    // 12/16/26 the furniture changed (low-wall cubicles): a picture from before it is stale.
+    expect(picturesStale({ savedAt: "2026-12-15T21:16:37.748Z" })).toBe(true);
+    expect(picturesStale({ savedAt: "2026-12-16T20:00:00Z" })).toBe(false);
+    const healed = { savedAt: "2026-12-11T18:35:49.372Z", picturesAt: "2026-12-16T20:00:00Z" };
     expect(picturesStale(healed)).toBe(false);
-    expect(pictureStamp(healed)).toBe("2026-12-16T15:00:00Z");
+    expect(pictureStamp(healed)).toBe("2026-12-16T20:00:00Z");
     expect(picturesStale({ savedAt: "2026-12-01T00:00:00Z", study: true })).toBe(false);
     expect(picturesStale(undefined)).toBe(false);
-    expect(PICTURES_CURRENT_FROM < "2026-12-15T00:00:00Z").toBe(true);
+    expect(PICTURES_CURRENT_FROM >= "2026-12-16T19:00:00Z").toBe(true);
   });
 
   it("the unit page re-shoots them in a hidden planner, and the space page draws them live meanwhile", () => {
@@ -474,3 +476,30 @@ describe("the tall window is one pane, floor to the door head", () => {
   });
 });
 
+
+describe("low-wall cubicles and screened desks (owner, 12/16/26: \"lower and modernize\")", () => {
+  const app = readFileSync(join(process.cwd(), "public/site/designer/app.js"), "utf8");
+  it("cubicle panels are 42 in, the 65 in panel only on the tall option", () => {
+    expect(app).toContain('/*KQlow*/function KQg(t,len,ax,c,tall){let H=tall?1.65:1.07');
+    expect(app).toContain('function KQp(t,len,ax,c){let H=1.07,');
+    expect(app).toContain('id:"cube-8x8-tall"');
+    expect(app).toMatch(/id:"cube-8x8",[^}]*h:1\.07,/);
+  });
+  it("task chairs are mesh-seat, tall mesh-back (Aeron-style); conference tables crisp white rectangles", () => {
+    expect(app).toContain('/*KQaeron*/');
+    expect(app).not.toContain('t.cushion(.51,.1,.49,{at:[0,o-.088,.012],mat:n,puff:5})');
+    expect(app).toContain('build:t=>{gp(t,2.4,1.1,{crisp:!0,top:"laminate:white"})');
+    expect(app).toContain('build:t=>{gp(t,1.8,1,{crisp:!0,top:"laminate:white"})');
+  });
+  it("every workstation carries a fabric screen and a white top", () => {
+    expect(app).toContain('top:e.top||"laminate:white"}),/*KQscreen*/e.screen!==!1&&');
+  });
+  it("no stock layout uses the tall cubicle", () => {
+    const fs = require("node:fs");
+    const dir = join(process.cwd(), "public/site/testfits");
+    for (const u of fs.readdirSync(dir)) {
+      if (!fs.statSync(join(dir, u)).isDirectory()) continue;
+      for (const f of fs.readdirSync(join(dir, u))) if (f.endsWith(".json")) expect(fs.readFileSync(join(dir, u, f), "utf8")).not.toContain("cube-8x8-tall");
+    }
+  });
+});

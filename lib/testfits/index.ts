@@ -535,8 +535,10 @@ export type SavedLayoutMeta = {
  *  "people", no caveat) — the title-block change of 12/14/26 (#2628) is the
  *  last change to how a picture is taken. Move this forward whenever the
  *  picture pipeline changes (titleblock.js, SpaceCard's capture): every saved
- *  layout older than it is re-shot the next time its unit page opens. */
-export const PICTURES_CURRENT_FROM = "2026-12-14T20:08:00Z";
+ *  layout older than it is re-shot the next time its unit page opens.
+ *  12/16/26: the furniture itself changed — low-wall cubicles and screened
+ *  white desks ("lower and modernize"), so every saved picture is re-shot. */
+export const PICTURES_CURRENT_FROM = "2026-12-16T19:00:00Z";
 
 /** When a saved layout's pictures were taken — the cache-buster for its images. */
 export const pictureStamp = (m?: SavedLayoutMeta | null): string | undefined => m?.picturesAt ?? m?.savedAt;
