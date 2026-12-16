@@ -55,6 +55,7 @@ type Kcp = {
   rev: () => number;
   json: () => string;
   spaces?: () => PlannerSpace[] | null;
+  dead?: () => number;
   nameAt?: (kind: "space" | "room", x: number, z: number, name: string) => void;
   changes?: () => StudyChanges | null;
   before?: (on: boolean) => void;
@@ -222,7 +223,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
       if (studyRef.current && tf) {
         try {
           const sp = k.spaces?.();
-          setParts(sp ? fromSpaces(sp, tf.rsf) : subdivision(JSON.parse(k.json()).floors[0].rooms, tf.rsf));
+          setParts(sp ? fromSpaces(sp, tf.rsf, k.dead?.() ?? 0) : subdivision(JSON.parse(k.json()).floors[0].rooms, tf.rsf));
           setChanges(k.changes?.() ?? null);
         } catch { /* keep the last */ }
       }
@@ -564,6 +565,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
         rows.push({ name: p.name, usable: p.sf, sf: p.rsf, fits: p.codeMax, desks: p.desks, entries: p.entries, windows: p.windows });
         for (const r of p.rooms ?? []) rows.push({ name: r.name, usable: r.sf, sf: r.rsf, fits: r.codeMax, desks: r.desks, room: true });
       }
+      if (parts?.dead) rows.push({ name: "Dead space", usable: parts.dead.sf, sf: 0, fits: 0, desks: 0, room: true });
       await downloadStudyPdf({ label: fit.label, studyName: layout.name, proposed, today, todayPeople: nearest?.desks ?? null, rows, suiteSf: parts?.suite.rsf ?? fit.rsf, suiteUsable: parts?.suite.sf, changes: changesText(changes) });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The PDF could not be built.");
@@ -928,6 +930,11 @@ function StudyTable({ parts, editable, changes, onRename }: { parts: Subdivision
               </tr>
             ))}
           </Fragment>))}
+          {parts.dead && <tr>
+            <td style={{ ...tdL, color: "var(--muted)" }}>Dead space</td>
+            <td style={{ ...td, color: "var(--muted)" }}>{money(parts.dead.sf)}</td>
+            <td style={td} /><td style={td} /><td style={td} /><td style={td} /><td style={td} /><td style={td} />
+          </tr>}
           {parts.unassigned.sf > 0 && <tr>
             <td style={{ ...tdL, color: "var(--muted)" }}>Unassigned</td>
             <td style={{ ...td, color: "var(--muted)" }}>{money(parts.unassigned.sf)}</td>

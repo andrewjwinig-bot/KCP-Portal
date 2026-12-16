@@ -55,6 +55,11 @@ export async function loadSpaceFinder(): Promise<{ candidates: Candidate[]; asOf
     if (!v) continue;
     if (!s.spaces?.length) { studiesWithoutSpaces.push({ unit, name: s.name || "Subdivide Study" }); continue; }
     for (const sp of s.spaces) {
+      // A suite left the same in two studies (one copied from the other and
+      // tweaked elsewhere) is ONE option — listed once, naming both studies.
+      const twin = candidates.find((c) => c.kind === "subdivision" && c.unit === unit && c.offices === sp.offices && c.meeting === sp.meeting
+        && Math.abs((c.usable ?? 0) - sp.usable) <= Math.max(10, sp.usable * 0.01));
+      if (twin) { twin.studyName = `${twin.studyName}, ${s.name || "Subdivide Study"}`; continue; }
       candidates.push({
         id: `${unit}:${s.layout}:${sp.name}`, kind: "subdivision", unit, building: v.building, name: sp.name,
         sf: sp.rsf, usable: sp.usable, offices: sp.offices, meeting: sp.meeting, codeMax: sp.codeMax || codeLimit(sp.rsf),

@@ -64,7 +64,8 @@ export const rsfFromUsable = (m2: number) => Math.round(m2 * SQFT_PER_M2 * (1 + 
 export const codeMaxFor = (sf: number) => (sf > 0 ? Math.ceil(sf / CODE_SF_PER_PERSON) : 0);
 /** SF per employee at the desks placed; null with none placed. */
 export const sfPerEmployee = (sf: number, desks: number | undefined) => (desks ? Math.round(sf / desks) : null);
-export type Subdivision = { pieces: Piece[]; unassigned: { sf: number; rsf: number }; suite: { sf: number; rsf: number } };
+/** `dead`: space marked "Dead space" in the study — given up on purpose, in no suite (owner, 12/16/26). */
+export type Subdivision = { pieces: Piece[]; unassigned: { sf: number; rsf: number }; suite: { sf: number; rsf: number }; dead?: { sf: number } };
 
 export function subdivision(rooms: Room[], suiteRsf: number): Subdivision | null {
   const shell = rooms.find((r) => r.shell);
@@ -97,8 +98,8 @@ export function subdivision(rooms: Room[], suiteRsf: number): Subdivision | null
  *  or a door taken out makes new spaces without drawing their outlines. Each
  *  takes its share of the suite's RSF by area. */
 export type PlannerSpace = { name: string; m2: number; entries: number; windows: number; x?: number; z?: number; desks?: number; offices?: number; meeting?: number; rooms?: { name: string; m2: number; x?: number; z?: number; desks?: number }[] };
-export function fromSpaces(spaces: PlannerSpace[], suiteRsf: number): Subdivision {
-  const total = spaces.reduce((s, g) => s + g.m2, 0);
+export function fromSpaces(spaces: PlannerSpace[], suiteRsf: number, deadM2 = 0): Subdivision {
+  const total = spaces.reduce((s, g) => s + g.m2, 0) + Math.max(0, deadM2);
   const rsfOf = rsfFromUsable;
   return {
     pieces: spaces.map((g) => ({
@@ -109,6 +110,7 @@ export function fromSpaces(spaces: PlannerSpace[], suiteRsf: number): Subdivisio
     })),
     unassigned: { sf: 0, rsf: 0 },
     suite: { sf: Math.round(total * SQFT_PER_M2), rsf: suiteRsf || Math.round(total * SQFT_PER_M2) },
+    ...(deadM2 > 0.1 ? { dead: { sf: Math.round(deadM2 * SQFT_PER_M2) } } : {}),
   };
 }
 
