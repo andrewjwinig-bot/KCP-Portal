@@ -10,7 +10,7 @@ import { SegChoice } from "@/app/financials/reprojections/ReprojTable";
 import { canonicalUrl } from "@/lib/site/seo";
 import { spacePath } from "@/lib/site/spaces";
 import {
-  capacityText, cleanLayoutName, codeMaxPeople, imagePath, isCustomKey, MAX_CUSTOM_LAYOUTS, spaceSlugFor, viewerUrl, withSaved,
+  capacityText, cleanLayoutName, codeMaxPeople, imagePath, isCustomKey, MAX_CUSTOM_LAYOUTS, pictureStamp, picturesStale, spaceSlugFor, viewerUrl, withSaved,
   type SavedLayoutMeta, type TestFit,
 } from "@/lib/testfits";
 import { generateLayout, STYLE_LABEL, type Generated, type LayoutStyle, type PieceDef } from "@/lib/testfits/generate";
@@ -156,6 +156,23 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   }, [tf, unitRef]);
   useEffect(() => { void loadSaved(); }, [loadSaved]);
 
+  // RE-SHOOT STALE PICTURES (picturesStale; owner, 12/16/26: "doesnt show the
+  // full suite … these all need to be checked"): a layout saved before the
+  // picture pipeline last changed is re-shot here, in a hidden planner, by
+  // anyone who can edit — its furniture exactly as saved, only the pictures
+  // new. One layout at a time; a layout that fails is not tried again until
+  // the page is opened again.
+  const healTried = useRef<Set<string>>(new Set());
+  const healFrame = useRef<HTMLIFrameElement | null>(null);
+  const [heal, setHeal] = useState<{ key: string; name: string; left: number } | null>(null);
+  useEffect(() => {
+    if (!canEdit || !tf || heal) return;
+    const stale = withSaved(tf, saved).layouts.filter((l) => picturesStale(saved[l.key]) && !healTried.current.has(l.key));
+    if (!stale.length) return;
+    healTried.current.add(stale[0].key);
+    setHeal({ key: stale[0].key, name: stale[0].name, left: stale.length });
+  }, [canEdit, tf, saved, heal]);
+
   const fit = tf ? withSaved(tf, saved) : null;
   // The page's Test-Fit tile reads the SAME figure as this card — the saved
   // layouts' counts, not the shipped ones — over the stock layouts only, as
@@ -248,7 +265,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   };
 
   /** What is on the floor now: the plan, its people and its two pictures. */
-  const capture = async (k: Kcp, name: string) => {
+  const capture = async (k: Kcp, name: string, win?: Window | null) => {
     if (!tf) throw new Error("No test-fit for this suite.");
     // People: the planner's own count of what is on the floor (workstations,
     // private-office chairs, reception) — the figure every tab shows.
@@ -267,7 +284,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     // The saved plan carries its title block (public/site/designer/titleblock.js):
     // logos, building · suite, SF, employees — so a picture saved off the
     // space page or the PDF says what it is.
-    const block = (frame.current?.contentWindow as unknown as { __kcpTitleBlock?: TitleBlock } | null)?.__kcpTitleBlock;
+    const block = ((win ?? frame.current?.contentWindow) as unknown as { __kcpTitleBlock?: TitleBlock } | null)?.__kcpTitleBlock;
     const [building, suite] = tf.label.split(" · ");
     const sheet = block ? await block(c2, { unit: tf.unit, building, suite, rsf: tf.rsf, layout: name, people: desks, north: tf.north ?? null }) : c2;
     const img2 = jpeg(sheet);
@@ -284,6 +301,29 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `Saving failed (${r.status}).`);
     return j as { layout?: string };
+  };
+
+  /** Re-take the stale layout loaded in the hidden planner (see heal above). */
+  const runHeal = async () => {
+    const h = heal;
+    if (!h) return;
+    try {
+      const win = healFrame.current?.contentWindow ?? null;
+      let k: Kcp | null = null;
+      for (let i = 0; i < 60 && !(k && k.rev()); i++) {
+        await wait(500);
+        k = (win as unknown as { __kcp?: Kcp } | null)?.__kcp ?? null;
+      }
+      if (!k) throw new Error("the planner did not load");
+      await wait(800);
+      const shot = await capture(k, h.name, win);
+      await post({ layout: h.key, retake: true, images: shot.images });
+      await loadSaved();
+    } catch (e) {
+      console.warn(`[testfit] could not re-take the ${h.key} pictures`, e);
+    } finally {
+      setHeal(null);
+    }
   };
 
   const save = async () => {
@@ -493,7 +533,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
       // sheet (title block and all) — the same picture the Layouts PDF uses.
       let today: Uint8Array;
       if (nearest) {
-        const r = await fetch(imagePath(fit.unit, nearest.key, "2d", saved[nearest.key]?.savedAt), { cache: "no-store" });
+        const r = await fetch(imagePath(fit.unit, nearest.key, "2d", pictureStamp(saved[nearest.key])), { cache: "no-store" });
         if (!r.ok) throw new Error("Today's layout picture could not be loaded.");
         today = new Uint8Array(await r.arrayBuffer());
       } else {
@@ -705,6 +745,18 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
             aria-label={`${fit.label}, ${layout.name} layout`}
             style={{ width: "100%", height: "min(80vh, 920px)", minHeight: 480, border: "1px solid var(--border)", borderRadius: 12, display: "block", background: "var(--canvas)" }}
           />
+          {heal && (
+            <iframe
+              key={`heal-${heal.key}`}
+              ref={healFrame}
+              src={viewerUrl(fit.unit, heal.key, { view: false }) + "&embed=1"}
+              onLoad={() => { void runHeal(); }}
+              aria-hidden="true"
+              tabIndex={-1}
+              style={{ position: "fixed", left: -20000, top: 0, width: 1400, height: 900, border: 0, pointerEvents: "none" }}
+            />
+          )}
+          {heal && <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 6 }}>Updating saved layout pictures · {heal.left} to go</div>}
           {isStudy && <StudyTable parts={parts} editable={subdivider} changes={changes} onRename={(kind, x, z, name) => kcp()?.nameAt?.(kind, x, z, name)} />}
         </>
       )}

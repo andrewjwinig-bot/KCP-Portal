@@ -413,3 +413,27 @@ describe("building columns", () => {
     expect(js).toContain('function KQclearDoors(L){let y=ga().filter(c=>/^fix-column/.test(c.type)');
   });
 });
+
+describe("stale saved pictures (owner, 12/16/26: 'doesnt show the full suite')", () => {
+  it("reads a layout saved before the picture pipeline last changed as stale, and a re-shoot as current", async () => {
+    const { picturesStale, pictureStamp, PICTURES_CURRENT_FROM } = await import("./index");
+    expect(picturesStale({ savedAt: "2026-12-11T18:35:49.372Z" })).toBe(true);
+    expect(picturesStale({ savedAt: "2026-12-15T21:16:37.748Z" })).toBe(false);
+    const healed = { savedAt: "2026-12-11T18:35:49.372Z", picturesAt: "2026-12-16T15:00:00Z" };
+    expect(picturesStale(healed)).toBe(false);
+    expect(pictureStamp(healed)).toBe("2026-12-16T15:00:00Z");
+    expect(picturesStale({ savedAt: "2026-12-01T00:00:00Z", study: true })).toBe(false);
+    expect(picturesStale(undefined)).toBe(false);
+    expect(PICTURES_CURRENT_FROM < "2026-12-15T00:00:00Z").toBe(true);
+  });
+
+  it("the unit page re-shoots them in a hidden planner, and the space page draws them live meanwhile", () => {
+    const card = readFileSync("app/units/[unitRef]/SpaceCard.tsx", "utf8");
+    expect(card).toContain("picturesStale(saved[l.key])");
+    expect(card).toContain("retake: true");
+    const page = readFileSync("app/site/space/[slug]/SpaceLayouts.tsx", "utf8");
+    expect(page).toContain("picturesStale(saved[l.key]) ? (");
+    const route = readFileSync("app/api/suites/[unitRef]/testfit/route.ts", "utf8");
+    expect(route).toContain("retakePictures(unit, layout, imgs)");
+  });
+});
