@@ -1839,8 +1839,14 @@ buildings; a "how many people?" matcher on Available Space after that.
   Exit Walk-Through to leave; switching to 2D ends it. While walking the walls
   are all full height (`_updateWalls` reads "up") and the planner's overlay
   (labels, handles, outlines) is not drawn — it projects plan points and breaks
-  with the eye inside the room. Movement is kept inside the suite's bounds; it
-  does not stop at walls. A picture or save leaves it (`view("2d")`).
+  with the eye inside the room. **It stops at the walls** (owner: "stop at the
+  walls when walking through"; `KQwalkFree` / `KQwalkTo`): every move is taken
+  in 10 cm steps against the planner's own walls (`stage.walls`), keeping
+  25 cm off a wall's face, sliding along it on an angle, and passing only
+  through a doorway (an opening that is not a window, inside its width); a
+  half wall and a window stop you; a wall marked "none" is open. Movement is
+  also kept inside the suite's bounds. A picture or save leaves it
+  (`view("2d")`).
 - **A SAVED LAYOUT'S PICTURES ARE RE-SHOT WHEN THE PICTURE PIPELINE CHANGES**
   (owner, 12/16/26: the space page's 4080-105 Max was cropped and Roomy dark —
   "these all need to be checked"; `PICTURES_CURRENT_FROM` / `picturesStale` /
