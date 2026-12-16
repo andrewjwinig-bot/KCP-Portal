@@ -1765,6 +1765,7 @@ buildings; a "how many people?" matcher on Available Space after that.
     it. **Reset to Original** drops it; Discard reloads. The hook is ONE string
     patch in app.js (`window.__kcp={view,clear,desks,rev,json,snap}`, pinned by
     `testfits.test.ts`). Service logins see it read-only.
+  - **THE TABS DRAG LIKE BROWSER TABS** (owner, 12/2026: "allow me to drag the different versions like browser tabs to reorder them"; `lib/testfits/tabOrder.ts`, pinned by its test). Anyone who can edit drags a layout or study tab; the order is kept PER SUITE on the server (`testfit-tab-order/<unit>`, `POST …/testfit { order }`, returned by the GET), so everyone sees it. A layout made since takes its usual place after the ordered ones. Floor Plan stays first. The tabs only — the space page and PDF keep their own order.
   - **CUSTOM LAYOUTS — MORE THAN THE STOCK THREE** (owner, 12/2026: "copy
     and make new versions of floor plans … saved at the top with the 3 stock
     layouts … name custom and delete and share"; "one space can have 5
@@ -1882,7 +1883,7 @@ buildings; a "how many people?" matcher on Available Space after that.
   `KQroomsIn`); a study saved before this lists once someone who can edit
   opens it on its unit page (the Space card sends its spaces,
   `spacesOnly`). Open goes to the unit page; a study opens on its tab
-  (`?layout=<key>#layouts`). Many studies per suite = many options: EVERY new suite of EVERY study is its own row (a 10,000 SF suite studied three ways can offer 15 suites); a suite left identical in two studies (same usable SF within 1%, offices and meeting rooms) lists once, naming both studies.
+  (`?layout=<key>#layouts`). Many studies per suite = many options: EVERY new suite of EVERY study is its own row (a 10,000 SF suite studied three ways can offer 15 suites); a suite left identical in two studies (same usable SF within 1%, offices and meeting rooms) lists once, naming both studies — never two equal suites of ONE study (two halves are two suites).
 - **A new suite**: its plan from the PDF, 2–3 layouts checked in the planner,
   the JSON + renders in its folder, one `TEST_FITS` entry.
 - **THE ROLL-OVER RULE — every vacant Interplex office suite gets test-fits,

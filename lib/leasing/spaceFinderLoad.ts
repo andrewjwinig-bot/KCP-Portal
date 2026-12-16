@@ -50,6 +50,9 @@ export async function loadSpaceFinder(): Promise<{ candidates: Candidate[]; asOf
     });
   }
   const studiesWithoutSpaces: { unit: string; name: string }[] = [];
+  // Which studies each listed suite came from, so a twin is only ever a suite
+  // of ANOTHER study — two equal halves of one study are two suites.
+  const inStudies = new Map<string, Set<string>>();
   for (const s of studies) {
     const unit = s.unit.toUpperCase(), v = vacant.get(unit);
     if (!v) continue;
@@ -57,9 +60,16 @@ export async function loadSpaceFinder(): Promise<{ candidates: Candidate[]; asOf
     for (const sp of s.spaces) {
       // A suite left the same in two studies (one copied from the other and
       // tweaked elsewhere) is ONE option — listed once, naming both studies.
-      const twin = candidates.find((c) => c.kind === "subdivision" && c.unit === unit && c.offices === sp.offices && c.meeting === sp.meeting
+      const twin = candidates.find((c) => c.kind === "subdivision" && c.unit === unit && !inStudies.get(c.id)?.has(s.layout)
+        && c.offices === sp.offices && c.meeting === sp.meeting
         && Math.abs((c.usable ?? 0) - sp.usable) <= Math.max(10, sp.usable * 0.01));
-      if (twin) { twin.studyName = `${twin.studyName}, ${s.name || "Subdivide Study"}`; continue; }
+      if (twin) {
+        inStudies.get(twin.id)!.add(s.layout);
+        const nm = s.name || "Subdivide Study";
+        if (!(twin.studyName ?? "").split(", ").includes(nm)) twin.studyName = `${twin.studyName}, ${nm}`;
+        continue;
+      }
+      inStudies.set(`${unit}:${s.layout}:${sp.name}`, new Set([s.layout]));
       candidates.push({
         id: `${unit}:${s.layout}:${sp.name}`, kind: "subdivision", unit, building: v.building, name: sp.name,
         sf: sp.rsf, usable: sp.usable, offices: sp.offices, meeting: sp.meeting, codeMax: sp.codeMax || codeLimit(sp.rsf),
