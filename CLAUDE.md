@@ -1828,6 +1828,19 @@ buildings; a "how many people?" matcher on Available Space after that.
   title block instead — and that picture is taken after `__kcp.fit()` (a saved
   2D used to come out cropped wherever the 3D camera last looked);
   `__kcpTitleBlock` cuts the snapshot to its white sheet first.
+- **WALK THROUGH — STAND IN THE SUITE** (owner, 12/16/26: "like a google maps
+  style drop a pin and see the 3d from a humans perspective from a point
+  inside"; `/*KQwalk*/` in app.js, the button in index.html). Every planner —
+  the unit page, the space page and Explore in 3D, prospects included — has
+  **Walk Through** beside the 2D / 3D switch: click a spot on the plan and the
+  3D view stands there at eye height (1.6 m, a 62° lens, facing the suite's
+  middle). Drag to look around, click the floor to walk there, arrows or
+  W/A/S/D to move (Shift faster), the wheel steps forward / back, Esc or
+  Exit Walk-Through to leave; switching to 2D ends it. While walking the walls
+  are all full height (`_updateWalls` reads "up") and the planner's overlay
+  (labels, handles, outlines) is not drawn — it projects plan points and breaks
+  with the eye inside the room. Movement is kept inside the suite's bounds; it
+  does not stop at walls. A picture or save leaves it (`view("2d")`).
 - **A SAVED LAYOUT'S PICTURES ARE RE-SHOT WHEN THE PICTURE PIPELINE CHANGES**
   (owner, 12/16/26: the space page's 4080-105 Max was cropped and Roomy dark —
   "these all need to be checked"; `PICTURES_CURRENT_FROM` / `picturesStale` /

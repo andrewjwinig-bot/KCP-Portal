@@ -437,3 +437,17 @@ describe("stale saved pictures (owner, 12/16/26: 'doesnt show the full suite')",
     expect(route).toContain("retakePictures(unit, layout, imgs)");
   });
 });
+
+describe("walk-through (owner, 12/16/26: 'drop a pin and see the 3d from a humans perspective')", () => {
+  it("the planner stands a person where the pin drops, walls up, overlay off, and 2D ends it", () => {
+    const app = readFileSync("public/site/designer/app.js", "utf8");
+    expect(app).toContain("/*KQwalk*/function KQwalkS3()");
+    expect(app).toContain("this.camera.position.set(W.x,1.6,W.z)");
+    expect(app).toContain('_updateWalls(e){let a=window.__KQwalk?"up":this.opts.wallMode,');
+    expect(app).toContain("this.ctl.regions=window.__KQwalk&&this.is3d?[]:Iw(r,");
+    expect(app).toContain('r.view!==this._view&&(r.view==="2d"&&KQwalkEnd(),');
+    expect(app).toContain("/*KQwalkDown*/if(e.button===0&&window.__KQpick)");
+    const html = readFileSync("public/site/designer/index.html", "utf8");
+    expect(html).toContain('id="kq-walk-btn"');
+  });
+});
