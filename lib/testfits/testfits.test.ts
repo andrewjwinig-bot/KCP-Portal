@@ -491,6 +491,13 @@ describe("low-wall cubicles and screened desks (owner, 12/16/26: \"lower and mod
     expect(app).toContain('build:t=>{gp(t,2.4,1.1,{crisp:!0,top:"laminate:white"})');
     expect(app).toContain('build:t=>{gp(t,1.8,1,{crisp:!0,top:"laminate:white"})');
   });
+  it("the executive desk is modern (oak, white legs, mesh chair) and a new room is labelled inside itself", () => {
+    expect(app).toContain('/*KQexecmod*/');
+    expect(app).toContain('l=>D2(l,{head:!0}))}');
+    expect(app).toContain('id:"seat-exec-leather",name:"Executive chair, mesh"');
+    expect(app).toContain('/*KQroomIn*/');
+    expect(app).not.toContain('Q[2]&&L.push({P:Q,col:"#ea580c"');
+  });
   it("every workstation carries a fabric screen and a white top", () => {
     expect(app).toContain('top:e.top||"laminate:white"}),/*KQscreen*/e.screen!==!1&&');
   });
