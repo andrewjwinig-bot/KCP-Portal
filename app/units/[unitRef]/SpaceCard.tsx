@@ -543,10 +543,10 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
       }
       const rows: StudyPdfRow[] = [];
       for (const p of parts?.pieces ?? []) {
-        rows.push({ name: p.name, sf: p.rsf, fits: p.codeMax, desks: p.desks, entries: p.entries, windows: p.windows });
-        for (const r of p.rooms ?? []) rows.push({ name: r.name, sf: r.rsf, fits: r.codeMax, desks: r.desks, room: true });
+        rows.push({ name: p.name, usable: p.sf, sf: p.rsf, fits: p.codeMax, desks: p.desks, entries: p.entries, windows: p.windows });
+        for (const r of p.rooms ?? []) rows.push({ name: r.name, usable: r.sf, sf: r.rsf, fits: r.codeMax, desks: r.desks, room: true });
       }
-      await downloadStudyPdf({ label: fit.label, studyName: layout.name, proposed, today, todayPeople: nearest?.desks ?? null, rows, suiteSf: parts?.suite.rsf ?? fit.rsf, changes: changesText(changes) });
+      await downloadStudyPdf({ label: fit.label, studyName: layout.name, proposed, today, todayPeople: nearest?.desks ?? null, rows, suiteSf: parts?.suite.rsf ?? fit.rsf, suiteUsable: parts?.suite.sf, changes: changesText(changes) });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The PDF could not be built.");
       k.before?.(wasToday);
@@ -877,13 +877,14 @@ function StudyTable({ parts, editable, changes, onRename }: { parts: Subdivision
     <div style={{ marginTop: 14, overflowX: "auto" }}>
       <table style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead>
-          <tr><th style={thL}>Space</th><th style={th}>SF</th><th style={th}>Fits (Code)</th><th style={th}>Desks</th><th style={th}>SF / Employee</th><th style={th}>Entries</th><th style={th}>Windows</th></tr>
+          <tr><th style={thL}>Space</th><th style={th}>Usable SF</th><th style={th}>RSF</th><th style={th}>Fits (Code)</th><th style={th}>Desks</th><th style={th}>SF / Employee</th><th style={th}>Entries</th><th style={th}>Windows</th></tr>
         </thead>
         <tbody>
           {parts.pieces.map((p) => (<Fragment key={p.name}>
             <tr className="task-row">
               <td style={tdL}><NameCell name={p.name} bold editable={editable && !!onRename && p.x != null} onSave={(n) => onRename?.("space", p.x!, p.z!, n)} /></td>
-              <td style={td}>{money(p.rsf)}</td>
+              <td style={td}>{money(p.sf)}</td>
+              <td style={{ ...td, fontWeight: 600 }}>{money(p.rsf)}</td>
               <td style={{ ...td, fontWeight: 600 }}>{p.codeMax ? money(p.codeMax) : "—"}</td>
               <td style={{ ...td, color: (p.desks ?? 0) > (p.codeMax ?? Infinity) ? "var(--c-b42318)" : undefined }}>{p.desks ? money(p.desks) : "—"}</td>
               <td style={td}>{sfPerEmployee(p.rsf, p.desks) != null ? money(sfPerEmployee(p.rsf, p.desks)!) : "—"}</td>
@@ -893,6 +894,7 @@ function StudyTable({ parts, editable, changes, onRename }: { parts: Subdivision
             {(p.rooms ?? []).map((r) => (
               <tr key={`${p.name}-${r.name}`} className="task-row">
                 <td style={{ ...tdL, paddingLeft: 28, color: "var(--muted)" }}><NameCell name={r.name} editable={editable && !!onRename && r.x != null} onSave={(n) => onRename?.("room", r.x!, r.z!, n)} /></td>
+                <td style={{ ...td, color: "var(--muted)" }}>{money(r.sf)}</td>
                 <td style={{ ...td, color: "var(--muted)" }}>{money(r.rsf)}</td>
                 <td style={{ ...td, color: "var(--muted)" }}>{r.codeMax ? money(r.codeMax) : "—"}</td>
                 <td style={{ ...td, color: "var(--muted)" }}>{r.desks ? money(r.desks) : "—"}</td>
@@ -903,11 +905,13 @@ function StudyTable({ parts, editable, changes, onRename }: { parts: Subdivision
           </Fragment>))}
           {parts.unassigned.sf > 0 && <tr>
             <td style={{ ...tdL, color: "var(--muted)" }}>Unassigned</td>
+            <td style={{ ...td, color: "var(--muted)" }}>{money(parts.unassigned.sf)}</td>
             <td style={{ ...td, color: "var(--muted)" }}>{parts.unassigned.rsf ? money(parts.unassigned.rsf) : "—"}</td>
             <td style={td} /><td style={td} /><td style={td} /><td style={td} /><td style={td} />
           </tr>}
           <tr>
             <td style={{ ...tdL, fontWeight: 700, borderTop: "2px solid var(--border)" }}>Suite</td>
+            <td style={{ ...td, fontWeight: 700, borderTop: "2px solid var(--border)" }}>{money(parts.suite.sf)}</td>
             <td style={{ ...td, fontWeight: 700, borderTop: "2px solid var(--border)" }}>{money(parts.suite.rsf)}</td>
             <td style={{ ...td, fontWeight: 700, borderTop: "2px solid var(--border)" }}>{money(parts.pieces.reduce((s, p) => s + (p.codeMax ?? 0), 0))}</td>
             <td style={{ ...td, fontWeight: 700, borderTop: "2px solid var(--border)" }}>{parts.pieces.some((p) => p.desks) ? money(parts.pieces.reduce((s, p) => s + (p.desks ?? 0), 0)) : "—"}</td>
@@ -916,7 +920,7 @@ function StudyTable({ parts, editable, changes, onRename }: { parts: Subdivision
         </tbody>
       </table>
       <div style={{ marginTop: 8, fontSize: "var(--fs-13)", color: "var(--muted)" }}>
-        SF is each space's share of the suite's {money(parts.suite.rsf)} SF on the rent roll, by floor area. Fits is the most people the code allows (SF ÷ 150); SF / Employee is at the desks placed in it.
+        RSF is each space's usable SF plus a 10% load factor; the suite's {money(parts.suite.rsf)} RSF is the rent roll's. Fits is the most people the code allows (RSF ÷ 150); SF / Employee is RSF at the desks placed in it.
         {noEntry ? ` ${noEntry} ${noEntry === 1 ? "suite has" : "suites have"} no way in from the corridor — add a door.` : ""}
       </div>
       <ChangesLine c={changes} />

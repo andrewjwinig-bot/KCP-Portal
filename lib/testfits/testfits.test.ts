@@ -279,7 +279,12 @@ describe("test-fits", () => {
     expect(js).toContain("window.__kcp={todayItems:it=>{window.__KQtodayItems=it||null;U.rev.arch++,U.rev.ui++,de()},before:on=>KQsetBefore(on),");
     expect(js).toContain("setArch(e,a){a=KQshow(a),this.plan=e,this.floor=a,this.walls=a1(a)");
     expect(js).toContain("/*KQtol: walls drawn a few cm apart are one wall");
-    expect(js).not.toContain(" RSF`");
+    // The one exception to "SF, never RSF": a subdivided suite shows its RSF
+    // (usable + 10%) beside its usable SF (owner, 12/16/26: "put back the RSF
+    // for the subdivisions about 10%"); the measure and new rooms stay SF.
+    expect(js.match(/ RSF`/g)?.length ?? 0).toBe(1);
+    expect(js).toContain('sf:`${KQsfN(g.m2).toLocaleString()} RSF`,sub:[KQus(g.m2),');
+    expect(js).toContain("function KQsfN(m){return Math.round(m*10.7639*1.1)}");
     // Measure: Distance and Area (owner, 12/2026: "polygon area measure
     // especially helpful when looking at subdividing").
     expect(js).toContain('/*KQarea*/if(o.measureMode==="area"||o.measureMode==="suite")');
