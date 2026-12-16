@@ -12,15 +12,15 @@ const shell = {
 };
 
 describe("a subdivide study", () => {
-  it("measures each new suite, its rentable share, its entries and the balance", () => {
+  it("measures each new suite — usable SF and RSF (usable + 10%) — its entries and the balance", () => {
     const west = { name: "Suite A", sub: 1, pts: [[0, 0], [10, 0], [10, 10], [0, 10]] as [number, number][] };
     const east = { name: "Suite B", sub: 1, pts: [[10, 0], [16, 0], [16, 10], [10, 10]] as [number, number][] };
     const s = subdivision([shell, west, east], 2400)!;
     expect(s.pieces.map((p) => [p.name, p.sf, p.rsf, p.entries, p.windows])).toEqual([
-      ["Suite A", 1076, 1200, 1, 1],
-      ["Suite B", 646, 720, 0, 1],
+      ["Suite A", 1076, 1184, 1, 1],
+      ["Suite B", 646, 710, 0, 1],
     ]);
-    expect(s.unassigned).toEqual({ sf: 431, rsf: 480 });
+    expect(s.unassigned).toEqual({ sf: 431, rsf: 474 });
     expect(s.suite.rsf).toBe(2400);
   });
   it("a door drawn on the new suite's own wall to the corridor is an entry", () => {
@@ -34,18 +34,18 @@ describe("a subdivide study", () => {
 });
 
 describe("the planner's spaces", () => {
-  it("each space takes its share of the suite's RSF by area", () => {
+  it("each space's RSF is its usable SF plus 10%; the suite keeps the rent roll's RSF", () => {
     const s = fromSpaces([{ name: "Space 1", m2: 150, entries: 1, windows: 4 }, { name: "Space 2", m2: 50, entries: 0, windows: 1 }], 2400);
-    expect(s.pieces.map((p) => [p.name, p.rsf, p.entries])).toEqual([["Space 1", 1800, 1], ["Space 2", 600, 0]]);
+    expect(s.pieces.map((p) => [p.name, p.rsf, p.entries])).toEqual([["Space 1", 1776, 1], ["Space 2", 592, 0]]);
     expect(s.suite).toEqual({ sf: 2153, rsf: 2400 });
   });
-  it("carries each space's new rooms with their SF and share of the RSF", () => {
+  it("carries each space's new rooms with their SF and RSF", () => {
     const d = fromSpaces([
       { name: "Space 1", m2: 300, entries: 1, windows: 4, x: 1, z: 2, rooms: [{ name: "New Room 1", m2: 15, x: 3, z: 4 }] },
       { name: "Space 2", m2: 100, entries: 1, windows: 2, x: 5, z: 6 },
     ], 5000);
     expect(d.pieces[0].x).toBe(1);
-    expect(d.pieces[0].rooms).toEqual([{ codeMax: 2, desks: 0, name: "New Room 1", sf: Math.round(15 * 10.7639), rsf: Math.round((15 / 400) * 5000), x: 3, z: 4 }]);
+    expect(d.pieces[0].rooms).toEqual([{ codeMax: 2, desks: 0, name: "New Room 1", sf: Math.round(15 * 10.7639), rsf: Math.round(15 * 10.7639 * 1.1), x: 3, z: 4 }]);
     expect(d.pieces[1].rooms).toEqual([]);
   });
 });
@@ -62,11 +62,11 @@ describe("people in each space", () => {
   it("gives each space its code limit and SF per employee", async () => {
     const { fromSpaces, sfPerEmployee, codeMaxFor } = await import("./subdivide");
     const s = fromSpaces([{ name: "Space 1", m2: 200, entries: 1, windows: 2, desks: 8 }, { name: "Space 2", m2: 100, entries: 1, windows: 1 }], 3000);
-    expect(s.pieces[0].rsf).toBe(2000);
-    expect(s.pieces[0].codeMax).toBe(14); // 2,000 ÷ 150 = 13.3, rounded up as the suite's own limit is
+    expect(s.pieces[0].rsf).toBe(2368);
+    expect(s.pieces[0].codeMax).toBe(16); // RSF ÷ 150, rounded up as the suite's own limit is
     expect(s.pieces[0].desks).toBe(8);
-    expect(sfPerEmployee(s.pieces[0].rsf, s.pieces[0].desks)).toBe(250);
-    expect(s.pieces[1].codeMax).toBe(7);
+    expect(sfPerEmployee(s.pieces[0].rsf, s.pieces[0].desks)).toBe(296);
+    expect(s.pieces[1].codeMax).toBe(8);
     expect(sfPerEmployee(1000, 0)).toBeNull();
     expect(codeMaxFor(0)).toBe(0);
   });

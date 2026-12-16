@@ -56,6 +56,11 @@ export type NewRoom = { name: string; sf: number; rsf: number; x?: number; z?: n
  *  suite's own limit is (owner: "how many people can fit in each one"). */
 export type Piece = { name: string; sf: number; rsf: number; entries: number; windows: number; x?: number; z?: number; rooms?: NewRoom[]; desks?: number; codeMax?: number };
 export const CODE_SF_PER_PERSON = 150;
+/** A new suite's RSF is its usable SF plus a 10% load factor for the common
+ *  area (owner, 12/16/26: "put back the RSF for the subdivisions about 10%";
+ *  "Usable + RSF"). The suite as a whole keeps the rent roll's RSF. */
+export const LOAD_FACTOR = 0.1;
+export const rsfFromUsable = (m2: number) => Math.round(m2 * SQFT_PER_M2 * (1 + LOAD_FACTOR));
 export const codeMaxFor = (sf: number) => (sf > 0 ? Math.ceil(sf / CODE_SF_PER_PERSON) : 0);
 /** SF per employee at the desks placed; null with none placed. */
 export const sfPerEmployee = (sf: number, desks: number | undefined) => (desks ? Math.round(sf / desks) : null);
@@ -65,7 +70,7 @@ export function subdivision(rooms: Room[], suiteRsf: number): Subdivision | null
   const shell = rooms.find((r) => r.shell);
   if (!shell) return null;
   const shellM2 = polyArea(shell.pts);
-  const rsfOf = (m2: number) => (shellM2 && suiteRsf ? Math.round((m2 / shellM2) * suiteRsf) : Math.round(m2 * SQFT_PER_M2));
+  const rsfOf = rsfFromUsable;
   const shellOpen = (shell.openings ?? []).map((o) => ({ o, p: openingPoint(shell, o) })).filter((x) => x.p) as { o: Opening; p: Pt }[];
   const subs = rooms.filter((r) => r.sub);
   const pieces = subs.map((r) => {
@@ -94,7 +99,7 @@ export function subdivision(rooms: Room[], suiteRsf: number): Subdivision | null
 export type PlannerSpace = { name: string; m2: number; entries: number; windows: number; x?: number; z?: number; desks?: number; rooms?: { name: string; m2: number; x?: number; z?: number; desks?: number }[] };
 export function fromSpaces(spaces: PlannerSpace[], suiteRsf: number): Subdivision {
   const total = spaces.reduce((s, g) => s + g.m2, 0);
-  const rsfOf = (m2: number) => (total && suiteRsf ? Math.round((m2 / total) * suiteRsf) : Math.round(m2 * SQFT_PER_M2));
+  const rsfOf = rsfFromUsable;
   return {
     pieces: spaces.map((g) => ({
       name: g.name, sf: Math.round(g.m2 * SQFT_PER_M2), rsf: rsfOf(g.m2),

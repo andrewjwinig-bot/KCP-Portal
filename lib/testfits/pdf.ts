@@ -112,13 +112,13 @@ export async function downloadTestFitPdf(tf: TestFit, saved?: Record<string, Sav
  *  desks, SF per employee, entries, windows) and what it changes, then the
  *  suite as it is today. Every page carries the letterhead band and says which
  *  it is. The two plans are the planner's own sheets, taken on download. */
-export type StudyPdfRow = { name: string; sf: number; fits?: number; desks?: number; entries?: number | null; windows?: number | null; room?: boolean };
+export type StudyPdfRow = { name: string; /** RSF: usable + 10% (subdivide.ts) */ sf: number; usable?: number; fits?: number; desks?: number; entries?: number | null; windows?: number | null; room?: boolean };
 export type StudyPdfInput = {
   label: string; studyName: string;
   proposed: Uint8Array; today: Uint8Array;
   /** People in the stock layout shown as today (its own sheet), when one is. */
   todayPeople?: number | null;
-  rows: StudyPdfRow[]; suiteSf: number; changes?: string | null;
+  rows: StudyPdfRow[]; suiteSf: number; suiteUsable?: number; changes?: string | null;
 };
 
 export async function buildStudyPdf(input: StudyPdfInput, fetchBytes: (path: string) => Promise<ArrayBuffer>): Promise<Uint8Array> {
@@ -170,13 +170,14 @@ export async function buildStudyPdf(input: StudyPdfInput, fetchBytes: (path: str
   page.drawText(`${input.label} · ${input.suiteSf.toLocaleString("en-US")} SF on the rent roll`, { x: M, y, size: 10.5, font, color: muted });
   y -= 30;
   const cols = [
-    { h: "SPACE", x: M, w: 250, left: true },
-    { h: "SF", x: M + 250, w: 70 },
-    { h: "FITS (CODE)", x: M + 320, w: 80 },
-    { h: "DESKS", x: M + 400, w: 60 },
-    { h: "SF / EMPLOYEE", x: M + 460, w: 95 },
-    { h: "ENTRIES", x: M + 555, w: 70 },
-    { h: "WINDOWS", x: M + 625, w: 103 },
+    { h: "SPACE", x: M, w: 200, left: true },
+    { h: "USABLE SF", x: M + 200, w: 72 },
+    { h: "RSF", x: M + 272, w: 60 },
+    { h: "FITS (CODE)", x: M + 332, w: 78 },
+    { h: "DESKS", x: M + 410, w: 56 },
+    { h: "SF / EMPLOYEE", x: M + 466, w: 92 },
+    { h: "ENTRIES", x: M + 558, w: 70 },
+    { h: "WINDOWS", x: M + 628, w: 100 },
   ];
   const cell = (s: string, c: typeof cols[number], yy: number, f = font, size = 10.5, color = ink) => {
     const tw = f.widthOfTextAtSize(s, size);
@@ -191,13 +192,14 @@ export async function buildStudyPdf(input: StudyPdfInput, fetchBytes: (path: str
     y -= 22;
     const c0 = { ...cols[0], x: cols[0].x + (r.room ? 16 : 0) };
     cell(r.name, c0, y, r.room ? font : bold, 10.5, r.room ? muted : ink);
-    cell(n(r.sf), cols[1], y, font, 10.5, r.room ? muted : ink);
-    cell(n(r.fits), cols[2], y, r.room ? font : bold, 10.5, r.room ? muted : ink);
-    cell(n(r.desks), cols[3], y, font, 10.5, r.desks && r.fits && r.desks > r.fits ? red : r.room ? muted : ink);
-    cell(r.desks ? Math.round(r.sf / r.desks).toLocaleString("en-US") : "—", cols[4], y, font, 10.5, r.room ? muted : ink);
+    cell(n(r.usable), cols[1], y, font, 10.5, r.room ? muted : ink);
+    cell(n(r.sf), cols[2], y, r.room ? font : bold, 10.5, r.room ? muted : ink);
+    cell(n(r.fits), cols[3], y, r.room ? font : bold, 10.5, r.room ? muted : ink);
+    cell(n(r.desks), cols[4], y, font, 10.5, r.desks && r.fits && r.desks > r.fits ? red : r.room ? muted : ink);
+    cell(r.desks ? Math.round(r.sf / r.desks).toLocaleString("en-US") : "—", cols[5], y, font, 10.5, r.room ? muted : ink);
     if (!r.room) {
-      cell(r.entries === 0 ? "No entry" : n(r.entries), cols[5], y, r.entries === 0 ? bold : font, 10.5, r.entries === 0 ? red : ink);
-      cell(n(r.windows), cols[6], y);
+      cell(r.entries === 0 ? "No entry" : n(r.entries), cols[6], y, r.entries === 0 ? bold : font, 10.5, r.entries === 0 ? red : ink);
+      cell(n(r.windows), cols[7], y);
     }
     page.drawLine({ start: { x: M, y: y - 8 }, end: { x: W - M, y: y - 8 }, thickness: 0.5, color: hair });
   }
@@ -205,10 +207,11 @@ export async function buildStudyPdf(input: StudyPdfInput, fetchBytes: (path: str
   y -= 24;
   page.drawLine({ start: { x: M, y: y + 14 }, end: { x: W - M, y: y + 14 }, thickness: 1.5, color: rule });
   cell("Suite", cols[0], y, bold);
-  cell(n(input.suiteSf), cols[1], y, bold);
-  cell(n(pieces.reduce((s, r) => s + (r.fits ?? 0), 0)), cols[2], y, bold);
+  cell(n(input.suiteUsable), cols[1], y, bold);
+  cell(n(input.suiteSf), cols[2], y, bold);
+  cell(n(pieces.reduce((s, r) => s + (r.fits ?? 0), 0)), cols[3], y, bold);
   const d = pieces.reduce((s, r) => s + (r.desks ?? 0), 0);
-  cell(d ? d.toLocaleString("en-US") : "—", cols[3], y, bold);
+  cell(d ? d.toLocaleString("en-US") : "—", cols[4], y, bold);
   y -= 34;
   if (input.changes) {
     page.drawText("Changes from the suite", { x: M, y, size: 10.5, font: bold, color: ink });
@@ -217,7 +220,7 @@ export async function buildStudyPdf(input: StudyPdfInput, fetchBytes: (path: str
     y -= 26;
   }
   const notes = [
-    "SF is each space's share of the suite's rent-roll SF, by floor area. Fits is the most people the code allows (SF ÷ 150).",
+    "RSF is each space's usable SF plus a 10% load factor; the suite's RSF is the rent roll's. Fits is the most people the code allows (RSF ÷ 150).",
     "Conceptual study for discussion. Dimensions are approximate and should be field verified.",
   ];
   for (const t of notes) { page.drawText(t, { x: M, y, size: 9, font, color: muted, maxWidth: W - 2 * M }); y -= 14; }

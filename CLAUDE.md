@@ -1813,6 +1813,7 @@ buildings; a "how many people?" matcher on Available Space after that.
   the one caveat. NO layout name — Max / Balanced / Roomy are our tabs,
   not the prospect's ("remove Roomy from the deliverable"). A sales sheet, not
   an invoice.
+- **EXCEPT A SUBDIVIDED SUITE, WHICH SHOWS USABLE SF AND RSF** (owner, 12/16/26: "put back the RSF for the subdivisions about 10%" → "Usable + RSF"): each new suite's RSF is its usable SF plus a 10% load factor (`LOAD_FACTOR` / `rsfFromUsable` in `subdivide.ts`; `KQsfN` in app.js, `/*KQrsf*/`) — the plan label reads "2,200 RSF" over "2,000 SF usable · fits 15 · …", the card's table and the study PDF carry Usable SF and RSF columns, Fits and SF / Employee are on the RSF, and the suite total keeps the rent roll's RSF. A new room inside a space and the Area measure stay plain SF.
 - **SF, NEVER RSF, ON ANY TEST-FIT SCREEN OR DOCUMENT** (owner, 12/14/26: "we
   dont use RSF anywhere in the entire portal … focusing on consistency"):
   "2,305 SF", "9 Employees", "256 SF/Employee", "Fits 7–15 Employees" — the
