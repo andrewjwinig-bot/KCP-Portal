@@ -447,6 +447,11 @@ describe("walk-through (owner, 12/16/26: 'drop a pin and see the 3d from a human
     expect(app).toContain("this.ctl.regions=window.__KQwalk&&this.is3d?[]:Iw(r,");
     expect(app).toContain('r.view!==this._view&&(r.view==="2d"&&KQwalkEnd(),');
     expect(app).toContain("/*KQwalkDown*/if(e.button===0&&window.__KQpick)");
+    // Stops at the walls (owner: "stop at the walls when walking through"): a
+    // doorway lets you through, a window or half wall does not.
+    expect(app).toContain('function KQwalkFree(x,z)');
+    expect(app).toContain('o.type!=="window"&&Math.abs(s-o.pos)<(o.w||.9)/2-.06');
+    expect(app).toContain("d>.3&&KQwalkTo(P[0]-dx/d*.4,P[1]-dz/d*.4)");
     const html = readFileSync("public/site/designer/index.html", "utf8");
     expect(html).toContain('id="kq-walk-btn"');
   });
