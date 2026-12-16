@@ -124,7 +124,9 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   const studyRef = useRef(false);
   const arch = archEditor ? "&arch=1" : "";
   // ?layout=<key> opens on that layout (the Space Finder links a study this way).
-  const [tab, setTab] = useState<string>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("layout")) || "plan");
+  const [tab, setTab] = useState<string>("plan");
+  // Read after mount so the first frame matches the server's.
+  useEffect(() => { const k = new URLSearchParams(window.location.search).get("layout"); if (k) setTab(k); }, []);
   useEffect(() => { setBefore(false); }, [tab]);
   const [saved, setSaved] = useState<Record<string, SavedLayoutMeta>>({});
   const [dirty, setDirty] = useState(false);

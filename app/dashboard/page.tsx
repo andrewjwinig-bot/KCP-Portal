@@ -24,6 +24,7 @@ import NotPostedCard from "./NotPostedCard";
 import ApOutboxCard from "./ApOutboxCard";
 import PayablesOverview from "./PayablesOverview";
 import MoveOutsCard from "./MoveOutsCard";
+import SpaceFinderCard from "./SpaceFinderCard";
 import NewTenantsCard from "./NewTenantsCard";
 import DrewTasksThisWeek from "./DrewTasksThisWeek";
 import CommissionsReminder from "./CommissionsReminder";
@@ -707,6 +708,8 @@ function DashboardInner() {
         {isService && user.navKeys.has("maintenance") && (
           <div style={{ gridColumn: "1 / -1", order: -4 }}><RequestsSummaryCard me={user.id} /></div>
         )}
+
+        {user.id === "nancy" && <SpaceFinderCard order={-3} />}
 
         {(user.navKeys.has("all") || user.navKeys.has("reservations")) && (
           <PendingReservationsCard order={user.id === "nancy" ? -2 : 1} />
