@@ -167,6 +167,14 @@ describe("ribbon windows (Buildings 5–8)", () => {
     expect(out.filter((o) => o.edge === 2 && o.type === "window")).toHaveLength(0);
   });
 
+  it("leaves a tall window (a sidelight someone placed) as it is", () => {
+    const room = { pts: [[0, 0], [10, 0], [10, 5], [0, 5]] as [number, number][], openings: [
+      { edge: 1, t: 2, type: "door" }, { edge: 1, t: 3.4, type: "bigwindow", w: 0.6 },
+    ] };
+    const out = ribbonWindows({ floors: [{ rooms: [room] }] }).floors![0].rooms![0].openings!;
+    expect(out).toEqual(room.openings);
+  });
+
   it("the shipped 4080-208 plans carry the ribbon", () => {
     for (const k of ["open", "balanced", "roomy"]) {
       const suite = plan(k).floors[0].rooms[0];

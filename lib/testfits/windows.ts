@@ -25,9 +25,9 @@ export function ribbonWindows<P extends Plan>(planIn: P): P {
   const plan = JSON.parse(JSON.stringify(planIn)) as P;
   for (const floor of plan.floors ?? []) for (const room of floor.rooms ?? []) {
     const ops = room.openings ?? [];
-    const edges = new Set(ops.filter((o) => o.type === "window" || o.type === "bigwindow").map((o) => o.edge));
+    const edges = new Set(ops.filter((o) => o.type === "window").map((o) => o.edge));
     if (!edges.size) continue;
-    const out = ops.filter((o) => !edges.has(o.edge) || (o.type !== "window" && o.type !== "bigwindow"));
+    const out = ops.filter((o) => !edges.has(o.edge) || o.type !== "window");
     for (const e of edges) {
       const a = room.pts[e], b = room.pts[(e + 1) % room.pts.length];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
