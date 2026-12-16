@@ -1860,6 +1860,7 @@ buildings; a "how many people?" matcher on Available Space after that.
   2D) and the Layouts PDF draws its sheet live (`liveSheet` in `pdf.ts`). Move
   `PICTURES_CURRENT_FROM` forward whenever `titleblock.js` or the capture
   changes, and every saved layout is re-shot on its next visit.
+- **A TALL WINDOW IS ONE PANE, FLOOR TO THE DOOR HEAD** (owner, 12/16/26: "the tall window should be one pane and should be same height as the door from the floor"; `/*KQtallwin*/` in app.js): the planner's "Tall window" (`bigwindow`) is sill .02 / height 2.1 — its frame tops out level with a door frame — with no middle mullion or transom bar. A stored opening's height and sill come from that type table, so every one already placed changed with it. Ribbon windows (`ribbonWindows`) re-lay only `window`s, never a tall one someone placed, and Walk Through cannot pass through one (`!(o.sill>0)`).
 - **A new suite**: its plan from the PDF, 2–3 layouts checked in the planner,
   the JSON + renders in its folder, one `TEST_FITS` entry.
 - **THE ROLL-OVER RULE — every vacant Interplex office suite gets test-fits,

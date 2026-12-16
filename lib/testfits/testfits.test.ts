@@ -450,9 +450,22 @@ describe("walk-through (owner, 12/16/26: 'drop a pin and see the 3d from a human
     // Stops at the walls (owner: "stop at the walls when walking through"): a
     // doorway lets you through, a window or half wall does not.
     expect(app).toContain('function KQwalkFree(x,z)');
-    expect(app).toContain('o.type!=="window"&&Math.abs(s-o.pos)<(o.w||.9)/2-.06');
+    expect(app).toContain('!(o.sill>0)&&Math.abs(s-o.pos)<(o.w||.9)/2-.06');
     expect(app).toContain("d>.3&&KQwalkTo(P[0]-dx/d*.4,P[1]-dz/d*.4)");
     const html = readFileSync("public/site/designer/index.html", "utf8");
     expect(html).toContain('id="kq-walk-btn"');
   });
 });
+
+describe("the tall window is one pane, floor to the door head", () => {
+  const app = readFileSync(join(process.cwd(), "public/site/designer/app.js"), "utf8");
+  it("sits on the floor and tops out with the door frames", () => {
+    expect(app).toContain('bigwindow:{name:"Tall window",w:2.2,h:2.1,sill:.02}');
+    expect(app).toContain('door:{name:"Door",w:.92,h:2.1,sill:0}');
+  });
+  it("draws no mullion or transom across it", () => {
+    expect(app).toContain('let z=y.type==="bigwindow"?1:Math.round(y.w/1.15)');
+    expect(app).toContain('y.type!=="bigwindow"&&y.sill<.3&&y.h>1.8');
+  });
+});
+
