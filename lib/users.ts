@@ -65,6 +65,10 @@ export const MY_CARD_PAGE = "/expenses/mine";
 /** Every inquiry from the website's space pages (owner, 11/2026, #8): Drew,
  *  Nancy, Harry and Alison see who asked about what and how they found us. */
 export const WEBSITE_LEADS_PAGE = "/website-leads";
+/** Space Finder (lib/leasing/spaceFinder.ts): every vacant office suite and
+ *  every subdivision study's space, searched by offices / people / SF — for
+ *  Nancy when a prospect calls (owner, 12/16/26). */
+export const SPACE_FINDER_PAGE = "/leasing/space-finder";
 /** Backups of the portal's data (lib/backup) — Drew and admin only: a snapshot
  *  holds every document in the store, K-1s and payroll included. */
 export const BACKUPS_PAGE = "/backups";
@@ -136,6 +140,7 @@ export const USERS: Record<UserId, UserDef> = {
       "bank-rec-tracker",
       "financials-budgets",
       "prepaids",
+      "space-finder",
       // No "budget-inputs" in Drew's sidebar: he keys taxes and insurance on
       // the master budget page (Step 3). The page stays reachable; it is
       // Greg's view.
@@ -172,6 +177,7 @@ export const USERS: Record<UserId, UserDef> = {
       "/bank-rec",
       "/financials",
       "/cam-recon",
+      SPACE_FINDER_PAGE,
       "/reports",
       "/insurance",
       // Month-end close checklist (owner, 11/2026) — Drew only while he reviews it.
@@ -217,10 +223,10 @@ export const USERS: Record<UserId, UserDef> = {
   nancy: {
     id: "nancy",
     label: "NANCY",
-    navKeys: new Set([...universalNav, "leasing-activity", "base-years", "commissions", "reservations", "maintenance", "deposits", "financials-budgets", "open-credits", "uo-tax", "website-leads"]),
+    navKeys: new Set([...universalNav, "leasing-activity", "base-years", "commissions", "reservations", "maintenance", "deposits", "financials-budgets", "open-credits", "uo-tax", "website-leads", "space-finder"]),
     // Financials is limited to Budgets only — no Operating Statements,
     // Reprojections, or Cash Sheet.
-    allowedPathPrefixes: ["/dashboard", "/properties", "/rentroll", "/units", "/commissions", "/reservations", "/maintenance", "/deposits", "/financials/budgets", "/cam-recon", OPEN_CREDITS_PAGE, UO_PAGE, WEBSITE_LEADS_PAGE],
+    allowedPathPrefixes: ["/dashboard", "/properties", "/rentroll", "/units", "/commissions", "/reservations", "/maintenance", "/deposits", "/financials/budgets", "/cam-recon", OPEN_CREDITS_PAGE, UO_PAGE, WEBSITE_LEADS_PAGE, SPACE_FINDER_PAGE],
     defaultRentRollCategory: "Office",
     defaultPropertyType: "Office",
     dashboardScope: { codes: OFFICE_AND_OW_INDIVIDUAL },
@@ -242,10 +248,10 @@ export const USERS: Record<UserId, UserDef> = {
     // "financials-budgets": Harry owns the shopping centres' leasing
     // assumptions, which live on the master budget page — without the grant
     // he could not open the page, or save a decision, on work assigned to him.
-    navKeys: new Set([...universalNav, "expenses", "expenses-history", "payroll-invoicer", "investors", "investor-k1", "commissions-retail", "deposits", "bank-transfers", "task-tracker", "base-years", "financials-budgets", "bank-balances", "open-credits", "nnn-quote", "uo-tax", "website-leads", "check-requests"]),
+    navKeys: new Set([...universalNav, "expenses", "expenses-history", "payroll-invoicer", "investors", "investor-k1", "commissions-retail", "deposits", "bank-transfers", "task-tracker", "base-years", "financials-budgets", "bank-balances", "open-credits", "nnn-quote", "uo-tax", "website-leads", "check-requests", "space-finder"]),
     // "/financials/cash-analysis" is Bank Balances — VIEW ONLY for Harry
     // (owner): `canEditCashSheet` keeps the import and reserves to Drew/admin.
-    allowedPathPrefixes: ["/dashboard", "/properties", "/rentroll", "/units", "/expenses", "/investors", "/investor-k1", "/commissions/retail", "/deposits", "/bank-transfers", "/cam-recon", "/tracker", "/financials/budgets", "/financials/cash-analysis", OPEN_CREDITS_PAGE, UO_PAGE, WEBSITE_LEADS_PAGE, CHECK_REQUESTS_PAGE, "/"],
+    allowedPathPrefixes: ["/dashboard", "/properties", "/rentroll", "/units", "/expenses", "/investors", "/investor-k1", "/commissions/retail", "/deposits", "/bank-transfers", "/cam-recon", "/tracker", "/financials/budgets", "/financials/cash-analysis", OPEN_CREDITS_PAGE, UO_PAGE, WEBSITE_LEADS_PAGE, CHECK_REQUESTS_PAGE, SPACE_FINDER_PAGE, "/"],
     defaultRentRollCategory: "Retail",
     defaultPropertyType: "Retail",
     dashboardScope: { codes: SC_INDIVIDUAL },
@@ -289,10 +295,11 @@ export const USERS: Record<UserId, UserDef> = {
     label: "ALISON",
     // President — a high-level view: dashboard, properties, investors,
     // rent roll, debt. No operational tools or action items.
-    navKeys: new Set([...universalNav, "investors", "debt", "base-years", "bank-transfers", "financials-budgets", "financials-statements", "bank-balances", "investor-k1", "open-credits", "nnn-quote", "uo-tax", "website-leads"]),
+    navKeys: new Set([...universalNav, "investors", "debt", "base-years", "bank-transfers", "financials-budgets", "financials-statements", "bank-balances", "investor-k1", "open-credits", "nnn-quote", "uo-tax", "website-leads", "space-finder"]),
     allowedPathPrefixes: [
       UO_PAGE,
       WEBSITE_LEADS_PAGE,
+      SPACE_FINDER_PAGE,
       "/dashboard", "/properties", "/rentroll", "/units", "/investors", "/debt", OPEN_CREDITS_PAGE,
       "/bank-transfers", "/financials", "/cam-recon", "/reports", "/insurance",
       // Capability key, not a page — the K-1 tooling renders inside /investors.
@@ -526,6 +533,7 @@ export const SENSITIVE_API_PREFIXES: [apiPrefix: string, pagePrefix: string | st
   ["/api/uo", UO_PAGE],
   ["/api/invoice-history", INVOICE_HISTORY_PAGE],
   ["/api/website-leads", WEBSITE_LEADS_PAGE],
+  ["/api/leasing/space-finder", SPACE_FINDER_PAGE],
   ["/api/backups", BACKUPS_PAGE],
   ["/api/data-health", DATA_HEALTH_PAGE],
   ["/api/commissions/retail", "/commissions/retail"],

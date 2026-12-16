@@ -1864,6 +1864,25 @@ buildings; a "how many people?" matcher on Available Space after that.
   changes, and every saved layout is re-shot on its next visit.
 - **A TALL WINDOW IS ONE PANE, FLOOR TO THE DOOR HEAD** (owner, 12/16/26: "the tall window should be one pane and should be same height as the door from the floor"; `/*KQtallwin*/` in app.js): the planner's "Tall window" (`bigwindow`) is sill .02 / height 2.1 — its frame tops out level with a door frame — with no middle mullion or transom bar. A stored opening's height and sill come from that type table, so every one already placed changed with it. Ribbon windows (`ribbonWindows`) re-lay only `window`s, never a tall one someone placed, and Walk Through cannot pass through one (`!(o.sill>0)`).
 - **A SIDELIGHT IS ITS OWN OPENING** (owner, 12/16/26: "make it a sidelight"; `sidelight` in the opening types, `/*KQsidelight*/` in app.js): the Door tool's **Sidelight** — 18" wide (Width down to 12"), floor to the door head, one pane. Placed within about a metre of a door on that wall it SNAPS flush beside it, on the side the cursor is. It is glass, never an entry: a space's doors, the subdivide "no entry" check and the ribbon windows all pass it by. **A study's tall window beside a door is served AS a sidelight** (owner: "yes swap it"; `withSidelights`, `lib/testfits/sidelights.ts`, in the study branch of `/api/website/testfit`): a `bigwindow` on the same wall line within 1 m of a door's edge becomes a Sidelight at its default width, flush beside the door on its side; one not beside a door is left alone. Pinned by `sidelights.test.ts`.
+- **SPACE FINDER** (`/leasing/space-finder`, sidebar Directory; Drew, Nancy,
+  Harry, Alison — `SPACE_FINDER_PAGE`, its API `/api/leasing/space-finder`;
+  owner, 12/16/26: "search by # offices, # employees … when a prospect calls …
+  also have all the subdivided spaces … sort existing spaces first then show
+  SUBDIVIDE below"). Type private offices, employees, an SF range, a building:
+  **Available Now** lists every vacant Interplex office suite on the current
+  rent roll (`isSharedSpace` left out) that fits, then **By Subdividing** every
+  space of every saved subdivide study that fits, tagged "Subdivision of Suite
+  X · <study>" (RSF, usable under it; "No entry yet" in red). Offices and
+  meeting rooms are COUNTED OFF THE WALLS (`countRooms` — Drew's saved walls,
+  else `SUITE_ROOMS`; a suite with no plan drawn reads "No plan yet" and drops
+  out when offices are asked); people = the test-fits' range and the code's
+  SF ÷ 150. Closest first (`matchCandidates`, `lib/leasing/spaceFinder.ts`,
+  pinned by its test). A study's spaces are SAVED WITH IT (`spaces` on the
+  layout record, `StudySpace`, from the planner's `spaces()` — offices via
+  `KQroomsIn`); a study saved before this lists once someone who can edit
+  opens it on its unit page (the Space card sends its spaces,
+  `spacesOnly`). Open goes to the unit page; a study opens on its tab
+  (`?layout=<key>#layouts`). Many studies per suite = many options.
 - **A new suite**: its plan from the PDF, 2–3 layouts checked in the planner,
   the JSON + renders in its folder, one `TEST_FITS` entry.
 - **THE ROLL-OVER RULE — every vacant Interplex office suite gets test-fits,

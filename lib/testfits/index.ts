@@ -528,7 +528,24 @@ export type SavedLayoutMeta = {
   /** When its PICTURES were last taken, if after the plan was saved — a
    *  picture re-shot on its own (picturesStale). Absent = taken with the save. */
   picturesAt?: string;
+  /** A study's new suites as last saved — what the Space Finder lists as a
+   *  suite this one could be subdivided into (lib/leasing/spaceFinder.ts). */
+  spaces?: StudySpace[];
 };
+
+/** One space of a subdivide study: usable SF, RSF (usable + 10%), its private
+ *  offices and meeting rooms, the code's limit and its entries. */
+export type StudySpace = { name: string; usable: number; rsf: number; offices: number; meeting: number; codeMax: number; entries: number };
+
+/** A study's spaces from the client, cleaned: at most 12, sane numbers. */
+export function cleanStudySpaces(v: unknown): StudySpace[] | null {
+  if (!Array.isArray(v)) return null;
+  const n = (x: unknown) => (Number.isFinite(Number(x)) ? Math.max(0, Math.round(Number(x))) : 0);
+  return v.slice(0, 12).map((s) => {
+    const o = (s ?? {}) as Record<string, unknown>;
+    return { name: String(o.name ?? "Space").replace(/[\u0000-\u001f<>]/g, "").slice(0, 40), usable: n(o.usable), rsf: n(o.rsf), offices: n(o.offices), meeting: n(o.meeting), codeMax: n(o.codeMax), entries: n(o.entries) };
+  }).filter((s) => s.usable > 0);
+}
 
 /** Pictures taken before this read wrong: cropped to wherever the 3D camera
  *  last looked, drawn in the dark theme, or with the old title block ("RSF",

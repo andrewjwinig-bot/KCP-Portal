@@ -123,7 +123,8 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   plateRef.current = plate;
   const studyRef = useRef(false);
   const arch = archEditor ? "&arch=1" : "";
-  const [tab, setTab] = useState<string>("plan");
+  // ?layout=<key> opens on that layout (the Space Finder links a study this way).
+  const [tab, setTab] = useState<string>(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("layout")) || "plan");
   useEffect(() => { setBefore(false); }, [tab]);
   const [saved, setSaved] = useState<Record<string, SavedLayoutMeta>>({});
   const [dirty, setDirty] = useState(false);
@@ -190,6 +191,16 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   const layout = fit?.layouts.find((l) => l.key === tab) ?? studies.find((s) => s.key === tab) ?? null;
   const isStudy = !!layout && studies.some((s) => s.key === layout.key);
   studyRef.current = isStudy;
+  // A study saved before the Space Finder carries no spaces: send them once,
+  // as read off the planner, so it lists (plan and pictures untouched).
+  const spacesSent = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isStudy || !layout || !canEdit || dirty || !parts?.pieces.length) return;
+    const meta = saved[layout.key];
+    if (!meta || meta.spaces || spacesSent.current === layout.key) return;
+    spacesSent.current = layout.key;
+    void post({ layout: layout.key, spacesOnly: true, spaces: studySpaces(parts) }).then(() => loadSaved()).catch(() => undefined);
+  }, [isStudy, layout, canEdit, dirty, parts, saved]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = live ?? layout?.desks ?? 0;
   const maxPeople = fit ? codeMaxPeople(fit) : 0;
   const overLimit = !!fit && canEdit && !isStudy && shown > maxPeople;
@@ -333,7 +344,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     setBusy("save"); setError(null);
     try {
       const shot = await capture(k, layout.name);
-      await post({ layout: layout.key, ...shot, summary: draft?.summary ?? null, walls: archEditor });
+      await post({ layout: layout.key, ...shot, summary: draft?.summary ?? null, walls: archEditor, ...(isStudy ? { spaces: studySpaces(parts) } : {}) });
       base.current = { rev: k.rev(), desks: k.desks() };
       setDirty(false);
       const wasDraft = !!draft;
@@ -858,6 +869,11 @@ function NameCell({ name, editable, onSave, bold }: { name: string; editable: bo
       )}
     </span>
   );
+}
+
+/** A study's spaces as the Space Finder keeps them (lib/leasing/spaceFinder.ts). */
+function studySpaces(parts: Subdivision | null) {
+  return (parts?.pieces ?? []).map((p) => ({ name: p.name, usable: p.sf, rsf: p.rsf, offices: p.offices ?? 0, meeting: p.meeting ?? 0, codeMax: p.codeMax ?? 0, entries: p.entries }));
 }
 
 function StudyTable({ parts, editable, changes, onRename }: { parts: Subdivision | null; editable: boolean; changes: StudyChanges | null; onRename?: (kind: "space" | "room", x: number, z: number, name: string) => void }) {

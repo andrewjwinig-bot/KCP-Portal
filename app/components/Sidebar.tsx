@@ -28,6 +28,7 @@ const NAV_ROLE_KEY: Record<string, string> = {
   "Unit Info":          "rentroll",
   "Leasing Activity":   "leasing-activity",
   "Website Leads":      "website-leads",
+  "Space Finder":       "space-finder",
   "NNN Quote":          "nnn-quote",
   "Receivables":        "tenant-statements",
   "Open Credits": "tenant-statements",
@@ -88,7 +89,7 @@ const NAV_ROLE_KEY: Record<string, string> = {
 const GROUP_CHILD_ORDER: Record<string, string[]> = {
   // Tenant info lives with the property, unit and investor info (owner,
   // 11/2026): the Tenancy group was folded into Directory.
-  directory: ["Property Info", "Unit Info", "Rent Roll", "Leasing Activity", "Website Leads", "NNN Quote", "Investor Info"],
+  directory: ["Property Info", "Unit Info", "Rent Roll", "Leasing Activity", "Space Finder", "Website Leads", "NNN Quote", "Investor Info"],
   // Bank Balances leads Banking (owner).
   banking: ["Bank Balances", "Bank Transfers", "Debt Tracker", "Security Deposits", "Bank Recs"],
   financials: [
@@ -320,6 +321,22 @@ const NAV = [
     ),
   },
 
+  {
+    // Vacant suites + subdivision options by offices / people (lib/leasing/spaceFinder.ts).
+    label: "Space Finder",
+    href: "/leasing/space-finder",
+    external: false,
+    indent: false,
+    showFor: null as string | null,
+    groupId: "directory",
+    icon: (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m21 21-4.3-4.3" />
+        <path d="M8 11h6M11 8v6" />
+      </svg>
+    ),
+  },
   {
     // Inquiries from the website's space pages (lib/site/spaceInquiry.ts).
     label: "Website Leads",
