@@ -66,7 +66,7 @@ export const IMPORT_STEPS: Record<string, ImportSteps> = {
     title: "Credit Balance Report",
     where: ["Skyline", "Property Management", "Reports", "Financial Reports", "Credit Balance"],
     steps: [
-      "Occupants to Include: Any With Open Credits. Preview.",
+      "Occupants to Include: Any With Open Credits. Form of History: Detail. Preview.",
       "Export as Microsoft Excel (97-2003) (.xls).",
       "Save it in the Credits folder below (any name).",
       "In the portal: Open Credits (or Receivables), the folder icon beside Import Credit Balance Report pulls the newest one.",

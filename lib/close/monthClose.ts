@@ -18,7 +18,7 @@ import { outstandingGlUploads } from "@/lib/financials/operating-statements/outs
 import { monthlyStatements } from "@/lib/financials/operating-statements/mappingStore";
 import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
 import { getRun as getStatementRun } from "@/lib/statements/store";
-import { runFor as bankRecRun } from "@/lib/bank-rec/store";
+import { loadChecklist } from "@/lib/bank-rec/checklistLoad";
 import { listAvidSends, type AvidSendEntry } from "@/lib/invoicing/avidSendLog";
 import { listCloseOuts, type CloseOut } from "@/lib/cam/moveout/queue";
 import { closeMonthOf, payrollSendsIn, quarterOfMonth, sendsForMonth, closeOutStage, type CloseItem, type CloseSection } from "./monthCloseMath";
@@ -69,7 +69,7 @@ export async function buildMonthClose(month: string): Promise<MonthClose> {
     monthlyStatements().catch(() => []),
     listJSON("rentroll-history", { fresh: true }).catch(() => []),
     getStatementRun(nextMonth).catch(() => null),
-    bankRecRun(month).catch(() => null),
+    loadChecklist(month).catch(() => null),
     listAvidSends(400).catch(() => [] as AvidSendEntry[]),
     listCloseOuts().catch(() => [] as CloseOut[]),
     getSignOff(month).catch(() => null),
@@ -105,22 +105,23 @@ export async function buildMonthClose(month: string): Promise<MonthClose> {
     });
   }
   {
-    const r = recRun;
-    const accounts = (r?.accounts ?? []).filter((a) => !a.na);
-    const ok = accounts.filter((a) => a.rec?.status === "ok" || a.rec?.status === "attention");
-    const bad = accounts.filter((a) => !(a.rec?.status === "ok" || a.rec?.status === "attention"));
-    const signed = !!r?.signedOff;
+    // Marie's bank recs (lib/bank-rec/checklist.ts): every account's Rec1 in
+    // balance and Rec2 saved.
+    const c = recRun;
+    const live = (c?.rows ?? []).filter((a) => !a.na);
+    const bad = live.filter((a) => !a.done);
     imports.push({
-      id: "bankrec", label: "Bank Recs", owner: "Drew", due: "After statements post",
-      link: "/bank-rec/reconcile",
-      done: !!r && (signed || (accounts.length > 0 && bad.length === 0)),
-      status: !r ? "Not started" : signed ? `Signed off ${short(r.signedOff!.at)}` : `${ok.length} of ${accounts.length} in balance`,
+      id: "bankrec", label: "Bank Recs", owner: "Marie", due: "By the 10th",
+      link: `/bank-rec?period=${month}`,
+      done: !!c && c.summary.allDone,
+      status: !c || !live.length ? "Not started" : c.summary.allDone ? (c.tanya ? `Done · Tanya told ${short(c.tanya.sentAt)}` : "Done") : `${c.summary.done} of ${c.summary.total} done`,
       detail: bad.map((a) => ({
-        text: `${a.bank} x${a.last4} ${a.name}`,
-        meta: !a.rec ? "no statement" : a.rec.status === "out" ? "out of balance" : a.rec.status === "incomplete" ? "missing a file" : a.rec.status,
+        text: `${a.bank} ${a.last4} ${a.name}`,
+        meta: a.status === "Out" ? "out of balance" : a.status === "Rec2" ? "needs Rec2" : a.status === "Rec1" ? "needs Rec1" : "no statement",
       })),
     });
   }
+
 
   // ── Sent to AvidXchange ─────────────────────────────────────────────────
   const avid: CloseItem[] = [];

@@ -446,7 +446,7 @@ export const TASK_DEFS: TaskDef[] = [
     category: "routine",
     dueDay: 15,
     link: "/tenant-statements/credits",
-    notes: "Import Skyline's Credit Balance report (Any With Open Credits). It builds this month's tenant notices and emails Greg to send them.",
+    notes: "Import Skyline's Credit Balance report (Any With Open Credits, Form of History: Detail). It builds this month's tenant notices and emails Greg to send them.",
   },
   // Philadelphia U&O (owner, 11/2026): the portal builds each return off the
   // rent roll; Greg / Harry / Nancy confirm the delinquents from the 16th;
