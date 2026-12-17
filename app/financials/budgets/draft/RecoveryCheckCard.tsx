@@ -8,8 +8,11 @@
 // past years"). Above the ceiling is flagged for review — nothing is scaled
 // back. Click a property's tab to see its tenants.
 
-import { Pill, TONE_AMBER, TONE_GREEN } from "@/app/components/Pill";
+import { useState } from "react";
+import { CircleCheck, TriangleAlert } from "lucide-react";
 import { HoverCard } from "@/app/components/HoverCard";
+import { InfoPopover } from "@/app/components/InfoPopover";
+import { SectionHead } from "./SectionHead";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import type { BudgetDraft } from "@/lib/financials/budgets/draft";
 import type { GroupCheck } from "@/lib/financials/budgets/recoveryCheck";
@@ -18,6 +21,8 @@ const money0 = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toL
 const pct = (r: number | null | undefined) => (r == null ? "–" : `${(r * 100).toFixed(1)}%`);
 
 export function RecoveryCheckCard({ checks, year }: { checks: NonNullable<BudgetDraft["recoveryChecks"]>; year: number }) {
+  // Collapsed by default, like the page's other review sections (owner, 12/17/26).
+  const [open, setOpen] = useState(false);
   if (!checks.length) return null;
   const over = checks.filter((p) => p.checks.some((c) => c.over)).length;
   const cells = (c?: GroupCheck) => {
@@ -41,13 +46,16 @@ export function RecoveryCheckCard({ checks, year }: { checks: NonNullable<Budget
     );
   };
   return (
-    <div className="card" style={{ padding: 0 }}>
-      <div style={{ padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 16, fontWeight: 800 }}>Recovery Check</span>
-        {over > 0 ? <Pill tone={TONE_AMBER}>{over} to review</Pill>
-          : <Pill tone={TONE_GREEN}>All within range</Pill>}
-        <span className="muted small">Each property&apos;s {year} recoveries ÷ the recoverable pool they come from. Admin fees take a fully leased NNN property past 100%, so only a ratio above 115% is flagged — nothing is adjusted.</span>
-      </div>
+    <>
+    <SectionHead title="Recovery Check" open={open} onToggle={() => setOpen((o) => !o)}
+      info={<InfoPopover label="About the check">
+        Each property&apos;s {year} recoveries ÷ the recoverable pool they come from. Admin fees take a fully leased NNN property past 100%,
+        so only a ratio above 115% is flagged — nothing is adjusted.
+      </InfoPopover>}
+      status={over > 0
+        ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--c-b54708)", fontSize: "var(--fs-14)", fontWeight: 600 }}><TriangleAlert size={16} strokeWidth={1.75} aria-hidden />{over} to review</span>
+        : <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "var(--c-067647)", fontSize: "var(--fs-14)", fontWeight: 600 }}><CircleCheck size={16} strokeWidth={1.75} aria-hidden />All within range</span>} />
+    {open && <div className="card" style={{ padding: 0 }}>
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
@@ -73,6 +81,7 @@ export function RecoveryCheckCard({ checks, year }: { checks: NonNullable<Budget
           </tbody>
         </table>
       </div>
-    </div>
+    </div>}
+    </>
   );
 }

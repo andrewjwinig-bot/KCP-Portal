@@ -1,6 +1,9 @@
 "use client";
 import { pickInto } from "@/app/components/pickFiles";
 import { Upload } from "lucide-react";
+import { InfoPopover } from "@/app/components/InfoPopover";
+import { titleName } from "@/app/components/LastImported";
+import { SectionHead } from "./SectionHead";
 
 // Step one of budget season: import next year's contracted rent.
 //
@@ -33,7 +36,9 @@ export function InPlaceRevenueCard({ year, category, propertyCode, editorLabel, 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const [showSteps, setShowSteps] = useState(false);
+  // COLLAPSED BY DEFAULT (owner, 12/17/26: "make the whole section collapsed
+  // by default … its very long and busy"). An import result opens it.
+  const [open, setOpen] = useState(false);
   // What the import changed against the run it replaced — opens on a
   // re-import, and again from "What changed" (inPlaceDiff.ts).
   const [showChanges, setShowChanges] = useState(false);
@@ -57,12 +62,13 @@ export function InPlaceRevenueCard({ year, category, propertyCode, editorLabel, 
       fd.append("category", category);
       fd.append("importedBy", editorLabel);
       const j = await fetch("/api/financials/budgets/in-place", { method: "POST", body: fd }).then((r) => r.json());
-      if (j.error) { setMsg(j.error); setFailed(true); return; }
+      if (j.error) { setMsg(j.error); setFailed(true); setOpen(true); return; }
       setRec(j.record); setExpected(j.expected ?? []);
       setMsg(null);
       if (j.record?.lastChange) setShowChanges(true);
+      setOpen(true);
     } catch {
-      setMsg("The import failed."); setFailed(true);
+      setMsg("The import failed."); setFailed(true); setOpen(true);
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -72,27 +78,24 @@ export function InPlaceRevenueCard({ year, category, propertyCode, editorLabel, 
   // The heading sits OUTSIDE the card, as Step 2's does — a chapter break in
   // the page rather than a title inside a box — with the import actions on
   // its right. The card holds only what the import says and the table.
-  const status = !!(showSteps || msg || (!rec && !busy) || rec);
+  const status = !!(msg || (!rec && !busy) || rec);
+  const imported = rec ? `Imported ${new Date(rec.importedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${rec.importedBy && rec.importedBy !== "Unknown" ? ` by ${titleName(rec.importedBy)}` : ""}` : "Not imported yet";
   return (
     <>
-      <div id="step-rent" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
-        <div style={STEP_LABEL}>Revenues — {year}</div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" className="btn sm" onClick={() => setShowSteps((s) => !s)}>
-            {showSteps ? "Hide steps" : "Skyline steps"}
-          </button>
+      <SectionHead id="step-rent" title={`Revenues — ${year}`} open={open} onToggle={() => setOpen((o) => !o)}
+        info={<InfoPopover label="Skyline steps"><ImportInstructions variant="budget-rent" /></InfoPopover>}
+        summary={<>{imported}{rec?.missing.length ? <span style={{ color: "var(--c-b42318)", fontWeight: 700 }}> · missing {rec.missing.join(", ")}</span> : null}</>}
+        actions={<>
           <button type="button" className="btn sm import" disabled={busy} onClick={() => pickInto(fileRef.current, "rent-schedule")}>
             <Upload size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0 }} />{busy ? "Importing" : rec ? "Re-import Rent Schedule" : "Import Rent Schedule"}
           </button>
           <input ref={fileRef} type="file" accept=".xls,.xlsx" style={{ display: "none" }}
             onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
-        </div>
-      </div>
+        </>} />
 
-      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+      {open && <div className="card" style={{ padding: 0, overflow: "hidden" }}>
         {status && (
           <div style={{ display: "grid", gap: 8, padding: "10px 14px", borderBottom: "1px solid var(--border)" }}>
-            {showSteps && <ImportInstructions variant="budget-rent" />}
 
             {msg && (
               <div className="small" style={{ fontWeight: 700, color: failed ? "var(--c-b91c1c)" : "var(--muted)" }}>{msg}</div>
@@ -125,7 +128,7 @@ export function InPlaceRevenueCard({ year, category, propertyCode, editorLabel, 
                   </HoverCard>
                 )}
                 <span className="muted small">
-                  Rent schedule imported {new Date(rec.importedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}{rec.importedBy && rec.importedBy !== "Unknown" ? ` by ${rec.importedBy}` : ""}
+                  Rent schedule imported {new Date(rec.importedAt).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}{rec.importedBy && rec.importedBy !== "Unknown" ? ` by ${titleName(rec.importedBy)}` : ""}
                 </span>
                 {rec.lastChange && (
                   <button type="button" className="text-link small" onClick={() => setShowChanges(true)}
@@ -138,7 +141,7 @@ export function InPlaceRevenueCard({ year, category, propertyCode, editorLabel, 
           </div>
         )}
         {children}
-      </div>
+      </div>}
       {showChanges && rec?.lastChange && (
         <RentScheduleChangesModal changes={rec.lastChange} year={year} propertyCode={propertyCode} importedAt={rec.importedAt} onClose={() => setShowChanges(false)} />
       )}

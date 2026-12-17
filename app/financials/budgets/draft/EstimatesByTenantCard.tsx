@@ -14,7 +14,9 @@ import { CapexInfo } from "@/app/cam-recon/CapexInfo";
 // recurring-charge CSV.
 
 import { useEffect, useMemo, useState } from "react";
-import { EstimateReviewPanel } from "./EstimateReviewPanel";
+import { EstimateReviewPanel, EstimateSignoff } from "./EstimateReviewPanel";
+import { SectionHead } from "./SectionHead";
+import { DisplayMenu, MenuSection, CheckRow } from "@/app/components/DisplayMenu";
 import { estimateReview, gateOf, gateText, PROPERTY_KEY, type SectionLite, type Signoffs } from "@/lib/financials/budgets/estimateReview";
 import { createPortal } from "react-dom";
 import { StatPill } from "@/app/components/Pill";
@@ -70,6 +72,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
   const [open, setOpen] = useState<EstimateRow | null>(null);
   const [showSpec, setShowSpec] = useState(false);
   const [showPrs, setShowPrs] = useState(false);
+  const [shown, setShown] = useState(false);
   const every = useMemo(() => estimateRows(rows, est), [rows, est]);
   // Vacant suites and assumed lease-ups are speculative — hidden unless asked
   // for, and never in the Skyline import (owner).
@@ -126,16 +129,31 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
     save(blob, one ? `${one.unitRef} ${one.tenant || "Tenant"} ${year} CAM estimate.pdf` : `${propertyCode} ${year} CAM estimates - tenant backup.pdf`);
   };
 
+  // The heading sits OUTSIDE the card like every section on the page, and the
+  // section opens COLLAPSED (owner, 12/17/26). The sign-off rides in the
+  // heading; the PRS and lease-up switches live in the one Display menu.
+  const shownCount = (showPrs ? 1 : 0) + (showSpec ? 1 : 0);
   return (
-    <div className="card" id="cam-estimates" style={{ padding: 0 }}>
-      <div style={{ padding: "14px 16px 4px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 17, fontWeight: 800 }}>CAM Estimates by Tenant</span>
-        <InfoPopover label="How these are set">
+    <>
+    <SectionHead id="cam-estimates" title={`CAM Estimates by Tenant — ${year}`} open={shown} onToggle={() => setShown((v) => !v)}
+      info={<InfoPopover label="How these are set">
           Each tenant&rsquo;s {year} monthly CAM, insurance and tax estimate, against what they are billed today. Click a tenant for the
           expense-by-expense breakdown{canOverride ? " or to set an estimate by hand" : ""}. A note left on a budget line is quoted in the reason.
           Estimates are rounded to the nearest $5.
-        </InfoPopover>
-        <span style={{ flex: 1 }} />
+        </InfoPopover>}
+      summary={<>{money0(tot.now.total)} → {money0(tot.next.total)}/mo · <span style={{ color: tone(tot.change, tot.changePct) }}>{signed(tot.change)}</span> · {tot.tenants} tenants</>}
+      status={<EstimateSignoff gate={gate} canSign={canOverride} busy={signBusy} error={signErr}
+        onSign={() => signPost({ key: PROPERTY_KEY, fp: review.fp })}
+        onClear={() => signPost({ key: PROPERTY_KEY, clear: true })} />}
+      actions={<>
+        {shown && (
+          <DisplayMenu badge={shownCount || undefined}>
+            <MenuSection label="Show">
+              <CheckRow label="Each tenant's share (PRS)" checked={showPrs} onChange={setShowPrs} />
+              {specCount > 0 && <CheckRow label={`${specCount} assumed lease-up${specCount === 1 ? "" : "s"} (not in totals or import)`} checked={showSpec} onChange={setShowSpec} />}
+            </MenuSection>
+          </DisplayMenu>
+        )}
         <DownloadMenu items={[
           { label: "Skyline import (.csv)", disabled: gate.blocked,
             description: gate.blocked ? `Held — ${gateText(gate)}` : `Monthly CAM / INS / RET charges, effective 1/1/${year} · reviewed`,
@@ -145,30 +163,16 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
           { label: "Review workbook (.xlsx)", description: "Every tenant, with the why",
             onClick: async () => save(new Blob([await buildEstimatesXlsx({ propertyName, propertyCode, year, reconYear: ry, rows: all })]), `${propertyCode} ${year} CAM estimates review.xlsx`) },
         ]} />
-      </div>
+      </>} />
 
-      <div className="pills" style={{ padding: "8px 16px 12px" }}>
+    {shown && <div className="card" style={{ padding: 0 }}>
+      <div className="pills" style={{ padding: "14px 16px 12px" }}>
         <StatPill label="Billed today" value={`${money0(tot.now.total)}/mo`} sub={`${tot.tenants} tenants`} />
         <StatPill label={`${year} estimates`} value={`${money0(tot.next.total)}/mo`} sub={tot.overridden ? `${tot.overridden} set by hand` : "CAM + insurance + taxes"} />
         <StatPill label="Change vs today" value={signed(tot.change)} sub={pctS(tot.changePct)} accent={tone(tot.change, tot.changePct)} />
       </div>
 
-      <EstimateReviewPanel year={year} gate={gate} canSign={canOverride} busy={signBusy} error={signErr}
-        onSign={() => signPost({ key: PROPERTY_KEY, fp: review.fp })}
-        onClear={() => signPost({ key: PROPERTY_KEY, clear: true })} />
-
-      <div style={{ padding: "0 16px 8px", display: "flex", gap: 18, flexWrap: "wrap" }}>
-        <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "var(--fs-13)", cursor: "pointer" }} className="muted">
-          <input type="checkbox" checked={showPrs} onChange={(ev) => setShowPrs(ev.target.checked)} />
-          Show each tenant&rsquo;s share (PRS)
-        </label>
-        {specCount > 0 && (
-          <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: "var(--fs-13)", cursor: "pointer" }} className="muted">
-            <input type="checkbox" checked={showSpec} onChange={(ev) => setShowSpec(ev.target.checked)} />
-            Show {specCount} assumed lease-up{specCount === 1 ? "" : "s"} (speculative, not in the totals or the import)
-          </label>
-        )}
-      </div>
+      <EstimateReviewPanel gate={gate} />
 
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -212,7 +216,8 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
           onDownload={() => downloadSupport([open])}
           onClose={() => setOpen(null)} onSaved={() => { setOpen(null); onSaved(); }} />
       )}
-    </div>
+    </div>}
+    </>
   );
 }
 

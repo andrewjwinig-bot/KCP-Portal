@@ -7,7 +7,9 @@
 // many of its tenants jump (the same ▲ rule as CAM Estimates by Tenant). Click
 // a property to open its own tab, where the tenant-by-tenant card lives.
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { InfoPopover } from "@/app/components/InfoPopover";
+import { SectionHead } from "./SectionHead";
 import { Pill, TONE_AMBER } from "@/app/components/Pill";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import { estimateRows } from "@/lib/financials/budgets/estimatesByTenant";
@@ -34,17 +36,20 @@ export function EstimatesByPropertyCard({ rows, properties, year, onOpen }: {
       return { ...p, tenants: mine.length, jumps: mine.filter((r) => r.jump).length, now, next, change: next - now, pct: now > 0.5 ? ((next - now) / now) * 100 : null };
     }).filter((x) => x.tenants > 0);
   }, [rows, properties]);
+  // Collapsed by default, like the page's other review sections (owner, 12/17/26).
+  const [open, setOpen] = useState(false);
   if (!list.length) return null;
   const tot = list.reduce((a, x) => ({ now: a.now + x.now, next: a.next + x.next, jumps: a.jumps + x.jumps, tenants: a.tenants + x.tenants }), { now: 0, next: 0, jumps: 0, tenants: 0 });
   const totChange = tot.next - tot.now;
 
   return (
-    <div className="card" style={{ padding: 0 }}>
-      <div style={{ padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 16, fontWeight: 800 }}>CAM Estimates by Property</span>
-        {tot.jumps > 0 && <Pill tone={TONE_AMBER}>▲ {tot.jumps} big jump{tot.jumps === 1 ? "" : "s"}</Pill>}
-        <span className="muted small">Monthly CAM + INS + RET billed today against the {year} estimates, summed per property. Click a property for its tenants.</span>
-      </div>
+    <>
+    <SectionHead title={`CAM Estimates by Property — ${year}`} open={open} onToggle={() => setOpen((o) => !o)}
+      info={<InfoPopover label="About these">
+        Monthly CAM + INS + RET billed today against the {year} estimates, summed per property. Click a property for its tenants.
+      </InfoPopover>}
+      summary={<>{money0(tot.now)} → {money0(tot.next)}/mo · <span style={{ color: tone(totChange) }}>{signed(totChange)}</span>{tot.jumps > 0 ? ` · ${tot.jumps} big jump${tot.jumps === 1 ? "" : "s"}` : ""}</>} />
+    {open && <div className="card" style={{ padding: 0 }}>
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
@@ -82,6 +87,7 @@ export function EstimatesByPropertyCard({ rows, properties, year, onOpen }: {
           </tbody>
         </table>
       </div>
-    </div>
+    </div>}
+    </>
   );
 }

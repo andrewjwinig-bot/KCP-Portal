@@ -8,6 +8,8 @@
 // owned building's Other-Condo Fee in Jan / Apr / Jul / Oct.
 
 import { useState } from "react";
+import { InfoPopover } from "@/app/components/InfoPopover";
+import { SectionHead } from "./SectionHead";
 import { StatPill } from "@/app/components/Pill";
 import { th, thL, td, tdL } from "@/app/components/tableStyles";
 import { isBudgetAuthor } from "@/lib/financials/budgets/contributors";
@@ -25,6 +27,9 @@ export function CondoFeesCard({ fees, propertyCode, canEdit, onSaved }: { fees: 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const isCondo = /^(3610A|PIIICO|CONDO)$/i.test(propertyCode);
+  // Open on the condo's own tab (it IS that budget's answer), collapsed on a
+  // building's, where it is supporting detail (owner, 12/17/26).
+  const [open, setOpen] = useState(isCondo);
   const mine = fees.units.find((u) => u.code === propertyCode);
 
   const saveReserve = async () => {
@@ -39,17 +44,17 @@ export function CondoFeesCard({ fees, propertyCode, canEdit, onSaved }: { fees: 
   };
 
   return (
-    <section className="card" style={{ display: "grid", gap: 14, padding: "18px 22px" }}>
-      <div>
-        <div style={{ fontSize: 17, fontWeight: 800 }}>{fees.year} Condo Fees · Neshaminy III Condominium Association</div>
-        <div className="muted" style={{ fontSize: "var(--fs-14)", marginTop: 2 }}>
-          {isCondo
-            ? "Set by the expenses above: they, the reserve and the 3% management fee are split 6 : 7 : 7 : 7 among the four buildings, billed monthly on each building's statement."
-            : mine
-              ? `${mine.name}'s condo fee is its Other-Condo Fee in this budget — ${money(mine.quarterly)} a quarter, billed monthly, set by the condo's budget.`
-              : "Set by the condo's budget."}
-        </div>
-      </div>
+    <>
+    <SectionHead title={`Condo Fees — ${fees.year}`} open={open} onToggle={() => setOpen((o) => !o)}
+      info={<InfoPopover label="How they are set">
+        {isCondo
+          ? "Set by the condo's expenses: they, the reserve and the 3% management fee are split 6 : 7 : 7 : 7 among the four buildings, billed monthly on each building's statement."
+          : "Set by the Neshaminy III Condominium Association's budget, split 6 : 7 : 7 : 7 among the four buildings and billed monthly — this building's share is its Other-Condo Fee."}
+      </InfoPopover>}
+      summary={mine
+        ? <>{mine.name}: {money(mine.quarterly)} a quarter{mine.prior != null ? ` · ${mine.quarterly >= mine.prior ? "+" : "−"}${money(Math.abs(mine.quarterly - mine.prior))} vs ${fees.year - 1}` : ""}</>
+        : <>{money(fees.total)} a year · {money(fees.total / 4)} a quarter, all four buildings</>} />
+    {open && <section className="card" style={{ display: "grid", gap: 14, padding: "18px 22px" }}>
 
       <div className="pills" style={{ justifyContent: "flex-start" }}>
         <StatPill label="Condo expenses" value={money(fees.expenses)} sub="management fee aside" />
@@ -110,6 +115,7 @@ export function CondoFeesCard({ fees, propertyCode, canEdit, onSaved }: { fees: 
       <div className="muted" style={{ fontSize: "var(--fs-13)" }}>
         Rounding leaves {money(fees.surplus)} over the year. The split is 6 : 7 : 7 : 7 — Building 1 is the smaller — roughly each building's square feet.
       </div>
-    </section>
+    </section>}
+    </>
   );
 }
