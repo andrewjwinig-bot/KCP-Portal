@@ -542,6 +542,7 @@ export default function OfficeCamReconPage() {
         </>}
         actions={<>
           <Link href="/cam-recon/review" className="btn">Methodology Review</Link>
+          <Link href="/cam-recon/pool" className="btn">Pool Tracker</Link>
           <Link href="/cam-recon/pro-rata-audit" className="btn">Pro-rata Audit</Link>
             {isQuarterly ? null : isRetail ? (
               <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>

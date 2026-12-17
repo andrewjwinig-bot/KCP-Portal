@@ -21,6 +21,7 @@ import { judgeJob } from "@/lib/jobs/watch";
 import { loadStatement } from "@/lib/financials/operating-statements/loadStatement";
 import { loadReprojection } from "@/lib/financials/reprojections/load";
 import { backtestAllOffice } from "@/lib/cam/office/backtestLoad";
+import { loadPoolTracker } from "@/lib/cam/poolTrackerLoad";
 import { CLOSED_RECON_THROUGH } from "@/lib/cam/reconYears";
 import { disagreements, inPool, occupancyDisagreement, reprojYtd } from "./consistency";
 import { resolveCurrentRentroll } from "@/lib/rentroll/current";
@@ -124,6 +125,28 @@ export async function loadDataHealth(now = new Date()): Promise<{ checks: Health
           const l = b.lines.filter((x) => Math.abs(x.diff) > 5);
           return { label: `${b.code} · ${b.name}`, detail: `${t.length} tenants, ${l.length} expense lines off`, href: "/cam-recon/backtest" };
         }),
+      };
+    }),
+
+    // Each reconciled building's recoverable pool, checked all year: its
+    // journal-entry lines against their schedules, known errors on its lines.
+    run("cam-pool", "CAM pools on track", "/cam-recon/pool", async () => {
+      const bs = await loadPoolTracker(year);
+      const check = bs.filter((b) => b.status === "check");
+      const watch = bs.filter((b) => b.status === "watch");
+      return {
+        status: (check.length ? "bad" : watch.length ? "warn" : bs.length ? "ok" : "unknown") as HealthStatus,
+        summary: check.length || watch.length
+          ? [check.length ? `${check.length} to check` : "", watch.length ? `${watch.length} running over budget` : ""].filter(Boolean).join(" · ")
+          : `All ${bs.length} reconciled buildings on track`,
+        todo: check.length ? "Open the Pool Tracker: each building names the line, schedule or flag" : undefined,
+        items: [...check, ...watch].map((b) => ({
+          label: `${b.code} · ${b.name}`,
+          detail: b.status === "check"
+            ? [...b.checks.filter((c) => !c.ok).map((c) => `${c.what}: ${c.detail}`), ...b.issues.filter((i) => i.tier === "fix").slice(0, 2).map((i) => `${i.line}: ${i.why}`)].join(" · ")
+            : `Pool ${b.pool.pct != null ? `+${(b.pool.pct * 100).toFixed(1)}%` : ""} over the budget the estimates were built on`,
+          href: "/cam-recon/pool",
+        })),
       };
     }),
 
