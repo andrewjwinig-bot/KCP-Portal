@@ -21,7 +21,7 @@ import { ESTIMATE_JUMP_MIN_DOLLARS, ESTIMATE_JUMP_PCT } from "./estimateJump";
 import { whyPlain } from "./estimateWhy";
 import { SHOPPING_CENTER_CODES } from "@/lib/properties/portfolioGroups";
 
-const isReset = (w: string) => /^New base year\b/.test(w);
+const isReset = (w: string) => /^Base year reset\b/.test(w);
 
 export type ReviewFlag = "Big increase" | "Big decrease" | "New charge";
 
