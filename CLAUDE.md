@@ -6126,8 +6126,8 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   On Buildings 1 / 2 / 4: their quarterly fee on Other-Condo Fee (6990-8502,
   reimbursable — in the CAM pool) in those months, set BEFORE the recoveries
   run, locked, ⓘ with the share. **Building 3 (3630) is not ours** — the
-  Condo Fees card (`CondoFeesCard.tsx`, on the condo's tab and each
-  building's) shows its fee, billed monthly like the others. The reserve contribution is
+  Condo Fees card (`CondoFeesCard.tsx`, leading the condo's own tab, and UNDER THE GRID on each
+  building's — owner, 12/17/26: "the condo chunk [doesn't] need to be at the very top") shows its fee, billed monthly like the others. The reserve contribution is
   typed on that card (`POST /api/financials/budgets/condo-fees`, Drew /
   Alison / admin / Greg; `budget-condo-settings/<year>`). The condo's draft
   KEEPS its result (`budget-condo-fees/<year>`, `condoFeeStore.ts`) each time
