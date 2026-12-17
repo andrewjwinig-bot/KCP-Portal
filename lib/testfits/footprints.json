@@ -268,5 +268,21 @@
  "lounge-walnut": {
   "w": 0.82,
   "d": 0.8
+ },
+ "bookcase-chrome": {
+  "w": 1,
+  "d": 0.38
+ },
+ "coffee-table-triple": {
+  "w": 1.5,
+  "d": 0.9
+ },
+ "coffee-table-tulip": {
+  "w": 1.2,
+  "d": 0.8
+ },
+ "lounge-barcelona": {
+  "w": 0.76,
+  "d": 0.78
  }
 }
