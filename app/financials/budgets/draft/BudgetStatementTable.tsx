@@ -486,6 +486,9 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     return hits.map((c) => "Not in this line: " + c.label + ", $" + Math.round(capexAmountIn(c, draft.budgetYear)).toLocaleString("en-US") + " a year" + (c.lastYear ? " through " + c.lastYear : "") + ", billed to tenants as its own CAM line. Its December entry books here against the contra, so NOI is unchanged.").join(" ");
   };
   const basisComment = (l: Line): string | undefined => {
+    // A reassessment is why a tax line jumps — said whatever computed it.
+    const re = (l as unknown as { reassessment?: string }).reassessment;
+    if (re) return re[0].toUpperCase() + re.slice(1);
     if (l.inputSource || growthOnNothing(l.source, l.months) || growthOverTyped(l.source, l.typed)) return undefined;
     if (l.source === "reproj-growth") return draft.growthBasis?.kind === "t12" ? `+3% over the last 12 months' actuals (${draft.growthBasis.span})` : `+3% over the ${yy(draft.basisYear)} reprojection`;
     if (l.source === "ret-default") return `${yy(draft.basisYear)} taxes +3%`;

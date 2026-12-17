@@ -195,7 +195,11 @@ const REASSESSMENTS_2027 = "Bucks County Board of Assessment Appeals — 2027 re
 export const ASSESSED_TAXES: AssessedTax[] = [
   // ── Philadelphia ──
   T("7200", PHL, [{ number: "882832400", label: "Shopping Center", address: "6412-22 Castor Ave", assessed: 2_347_900, prior: 2_250_000, recoverable: true, notice: true }]),
-  T("7010", PHL, [{ number: "882078060", label: "Shopping Center", address: "12301-75 Academy Rd", assessed: 13_174_000, prior: 11_292_000, recoverable: true, notice: true }]),
+  // REASSESSED BY THE CITY FOR 2027 (owner, 12/17/26: "make a note that it was
+  // reassessed then and thats why its going up"): flat at $11,292,000 for 2025
+  // and 2026, certified at $13,174,000 for 2027 (OPA, 4/29/2026) — the City's
+  // property page still shows the 2026 value until the year turns.
+  T("7010", PHL, [{ number: "882078060", label: "Shopping Center", address: "12301-75 Academy Rd", assessed: 13_174_000, prior: 11_292_000, recoverable: true, notice: true, reassessed: "Reassessed by the City for 2027 — $11,292,000 → $13,174,000 (+16.7%), certified 4/29/2026; flat at $11,292,000 in 2025 and 2026" }]),
   T("1100", PHL, [{ number: "882077811", label: "Parkwood Professional Bldg", address: "12300-40 Academy Rd", assessed: 1_240_000, prior: 1_192_500, recoverable: true, notice: true }]),
   T("5600", PHL, [{ number: "882830600", label: "Post Office", address: "6382 Castor Ave", assessed: 307_000, prior: 214_700, recoverable: true, notice: true }]),
   T("7300", PHL, [{ number: "882138000", label: "Shopping Center", address: "7201 E Roosevelt Blvd", assessed: 3_901_300, prior: 3_172_500, recoverable: true }]),
@@ -320,6 +324,27 @@ const recordName = (j: Jurisdiction) =>
 
 // ─── The seed ─────────────────────────────────────────────────────────────
 
+/** A property whose assessed value went UP for the budget year says so
+ *  wherever the tax increase is read (owner, 12/17/26: "for all properties if
+ *  there is a big increase in RET due to reassessments make that known
+ *  because people will ask"): the budget's tax line, the tenants' estimate
+ *  why and their PDF. Only a real rise — 5% and $50,000 of value across the
+ *  parcels in the tenants' pool (all of them when none is) — never an appeal
+ *  that lowered it. */
+export function reassessmentNote(code: string, year: number): string | null {
+  const a = ASSESSED_TAXES.find((x) => x.year === year && x.code === String(code).toUpperCase());
+  if (!a) return null;
+  const inPool = a.parcels.filter((p) => p.recoverable);
+  const ps = (inPool.length ? inPool : a.parcels).filter((p) => p.assessed != null && p.prior != null);
+  if (!ps.length) return null;
+  const prior = ps.reduce((s, p) => s + (p.prior ?? 0) * (p.share ?? 1), 0);
+  const now = ps.reduce((s, p) => s + (p.assessed ?? 0) * (p.share ?? 1), 0);
+  if (prior <= 0 || now - prior < 50_000 || (now - prior) / prior < 0.05) return null;
+  const who = a.jurisdiction.county === "Philadelphia" ? "the City" : `${a.jurisdiction.county} County`;
+  const ch = ((now - prior) / prior) * 100;
+  return `${who} reassessed the property for ${year}: assessed value ${usd(prior)} → ${usd(now)} (+${ch.toFixed(1)}%)`;
+}
+
 /** The seeded real-estate-tax input for a property's budget year, if any. */
 export function assessedTaxInput(year: number, code: string): ExpenseInput | null {
   const a = ASSESSED_TAXES.find((x) => x.year === year && x.code === String(code).toUpperCase());
@@ -351,6 +376,11 @@ export function assessedTaxInput(year: number, code: string): ExpenseInput | nul
   } else {
     const p = a.parcels[0];
     rows.push({ label: p.share ? `Assessed value × ${Math.round(p.share * 100)}%` : "Taxable assessed value", value: usd((p.assessed ?? 0) * (p.share ?? 1)) });
+    // A reassessment says so on the glance: why the tax moved.
+    if ((p.reassessed || j.county === "Philadelphia") && p.prior != null && p.assessed != null && p.prior !== p.assessed) {
+      const ch = (p.assessed - p.prior) / p.prior * 100;
+      rows.push({ label: `Reassessed for ${a.year}`, value: `${usd(p.prior)} → ${usd(p.assessed)} (${ch >= 0 ? "+" : ""}${ch.toFixed(1)}%)` });
+    }
   }
   for (const b of j.bills) rows.push({
     label: `${b.label} · ${MONTHS[b.dueMonth - 1]}`,

@@ -10,7 +10,7 @@
 // next Phase-1 increments.
 
 import { SHARED_SQFT, LIK_OFFICE_UNIT } from "@/lib/allocated-invoicer/sharedOffice";
-import { assessedTaxInput } from "./assessedTaxes";
+import { assessedTaxInput, reassessmentNote } from "./assessedTaxes";
 import "server-only";
 import { loadReprojection } from "@/lib/financials/reprojections/load";
 import { loadT12 } from "@/lib/financials/t12/load";
@@ -117,6 +117,9 @@ export type BudgetDraftLine = {
   /** Where a keyed figure came from (the Budget Inputs note — e.g. the
    *  assessment notice behind a tax), shown on the line's pill. */
   inputSource?: ExpenseInput["source"];
+  /** A real estate tax line whose property was reassessed UP for the year —
+   *  said on the line and carried into the tenants' estimate why. */
+  reassessment?: string;
   /** Non-reimbursable utilities on vacant space: the rate and the SF by month. */
   vacancy?: VacancyUtilities;
   /** The GL accounts the reprojection found on this line — what Publish to
@@ -1099,6 +1102,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     }
   }
   const keyedMonths = new Map<string, { months: number[]; source: DraftSource; from?: ExpenseInput["source"] }>();
+  const retReassessed = reassessmentNote(meta.propertyCode, budgetYear);
   for (const [k, lines] of kindLines) {
     const basis = new Array(12).fill(0);
     for (const x of lines) addInto(basis, x.basis);
@@ -1191,6 +1195,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
           basisTotal: r0(l.reprojTotal),
           source: keyed.source,
           ...(keyed.from ? { inputSource: keyed.from } : {}),
+          ...(retReassessed && /real estate tax/i.test(l.label) ? { reassessment: retReassessed } : {}),
         };
       }
       const snow = snowAvg.get(`${sec.name}::${l.label}`);

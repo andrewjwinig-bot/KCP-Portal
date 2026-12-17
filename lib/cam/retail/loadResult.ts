@@ -12,6 +12,7 @@ import { allocationFor } from "./allocation";
 import { getCamConfig } from "../configStorage";
 import { getEscrowOverrides } from "./escrowStore";
 import { loadEscrowFromGl, ESCROW_FROM_GL_YEAR } from "../escrowGlLoad";
+import { lockedOrLive } from "../methodologyLock";
 import { getPoolOverride } from "./poolStore";
 import { getFinalOverrides, RET_FINAL_KEY } from "./finalStore";
 import { retailHistoryYears, retailLineHistory, retailInsHistory, retailRetHistory } from "./expenseHistory";
@@ -73,9 +74,12 @@ export async function loadRetailRecon(property: string, year: number): Promise<L
   const reconYear = fixture?.byYear[year];
   if (!fixture || !reconYear) return null;
 
-  const saved = new Map(
+  // A closed year reads the unit-page settings it was SENT on, frozen the first
+  // time it is read (methodologyLock.ts); an open year reads them live.
+  const savedObj = await lockedOrLive(`retail-configs-${property}`, year, async () => Object.fromEntries(
     await Promise.all(reconYear.roster.map(async (u) => [u.unitRef, await getCamConfig(u.unitRef)] as const)),
-  );
+  ));
+  const saved = new Map(Object.entries(savedObj).filter(([, v]) => v != null) as [string, NonNullable<(typeof savedObj)[string]>][]);
   const baseConfig = (unitRef: string) => saved.get(unitRef) ?? seedCamConfig(unitRef) ?? emptyCamConfig(unitRef);
 
   // Amortized capital projects billed this year (capex.ts). A tenant whose

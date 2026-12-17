@@ -15,7 +15,7 @@ import { methodBasis } from "@/lib/financials/budgets/methodBasis";
 import { officeWhy, officeTenantWhy } from "./officeWhy";
 
 type NoteSub = { account: string; label?: string; total?: number; months?: number[]; items?: NoteSub[] };
-type NoteLine = { label: string; glAccounts?: string[]; mask?: string; subLines?: NoteSub[] };
+type NoteLine = { label: string; glAccounts?: string[]; mask?: string; subLines?: NoteSub[]; reassessment?: string };
 type NoteSection = { name: string; lines: NoteLine[] };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -51,7 +51,7 @@ export function budgetNoteIndex(sections: NoteSection[] | undefined, notes: Reco
   for (const s of sections) for (const l of s.lines) {
     const key = `${s.name}::${l.label}`;
     const ownNote = ns[key]?.text?.trim();
-    const own = [ownNote ? trim(ownNote) : null, rowsDetail(key, l, ns)].filter(Boolean).join("; ") || null;
+    const own = [ownNote ? trim(ownNote) : null, l.reassessment ?? null, rowsDetail(key, l, ns)].filter(Boolean).join("; ") || null;
     for (const sub of l.subLines ?? []) {
       const t = ns[`${key}#${sub.account}`]?.text ?? own;
       if (t && /^\d{4}-\d{4}$/.test(sub.account)) byAcct.set(sub.account, t);
