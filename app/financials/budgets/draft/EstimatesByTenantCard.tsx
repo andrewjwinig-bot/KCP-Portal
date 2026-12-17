@@ -44,12 +44,15 @@ const DIVIDE = "2px solid var(--border)";
 const UP = "var(--c-b45309)", DOWN = "var(--c-15803d)";
 // An increase is coloured only past 10% (owner, 12/2026: "only make it red if
 // its over 10% increase"); a smaller one reads in plain ink. `pct` null = new
-// from nothing, which counts as over.
+// from nothing, which counts as over. And only at $100+ a month (owner,
+// 12/17/26: "nobody is worried about $20/mo total increase") — a small office
+// recovery doubling is a big % of nothing.
 const UP_FLOOR_PCT = 10;
+const UP_FLOOR_DOLLARS = 100;
 const PART_NAME: Record<EstimatePart, string> = { cam: "Common Area Maintenance", ins: "Insurance", ret: "Real Estate Taxes" };
 const pctOf = (change: number, base: number | null | undefined) => (base && base > 0.5 ? (change / base) * 100 : null);
-const tone = (n: number, pct: number | null) =>
-  (n > 0.5 ? (pct == null || pct > UP_FLOOR_PCT ? UP : "var(--text)") : n < -0.5 ? DOWN : "var(--muted)");
+const tone = (n: number, pct: number | null, floor = UP_FLOOR_DOLLARS) =>
+  (n > 0.5 ? ((pct == null || pct > UP_FLOOR_PCT) && n >= floor ? UP : "var(--text)") : n < -0.5 ? DOWN : "var(--muted)");
 const LABEL = { cam: "CAM", ins: "INS", ret: "RET" } as const;
 
 
@@ -372,7 +375,7 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
                       {r.part === "cam" && <span style={{ marginLeft: 6, verticalAlign: "middle" }}><CapexInfo label={r.label.replace(/ \*$/, "")} year={year} /></span>}
                       {(pc != null || note) && (
                         <div className="muted" style={{ fontSize: "var(--fs-12)" }}>
-                          {pc != null && <span style={{ color: tone(pc, pc) }}>expense {pctS(pc)}</span>}{pc != null && note ? " · " : ""}{note}
+                          {pc != null && <span style={{ color: tone(pc, pc, 0) }}>expense {pctS(pc)}</span>}{pc != null && note ? " · " : ""}{note}
                         </div>
                       )}
                     </td>

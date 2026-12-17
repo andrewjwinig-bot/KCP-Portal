@@ -5282,7 +5282,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   owner 12/2026; `tenantWhy` turns it into the tenant's wording) wherever the line is budgeted on the average, and the
   PDF carries an "About Snow Removal" paragraph with the property's three
   years and the average (the draft line's `snowAverage`).
-  **An increase is coloured only past 10%** (owner, 12/2026: "only make it
+  **An increase is coloured only past 10% AND $100+ a month** (owner, 12/17/26: "nobody is worried about $20/mo total increase") (owner, 12/2026: "only make it
   red if its over 10% increase"; `tone(n, pct)` on the card and the CAM / RET
   Estimates page): a smaller increase reads in plain ink, a decrease stays
   green, a tenant new from $0 counts as over. Rows, property bands, totals,
