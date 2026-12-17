@@ -11,6 +11,7 @@
 import type { SiteImage } from "@/lib/site/content";
 import type { PropertyBrand } from "@/lib/site/propertyBrand";
 import { sizeText, type SpaceListing } from "@/lib/site/spaces";
+import { testFitForListing, withSaved } from "@/lib/testfits";
 
 const NAVY: [number, number, number] = [11, 74, 125];
 const INK: [number, number, number] = [16, 24, 40];
@@ -59,7 +60,7 @@ function place(doc: any, im: Img, x: number, y: number, w: number, h: number, co
   doc.restoreGraphicsState();
 }
 
-const isPlan = (url: string) => /floorplate|floorplan|floor-plan|plan-|site-?plan|campus-map|\.svg($|\?)/i.test(url);
+const isPlan = (url: string) => /floorplate|floorplan|floor-plan|plan-|site-?plan|campus-map|testfit|\.svg($|\?)/i.test(url);
 
 export async function downloadSpaceFlyer(l: SpaceListing, pageUrl: string, brand?: PropertyBrand | null) {
   const { jsPDF } = await import("jspdf");
@@ -101,6 +102,13 @@ export async function downloadSpaceFlyer(l: SpaceListing, pageUrl: string, brand
     ["Rental rate", l.rentalRate], ["Rent type", l.rentType], ["Term", l.term],
     ["Use", l.spaceUse], ["Condition", l.condition], ["Available", l.available],
   ];
+  // The most the suite's layouts seat (no minimum — the website's wording).
+  // Read as SAVED on the unit page, so it agrees with the space page.
+  const shipped = testFitForListing(l.id);
+  const saved = shipped ? await fetch(`/api/website/testfit?unit=${encodeURIComponent(shipped.unit)}&meta=1`, { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : { saved: {} })).then((j) => j.saved ?? {}).catch(() => ({})) : {};
+  const tf = shipped ? withSaved(shipped, saved) : null;
+  if (tf?.layouts.length) facts.splice(1, 0, ["Fits", `Up to ${Math.max(...tf.layouts.map((x) => x.desks))} employees`]);
   let y = 192 + dy;
   doc.setFontSize(10);
   for (const [k, v] of facts) {
@@ -126,11 +134,29 @@ export async function downloadSpaceFlyer(l: SpaceListing, pageUrl: string, brand
     }
   }
 
-  // Images: the plan large, a photo under it
   const imgs: SiteImage[] = l.images ?? [];
+  const X = 360, IW = W - M - X;
+  // A suite with test-fits leads with its OWN FLOOR PLAN (owner, 12/17/26: "the
+  // leasing flyer needs to have the floorplan as well not just the location on
+  // the floor"): the layout sheet large, then where it is on the floor and the
+  // building side by side under it.
+  const sheet = imgs.find((i) => /\/api\/website\/testfit\b/.test(i.url));
+  if (sheet) {
+    const plate = imgs.find((i) => i !== sheet && isPlan(i.url) && !/testfit|campus-map/.test(i.url));
+    const pic = imgs.find((i) => !isPlan(i.url) && !/testfit/.test(i.url));
+    const [sa, pa, ph] = await Promise.all([toJpeg(sheet.url, 2000), plate ? toJpeg(plate.url) : null, pic ? toJpeg(pic.url, 1400) : null]);
+    const both = !!(pa || ph);
+    const topH = both ? 316 : 432;
+    if (sa) { doc.setDrawColor(...HAIR); doc.rect(X, 84, IW, topH); place(doc, sa, X + 4, 88, IW - 8, topH - 8, false); }
+    if (both) {
+      const y2 = 84 + topH + 8, h2 = 516 - y2, half = pa && ph ? (IW - 8) / 2 : IW;
+      if (pa) { doc.setDrawColor(...HAIR); doc.rect(X, y2, half, h2); place(doc, pa, X + 3, y2 + 3, half - 6, h2 - 6, false); }
+      if (ph) place(doc, ph, pa ? X + half + 8 : X, y2, half, h2, true);
+    }
+  } else {
+  // Images: the plan large, a photo under it
   const plan = imgs.find((i) => isPlan(i.url)) ?? imgs[0];
   const photo = imgs.find((i) => i !== plan && !isPlan(i.url));
-  const X = 360, IW = W - M - X;
   const [a, b] = await Promise.all([plan ? toJpeg(plan.url) : null, photo ? toJpeg(photo.url, 1400) : null]);
   if (a) {
     const h = b ? 268 : 432;
@@ -138,6 +164,7 @@ export async function downloadSpaceFlyer(l: SpaceListing, pageUrl: string, brand
     place(doc, a, X + 4, 88, IW - 8, h - 8, !isPlan(plan!.url));
   }
   if (b) place(doc, b, X, a ? 362 : 84, IW, a ? 154 : 432, true);
+  }
 
   // Contact band
   doc.setFillColor(244, 246, 249); doc.rect(0, 532, W, 80, "F");
