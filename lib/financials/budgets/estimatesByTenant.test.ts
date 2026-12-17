@@ -236,3 +236,32 @@ describe("a tenant budgeted nothing says WHY (owner: 'did someone manually back 
     expect(reasonOf({ status: "holdover", leaseTo: "06/30/2029" })).toMatch(/lease runs to 06\/2029 — check the schedule import/);
   });
 });
+
+describe("a falling estimate is held at today's billing", () => {
+  const rows = estimateRows([
+    // CAM falls (500 → 420): held at 500. RET rises (300 → 340): goes up.
+    row({ unitRef: "2300-1847", cam: m(420), ret: m(340), billing: { cam: 500, ins: 0, ret: 300 } }),
+    // Wakefern at 4500 follows the budget down.
+    row({ unitRef: "4500-3021", tenant: "Wakefern", cam: m(4000), billing: { cam: 4500, ins: 0, ret: 0 } }),
+    // Backed out of the budget: no rent, no hold.
+    row({ unitRef: "7010-12311", tenant: "Rite Aid", rent: m(0), stopped: { from: 0, to: 11 }, billing: { cam: 900, ins: 0, ret: 0 } }),
+    // An office tenant now under its base year: held at today's, billed every rent month.
+    row({ unitRef: "4070-103", tenant: "Officeco", billing: { cam: 150, ins: 0, ret: 0 } }),
+  ] as any, est);
+  const by = (u: string) => rows.find((r) => r.unitRef === u);
+  it("holds each charge on its own, every tenant but Wakefern", () => {
+    const a = by("2300-1847")!;
+    expect(a.next).toMatchObject({ cam: 500, ret: 340 });
+    expect(a.why.find((w) => w.part === "cam")!.held).toBe(420);
+    expect(a.why.find((w) => w.part === "ret")!.held).toBeUndefined();
+    expect(by("4500-3021")!.next.cam).toBe(4000);
+    expect(by("7010-12311")?.next.cam ?? 0).toBe(0);
+    const o = by("4070-103")!;
+    expect(o.next.cam).toBe(150);
+    expect(o.why.find((w) => w.part === "cam")!.months).toBe(12);
+  });
+  it("imports the held figure exactly as billed today", () => {
+    const csv = skylineEstimateRows([by("2300-1847")!], 2027).filter((r) => r.seq === 2);
+    expect(csv[0].amount).toBe(500);
+  });
+});

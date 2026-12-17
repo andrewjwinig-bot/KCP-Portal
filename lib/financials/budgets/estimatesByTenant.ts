@@ -49,6 +49,12 @@ export type WhyPart = {
   /** Settled at reconciliation, never billed monthly: the year's recovery the
    *  budget carries for it (the monthly estimate and the import are $0). */
   annual?: number;
+  /** HELD FLAT at today's billing: the 2027 figure worked out LOWER than what
+   *  the tenant is billed now, so `next` stays at `now` and this is the lower
+   *  figure the budget came to (owner, 12/17/26: "if a tenants estimates fall
+   *  below their current estimates it should just keep them flat and not
+   *  reduce" — each charge on its own, every tenant but Wakefern). */
+  held?: number;
   /** The year's recovery the budget carries for this category, and the
    *  number of months it is billed in — the last two steps of the working. */
   year?: number;
@@ -96,6 +102,10 @@ export type EstimateRow = {
 };
 
 const r0 = (n: number) => Math.round(n || 0);
+
+/** Tenants whose estimates follow the budget DOWN as well as up — the one
+ *  exception to holding a falling estimate flat (owner: Wakefern at 4500). */
+export const FOLLOWS_BUDGET_DOWN = new Set(["4500-3021"]);
 /** The 2027 monthly estimate is billed in whole $5s — it ends in 0 or 5. */
 export const round5 = (n: number) => Math.round((n || 0) / 5) * 5;
 /** Excel's ROUND(x, -1): half away from zero. */
@@ -221,6 +231,19 @@ export function estimateRows(rows: TenantRevenueRow[], est?: ReimbursementEstima
       if (year) annual[p] = year;
       next[p] = 0;
     }
+    // NEVER LOWER THAN TODAY: a charge the budget brings below what the
+    // tenant is billed now stays at today's figure — not one set by hand,
+    // collected at recon or billed by the quarter, and only for a tenant still
+    // there in the budget year (a backed-out lease still goes to $0).
+    const heldFrom: Partial<Record<EstimatePart, number>> = {};
+    const stays = !r.stopped && (r.rent.some((v) => (v || 0) > 0) || !!r.recoveryOnly);
+    if (now && stays && !FOLLOWS_BUDGET_DOWN.has(r.unitRef) && !isBilledQuarterly(r.unitRef)) {
+      for (const p of ESTIMATE_PARTS) {
+        if (r.overridden?.[p] || annual[p] != null) continue;
+        const today = r0(now[p]);
+        if (today > 0 && next[p] < today) { heldFrom[p] = next[p]; next[p] = today; }
+      }
+    }
     next.total = next.cam + next.ins + next.ret;
     const anyAnnual = Object.values(annual).some((v) => (v ?? 0) > 0);
     if ((!now || now.total === 0) && next.total === 0 && !anyAnnual) continue; // gross lease: nothing to say
@@ -247,7 +270,12 @@ export function estimateRows(rows: TenantRevenueRow[], est?: ReimbursementEstima
         computed: r.computed?.[part],
         ...(annual[part] != null ? { annual: annual[part] } : {}),
         year: r0(r[part].reduce((a, v) => a + (v || 0), 0)),
-        months: r[part].filter((v) => Math.abs(v || 0) >= 0.5).length,
+        // A charge held at today's billing is billed every month the tenant
+        // pays rent, even where the budget came to nothing for it.
+        months: heldFrom[part] != null && !r[part].some((v) => Math.abs(v || 0) >= 0.5)
+          ? (r.rent.filter((v) => (v || 0) > 0).length || 12)
+          : r[part].filter((v) => Math.abs(v || 0) >= 0.5).length,
+        ...(heldFrom[part] != null ? { held: heldFrom[part] } : {}),
       };
     }).filter((w) => w.now || w.next || w.recon);
 
@@ -388,7 +416,7 @@ function mostCommon(xs: string[]): string | null {
 
 /** Each computed estimate is imported in whole $5s (`round5`) — the same
  *  figure the table shows; an override is imported exactly as keyed. */
-export const skylineMonthly = (w: WhyPart) => (w.overridden ? r0(w.next) : round5(w.next));
+export const skylineMonthly = (w: WhyPart) => (w.overridden || w.held != null ? r0(w.next) : round5(w.next));
 
 /** The Skyline recurring-charge rows — the SAME format the CAM recon's
  *  Estimates page uploads (`SkylineChargeRow`, unit "<ref>-CU", monthly,

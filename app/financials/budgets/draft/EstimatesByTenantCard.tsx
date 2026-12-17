@@ -521,8 +521,12 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
                         {Math.round(typed) !== Math.round(computed) && (
                           <div className="muted" style={{ fontSize: "var(--fs-12)" }}>calculated {money0(computed)}</div>
                         )}
+                        {w?.held != null && Math.round(typed) === Math.round(computed) && (
+                          <div className="muted" style={{ fontSize: "var(--fs-12)" }}>held at today · budget {money0(w.held)}</div>
+                        )}
                       </td>
-                    ) : <td style={{ ...td, fontWeight: 800, fontSize: 15 }}>{money0(w?.next ?? 0)}</td>}
+                    ) : <td style={{ ...td, fontWeight: 800, fontSize: 15 }}>{money0(w?.next ?? 0)}
+                      {w?.held != null && <div className="muted" style={{ fontSize: "var(--fs-12)", fontWeight: 400 }}>held at today · budget {money0(w.held)}</div>}</td>}
                   </tr>
                 );
               })}
