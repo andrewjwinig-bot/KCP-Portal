@@ -815,21 +815,6 @@ const NAV = [
     ),
   },
   {
-    // Pages still in draft (lib/drafts.ts) — Prepaids, Bank Recs, Phila U&O —
-    // live under this one item until they are finished (owner, 12/2026).
-    label: "Drafts",
-    href: "/drafts",
-    external: false,
-    indent: false,
-    showFor: null as string | null,
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 20h9" />
-        <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-      </svg>
-    ),
-  },
-  {
     // The report center: every report the portal produces, in one place.
     // Everyone can open it; it lists only the reports that person can reach.
     label: "Reports",
@@ -847,6 +832,22 @@ const NAV = [
     ),
   },
   {
+    // Pages still in draft (lib/drafts.ts) — Prepaids, Bank Recs, Phila U&O —
+    // live under this one item until they are finished (owner, 12/2026), at
+    // the BOTTOM of the sidebar, under Reports (owner, 12/17/26).
+    label: "Drafts",
+    href: "/drafts",
+    external: false,
+    indent: false,
+    showFor: null as string | null,
+    icon: (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 20h9" />
+        <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+      </svg>
+    ),
+  },
+  {
     label: "Two-Factor Auth",
     href: "/security",
     external: false,
@@ -857,22 +858,6 @@ const NAV = [
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="11" width="18" height="11" rx="2" />
         <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-      </svg>
-    ),
-  },
-  {
-    // Nightly snapshots of the portal's data (lib/backup) — Drew and admin.
-    label: "Backups",
-    href: "/backups",
-    external: false,
-    indent: false,
-    showFor: null as string | null,
-    groupId: "security",
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <ellipse cx="12" cy="5" rx="9" ry="3" />
-        <path d="M3 5v14a9 3 0 0 0 18 0V5" />
-        <path d="M3 12a9 3 0 0 0 18 0" />
       </svg>
     ),
   },

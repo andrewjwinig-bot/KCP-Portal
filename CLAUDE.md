@@ -961,7 +961,7 @@ The user has flagged repeated drift in pill / chip / badge styling across new pa
 pages are still drafts"). `lib/drafts.ts` (`DRAFT_PAGES`: label, href, the nav
 key that used to show it, a one-line description and what is left) drives the
 `/drafts` landing (open to everyone like `/reports`, listing only the drafts a
-person can open) and the sidebar's **Drafts** item (above Reports): shown to
+person can open) and the sidebar's **Drafts** item (at the BOTTOM, under Reports — owner, 12/17/26): shown to
 anyone holding one of those nav keys, lit on any draft page, its badge the
 draft pages' action items summed. The pages keep their URLs and access. A
 finished page leaves the list and goes back in its group. **Drew's sidebar has
@@ -1156,8 +1156,8 @@ file) lives in ONE Vercel Blob store and had no second copy. `lib/backup/`:
 - **If it stops, Drew hears**: the last window emails him once per night when
   the snapshot did not finish (`alert.ts`, `BACKUP_ALERT_TO` overrides), and the
   page goes red after 36 hours (`backupHealth`).
-- **The page** (`/backups`, Drew + admin — `BACKUPS_PAGE`, sidebar under Two-Factor
-  Auth): health, Back Up Now (loops until done), each snapshot by folder,
+- **The page** (`/backups`, Drew + admin — `BACKUPS_PAGE`; OFF the sidebar, in the
+  Report Center under Data & security — owner, 12/17/26): health, Back Up Now (loops until done), each snapshot by folder,
   **Download** (every document as ONE zip, built in the browser from the parts —
   the copy to keep on OneDrive, off Vercel), and **Restore** a document or a
   whole folder behind a confirm. A restore saves what is there NOW to

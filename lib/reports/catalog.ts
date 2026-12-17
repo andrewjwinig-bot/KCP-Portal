@@ -16,6 +16,7 @@ export type ReportCategory =
   | "Payroll & invoicing"
   | "Investors"
   | "Insurance"
+  | "Data & security"
   | "Custom";
 
 export type ReportEntry = {
@@ -38,6 +39,7 @@ export const REPORT_CATEGORIES: ReportCategory[] = [
   "Payroll & invoicing",
   "Investors",
   "Insurance",
+  "Data & security",
   "Custom",
 ];
 
@@ -148,6 +150,12 @@ export const REPORTS: ReportEntry[] = [
   { id: "insurance-program", category: "Insurance", name: "Insurance Program",
     description: "Policies in force — carriers, policy numbers, limits, premiums by property, lender certificates.",
     formats: [], href: "/insurance/program" },
+
+  // ── Data & security ────────────────────────────────────────────────────
+  // Off the sidebar (owner, 12/17/26: "backups can be in the report section").
+  { id: "backups", category: "Data & security", name: "Backups",
+    description: "Nightly snapshots of the portal's data — health, download a copy, restore.",
+    formats: ["ZIP"], href: "/backups" },
 ];
 
 /** Case-insensitive match on name, description and category. */
