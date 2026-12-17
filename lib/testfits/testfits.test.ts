@@ -434,12 +434,13 @@ describe("stale saved pictures (owner, 12/16/26: 'doesnt show the full suite')",
     expect(PICTURES_CURRENT_FROM >= "2026-12-16T19:00:00Z").toBe(true);
   });
 
-  it("the unit page re-shoots them in a hidden planner, and the space page draws them live meanwhile", () => {
+  it("the unit page re-shoots them in a hidden planner; the space page always draws the live planner", () => {
     const card = readFileSync("app/units/[unitRef]/SpaceCard.tsx", "utf8");
     expect(card).toContain("picturesStale(saved[l.key])");
     expect(card).toContain("retake: true");
     const page = readFileSync("app/site/space/[slug]/SpaceLayouts.tsx", "utf8");
-    expect(page).toContain("picturesStale(saved[l.key]) ? (");
+    expect(page).toContain("viewerUrl(tf.unit, l.key, { view: true, plan2d: true })");
+    expect(page).not.toContain("picturesStale");
     const route = readFileSync("app/api/suites/[unitRef]/testfit/route.ts", "utf8");
     expect(route).toContain("retakePictures(unit, layout, imgs)");
   });
