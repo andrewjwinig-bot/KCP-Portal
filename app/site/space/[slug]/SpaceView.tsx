@@ -89,7 +89,7 @@ export default function SpaceView({ l, property, brand, others, similar, pageUrl
             <span className="sp-size">{sizeText(l)}</span>
             {l.rentalRate && <span className="sp-rate">{l.rentalRate}</span>}
             {l.available && <span className="sp-rate">Available {l.available}</span>}
-            {tf && <a href="#layouts" className="sp-rate as-link">See layout options</a>}
+            {tf && <a href="#layouts" className="sp-rate as-link">See sample layouts</a>}
           </div>
           <div className="sp-actions">
             <button type="button" className="as-contact-btn primary" onClick={flyer} disabled={busy}>
