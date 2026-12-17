@@ -35,7 +35,7 @@ describe("officeTenant — the terms an office recon will apply", () => {
   it("the unit page's total stop and snow exclusion are said", () => {
     const r = officeTenant(t({ unitRef: "3620-110" }), 2026, { prior: { baseYear: 2017, grossUp: true, proRataPct: 5 }, unit: { aggregateBaseYear: true }, snow: { effectiveMonth: 1, effectiveYear: 2024 } });
     expect(r.terms.find((x) => x.label === "Stop")!.value).toBe("Total Op Ex");
-    expect(r.terms.find((x) => x.label === "Snow")!.value).toBe("Excluded from base since Jan 2024");
+    expect(r.terms.find((x) => x.label === "Snow")!.value).toBe("Out of base since Jan 2024");
   });
 });
 
