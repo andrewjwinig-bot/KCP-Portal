@@ -41,6 +41,14 @@ h1, h2 { font-family: var(--display); text-wrap: balance; letter-spacing: -.01em
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .boot { height: 100%; display: grid; place-content: center; gap: 6px; text-align: center; color: var(--fg-2); }
 .boot b { font: 700 26px var(--display); color: var(--fg); }
+/* The loading screen is OURS (owner, 12/17/26: "just the interplex or korman
+   commercial logo something more custom to us"): the logo, breathing; the
+   span only ever carries an error. */
+.boot img { width: min(260px, 60vw); height: auto; animation: kq-breathe 1.6s ease-in-out infinite; }
+.boot span:empty { display: none; }
+.boot:has(span:not(:empty)) img { animation: none; opacity: 1; }
+@keyframes kq-breathe { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .boot img { animation: none; } }
 
 .app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 /* ---------- top bar ---------- */
@@ -282,7 +290,17 @@ h1, h2, .plan-name b, .title-in, .insp-h h3, .guide-h b { letter-spacing: -.01em
 .thumb { background: var(--panel-2); }
 .link { text-decoration: none; color: var(--accent); } .link:hover { text-decoration: underline; }
 </style>
-<div id="app"><div class="boot"><b>Office Test-Fit</b><span>Loading the layout…</span></div></div>
+<div id="app"><div class="boot"><img id="boot-logo" alt="Loading"><span></span></div></div>
+<script>
+(function () {
+  // The Interplex logo for an Interplex suite, else Korman's.
+  var q = new URLSearchParams(location.search), w = (q.get("unit") || "") + " " + (q.get("plan") || "");
+  var ip = /(^|[\/ ])(36[124]0|40[5-8]0|40[abc]0)-/i.test(w);
+  var im = document.getElementById("boot-logo");
+  im.src = ip ? "/site/interplex/assets/logo-ip.png" : "/site/email/korman-signature.png";
+  im.alt = ip ? "The Neshaminy Interplex — loading" : "Korman Commercial Properties — loading";
+})();
+</script>
 <script src="/site/designer/titleblock.js"></script>
 <script>
 // KCP loader (lib/testfits): ?plan=/site/testfits/<unit>/<layout>.json loads
