@@ -127,7 +127,7 @@ function ListingPhotos({ l, onOpen }: { l: ListingWithProperty; onOpen: (imgs: S
 }
 
 /** A plan (floorplate, floor / site plan, campus map) is shown whole, never cropped. */
-export const isPlan = (url: string) => /floorplate|floorplan|floor-plan|plan-|site-?plan|campus-map|\.svg($|\?)/i.test(url);
+export const isPlan = (url: string) => /floorplate|floorplan|floor-plan|plan-|site-?plan|campus-map|testfit|\.svg($|\?)/i.test(url);
 
 /** The listing's big call-out: who to call, their phone and email. */
 export function ContactCallout({ l }: { l: ListingWithProperty }) {
