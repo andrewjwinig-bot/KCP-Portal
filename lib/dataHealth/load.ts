@@ -133,18 +133,13 @@ export async function loadDataHealth(now = new Date()): Promise<{ checks: Health
     run("cam-pool", "CAM pools on track", "/cam-recon/pool", async () => {
       const bs = await loadPoolTracker(year);
       const check = bs.filter((b) => b.status === "check");
-      const watch = bs.filter((b) => b.status === "watch");
       return {
-        status: (check.length ? "bad" : watch.length ? "warn" : bs.length ? "ok" : "unknown") as HealthStatus,
-        summary: check.length || watch.length
-          ? [check.length ? `${check.length} to check` : "", watch.length ? `${watch.length} running over budget` : ""].filter(Boolean).join(" · ")
-          : `All ${bs.length} reconciled buildings on track`,
+        status: (check.length ? "bad" : bs.length ? "ok" : "unknown") as HealthStatus,
+        summary: check.length ? `${check.length} to check` : `All ${bs.length} reconciled buildings on track`,
         todo: check.length ? "Open the Pool Tracker: each building names the line, schedule or flag" : undefined,
-        items: [...check, ...watch].map((b) => ({
+        items: check.map((b) => ({
           label: `${b.code} · ${b.name}`,
-          detail: b.status === "check"
-            ? [...b.checks.filter((c) => !c.ok).map((c) => `${c.what}: ${c.detail}`), ...b.issues.filter((i) => i.tier === "fix").slice(0, 2).map((i) => `${i.line}: ${i.why}`)].join(" · ")
-            : `Pool ${b.pool.pct != null ? `+${(b.pool.pct * 100).toFixed(1)}%` : ""} over the budget the estimates were built on`,
+          detail: [...b.checks.filter((c) => !c.ok).map((c) => `${c.what}: ${c.detail}`), ...b.issues.filter((i) => i.tier === "fix").slice(0, 2).map((i) => `${i.line}: ${i.why}`)].join(" · "),
           href: "/cam-recon/pool",
         })),
       };

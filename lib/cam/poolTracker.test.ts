@@ -23,15 +23,13 @@ const rp = (through: number, opts: { snow?: number[]; fee?: number[]; condo?: nu
 };
 
 describe("the CAM pool tracker", () => {
-  it("the pool projected against its budget: actual to date, budget after", () => {
+  it("the pool is the recoverable lines' actuals to date — no budget", () => {
     const snow = m12(1_000); snow[0] = 9_000; snow[1] = 6_000;
     const { lines, through, recoveries } = poolOf(rp(11, { snow }));
     expect(through).toBe(11);
-    const s = lines.find((l) => l.label === "Snow Removal")!;
-    expect(s.diff).toBe(13_000);
+    expect(lines.find((l) => l.label === "Snow Removal")!.ytdActual).toBe(24_000);
     expect(recoveries.ytdBilled).toBe(110_000);
-    const t = poolTotals(lines);
-    expect(t.diff).toBe(13_000);
+    expect(poolTotals(lines).ytdActual).toBe(24_000 + 66_000);
   });
   it("a management fee month off its rate is named; a steady rate passes", () => {
     const steady = feeCheck(rp(6, { fee: m12(6_600) }))!;
@@ -48,11 +46,10 @@ describe("the CAM pool tracker", () => {
     expect(c.ok).toBe(false);
     expect(condoCheck(rp(6), 12_354)).toBeNull();
   });
-  it("status: a failed check or a known error is 'check'; a pool well over budget 'watch'", () => {
-    const base = { code: "X", name: "X", kind: "office" as const, through: 11, recoveries: { ytdBilled: 0, ytdBudget: 0, budget: 0 }, lines: [], issues: [] };
-    expect(judgePool({ ...base, pool: { ytdActual: 0, ytdBudget: 0, projected: 110_000, budget: 100_000, diff: 10_000, pct: 0.1 }, checks: [] })).toBe("watch");
-    expect(judgePool({ ...base, pool: { ytdActual: 0, ytdBudget: 0, projected: 101_000, budget: 100_000, diff: 1_000, pct: 0.01 }, checks: [] })).toBe("on-track");
-    expect(judgePool({ ...base, pool: { ytdActual: 0, ytdBudget: 0, projected: 100_000, budget: 100_000, diff: 0, pct: 0 }, checks: [{ what: "Management fee", ok: false, detail: "" }] })).toBe("check");
-    expect(judgePool({ ...base, through: 0, pool: { ytdActual: 0, ytdBudget: 0, projected: 0, budget: 0, diff: 0, pct: null }, checks: [] })).toBe("no-gl");
+  it("status: a failed check or a known error is 'check'; budget never decides it", () => {
+    const base = { code: "X", name: "X", kind: "office" as const, through: 11, recoveries: { ytdBilled: 0 }, pool: { ytdActual: 0 }, lines: [], issues: [] };
+    expect(judgePool({ ...base, checks: [] })).toBe("on-track");
+    expect(judgePool({ ...base, checks: [{ what: "Management fee", ok: false, detail: "" }] })).toBe("check");
+    expect(judgePool({ ...base, through: 0, checks: [] })).toBe("no-gl");
   });
 });

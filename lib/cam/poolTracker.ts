@@ -1,9 +1,9 @@
 // THE CAM POOL TRACKER (owner, 12/17/26: "build the CAM checks" — checked all
 // year, so January is a confirmation, not a scramble). Each reconciled
 // building's recoverable pool month by month, off the statement's own
-// reimbursable-expense lines (the reprojection — actual to date, budget after):
-//   - the pool against the budget the tenants' estimates were built on, so an
-//     estimate running short shows mid-year, not at reconciliation;
+// reimbursable-expense lines (actuals to date). NOT compared to the budget
+// (owner: "i dont know that we need to compare the cam recs to the budgets" —
+// what justifies a CAM expense is its backup, not a plan):
 //   - the lines a JOURNAL ENTRY books, checked against their OWN schedule,
 //     never an invoice: the management fee against its rate on revenue, the
 //     condo fee against the condo budget, insurance and taxes against the
@@ -17,12 +17,6 @@ import type { Reprojection } from "@/lib/financials/reprojections/compute";
 export type PoolLine = {
   label: string;
   ytdActual: number;
-  ytdBudget: number;
-  /** Full year: actual to date + budget for the rest. */
-  projected: number;
-  budget: number;
-  /** projected − budget (positive = the pool costs more than budgeted). */
-  diff: number;
 };
 
 export type PoolCheck = {
@@ -41,13 +35,13 @@ export type PoolBuilding = {
   name: string;
   kind: "office" | "retail";
   through: number;
-  pool: { ytdActual: number; ytdBudget: number; projected: number; budget: number; diff: number; pct: number | null };
-  recoveries: { ytdBilled: number; ytdBudget: number; budget: number };
+  pool: { ytdActual: number };
+  recoveries: { ytdBilled: number };
   lines: PoolLine[];
   checks: PoolCheck[];
   issues: PoolIssue[];
   /** Short status in words. */
-  status: "on-track" | "watch" | "check" | "no-gl";
+  status: "on-track" | "check" | "no-gl";
 };
 
 const sum = (xs: number[], n = xs.length) => xs.slice(0, n).reduce((a, b) => a + (b || 0), 0);
@@ -60,17 +54,17 @@ export function poolOf(rp: Reprojection): { lines: PoolLine[]; through: number; 
   for (const s of rp.sections) {
     if (s.role !== "reimbursable-expense") continue;
     for (const l of s.lines) {
-      const projected = r0(l.reprojTotal), budget = r0(l.budgetTotal);
-      if (!projected && !budget) continue;
-      lines.push({ label: l.label, ytdActual: r0(sum(l.actual, through)), ytdBudget: r0(sum(l.budget, through)), projected, budget, diff: projected - budget });
+      const ytdActual = r0(sum(l.actual, through));
+      if (!ytdActual) continue;
+      lines.push({ label: l.label, ytdActual });
     }
   }
-  let ytdBilled = 0, ytdBudget = 0, budget = 0;
+  let ytdBilled = 0;
   for (const s of rp.sections) {
     if (s.role !== "reimbursement") continue;
-    for (const l of s.lines) { ytdBilled += sum(l.actual, through); ytdBudget += sum(l.budget, through); budget += l.budgetTotal; }
+    for (const l of s.lines) ytdBilled += sum(l.actual, through);
   }
-  return { lines, through, recoveries: { ytdBilled: r0(ytdBilled), ytdBudget: r0(ytdBudget), budget: r0(budget) } };
+  return { lines, through, recoveries: { ytdBilled: r0(ytdBilled) } };
 }
 
 /** THE MANAGEMENT FEE IS A RATE ON REVENUE: each posted month's fee against
@@ -125,18 +119,12 @@ export function condoCheck(rp: Reprojection, quarterly: number | null): PoolChec
   };
 }
 
-/** Pool over budget by this share AND these dollars reads "watch". */
-export const WATCH_PCT = 0.05, WATCH_DOLLARS = 2_500;
-
 export function judgePool(b: Omit<PoolBuilding, "status">): PoolBuilding["status"] {
   if (!b.through) return "no-gl";
   if (b.checks.some((c) => !c.ok) || b.issues.some((i) => i.tier === "fix")) return "check";
-  if (b.pool.diff > WATCH_DOLLARS && (b.pool.pct ?? 0) > WATCH_PCT) return "watch";
   return "on-track";
 }
 
 export function poolTotals(lines: PoolLine[]): PoolBuilding["pool"] {
-  const t = lines.reduce((a, l) => ({ ytdActual: a.ytdActual + l.ytdActual, ytdBudget: a.ytdBudget + l.ytdBudget, projected: a.projected + l.projected, budget: a.budget + l.budget }), { ytdActual: 0, ytdBudget: 0, projected: 0, budget: 0 });
-  const diff = t.projected - t.budget;
-  return { ...t, diff, pct: t.budget ? diff / t.budget : null };
+  return { ytdActual: lines.reduce((a, l) => a + l.ytdActual, 0) };
 }
