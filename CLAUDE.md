@@ -6132,7 +6132,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   Alison / admin / Greg; `budget-condo-settings/<year>`). The condo's draft
   KEEPS its result (`budget-condo-fees/<year>`, `condoFeeStore.ts`) each time
   it is built; a building reads it, else builds the condo's draft once.
-  2026's quarterly fees (`CONDO_FEES_PRIOR`) were typed in the workbook at a
+  **The condo's 2026 budget of record is a CODE SEED** (`condoBudget2026.ts`, owner, 12/17/26: the 2027 draft was blank) — the 2026 Condo Operating Budget workbook's Monthly Cash Flows, each line on its Skyline account, laid under the stored budgets by `listBudgets` / `getBudget` only while none carries PIIICO for 2026; so the statement's Budget column, the reprojection (actual to date + this budget) and the 2027 draft's +3% basis read it. 2026's quarterly fees (`CONDO_FEES_PRIOR`) were typed in the workbook at a
   6 : 7 : 7 : 7 split, not SF — 2027 is SF.
   **SPLIT 6 : 7 : 7 : 7, NOT SF** (owner: "use the 6 7 7 7 i think thats like a
   loosely rounded version of sq feet"; `parts` on `CONDO_UNITS`) — 2026's
