@@ -7,7 +7,7 @@ import { StatPill, Pill, TONE_BLUE, TONE_NEUTRAL, TONE_GREEN, TONE_TEAL, TONE_RE
 import { BudgetStatementTable, growthOnNothing } from "./BudgetStatementTable";
 import { RevenueByTenantCard } from "./RevenueByTenantCard";
 import { EstimatesByTenantCard } from "./EstimatesByTenantCard";
-import { STEP_LABEL, SUB_LABEL } from "./stepStyles";
+import { SectionHead } from "./SectionHead";
 import { BudgetKpis } from "./BudgetKpis";
 import LoadingState from "@/app/components/LoadingState";
 import { scaleToTotal, spreadEvenly } from "@/lib/financials/budgets/lineOverrides";
@@ -481,14 +481,10 @@ export default function BudgetDraftPage() {
           {/* STEP 2 — the budget itself, every month in its own column. The
               keyed expenses (taxes and insurance — Drew; building maintenance —
               Greg) are typed right here too, into the Budget Inputs store. */}
-          <div id="step-expenses" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <div style={STEP_LABEL}>Expenses &amp; review — the {draft.budgetYear} budget</div>
-            </div>
-            <span className="muted small">{draft.consolidated
-              ? <>The sum of {draft.consolidated.properties.length} properties — click a line for its split by property · edit on each property&rsquo;s own tab</>
-              : <>Click any month or the Budget total to type it · <b>Accept</b> keeps a keyed line as shown</>}</span>
-          </div>
+          <SectionHead id="step-expenses" title={`Expenses & review — the ${draft.budgetYear} budget`}
+            summary={draft.consolidated
+              ? <>The sum of {draft.consolidated.properties.length} properties · click a line for its split by property</>
+              : <>Click a month or the Budget total to type it · <b>Accept</b> keeps a keyed line as shown</>} />
           {editError && <StatusBanner tone="danger" title="That change didn’t save">{editError}</StatusBanner>}
           <BudgetStatementTable
             draft={draft}

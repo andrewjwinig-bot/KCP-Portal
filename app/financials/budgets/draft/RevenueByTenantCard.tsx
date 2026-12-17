@@ -17,6 +17,7 @@
 // those lines cannot be typed over in the grid. One TIES mark says so.
 
 import { DisplayMenu, ToggleRow, MenuSection } from "@/app/components/DisplayMenu";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Pill, TONE_AMBER, TONE_GREEN, TONE_NEUTRAL, TONE_BLUE, tiesTone, contributorTone, PortionPill } from "@/app/components/Pill";
 import { HoverCard, type TipRow } from "@/app/components/HoverCard";
@@ -108,6 +109,9 @@ export function RevenueByTenantCard({ rows: allRows, year, fromSchedule, est, ti
   // $ or $/SF: in $/SF each month reads ANNUALIZED (× 12 ÷ the suite's SF), so
   // a month compares straight across to a lease's quoted rate.
   const [unit, setUnit] = useState<"usd" | "psf">("usd");
+  // The table folds away under its heading (owner, 12/17/26: "make the sub
+  // pieces collapsible"); open when the Revenues section is opened.
+  const [shown, setShown] = useState(true);
   if (!allRows.length) return null;
   const callOf = new Map((leasing?.calls ?? []).map((c) => [canonRef(c.unitRef), c]));
   // A lease in place is never a call owed — only expiring, holdover and
@@ -137,9 +141,11 @@ export function RevenueByTenantCard({ rows: allRows, year, fromSchedule, est, ti
   const allTie = tie.length === 0 || tie.every((t) => t.ties);
   const lineOf = (p: Part) => p === "rent" ? rentLine : tie.find((t) => t.basis === p)?.lines.map((l) => l.label).join(" + ");
 
-  const seg = <V extends string>(cur: V, v: V, label: string, set: (v: any) => void) => (
-    <button key={v} type="button" className={cur === v ? "btn sm primary" : "btn sm"} onClick={() => set(v)} aria-pressed={cur === v}>{label}</button>
-  );
+  // ONE Display menu holds what the table shows (owner, 12/17/26: "clean up
+  // all these controls into one or two controls buttons with dropdowns like
+  // on other pages"); the badge counts what is not the default.
+  const changed = (view !== "gross" ? 1 : 0) + (unit !== "usd" ? 1 : 0) + (sure !== "all" ? 1 : 0);
+  const open = calls.length - decided.length;
   const views: View[] = office ? ["gross", "rent", "recoveries", "cam", "ret"] : ["gross", "rent", "recoveries", "cam", "ins", "ret"];
 
   // The per-part rows (Base rent, CAM, INS, RET) are quiet — small, muted,
@@ -164,7 +170,11 @@ export function RevenueByTenantCard({ rows: allRows, year, fromSchedule, est, ti
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", padding: "12px 14px", borderBottom: "1px solid var(--border)" }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <div style={embedded ? SUB_LABEL : STEP_LABEL}>Revenue by tenant — {year}</div>
+            <button type="button" onClick={() => setShown((v) => !v)} aria-expanded={shown}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "none", border: 0, padding: 0, cursor: "pointer", color: "inherit" }}>
+              {shown ? <ChevronDown size={16} strokeWidth={1.75} aria-hidden /> : <ChevronRight size={16} strokeWidth={1.75} aria-hidden />}
+              <span style={embedded ? SUB_LABEL : STEP_LABEL}>Revenue by tenant — {year}</span>
+            </button>
             {/* Only the EXCEPTION is marked: when every category ties there is
                 nothing to say (and the red row under the totals names a gap). */}
             {!allTie && (
@@ -181,15 +191,23 @@ export function RevenueByTenantCard({ rows: allRows, year, fromSchedule, est, ti
             {leasing?.headerExtra}
           </div>
           <div className="muted small" style={{ marginTop: 2 }}>
-            {fromSchedule ? "Rent from the rent schedule" : "Rent from today's rent roll"}{est ? ` · recoveries on the ${est.reconYear} CAM methodology` : ""}. Hover a month for $/SF and the leasing call.
+            {VIEW_LABEL[view] === "Gross" ? "Rent + recoveries" : VIEW_LABEL[view]} · {fromSchedule ? "rent from the rent schedule" : "rent from today's rent roll"}{est ? ` · recoveries on the ${est.reconYear} CAM methodology` : ""}
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "var(--fs-12)", flexWrap: "wrap" }}>
-          {leasing && calls.length > 0 && (
-            <button type="button" className={toDecide ? "btn sm primary" : "btn sm"} onClick={() => setToDecide((t) => !t)} aria-pressed={toDecide}>To decide · {calls.length - decided.length}</button>
+          {/* Shown only when a call is still owed (or the filter is on). */}
+          {leasing && (open > 0 || toDecide) && (
+            <button type="button" className={toDecide ? "btn sm primary" : "btn sm"} onClick={() => setToDecide((t) => !t)} aria-pressed={toDecide}>To decide · {open}</button>
           )}
-          <span style={{ display: "inline-flex", gap: 4 }}>{views.map((v) => seg(view, v, VIEW_LABEL[v], setView))}</span>
-          <DisplayMenu>
+          <DisplayMenu badge={changed || undefined}>
+            <MenuSection label="Show">
+              {views.map((v) => (
+                <label key={v} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-14)", cursor: "pointer" }}>
+                  <input type="radio" name="rbt-view" checked={view === v} onChange={() => setView(v)} />
+                  {v === "gross" ? "Gross (rent + recoveries)" : v === "rent" ? "Base rent" : v === "recoveries" ? "Recoveries" : v === "cam" ? "CAM" : v === "ins" ? "Insurance" : "Real estate taxes"}
+                </label>
+              ))}
+            </MenuSection>
             <ToggleRow label="Amounts" left="$" right="$/SF" active={unit === "psf" ? "right" : "left"} onLeft={() => setUnit("usd")} onRight={() => setUnit("psf")} />
             <MenuSection label="Leases">
               {([["all", "All"], ["contracted", "Contracted only"], ["assumed", "Speculative only"]] as const).map(([v, l]) => (
@@ -201,7 +219,7 @@ export function RevenueByTenantCard({ rows: allRows, year, fromSchedule, est, ti
           </DisplayMenu>
         </div>
       </div>
-      <div style={{ overflowX: "auto" }}>
+      {shown && <><div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 1100 }}>
           <thead>
             <tr>
@@ -319,8 +337,8 @@ export function RevenueByTenantCard({ rows: allRows, year, fromSchedule, est, ti
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           <span style={{ width: 14, height: 14, borderRadius: 3, background: ASSUMED_BG, border: "1px dashed var(--tint-green-line, rgba(22,163,74,0.45))" }} /> Assumed (leasing decision)
         </span>
-        <span>Dimmed = pays nothing this year. Click a tenant for their detail.</span>
-      </div>
+        <span>Dimmed = pays nothing this year. Click a tenant for their detail; hover a month for $/SF and the leasing call.</span>
+      </div></>}
       {leasing?.error && <div style={{ color: "var(--c-b91c1c)", fontSize: "var(--fs-13)", padding: "0 14px 10px" }}>{leasing.error}</div>}
       {leasing && (leasing.dealCapital.ti > 0 || leasing.dealCapital.lc > 0) && (
         <div className="muted small" style={{ padding: "9px 14px", borderTop: "1px solid var(--border)" }}>
