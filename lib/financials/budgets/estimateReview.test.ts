@@ -15,7 +15,7 @@ vi.mock("@/lib/rentroll/current", () => ({ resolveCurrentRentroll: async () => n
 
 import { estimateReimbursements, type ReimbursementEstimate } from "./reimbursementEstimate";
 import { estimateRows } from "./estimatesByTenant";
-import { estimateReview, gateOf, recomputeTenant, propertyIssues, PROPERTY_KEY, type SectionLite } from "./estimateReview";
+import { estimateReview, gateOf, recomputeTenant, propertyIssues, propertyNotes, PROPERTY_KEY, type SectionLite } from "./estimateReview";
 import type { TenantRevenueRow } from "./draft";
 
 const flat = (n: number) => new Array(12).fill(n);
@@ -171,6 +171,18 @@ describe("check 3 — the tie-out to the budget's recovery lines", () => {
     const t = estimateReview(rows, revenue, off, 2025, "retail").tie;
     expect(t.ties).toBe(false);
     expect(t.parts.find((p) => p.part === "ret")!.unexplained).toBe(1200);
+    // It says where: the line, not any tenant.
+    expect(t.parts.find((p) => p.part === "ret")!.causes!.join(" ")).toMatch(/\$1,200 of the Real Estate Taxes recovery line comes from no tenant/);
+  });
+
+  it("names the tenant whose share of the line its estimate does not bill", async () => {
+    const { rows, revenue, sections } = await retailCase();
+    const k = rows[0].unitRef.toUpperCase();
+    const more = revenue.map((r) => (r.unitRef.toUpperCase() === k ? { ...r, cam: r.cam.map((v, i) => (i === 4 ? v + 3000 : v)) } : r));
+    const up = sections.map((s) => ({ ...s, lines: s.lines.map((l) => (l.label === "Common Area Maintenance" ? { ...l, total: l.total + 3000 } : l)) }));
+    const cam = estimateReview(rows, more, up, 2025, "retail").tie.parts.find((p) => p.part === "cam")!;
+    expect(cam.ties).toBe(false);
+    expect(cam.causes!.join(" ")).toContain(rows[0].unitRef);
   });
 });
 
@@ -190,7 +202,10 @@ describe("check 2 — one sign-off per property", () => {
   it("a tie-out that fails is named, specifically", async () => {
     const { rows, revenue, sections } = await retailCase();
     const off = sections.map((s) => ({ ...s, lines: s.lines.map((l) => (l.label === "Real Estate Taxes" ? { ...l, total: l.total + 1200 } : l)) }));
-    expect(propertyIssues(estimateReview(rows, revenue, off, 2025, "retail")))
-      .toEqual(["Real Estate Taxes estimates are $1,200 a year short of the budget's Real Estate Taxes recovery line."]);
+    const rv = estimateReview(rows, revenue, off, 2025, "retail");
+    // A notice, not a problem (owner, 12/17/26).
+    expect(propertyIssues(rv)).toEqual([]);
+    expect(propertyNotes(rv))
+      .toEqual(["Real Estate Taxes estimates are $1,200 a year short of the Real Estate Taxes recovery line. $1,200 of the Real Estate Taxes recovery line comes from no tenant — typed on the line in the budget, not from the tenants' recoveries."]);
   });
 });

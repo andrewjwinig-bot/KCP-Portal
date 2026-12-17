@@ -27,7 +27,7 @@ import { testFitGaps } from "@/lib/testfits";
 import { BUSINESS_PARK_CODES, SHOPPING_CENTER_CODES, occupancyOf } from "@/lib/properties/portfolioGroups";
 import { buildMonthlyReport } from "@/lib/reports/monthly";
 import { getKeptEstimates } from "@/lib/financials/budgets/keptEstimates";
-import { propertyIssues } from "@/lib/financials/budgets/estimateReview";
+import { propertyIssues, propertyNotes } from "@/lib/financials/budgets/estimateReview";
 
 const money = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
@@ -294,7 +294,7 @@ export async function loadDataHealth(now = new Date()): Promise<{ checks: Health
       const items: HealthCheck["items"] = [];
       for (const p of kept) {
         if (p.locked || !p.review) continue;
-        const issues = propertyIssues(p.review);
+        const issues = [...propertyIssues(p.review), ...propertyNotes(p.review)];
         if (issues.length) items.push({ label: `${p.code} · ${p.name}`, detail: issues.slice(0, 3).join(" · ") + (issues.length > 3 ? ` · +${issues.length - 3} more` : "") });
       }
       return {
