@@ -425,10 +425,10 @@ describe("stale saved pictures (owner, 12/16/26: 'doesnt show the full suite')",
     expect(picturesStale({ savedAt: "2026-12-11T18:35:49.372Z" })).toBe(true);
     // 12/16/26 the furniture changed (low-wall cubicles): a picture from before it is stale.
     expect(picturesStale({ savedAt: "2026-12-15T21:16:37.748Z" })).toBe(true);
-    expect(picturesStale({ savedAt: "2026-12-17T03:30:00Z" })).toBe(false);
-    const healed = { savedAt: "2026-12-11T18:35:49.372Z", picturesAt: "2026-12-17T03:30:00Z" };
+    expect(picturesStale({ savedAt: "2026-12-17T04:30:00Z" })).toBe(false);
+    const healed = { savedAt: "2026-12-11T18:35:49.372Z", picturesAt: "2026-12-17T04:30:00Z" };
     expect(picturesStale(healed)).toBe(false);
-    expect(pictureStamp(healed)).toBe("2026-12-17T03:30:00Z");
+    expect(pictureStamp(healed)).toBe("2026-12-17T04:30:00Z");
     expect(picturesStale({ savedAt: "2026-12-01T00:00:00Z", study: true })).toBe(false);
     expect(picturesStale(undefined)).toBe(false);
     expect(PICTURES_CURRENT_FROM >= "2026-12-16T19:00:00Z").toBe(true);

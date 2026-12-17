@@ -502,5 +502,33 @@
   "cat": "reception",
   "mount": "floor",
   "work": 1
+ },
+ "art-neutral-72": {
+  "w": 1.829,
+  "d": 0.04,
+  "cat": "decor",
+  "mount": "wall",
+  "work": 0
+ },
+ "art-panorama-96": {
+  "w": 2.438,
+  "d": 0.04,
+  "cat": "decor",
+  "mount": "wall",
+  "work": 0
+ },
+ "art-triptych-48": {
+  "w": 2.03,
+  "d": 0.04,
+  "cat": "decor",
+  "mount": "wall",
+  "work": 0
+ },
+ "art-relief-60": {
+  "w": 1.524,
+  "d": 0.05,
+  "cat": "decor",
+  "mount": "wall",
+  "work": 0
  }
 }
