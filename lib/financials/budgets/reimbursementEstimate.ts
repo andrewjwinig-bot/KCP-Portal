@@ -28,6 +28,7 @@ import { snowExclusionFraction } from "@/lib/cam/office/compute";
 import { resolveCurrentRentroll } from "@/lib/rentroll/current";
 import { currentUnitRef } from "@/lib/cam/unitRenames";
 import { getCategoryDenominator, isTenantExcluded } from "@/lib/cam/propertyRules";
+import { withLeaseArea } from "@/lib/cam/leaseArea";
 import { capexFor, capexAmountIn, capexByLabel, sharesCapex, excludedByLease } from "@/lib/cam/retail/capex";
 import type { LeaseAssumption } from "./leasingAssumptions";
 import {
@@ -406,7 +407,10 @@ export async function estimateReimbursements(
     if (!loaded) return null;
     // A suite re-addressed since its recon was keyed (North Inc 7010-12349 →
     // 12347) is read under the rent roll's ref, so it meets its own suite.
-    const ts = loaded.result.tenants.map((t) => (currentUnitRef(t.unitRef) !== t.unitRef ? { ...t, unitRef: currentUnitRef(t.unitRef) } : t));
+    // A tenant whose recon was keyed on an area other than its LEASE's is
+    // re-based on the lease's (`withLeaseArea` — North Inc: 3,839 SF, not the
+    // 2025 recon's 3,845).
+    const ts = loaded.result.tenants.map((t) => withLeaseArea(currentUnitRef(t.unitRef) !== t.unitRef ? { ...t, unitRef: currentUnitRef(t.unitRef) } : t));
     {
       const p0 = ts.find((t) => t.camDenom > 0) ?? ts[0];
       if (p0) reconCoverage = {

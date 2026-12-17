@@ -15,7 +15,7 @@ vi.mock("@/lib/rentroll/current", () => ({ resolveCurrentRentroll: async () => n
 
 import { estimateReimbursements, type ReimbursementEstimate } from "./reimbursementEstimate";
 import { estimateRows } from "./estimatesByTenant";
-import { estimateReview, gateOf, recomputeTenant, propertyIssues, propertyNotes, PROPERTY_KEY, type SectionLite } from "./estimateReview";
+import { estimateReview, gateOf, recomputeTenant, tenantReview, propertyIssues, propertyNotes, PROPERTY_KEY, type SectionLite } from "./estimateReview";
 import type { TenantRevenueRow } from "./draft";
 
 const flat = (n: number) => new Array(12).fill(n);
@@ -109,10 +109,15 @@ describe("check 1 — the independent recompute", () => {
     expect(items[0].text).toBe("Real Estate Taxes: the 2025 recon billed $2,400, not its pool × share ($40,000 × 5.00% = $2,000); the estimate follows the recon. Check the 2025 recon.");
   });
 
-  it("catches square feet that disagree with the rent roll", async () => {
+  it("square feet that disagree with the rent roll are a notice, never a problem", async () => {
     const { rows, sections } = await retailCase();
-    const err = recomputeTenant({ ...rows[0], sqft: 5200 }, sections).find((i) => i.kind === "sqft");
-    expect(err?.text).toBe("Square feet: the reconciliation uses 5,000 SF, the rent roll 5,200 SF.");
+    const e = { ...rows[0], sqft: 5200 };
+    const item = recomputeTenant(e, sections).find((i) => i.kind === "sqft");
+    expect(item?.severity).toBe("review");
+    expect(item?.text).toBe("Square feet: the last reconciliation uses 5,000 SF, the rent roll 5,200 SF — the estimate follows the reconciliation's.");
+    const t = tenantReview(e, null, sections);
+    expect(t.items.filter((i) => i.kind === "sqft")).toEqual([]);
+    expect(t.notes?.[0]).toMatch(/^Square feet/);
   });
 
   it("an office tenant: the increase over base, line by line, recomputed — clean, and caught when off", async () => {
