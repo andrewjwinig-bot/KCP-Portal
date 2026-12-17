@@ -2346,7 +2346,12 @@ is part of an occupied storefront (9510-400 / 404). Month-to-month properties
 (`rentroll-fix-emails/<YYYY-MM>-<group>`), kept even when nothing is found, so
 a later import that month re-checks only properties not yet checked (`codes`
 on the record — Korman Homes imported in its own file still reaches Harry,
-as its own short email). Korman Homes is Harry's (owner: "include the
+as its own short email). **The roll's dates are Skyline's "M/D/YYYY"** — read
+by `monthOf` (12/17/26: read as ISO text, every live lease read "ended" and
+Nancy and Harry were emailed 182 that had not expired; pinned by
+`rollReview.test.ts`). **A list flagging over 40% of the suites checked (and
+15+) is HELD** (`rollReviewLooksWrong`): it goes to Drew alone, marked HELD,
+and the month is not recorded as sent. Korman Homes is Harry's (owner: "include the
 homes"): a vacant home billing rent is flagged, by the month, no $/SF. No
 budget cross-check.
 

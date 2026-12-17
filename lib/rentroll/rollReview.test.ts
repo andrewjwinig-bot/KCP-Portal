@@ -75,3 +75,25 @@ describe("the monthly rent roll check", () => {
     expect(e.text).toContain("7010 · PROPERTY 7010");
   });
 });
+
+// 12/17/26: the rent roll carries Skyline's M/D/YYYY dates, which were read as
+// ISO text — every live lease read "ended", and Nancy and Harry were emailed
+// 182 leases that had not expired.
+describe("dates as the rent roll carries them (M/D/YYYY)", () => {
+  const live = rollIssues([{ propertyCode: "3610", units: [
+    u("3610-101", "Altruistic Home Care Agency", { from: "3/1/2022", to: "2/28/2027", rent: 1796 }),
+    u("3610-104", "All American Hospice, LLC", { from: "2/1/2024", to: "1/31/2029", rent: 4203 }),
+  ] }], { ...ctx, group: "office" });
+  it("never calls a lease that runs past this month ended", () => {
+    expect(live).toEqual([]);
+  });
+  it("still reads one that did end, and one ending this month", () => {
+    const r = rollIssues([{ propertyCode: "3610", units: [
+      u("3610-103", "Paragon Exterior LLC", { from: "1/1/2022", to: "12/31/2026", rent: 2728 }),
+      u("3610-110", "Gone", { from: "1/1/2020", to: "10/31/2026", rent: 900 }),
+    ] }], { ...ctx, group: "office" }).flatMap((p) => p.issues);
+    expect(r.find((i) => i.unitRef === "3610-103")?.kind).toBe("expires-this-month");
+    expect(r.find((i) => i.unitRef === "3610-110")?.kind).toBe("past-term-billing");
+    expect(r.find((i) => i.unitRef === "3610-110")?.text).toContain("10/31/26");
+  });
+});

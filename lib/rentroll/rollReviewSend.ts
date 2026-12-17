@@ -68,6 +68,12 @@ type Sent = {
   codes?: string[];
 };
 
+/** More than 40% of the suites checked (and over 15 items) flagged at once is
+ *  the check misreading the roll, not the roll — never sent to the person. */
+export function rollReviewLooksWrong(items: number, suites: number): boolean {
+  return items > 15 && items > suites * 0.4;
+}
+
 /** The first import of a month's roll emails each person whose properties it
  *  carries — once. `current` is the composed current roll (every property). */
 export async function maybeSendRollReview(o: { month: string; importedCodes: string[]; current: Roll; isNewest: boolean }): Promise<Sent[]> {
@@ -84,15 +90,22 @@ export async function maybeSendRollReview(o: { month: string; importedCodes: str
     const only = new Set(fresh);
     const props: PropertyIssues[] = rollIssues((o.current.properties ?? []).filter((p) => only.has(String(p.propertyCode ?? "").toUpperCase())), reviewContext(o.month, group));
     const items = props.reduce((a, p) => a + p.issues.length, 0);
+    // A list this long is a reading problem, not the roll (12/17/26: dates
+    // misread made 182 live leases "ended"). Held: it goes to Drew alone.
+    const suites = (o.current.properties ?? []).filter((p) => only.has(String(p.propertyCode ?? "").toUpperCase()))
+      .reduce((a, p) => a + (p.units ?? []).filter((u: any) => u?.unitRef && !u.amenity).length, 0);
+    const held = rollReviewLooksWrong(items, suites);
     const rec: Sent = { month: o.month, group, at: new Date().toISOString(), to: prior?.to ?? null, items: (prior && !prior.error ? prior.items : 0) + items, codes: [...done, ...fresh] };
     if (items) {
       const mail = rollReviewEmail(group, o.month, props);
       const r = await sendMailDetailed({
-        to: TO[group], from: FROM, bcc: COPY_TO === TO[group] ? undefined : COPY_TO,
-        subject: mail.subject, htmlBody: mail.html, textBody: mail.text,
+        to: held ? COPY_TO : TO[group], from: FROM, bcc: held || COPY_TO === TO[group] ? undefined : COPY_TO,
+        subject: held ? `HELD, not sent to ${REVIEW_PERSON[group].name} — ${mail.subject}` : mail.subject,
+        htmlBody: mail.html, textBody: mail.text,
         headers: [{ Name: "Reply-To", Value: VERIFIED_FROM }],
       }).catch((e) => ({ ok: false, error: String(e?.message ?? e) } as any));
-      if (r?.ok) rec.to = TO[group];
+      if (r?.ok && held) { rec.to = COPY_TO; rec.error = `held: ${items} items for ${suites} suites`; rec.codes = [...done]; }
+      else if (r?.ok) rec.to = TO[group];
       else { rec.error = r?.error ?? "not sent"; rec.codes = [...done]; }
     }
     await storeJSON(PREFIX, id, rec);
