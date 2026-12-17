@@ -31,7 +31,7 @@ import { reconStanding, speculative } from "./estimateWhy";
 
 export type ReviewSeverity = "error" | "review";
 export type ReviewItem = { kind: string; severity: ReviewSeverity; text: string };
-export type TenantReview = { key: string; unitRef: string; tenant: string; fp: string; items: ReviewItem[] };
+export type TenantReview = { key: string; unitRef: string; tenant: string; fp: string; items: ReviewItem[]; notes?: string[] };
 
 /** The draft as the checks read it — its sections and lines, loosely typed so
  *  the card (client) and the kept estimates (server) both pass it. */
@@ -168,8 +168,12 @@ export function recomputeTenant(e: EstimateRow, sections?: SectionLite[], reconY
     }
     // SQUARE FEET: the reconciliation's against the rent roll's.
     const sf = b.cam?.sf ?? b.ins?.sf ?? b.ret?.sf;
-    if (sf && e.sqft && Math.abs(sf - e.sqft) > 1) out.push({ kind: "sqft", severity: "error",
-      text: `Square feet: the reconciliation uses ${sf.toLocaleString("en-US")} SF, the rent roll ${e.sqft.toLocaleString("en-US")} SF.` });
+    // A small difference is common (owner: lease areas and the roll differ;
+    // the workbooks the recons were keyed from note them) — a NOTICE naming
+    // both, never a problem. A tenant re-based on its lease (leaseArea.ts)
+    // reads the lease's area here, so it does not appear.
+    if (sf && e.sqft && Math.abs(sf - e.sqft) > 1) out.push({ kind: "sqft", severity: "review",
+      text: `Square feet: the ${ryText} reconciliation uses ${sf.toLocaleString("en-US")} SF, the rent roll ${e.sqft.toLocaleString("en-US")} SF — the estimate follows the reconciliation's.` });
   }
 
   if (m?.kind === "office" && m.check) {
@@ -204,8 +208,10 @@ export function recomputeTenant(e: EstimateRow, sections?: SectionLite[], reconY
 /** A tenant's FAILED CHECKS only — where the estimate does not follow the
  *  budget it was built from (a bug, never a budget question). */
 export function tenantReview(e: EstimateRow, _ry: number | null, sections?: SectionLite[]): TenantReview {
-  const items = recomputeTenant(e, sections, _ry).filter((i) => i.severity === "error");
-  return { key: e.unitRef.toUpperCase(), unitRef: e.unitRef, tenant: e.tenant, items, fp: fingerprint(e, items) };
+  const all = recomputeTenant(e, sections, _ry);
+  const items = all.filter((i) => i.severity === "error");
+  const notes = all.filter((i) => i.kind === "sqft").map((i) => i.text);
+  return { key: e.unitRef.toUpperCase(), unitRef: e.unitRef, tenant: e.tenant, items, fp: fingerprint(e, items), ...(notes.length ? { notes } : {}) };
 }
 
 /** What a sign-off is made against: the tenant's figures and the items. A
@@ -321,7 +327,7 @@ export function tieText(t: TiePart): string {
 export type EstimateReview = { tenants: TenantReview[]; tie: EstimateTie; fp?: string };
 export function estimateReview(rows: EstimateRow[], revenue: RevenueLite[], sections: SectionLite[] | undefined, ry: number | null, kind: "retail" | "office" | undefined): EstimateReview {
   const shown = rows.filter((e) => !speculative(e));
-  const tenants = shown.map((e) => tenantReview(e, ry, sections)).filter((t) => t.items.length);
+  const tenants = shown.map((e) => tenantReview(e, ry, sections)).filter((t) => t.items.length || t.notes?.length);
   const tie = estimateTie(rows, revenue, sections, kind);
   const fp = hash([...shown].sort((x, y) => x.unitRef.localeCompare(y.unitRef))
     .map((e) => `${e.unitRef}:${r0(e.next.cam)}:${r0(e.next.ins)}:${r0(e.next.ret)}`).join("|") + "#" + tie.fp);
@@ -341,6 +347,7 @@ export function propertyIssues(review: EstimateReview): string[] {
  *  notice but its not a problem"). */
 export function propertyNotes(review: EstimateReview): string[] {
   const out: string[] = [];
+  for (const t of review.tenants) for (const n of t.notes ?? []) out.push(`${t.tenant || t.unitRef}: ${n}`);
   for (const p of review.tie.parts) if (!p.ties) {
     const why = p.causes?.length ? ` ${p.causes.join(" · ")}.` : "";
     out.push(`${NAME[p.part]} estimates are ${usd(Math.abs(p.unexplained))} a year ${p.unexplained > 0 ? "short of" : "over"} the ${NAME[p.part]} recovery line.${why}`);

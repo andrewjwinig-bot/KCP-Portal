@@ -5290,6 +5290,17 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   year by CAM-INS-RET (its columns say the year and what each is — "2026 Estimate · Billed now", "2025 Actual · Reconciled", "2027 Calculated · From the budget", "2027 Estimate · What bills in Jan"; owner: "i dont follow"), and the expense-by-expense breakdown with each line's
   note; Drew / Alison / admin set an estimate by hand there. The recovery
   review banner stays, one line per group. Pinned by `estimateWhy.test.ts`.
+- **A TENANT PAYS ON ITS LEASE'S AREA** (`lib/cam/leaseArea.ts`,
+  `LEASE_AREA`, pinned by its test; owner, 12/17/26: "make sure youre taking
+  their lease language"). Where a reconciliation was keyed on another area
+  than the lease states and the share is Leasable Area ÷ Leasable Area (not
+  stipulated), the budget re-bases that tenant's shares on the lease's area
+  (`withLeaseArea` in `reimbursementEstimate.ts`); a recon already sent is
+  never changed. North Inc 7010-12347: lease item 8 "approximately 3,839
+  rentable SF" (= the rent roll); the 2025 recon used 3,845 (~$42 on 2025).
+  Build the 2026 roster at 3,839. A recon SF that differs from the rent roll is
+  a NOTICE ("the estimate follows the reconciliation's"), never a problem —
+  small variances noted in the workbooks are expected.
 - **A FALLING ESTIMATE IS HELD AT TODAY'S BILLING** (owner, 12/17/26: "if a
   tenants estimates fall below their current estimates it should just keep
   them flat and not reduce"; `estimateRows` in `estimatesByTenant.ts`, pinned
