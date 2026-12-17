@@ -113,7 +113,7 @@ export function tenantWhy(s: string): string {
   const at = t.lastIndexOf(" — ");
   if (at > 0 && !/\$/.test(head) && head.length <= 60) {
     const note = t.slice(at + 3);
-    if (!/^(now included|a portion now|new capital amortization|billed|was in|budgeted for|the city reassessed|\w+ county reassessed)/i.test(note)) {
+    if (!/^(now included|a portion now|new capital amortization|billed|was in|budgeted for|reassessed for|the city reassessed|\w+ county reassessed)/i.test(note)) {
       const lower = /^[A-Z][a-z]/.test(note) ? note[0].toLowerCase() + note.slice(1) : note;
       t = `${t.slice(0, at)} — budgeted for ${lower}`;
     }

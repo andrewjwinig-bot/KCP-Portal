@@ -184,10 +184,10 @@ describe("the business parks' 2026 reassessment schedule", () => {
 import { reassessmentNote } from "./assessedTaxes";
 describe("reassessmentNote — a big RET increase from a reassessment says so", () => {
   it("7010: the City's 2027 value, flat 2025–2026 at $11,292,000", () => {
-    expect(reassessmentNote("7010", 2027)).toBe("the City reassessed the property for 2027: assessed value $11,292,000 → $13,174,000 (+16.7%)");
+    expect(reassessmentNote("7010", 2027)).toBe("reassessed for 2027: $11,292,000 → $13,174,000 (+16.7%)");
   });
   it("4500 reads only the parcel in the tenants' pool", () => {
-    expect(reassessmentNote("4500", 2027)).toBe("the City reassessed the property for 2027: assessed value $11,387,700 → $13,517,700 (+18.7%)");
+    expect(reassessmentNote("4500", 2027)).toBe("reassessed for 2027: $11,387,700 → $13,517,700 (+18.7%)");
   });
   it("an appeal that LOWERED the value, or a small move, says nothing", () => {
     expect(reassessmentNote("3610", 2027)).toBeNull();

@@ -340,9 +340,9 @@ export function reassessmentNote(code: string, year: number): string | null {
   const prior = ps.reduce((s, p) => s + (p.prior ?? 0) * (p.share ?? 1), 0);
   const now = ps.reduce((s, p) => s + (p.assessed ?? 0) * (p.share ?? 1), 0);
   if (prior <= 0 || now - prior < 50_000 || (now - prior) / prior < 0.05) return null;
-  const who = a.jurisdiction.county === "Philadelphia" ? "the City" : `${a.jurisdiction.county} County`;
   const ch = ((now - prior) / prior) * 100;
-  return `${who} reassessed the property for ${year}: assessed value ${usd(prior)} → ${usd(now)} (+${ch.toFixed(1)}%)`;
+  // Short (owner, 12/17/26: "tighten … to 'reassessed for 2027: $x → $y (+z%)'").
+  return `reassessed for ${year}: ${usd(prior)} → ${usd(now)} (+${ch.toFixed(1)}%)`;
 }
 
 /** The seeded real-estate-tax input for a property's budget year, if any. */
