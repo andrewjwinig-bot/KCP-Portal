@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { badgesByNav, useActionItems } from "./useActionItems";
+import { DRAFT_PAGES, isDraftPath } from "@/lib/drafts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
@@ -91,12 +92,11 @@ const GROUP_CHILD_ORDER: Record<string, string[]> = {
   // 11/2026): the Tenancy group was folded into Directory.
   directory: ["Property Info", "Unit Info", "Rent Roll", "Leasing Activity", "Space Finder", "Website Leads", "NNN Quote", "Investor Info"],
   // Bank Balances leads Banking (owner).
-  banking: ["Bank Balances", "Bank Transfers", "Debt Tracker", "Security Deposits", "Bank Recs"],
+  banking: ["Bank Balances", "Bank Transfers", "Debt Tracker", "Security Deposits"],
   financials: [
     "Operating Statements", "Flags to Investigate",
     "Reprojections",
     "Budgets", "Budget Draft",
-    "Prepaids",
     "Mgmt Fees on Interest",
   ],
 };
@@ -453,24 +453,6 @@ const NAV = [
     ),
   },
   {
-    // Every RE tax / insurance bill spread over the months it covers, and the
-    // Skyline import that books it — Randy's monthly job (owner, 12/2026).
-    label: "Prepaids",
-    href: "/financials/prepaids",
-    external: false,
-    indent: false,
-    showFor: null as string | null,
-    groupId: "financials",
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="4" width="18" height="18" rx="2" />
-        <line x1="16" y1="2" x2="16" y2="6" />
-        <line x1="8" y1="2" x2="8" y2="6" />
-        <line x1="3" y1="10" x2="21" y2="10" />
-      </svg>
-    ),
-  },
-  {
     // LIK's fee on the Liberty Bank interest — Randy's December task.
     label: "Mgmt Fees on Interest",
     href: "/financials/mgmt-fee-interest",
@@ -516,23 +498,6 @@ const NAV = [
         <polyline points="14 3 14 8 19 8" />
         <line x1="9" y1="13" x2="15" y2="13" />
         <line x1="9" y1="17" x2="13" y2="17" />
-      </svg>
-    ),
-  },
-  {
-    // Philadelphia Use & Occupancy: the month's returns off the rent roll,
-    // the delinquent review (Greg / Harry / Nancy) and the payment JE.
-    label: "Phila U&O",
-    href: "/uo-tax",
-    external: false,
-    indent: false,
-    showFor: null as string | null,
-    groupId: "invoicing",
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 21h18" />
-        <path d="M5 21V8l7-4 7 4v13" />
-        <path d="M9 21v-6h6v6" />
       </svg>
     ),
   },
@@ -594,21 +559,6 @@ const NAV = [
         <rect x="2" y="7" width="20" height="13" rx="2" />
         <path d="M2 11h20" />
         <path d="M6 3h12l2 4H4l2-4z" />
-      </svg>
-    ),
-  },
-  {
-    label: "Bank Recs",
-    href: "/bank-rec",
-    external: false,
-    indent: false,
-    showFor: null as string | null,
-    groupId: "banking",
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
-        <polyline points="21 3 21 8 16 8" />
-        <polyline points="8 12 11 15 16 10" />
       </svg>
     ),
   },
@@ -865,6 +815,21 @@ const NAV = [
     ),
   },
   {
+    // Pages still in draft (lib/drafts.ts) — Prepaids, Bank Recs, Phila U&O —
+    // live under this one item until they are finished (owner, 12/2026).
+    label: "Drafts",
+    href: "/drafts",
+    external: false,
+    indent: false,
+    showFor: null as string | null,
+    icon: (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 20h9" />
+        <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+      </svg>
+    ),
+  },
+  {
     // The report center: every report the portal produces, in one place.
     // Everyone can open it; it lists only the reports that person can reach.
     label: "Reports",
@@ -1102,6 +1067,7 @@ export default function Sidebar({ open, onToggle }: { open: boolean; onToggle: (
   function isActive(item: (typeof NAV)[number]) {
     if (item.external) return false;
     if (item.href === "/") return pathname === "/";
+    if (item.href === "/drafts") return pathname === "/drafts" || isDraftPath(pathname);
     if (!pathname.startsWith(item.href)) return false;
     // Most-specific wins: defer to any nav item whose href is a longer
     // descendant of this one that also matches the current path (so on
@@ -1130,6 +1096,8 @@ export default function Sidebar({ open, onToggle }: { open: boolean; onToggle: (
     if (!passesRole) return false;
     if (item.label === "Orientation" && !user.navKeys.has("onboarding")) return false;
     if (item.label === "Reports" && NO_REPORT_CENTER.has(user.id)) return false;
+    // Drafts shows to anyone who can open one of the draft pages.
+    if (item.label === "Drafts") return user.navKeys.has("all") || DRAFT_PAGES.some((d) => user.navKeys.has(d.navKey));
 
 
     // Existing context-based visibility (e.g. show child item only on parent route)
@@ -1145,6 +1113,7 @@ export default function Sidebar({ open, onToggle }: { open: boolean; onToggle: (
     if (item.label === "Reservations") return reservationPending;
     if (item.label === "Requests") return maintenancePending;
     if (item.label === "Task Tracker") return tasksThisWeek + todoBadge;
+    if (item.label === "Drafts") return DRAFT_PAGES.reduce((n, d) => n + (actionBadges[d.href] ?? 0) + (importsDue[d.href]?.n ?? 0), 0);
     const action = item.external ? 0 : actionBadges[item.href] ?? 0;
     if (!item.external && importsDue[item.href]) return importsDue[item.href].n + action;
     return action;
