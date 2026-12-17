@@ -2099,6 +2099,7 @@ handoff's screenshot crop.
   photo and the campus map; an Office Works office the floor plan and an
   office photo. A PDF floor plan is never handed to an <img> — that was why
   the centre listings showed nothing.
+- **AN INTERPLEX VACANCY LEADS WITH ITS OWN FLOOR PLAN** (owner, 12/17/26: "the vacancies should show the floorplans first"; `layoutSheets` in `lib/site/rollListings.ts`): each test-fit layout's 2D sheet (title block and all, as last saved on the unit page — `/api/website/testfit?unit=&layout=&image=2d`), the middle layout first, never named; then the floorplate, the building photo and the campus map. `isPlan` draws them whole.
 - **AN INTERPLEX LISTING LEADS WITH ITS QUICK FLOORPLATE** (owner: "show it
   on the floorplate with the rest of the area just greyed out … since we have
   that from the portal"; `lib/site/floorplate.ts`, `GET

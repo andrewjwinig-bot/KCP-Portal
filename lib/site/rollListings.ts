@@ -15,6 +15,7 @@
 import type { SiteListing } from "./content";
 import { spacesFromRoll, type RollPropertyForSpace } from "@/lib/interplex/spaces";
 import { floorplateUrl, officePlateUrl } from "./floorplate";
+import { testFitFor } from "@/lib/testfits";
 import { OFFICE_WORKS_CODE, isSharedSpace, planFromRoll } from "@/lib/officeWorks/offices";
 
 export type RollUnit = { unitRef: string; occupantName: string; isVacant: boolean; sqft: number; amenity?: unknown };
@@ -42,6 +43,19 @@ const base = (property: string, email: string | null): Omit<SiteListing, "id" | 
   spaceUse: null, condition: null, available: "Now", details: null, images: null, requestMoreInfoEmail: email,
 });
 
+/** A suite's test-fit plans (2D sheets with the title block), the middle
+ *  layout first. Never the layout's NAME (Max / Balanced / Roomy are ours). */
+function layoutSheets(unit: string, label: string): { url: string; alt: string }[] {
+  const tf = testFitFor(unit);
+  if (!tf?.layouts.length) return [];
+  const mid = Math.min(1, tf.layouts.length - 1);
+  const order = [tf.layouts[mid], ...tf.layouts.filter((_, i) => i !== mid)];
+  return order.map((l) => ({
+    url: `/api/website/testfit?unit=${encodeURIComponent(tf.unit)}&layout=${encodeURIComponent(l.key)}&image=2d`,
+    alt: `${label} — example layout, ${l.desks} people`,
+  }));
+}
+
 export function interplexListings(props: RollProperty[], email: string | null): SiteListing[] {
   return spacesFromRoll(props as RollPropertyForSpace[])
     .sort((a, b) => a.bldg.localeCompare(b.bldg, undefined, { numeric: true }) || a.suite.localeCompare(b.suite, undefined, { numeric: true }))
@@ -53,9 +67,13 @@ export function interplexListings(props: RollProperty[], email: string | null): 
         space: `${BUILDING_NAME(s.bldg)} · ${s.suite}`,
         size: s.sf,
         spaceUse: "Office",
-        // The suite on its floor (rest greyed), the building's photo, then
-        // the campus map (the park page's own).
+        // The suite's own floor plan FIRST (owner, 12/17/26: "the vacancies
+        // should show the floorplans first") — each test-fit layout's plan
+        // sheet, the middle layout leading (as the space page opens), as last
+        // saved on the unit page — then the suite on its floor (rest greyed),
+        // the building's photo and the campus map (the park page's own).
         images: [
+          ...layoutSheets(s.unit, `${BUILDING_NAME(s.bldg)} ${s.suite}`),
           ...(plate ? [{ url: plate, alt: `${BUILDING_NAME(s.bldg)} ${s.suite} on its floor plan` }] : []),
           { url: `/site/interplex/assets/b-${s.bldg}.jpg`, alt: `${BUILDING_NAME(s.bldg)}, Neshaminy Interplex` },
           { url: "/site/interplex/assets/campus-map.png", alt: "Neshaminy Interplex campus map" },
