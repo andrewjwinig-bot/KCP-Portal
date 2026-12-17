@@ -17,6 +17,7 @@ import { getExpenseOverrides } from "./expenseStore";
 import { finalsFromSummary, mergeExpenseSummary } from "./expenseSummary";
 import { getJSON } from "@/lib/storage";
 import { createMapStore } from "@/lib/collectionStore";
+import { lockedOrLive } from "../methodologyLock";
 
 const ADJUSTMENTS_FROM_YEAR = 2026;
 
@@ -48,14 +49,16 @@ export type LoadedOfficeRecon = {
   finals?: Record<string, number>;
 };
 
-/** Reconcile one office property/year. Returns null when there's no fixture for
- *  that property/year (the caller maps that to a 404). */
-export async function loadOfficeRecon(property: string, year: number): Promise<LoadedOfficeRecon | null> {
+/** Everything the recon page and the statements reconcile from, built in ONE
+ *  place (the recon route used to rebuild it and had drifted: it ignored the
+ *  unit page's total-stop setting and the GL escrow). A closed year reads its
+ *  methodology from the frozen copy (methodologyLock.ts). */
+export async function officeReconInputs(property: string, year: number) {
   const fixture = OFFICE_RECON_FIXTURES[property];
   const reconYear = fixture?.byYear[year];
   if (!fixture || !reconYear) return null;
 
-  const unitConfigs = await getUnitConfigs();
+  const unitConfigs = await lockedOrLive("office-unit-configs", year, () => getUnitConfigs());
   const seededWithUnit: Record<string, OfficeLeaseConfig> = {};
   for (const [unitRef, base] of Object.entries(reconYear.leaseConfig)) {
     const uc = unitConfigs[unitRef] ?? {};
@@ -84,21 +87,30 @@ export async function loadOfficeRecon(property: string, year: number): Promise<L
       }
     }
   }
-  const resets = { ...reconYear.resets, ...(await loadBaseYearResets()) };
-  const snowExclusions = await loadSnowExclusions();
+  const resets = { ...reconYear.resets, ...(await lockedOrLive("office-resets", year, () => loadBaseYearResets())) };
+  const snowExclusions = await lockedOrLive("office-snow", year, () => loadSnowExclusions());
   const tenants = assembleTenantInputs(reconYear.roster, year, config, resets, snowExclusions);
 
   const JV_III = new Set(["3610", "3620", "3640"]);
   const pool = JV_III.has(property)
     ? fixture.pool
     : { ...fixture.pool, opexLines: fixture.pool.opexLines.filter((l) => !l.glAccount.startsWith("6990")) };
+  return { fixture, reconYear, config, tenants, pool, isJvIII: JV_III.has(property) };
+}
+
+/** Reconcile one office property/year. Returns null when there's no fixture for
+ *  that property/year (the caller maps that to a 404). */
+export async function loadOfficeRecon(property: string, year: number): Promise<LoadedOfficeRecon | null> {
+  const inputs = await officeReconInputs(property, year);
+  if (!inputs) return null;
+  const { tenants, pool, isJvIII } = inputs;
 
   // From 2026 on, the FINAL overrides drive the recon; earlier years use the
   // seeded expense-history pool directly.
   let finals: Record<string, number> | undefined;
   if (year >= ADJUSTMENTS_FROM_YEAR) {
     const summary = mergeExpenseSummary(property, year, await getExpenseOverrides(property, year))
-      .filter((r) => r.account !== "6990-8502" || JV_III.has(property));
+      .filter((r) => r.account !== "6990-8502" || isJvIII);
     finals = summary.length ? finalsFromSummary(summary) : undefined;
   }
 
