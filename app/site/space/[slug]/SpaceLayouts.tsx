@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { capacityText, isCustomKey, rsfPerDesk, viewerUrl, withSaved, type SavedLayoutMeta, type TestFit } from "@/lib/testfits";
+import { isCustomKey, viewerUrl, withSaved, type SavedLayoutMeta, type TestFit } from "@/lib/testfits";
 import { downloadTestFitPdf } from "@/lib/testfits/pdf";
 import { Download, ExternalLink } from "../../_components/icons";
 
@@ -36,16 +36,18 @@ export default function SpaceLayouts({ tf: shipped }: { tf: TestFit }) {
     <div className="sp-card sp-layouts" id="layouts">
       <div className="sp-lay-head">
         <h2 className="sp-h2">Layout options</h2>
-        <span className="sp-lay-fit">{capacityText(tf)}</span>
+        {/* No minimum (owner: "really there is no minimum"): up to the most it seats. */}
+        <span className="sp-lay-fit">Up to {Math.max(...tf.layouts.map((x) => x.desks))} Employees</span>
       </div>
       <div className="sp-lay-tabs" role="tablist" aria-label="Layouts">
         {tf.layouts.map((x) => (
           <button key={x.key} type="button" role="tab" aria-selected={x.key === l.key} className={x.key === l.key ? "on" : ""} onClick={() => setKey(x.key)}>
-            <b>{x.name}</b><span>{x.desks} {x.desks === 1 ? "Employee" : "Employees"}</span>
+            {/* Each option is its head count — never Max / Balanced / Roomy,
+                which read as a recommendation (owner, 12/17/26). */}
+            <b>{x.desks} {x.desks === 1 ? "Employee" : "Employees"}</b>
           </button>
         ))}
       </div>
-      <p className="sp-lay-sum">{l.summary} · {rsfPerDesk(tf, l).toLocaleString("en-US")} SF/Employee</p>
       <div className="sp-lay-img">
         {/* ONE way to show a layout (owner, 12/17/26: "its inconsistent how its
             presented … lets pick one and stick with it"): the planner itself,
