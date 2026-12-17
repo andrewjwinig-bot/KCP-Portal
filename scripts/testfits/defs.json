@@ -530,5 +530,47 @@
   "cat": "decor",
   "mount": "wall",
   "work": 0
+ },
+ "lounge-set-compact": {
+  "w": 2.75,
+  "d": 2.15,
+  "cat": "lounge",
+  "mount": "floor",
+  "work": 0
+ },
+ "lounge-set-conversation": {
+  "w": 3.4,
+  "d": 3.15,
+  "cat": "lounge",
+  "mount": "floor",
+  "work": 0
+ },
+ "lounge-set-corner": {
+  "w": 3.2,
+  "d": 2.55,
+  "cat": "lounge",
+  "mount": "floor",
+  "work": 0
+ },
+ "lounge-set-row": {
+  "w": 3.55,
+  "d": 0.8,
+  "cat": "lounge",
+  "mount": "floor",
+  "work": 0
+ },
+ "lounge-set-four-chairs": {
+  "w": 2.75,
+  "d": 2.75,
+  "cat": "lounge",
+  "mount": "floor",
+  "work": 0
+ },
+ "lounge-set-statement": {
+  "w": 2.9,
+  "d": 3.45,
+  "cat": "lounge",
+  "mount": "floor",
+  "work": 0
  }
 }

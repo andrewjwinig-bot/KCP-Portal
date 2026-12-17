@@ -300,5 +300,29 @@
  "art-relief-60": {
   "w": 1.524,
   "d": 0.05
+ },
+ "lounge-set-compact": {
+  "w": 2.75,
+  "d": 2.15
+ },
+ "lounge-set-conversation": {
+  "w": 3.4,
+  "d": 3.15
+ },
+ "lounge-set-corner": {
+  "w": 3.2,
+  "d": 2.55
+ },
+ "lounge-set-row": {
+  "w": 3.55,
+  "d": 0.8
+ },
+ "lounge-set-four-chairs": {
+  "w": 2.75,
+  "d": 2.75
+ },
+ "lounge-set-statement": {
+  "w": 2.9,
+  "d": 3.45
  }
 }
