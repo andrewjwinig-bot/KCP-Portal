@@ -2351,7 +2351,7 @@ by `monthOf` (12/17/26: read as ISO text, every live lease read "ended" and
 Nancy and Harry were emailed 182 that had not expired; pinned by
 `rollReview.test.ts`). **A list flagging over 40% of the suites checked (and
 15+) is HELD** (`rollReviewLooksWrong`): it goes to Drew alone, marked HELD,
-and the month is not recorded as sent. **A FIX LIST CAN BE PREVIEWED, THEN SENT, BY HAND** (owner, 12/17/26: "send it to me first so i can review"): the Rent Roll meta line's **Skyline fix lists** (Drew / admin, `FixListModal`, `/api/rentroll/fix-list`) shows each person's count off the CURRENT roll, **Email Me a Preview** mails both lists to Drew marked PREVIEW (nothing recorded), and **Send to Harry / Nancy** (an inline confirm) sends that list and records the month — over a record already there. Korman Homes is Harry's (owner: "include the
+and the month is not recorded as sent. **A FIX LIST CAN BE PREVIEWED, THEN SENT, BY HAND** (owner, 12/17/26: "send it to me first so i can review"): the Rent Roll meta line's **Skyline fix lists** (Drew / admin, `FixListModal`, `/api/rentroll/fix-list`) shows each person's count off the CURRENT roll, ****each list opens in the window, item by item (no email)**, and **Send to Harry / Nancy** (an inline confirm) sends that list and records the month — over a record already there. Korman Homes is Harry's (owner: "include the
 homes"): a vacant home billing rent is flagged, by the month, no $/SF. No
 budget cross-check.
 

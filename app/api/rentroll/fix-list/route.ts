@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
   const lists = await rollReviewLists(month, current);
   return NextResponse.json({
     month,
-    lists: lists.map((l) => ({ group: l.group, person: l.person, items: l.items, suites: l.suites, sentAt: l.sent && !l.sent.error ? l.sent.at : null })),
+    lists: lists.map((l) => ({ group: l.group, person: l.person, items: l.items, suites: l.suites, sentAt: l.sent && !l.sent.error ? l.sent.at : null, props: l.props })),
   });
 }
 
