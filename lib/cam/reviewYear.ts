@@ -134,7 +134,7 @@ export function officeTenant(
   terms.push({
     label: "Snow",
     value: o.snow
-      ? (o.snow.effectiveYear > year ? `Excluded from ${MONTHS[o.snow.effectiveMonth - 1]} ${o.snow.effectiveYear}` : `Excluded from base since ${MONTHS[o.snow.effectiveMonth - 1]} ${o.snow.effectiveYear}`)
+      ? (o.snow.effectiveYear > year ? `Out of base from ${MONTHS[o.snow.effectiveMonth - 1]} ${o.snow.effectiveYear}` : `Out of base since ${MONTHS[o.snow.effectiveMonth - 1]} ${o.snow.effectiveYear}`)
       : "In base",
   });
   // What the lease says that no field carries, and where it came from.
