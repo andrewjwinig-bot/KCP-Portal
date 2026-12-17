@@ -36,11 +36,12 @@ const money0 = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toL
 const num = (n: number | null | undefined) => (n == null || Math.abs(n) < 0.5 ? "—" : Math.round(n).toLocaleString("en-US"));
 const signed = (n: number) => (Math.abs(n) < 0.5 ? "—" : `${n > 0 ? "+" : "−"}${Math.abs(Math.round(n)).toLocaleString("en-US")}`);
 const pctS = (n: number | null) => (n == null ? "new" : `${n > 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}%`);
-// An increase is coloured only past 10% (owner, 12/2026); a smaller one reads
-// in plain ink. `pct` null = new from nothing, which counts as over.
+// An increase is coloured only past 10% AND $100+ a month (owner, 12/2026;
+// 12/17/26: "nobody is worried about $20/mo total increase"); a smaller one
+// reads in plain ink. `pct` null = new from nothing, which counts as over.
 const pctOf = (change: number, base: number) => (base > 0.5 ? (change / base) * 100 : null);
 const tone = (n: number, pct: number | null) =>
-  (n > 0.5 ? (pct == null || pct > 10 ? "var(--c-b45309)" : "var(--text)") : n < -0.5 ? "var(--c-067647)" : "var(--muted)");
+  (n > 0.5 ? ((pct == null || pct > 10) && n >= 100 ? "var(--c-b45309)" : "var(--text)") : n < -0.5 ? "var(--c-067647)" : "var(--muted)");
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const LABEL = { cam: "CAM", ins: "INS", ret: "RET" } as const;
 
