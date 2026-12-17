@@ -17,10 +17,6 @@ type Notes = { find(label: string, glAccount?: string): string | null };
 const yy = (y: number | null | undefined) => (y != null ? `'${String(y).slice(-2)}` : "base");
 const usd = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
 const short = (s: string) => s.replace(/\bMaintenance\b/, "Maint.");
-const us = (iso: string) => {
-  const [y, m, d] = iso.slice(0, 10).split("-");
-  return `${Number(m)}/${Number(d)}/${y.slice(-2)}`;
-};
 
 /** One line's (or RET's) monthly part of the estimate. */
 type Part = { name: string; account?: string; monthly: number };
@@ -50,7 +46,11 @@ export function officeWhy(m: Office, budgetYear: number, notes?: Notes): string[
   const out: string[] = [];
   const base = m.baseYear;
   // Bold: a reset explains a dramatic change on its own (owner).
-  if (m.reset) out.push(`**New base year ${yy(base)} — reset ${us(m.reset.date)}${m.reset.from != null ? ` from ${yy(m.reset.from)}` : ""}.**`);
+  // "Base year reset 10/25 from '20 to '25" (owner, 12/17/26).
+  if (m.reset) {
+    const [ry, rm] = m.reset.date.slice(0, 7).split("-");
+    out.push(`**Base year reset ${Number(rm)}/${ry.slice(-2)}${m.reset.from != null ? ` from ${yy(m.reset.from)}` : ""} to ${yy(base)}**`);
+  }
   if (!m.noBaseStop && (m.check?.baseUnknown || (base != null && base >= budgetYear))) {
     out.push(`Base year ${yy(base)} — nothing over it to recover until ${yy((base ?? budgetYear) + 1)}.`);
     return out;

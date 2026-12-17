@@ -224,7 +224,7 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
     // expenses — never a catch-up to the recon year.
     if (e.method?.kind === "office" && !e.overridden && ry != null) {
       const o = officeTenantWhy(e.method, ry + 2);
-      return [...lead, ...(o ? [o] : []), ...rest.filter((w) => / — /.test(w) && !/^New base year/.test(whyPlain(w)))];
+      return [...lead, ...(o ? [o] : []), ...rest.filter((w) => / — /.test(w) && !/^Base year reset/.test(whyPlain(w)))];
     }
     const gap = note || standing ? null : catchUpNote(e, ry, opts);
     return [...lead, ...(gap ? [gap] : []), ...rest];
