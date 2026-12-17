@@ -24,6 +24,15 @@ const tenantMetaStore = createMapStore<{ baseYear?: number | string | null }>({
   legacy: { prefix: "tenant-meta", id: "all", extract: (b) => (b as Record<string, { baseYear?: number | string | null }>) ?? {} },
 });
 
+/** Last year's exclusion carries only when it is about the LEASE (gross, an
+ *  amenity, not a CAM tenant) — "commences 2026 (no 2025 occupancy)", "zero-day
+ *  occupancy" or a former tenant's note was about that year alone. */
+export function carriedExclusion(reason: string | undefined): string | undefined {
+  if (!reason) return undefined;
+  if (/no \d{4} occupancy|zero-day|commences|former/i.test(reason)) return undefined;
+  return /gross|amenity|not a cam tenant/i.test(reason) ? reason : undefined;
+}
+
 /** Parkwood's office suites are 7010-2xx; the rest of 7010 is retail. */
 const isParkwoodOffice = (unitRef: string) => /^7010-2\d\d$/i.test(unitRef);
 
@@ -61,7 +70,7 @@ export async function loadReviewYear(year: number): Promise<ReviewBuildingWithMa
           metaBaseYear: baseYearOf(t.unitRef),
           reset: allResets[t.unitRef],
           snow: snow[t.unitRef],
-          excluded: t.status === "continuing" ? last?.excludedUnits?.[t.unitRef] : undefined,
+          excluded: carriedExclusion(t.status === "continuing" ? last?.excludedUnits?.[t.unitRef] : undefined),
         }))),
         gone,
       });

@@ -75,3 +75,15 @@ describe("carryForward — last year's reconciliation decides who is new", () =>
     expect(r.gone.map((x) => x.unitRef)).toEqual(["4070-103", "4070-104"]);
   });
 });
+
+import { vi } from "vitest";
+vi.mock("server-only", () => ({}));
+describe("carriedExclusion — only a lease-level exclusion carries into the next year", async () => {
+  const { carriedExclusion } = await import("./reviewYearLoad");
+  it("a gross lease and an amenity carry; a year-only note does not", () => {
+    expect(carriedExclusion("Gross lease — does not reconcile")).toBeTruthy();
+    expect(carriedExclusion("Gym fees — not a CAM tenant")).toBeTruthy();
+    expect(carriedExclusion("Salem Financial — lease commences 1/1/2026 (no 2025 occupancy)")).toBeUndefined();
+    expect(carriedExclusion("University MRO — zero-day 2025 occupancy ($0)")).toBeUndefined();
+  });
+});
