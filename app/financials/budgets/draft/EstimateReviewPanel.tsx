@@ -22,8 +22,10 @@ export function EstimateReviewPanel({ year, gate, canSign, busy, error, onSign, 
   const title = s ? `Signed off by ${s.by} · ${when(s.at)}`
     : problems ? `${problems} problem${problems === 1 ? "" : "s"} to look at`
     : gate.stale ? "The budget changed since it was signed off"
-    : `Estimates follow the ${year} budget`;
-  const tone = s ? "success" : problems ? "danger" : "warning";
+    : "Ready for sign-off";
+  // Not signed off yet is a step, not a warning (owner: "misleading to have
+  // this read like an error message") — neutral until something is wrong.
+  const tone = s ? "success" : problems ? "danger" : gate.stale ? "warning" : "info";
   return (
     <div style={{ margin: "0 16px 10px" }}>
       <StatusBanner compact tone={tone} title={title}
@@ -32,7 +34,7 @@ export function EstimateReviewPanel({ year, gate, canSign, busy, error, onSign, 
           : <button type="button" className="btn sm primary" disabled={busy} onClick={onSign}>Looks good — sign off</button>) : undefined}>
         {problems
           ? <div style={{ display: "grid", gap: 2 }}>{gate.issues.map((x, i) => <div key={i}>{x}</div>)}</div>
-          : s ? "The Skyline import is ready." : "Look over the estimates, then sign off to release the Skyline import."}
+          : s ? "The Skyline import is ready." : `Estimates follow the ${year} budget. Sign off to release the Skyline import.`}
       </StatusBanner>
       {gate.notes?.length ? (
         <div style={{ marginTop: 8 }}>
