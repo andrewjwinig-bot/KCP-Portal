@@ -20,7 +20,7 @@ import { emptyCamConfig } from "../config";
 import { getSuiteContactsMap } from "@/lib/suites/contactsStorage";
 import { camRecipientEmails } from "@/lib/suites/contacts";
 import { DEFAULT_CC } from "../office/contacts";
-import { capexFor, capexAmountIn, sharesCapex } from "./capex";
+import { capexFor, capexAmountIn, sharesCapex, excludedByLease } from "./capex";
 import { resolveCurrentRentroll } from "@/lib/rentroll/current";
 import { assembledGl, type StoredGl } from "@/lib/financials/operating-statements/statementStore";
 import { accountMatchesMask } from "@/lib/financials/operating-statements/mask";
@@ -89,7 +89,7 @@ export async function loadRetailRecon(property: string, year: number): Promise<L
   }
   const configFor = (unitRef: string) => {
     const cfg = baseConfig(unitRef);
-    const out = capex.filter((c) => !sharesCapex(c, unitRef, leaseFrom.get(unitRef)) && !cfg.camExcludedLines.includes(c.label)).map((c) => c.label);
+    const out = capex.filter((c) => (!sharesCapex(c, unitRef, leaseFrom.get(unitRef)) || excludedByLease(c, cfg.camExcludedLines)) && !cfg.camExcludedLines.includes(c.label)).map((c) => c.label);
     return out.length ? { ...cfg, camExcludedLines: [...cfg.camExcludedLines, ...out] } : cfg;
   };
 
