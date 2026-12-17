@@ -99,6 +99,7 @@ const BASE_RENT_SPAN: readonly [number, number] = [18, 22];
 //   CAM header col 37 (value drifts to 39), RET 44 (to 48), Other 51 (to 53,
 //   which is where GROSS RENTS starts — the collision that caused the bug).
 import { amenityFor, type AmenityInfo } from "./amenities";
+import { withCommonAreas } from "./commonArea";
 
 
 export interface RentRollEscalation {
@@ -114,6 +115,9 @@ export interface RentRollUnit {
   /** Set for in-house amenity units (training room, conference center, etc.).
    *  These count as occupied for sqft accounting but aren't real tenants. */
   amenity?: AmenityInfo;
+  /** The Office Works' shared rooms (rentroll/commonArea.ts): common area,
+   *  out of the property's SF and occupancy. */
+  commonArea?: boolean;
   sqft: number;
   leaseFrom: string | null;
   leaseTo: string | null;
@@ -369,8 +373,8 @@ export function parseRentRollExcel(
     }
   }
 
-  // Sort properties by code
-  const properties = Array.from(propertiesMap.values()).sort((a, b) =>
+  // Sort properties by code; The Office Works' shared rooms out of its SF.
+  const properties = Array.from(propertiesMap.values()).map((p) => withCommonAreas(p)).sort((a, b) =>
     a.propertyCode.localeCompare(b.propertyCode)
   );
 

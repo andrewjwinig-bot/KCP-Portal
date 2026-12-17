@@ -25,6 +25,8 @@ type OccUnit = { sqft?: number | null; isVacant?: boolean; amenity?: unknown };
 export function occupancyOf(units: OccUnit[]): { total: number; occupied: number; vacant: number } {
   let total = 0, occupied = 0, vacant = 0;
   for (const u of units) {
+    // The Office Works' shared rooms are common area — not in its SF at all.
+    if ((u as { commonArea?: boolean }).commonArea) continue;
     const sf = u.sqft ?? 0;
     total += sf;
     if (u.isVacant && !u.amenity) vacant += sf; else occupied += sf;

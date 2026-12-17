@@ -18,7 +18,7 @@ export function officeLabel(unitRef: string): string {
 /** Shared space the suite carries on its roll — reception, conference rooms,
  *  the lounge, kitchen, mailroom — is never an office to rent (owner: "ignore
  *  the reception area, conference rooms etc just show vacant"). */
-const SHARED_SPACE = /recep|confer|\bconf\b|meeting|board ?room|lobby|lounge|kitchen|caf[eé]|break|mail|copy|print|storage|file|closet|restroom|toilet|common|corridor|hall|server|phone|admin|staff|secretar|front desk|amenit/i;
+const SHARED_SPACE = /recep|confer|\bconf\b|meeting|board ?room|lobby|lounge|kitchen|caf[eé]|break|mail|copy|print|storage|file|closet|restroom|toilet|common|corridor|hall|server|phone|admin|staff|secretar|front desk|amenit|courtesy/i;
 
 /** An office the page can offer: an area, not an amenity or shared space,
  *  and a numbered suite ("5019"), not a named room ("CONF"). */
