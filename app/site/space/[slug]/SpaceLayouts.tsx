@@ -35,7 +35,7 @@ export default function SpaceLayouts({ tf: shipped }: { tf: TestFit }) {
   return (
     <div className="sp-card sp-layouts" id="layouts">
       <div className="sp-lay-head">
-        <h2 className="sp-h2">Layout options</h2>
+        <h2 className="sp-h2">Sample layouts</h2>
         {/* No minimum (owner: "really there is no minimum"): up to the most it seats. */}
         <span className="sp-lay-fit">Up to {Math.max(...tf.layouts.map((x) => x.desks))} Employees</span>
       </div>
@@ -65,10 +65,10 @@ export default function SpaceLayouts({ tf: shipped }: { tf: TestFit }) {
           <ExternalLink className="h-4 w-4" /> Explore in 3D
         </a>
         <button type="button" className="as-contact-btn" onClick={pdf} disabled={busy}>
-          <Download className="h-4 w-4" /> {busy ? "Building PDF…" : "Download layouts (PDF)"}
+          <Download className="h-4 w-4" /> {busy ? "Building PDF…" : "Download sample layouts (PDF)"}
         </button>
       </div>
-      <p className="sp-lay-note">Conceptual layouts for discussion. Dimensions are approximate and should be field verified; furniture is illustrative. We can lay the space out for your team.</p>
+      <p className="sp-lay-note">Examples only, to show what the space can hold. We can lay it out any way that suits your team. Dimensions are approximate and should be field verified; furniture is illustrative.</p>
     </div>
   );
 }
