@@ -51,12 +51,30 @@ const NOT_A_TENANT = [/^tesla\b/i];
 const CHARGE_LINE = [/\bgym\b/i, /\bout\s*front\b/i, /\bclear\s*channel\b/i, /\bbillboard\b/i];
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
-const mdy = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : `${d.getUTCMonth() + 1}/${d.getUTCDate()}/${String(d.getUTCFullYear()).slice(2)}`; };
+const mdy = (d: string) => {
+  const us = String(d).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (us) return `${Number(us[1])}/${Number(us[2])}/${us[3].slice(-2)}`;
+  const t = new Date(d); return Number.isNaN(t.getTime()) ? d : `${t.getUTCMonth() + 1}/${t.getUTCDate()}/${String(t.getUTCFullYear()).slice(2)}`;
+};
 const charges = (u: Unit) => (u.baseRent || 0) + (u.opexMonth || 0) + (u.reTaxMonth || 0) + (u.otherMonth || 0);
 const named = (u: Unit) => !!u.occupantName?.trim() && !/^vacant\b/i.test(u.occupantName.trim());
 const vacant = (u: Unit) => u.isVacant || !named(u);
 const suiteOf = (code: string, ref: string) => (ref.toUpperCase().startsWith(`${code.toUpperCase()}-`) ? ref.slice(code.length + 1) : ref);
-const monthOf = (iso: string | null) => (iso ? iso.slice(0, 7) : "");
+/** A roll date as "YYYY-MM". The rent roll carries Skyline's "M/D/YYYY"
+ *  (12/17/26: reading it as ISO text made every lease look ended — "2/28/20"
+ *  sorts before "2026-12" — and the December email told Nancy and Harry 182
+ *  live leases had expired). ISO is read too. */
+export function monthOf(d: string | null): string {
+  if (!d) return "";
+  const s = String(d).trim();
+  const us = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (us) {
+    const y = us[3].length === 2 ? 2000 + Number(us[3]) : Number(us[3]);
+    return `${y}-${us[1].padStart(2, "0")}`;
+  }
+  const iso = s.match(/^(\d{4})-(\d{2})/);
+  return iso ? `${iso[1]}-${iso[2]}` : "";
+}
 
 /** What a vacant suite bills, in words: "$1,500/mo rent ($17.00/SF)". */
 function billingText(u: Unit, perMonth = false): string {
