@@ -161,7 +161,7 @@ describe("a charge held flat lists no increases under it", () => {
   } as unknown as EstimateRow;
   it("keeps the hold, the reset and the part that rises; drops the CAM lines", () => {
     const lines = plainWhy(r, 2025).map(whyPlain);
-    expect(lines[0]).toMatch(/^Held at today's CAM/);
+    expect(lines[0]).toMatch(/^Held at '26 CAM \(\$120\/mo; budget \$110\/mo\)$/);
     expect(lines.some((l) => /^Base year reset 10\/25 from '20 to '25$/.test(l))).toBe(true);
     expect(lines.some((l) => /^RET \(\+\$20\/mo/.test(l))).toBe(true);
     expect(lines.some((l) => /Building Maint\.|Maint\. Salaries/.test(l))).toBe(false);

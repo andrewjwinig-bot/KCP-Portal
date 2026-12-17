@@ -5321,8 +5321,8 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   BUDGET's recovery lines stay what the budget came to — the extra is billed
   and credited at reconciliation — so the tie-out sets it aside
   (`TiePart.heldFlat`) and the recompute check reads `held`. The window shows
-  "held at today · budget $x"; the staff Why leads "Held at today's CAM
-  ($x/mo; budget $y) — never lowered", and lists NO increases under a held charge (owner: the net is lower / flat — only that part's expense lines go; a base-year reset and a part that rises stay); the tenant PDF says it "stays at the
+  "held at today · budget $x"; the staff Why leads "Held at '26 CAM
+  ($x/mo; budget $y/mo)" (owner's wording, 12/17/26), and lists NO increases under a held charge (owner: the net is lower / flat — only that part's expense lines go; a base-year reset and a part that rises stay); the tenant PDF says it "stays at the
   current monthly amount".
 - **CAM ESTIMATES BY TENANT** (`estimatesByTenant.ts`,
   `EstimatesByTenantCard.tsx`, its own card below Revenues). The REVIEW before

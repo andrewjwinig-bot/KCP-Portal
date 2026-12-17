@@ -198,7 +198,8 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   const short: Record<EstimatePart, string> = { cam: "CAM", ins: "INS", ret: "RET" };
   const held = !heldParts.length ? null : opts?.tenant
     ? `Your ${heldParts.map((w) => PART_NAME[w.part]).join(" and ")} estimate${heldParts.length > 1 ? "s stay" : " stays"} at the current monthly amount.`
-    : `Held at today's ${heldParts.map((w) => `${short[w.part]} ($${Math.round(w.next).toLocaleString("en-US")}/mo; budget $${Math.round(w.held!).toLocaleString("en-US")})`).join(", ")} — never lowered`;
+    // "Held at '26 CAM ($120/mo; budget $110/mo)" (owner, 12/17/26).
+    : `Held at ${ry != null ? `'${String(ry + 1).slice(-2)}` : "today's"} ${heldParts.map((w) => `${short[w.part]} ($${Math.round(w.next).toLocaleString("en-US")}/mo; budget $${Math.round(w.held!).toLocaleString("en-US")}/mo)`).join(", ")}`;
   const lead = [...(note ? [note] : []), ...(held ? [held] : []), ...(stand ? [stand] : [])];
   const body = whyOf(e, ry, notes);
   // The one-line reason for such a tenant only repeats the standing sentence.
