@@ -11,6 +11,7 @@ import { BASE_YEAR_SEED } from "@/lib/rentroll/baseYears";
 import { tenantsForYear, carryForward } from "./draftYear";
 import { officeTenant, retailTenant, sortForReview, reviewFingerprint, type ReviewBuilding } from "./reviewYear";
 import { OFFICE_RECON_FIXTURES } from "./office/registry";
+import { OFFICE_LEASE_TERMS } from "./office/leaseTermsSeed";
 import { RETAIL_RECON_FIXTURES } from "./retail/registry";
 import { getUnitConfigs } from "./office/unitConfig";
 import { loadBaseYearResets, loadSnowExclusions } from "./office/loadResult";
@@ -69,6 +70,7 @@ export async function loadReviewYear(year: number): Promise<ReviewBuildingWithMa
           unit: unitConfigs[t.unitRef],
           metaBaseYear: baseYearOf(t.unitRef),
           reset: allResets[t.unitRef],
+          lease: OFFICE_LEASE_TERMS[t.unitRef],
           snow: snow[t.unitRef],
           excluded: carriedExclusion(t.status === "continuing" ? last?.excludedUnits?.[t.unitRef] : undefined),
         }))),

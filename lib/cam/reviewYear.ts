@@ -95,6 +95,8 @@ export function officeTenant(
     reset?: ResetInfo;
     snow?: SnowExclusionInfo;
     excluded?: string;
+    /** Terms read from the lease (leaseTermsSeed.ts) — a tenant with no recon yet. */
+    lease?: import("./office/leaseTermsSeed").OfficeLeaseTerms;
   },
 ): ReviewTenant {
   const { todo, terms } = common(t, year);
@@ -105,14 +107,14 @@ export function officeTenant(
   if (o.excluded) return { ...base, notReconciled: o.excluded, todo: t.status === "new" ? todo : [] };
   // A tenant new to the suite takes nothing from the last tenant's config.
   const prior = t.status === "continuing" ? o.prior : undefined;
-  const share = o.unit?.proRataPct ?? prior?.proRataPct ?? null;
+  const share = o.unit?.proRataPct ?? prior?.proRataPct ?? o.lease?.proRataPct ?? null;
   const noStop = !!prior?.noBaseStop;
-  terms.unshift({ label: "Share", value: pct(share), flag: share == null });
+  terms.unshift({ label: "Share", value: pct(share), flag: share == null, hint: !prior && o.lease ? o.lease.source : undefined });
   if (share == null) todo.push("Pro-rata share not set");
 
   // The base year in force for the year: a reset already in effect by Jan 1
   // moves it; one dated inside the year splits it.
-  let baseYear = prior?.baseYear ?? (o.metaBaseYear ?? null);
+  let baseYear = prior?.baseYear ?? o.lease?.baseYear ?? (o.metaBaseYear ?? null);
   let baseText: string;
   if (noStop) baseText = "None — full NNN";
   else if (o.reset && o.reset.resetDate <= `${year}-01-01`) {
@@ -125,9 +127,9 @@ export function officeTenant(
   if (!noStop && baseYear == null) todo.push("Base year not set");
   if (!noStop && baseYear != null && baseYear >= year) todo.push(`Base year ${baseYear} — nothing to recover for ${year}`);
 
-  const aggregate = o.unit?.aggregateBaseYear ?? prior?.aggregateBaseYear ?? false;
+  const aggregate = o.unit?.aggregateBaseYear ?? prior?.aggregateBaseYear ?? o.lease?.aggregateBaseYear ?? false;
   terms.splice(2, 0, { label: "Stop", value: noStop ? "—" : aggregate ? "Total Op Ex" : "Line by line" });
-  const grossUp = o.unit?.grossUp ?? prior?.grossUp ?? null;
+  const grossUp = o.unit?.grossUp ?? prior?.grossUp ?? o.lease?.grossUp ?? null;
   terms.push({ label: "Gross-up", value: grossUp == null ? "—" : grossUp ? "95%" : "No" });
   terms.push({
     label: "Snow",
@@ -135,6 +137,12 @@ export function officeTenant(
       ? (o.snow.effectiveYear > year ? `Excluded from ${MONTHS[o.snow.effectiveMonth - 1]} ${o.snow.effectiveYear}` : `Excluded from base since ${MONTHS[o.snow.effectiveMonth - 1]} ${o.snow.effectiveYear}`)
       : "In base",
   });
+  // What the lease says that no field carries, and where it came from.
+  if (!prior && o.lease) {
+    for (const n of o.lease.notes) terms.push({ label: "Lease", value: n, flag: true });
+    const i = todo.findIndex((x) => x.startsWith("New"));
+    if (i >= 0) todo[i] = `New for ${year} — terms read from the lease (${o.lease.source}); confirm, then the ${year} recon uses them`;
+  }
   return base;
 }
 

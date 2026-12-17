@@ -75,3 +75,22 @@ describe("the review sheet", () => {
     expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
   });
 });
+
+import { OFFICE_LEASE_TERMS } from "./office/leaseTermsSeed";
+describe("a new office tenant's terms read from its lease", () => {
+  it("Salem Financial 4060-500: 18.02%, base 2026 — nothing to recover for 2026, the lease cited", () => {
+    const r = officeTenant(t({ unitRef: "4060-500", name: "Salem Financial", sqft: 18474, status: "continuing" }), 2026, { lease: OFFICE_LEASE_TERMS["4060-500"] });
+    expect(r.terms.find((x) => x.label === "Share")!.value).toBe("18.02%");
+    expect(r.terms.find((x) => x.label === "Base year")!.value).toBe("2026");
+    expect(r.terms.find((x) => x.label === "Gross-up")!.value).toBe("95%");
+    expect(r.todo).toContain("Base year 2026 — nothing to recover for 2026");
+    expect(r.todo).not.toContain("Pro-rata share not set");
+    expect(r.terms.some((x) => x.label === "Lease" && /appeal/.test(x.value))).toBe(true);
+  });
+  it("CIMPLIFI 4080-221 carries its 4% management-fee cap", () => {
+    const r = officeTenant(t({ unitRef: "4080-221", name: "CIMPLIFI", sqft: 3449, status: "new" }), 2026, { lease: OFFICE_LEASE_TERMS["4080-221"] });
+    expect(r.terms.find((x) => x.label === "Share")!.value).toBe("2.84%");
+    expect(r.terms.some((x) => /4% of gross Rent/.test(x.value))).toBe(true);
+    expect(r.todo[0]).toMatch(/terms read from the lease/);
+  });
+});
