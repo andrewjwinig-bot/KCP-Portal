@@ -682,7 +682,55 @@ export const TASK_DEFS: TaskDef[] = [
     notes: "9301, 9302, 9303 expenses in 2000 account",
   },
 
+  // THE CAM RECON YEAR, every year (owner, 12/17/26: "this process should
+  // repeat every year"): the Methodology Review in December, the final GL and
+  // back-test in January, Avid in February, the statements by April 30.
+  {
+    id: "jan-cam-gl",
+    link: "/cam-recon/backtest",
+    label: "CAM Recons — Final December GL",
+    category: "seasonal",
+    dueDay: 25,
+    months: [1],
+    notes: "Full year, with transaction detail; then the back-test",
+    instructions: {
+      intro: "The year's CAM / RET reconciliations read their expenses and the estimates billed straight off the GL, so the final full-year GL is what turns the draft into the real thing.",
+      steps: [
+        { title: "Import the final full-year GL", items: [
+          "Once December is closed (year-end entries and accruals in), run the Detailed GL for the whole year and import it on Operating Statements",
+          "WITH transaction detail — never \"monthly totals only\": the estimates billed are read charge by charge",
+        ] },
+        { title: "Check the back-test and the escrow", items: [
+          "CAM Recon Back-Test: last year re-run the automated way beside what was sent — anything that differs says why",
+          "On each building, Escrow vs GL: every tenant's estimates billed off the GL",
+        ] },
+      ],
+    },
+  },
+
   // February
+  {
+    id: "feb-cam-avid",
+    link: "/cam-recon",
+    label: "CAM Recons — Avid Expense Cross-Check",
+    category: "seasonal",
+    dueDay: 15,
+    months: [2],
+    notes: "Avid invoice detail vs the GL, per property",
+    instructions: {
+      intro: "Every expense the tenants share is checked against the invoices in AvidXchange before the statements go out.",
+      steps: [
+        { title: "Run the Avid reports", items: [
+          "For each property, the invoice detail for the year by GL account",
+          "Include invoices dated in the year that arrived after December closed — they belong in this year",
+        ] },
+        { title: "Clear the differences", items: [
+          "Final Expense Summary on each building: GL beside Avid, the variance per line",
+          "Fix a miscoding or a missed invoice in Skyline and re-import the GL, or set the FINAL with a note",
+        ] },
+      ],
+    },
+  },
   {
     id: "feb-wp",
     link: "/financials/workpapers",
@@ -745,6 +793,7 @@ export const TASK_DEFS: TaskDef[] = [
     category: "seasonal",
     dueDay: 30,
     months: [4],
+    notes: "Once sent, close the year in the portal so its terms lock",
   },
 
   // July
@@ -851,6 +900,24 @@ export const TASK_DEFS: TaskDef[] = [
   // Randy's (owner, 12/7/26: "add a task due december 6th or next business
   // day to process management fees on interest … dont want to lose track of
   // that task"). Steps to come from Drew — add them as `instructions` then.
+  {
+    id: "dec-cam-review",
+    link: "/cam-recon/review",
+    label: "Start CAM Recons — Methodology Review",
+    category: "seasonal",
+    dueDay: 18,
+    months: [12],
+    notes: "Nancy (office) and Harry (centres) confirm each tenant's terms",
+    instructions: {
+      intro: "Once December's statements are out, the coming reconciliations' tenants and terms are settled — confirm them now, before the year closes.",
+      steps: [
+        { title: "Send the review", items: [
+          "Methodology Review: Nancy reviews the business parks, Harry the shopping centres — tick each tenant, sign off each building",
+          "New leases: their share, admin fee, exclusions, caps and base year come from the lease",
+        ] },
+      ],
+    },
+  },
   {
     id: "dec-mgmt-fee-interest",
     link: "/financials/mgmt-fee-interest",
