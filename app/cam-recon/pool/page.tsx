@@ -1,9 +1,9 @@
 "use client";
 
 // THE CAM POOL TRACKER (owner, 12/17/26: "build the CAM checks"): every
-// reconciled building's recoverable pool, checked all year — the pool against
-// the budget the tenants' estimates were built on, each journal-entry line
-// against its own schedule, and the flags on recoverable lines. A row opens
+// reconciled building's recoverable pool, checked all year — each journal-entry
+// line against its own schedule, and the flags on recoverable lines. No budget
+// comparison (owner): an expense is justified by its backup, not a plan. A row opens
 // into its lines, checks and flags.
 
 import { useEffect, useState } from "react";
@@ -22,7 +22,6 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const money = (n: number) => (Math.round(n) === 0 ? "—" : n < 0 ? `(${Math.abs(Math.round(n)).toLocaleString("en-US")})` : Math.round(n).toLocaleString("en-US"));
 const STATUS: Record<PoolBuilding["status"], { text: string; color?: string }> = {
   "on-track": { text: "On track", color: "var(--c-067647)" },
-  watch: { text: "Over budget", color: "var(--c-b54708)" },
   check: { text: "To check", color: "var(--c-b42318)" },
   "no-gl": { text: "No GL yet" },
 };
@@ -40,7 +39,6 @@ export default function PoolTrackerPage() {
   }, [year]);
 
   const bs = data ?? [];
-  const over = bs.filter((b) => b.status === "watch").length;
   const toCheck = bs.filter((b) => b.status === "check").length;
   const through = Math.max(0, ...bs.map((b) => b.through));
 
@@ -48,7 +46,7 @@ export default function PoolTrackerPage() {
     <div className="page">
       <PageHeader
         title="CAM Pool Tracker"
-        info={<>Each reconciled building&apos;s recoverable expenses, all year: the pool against the budget the tenants&apos; estimates were built on (so an estimate running short shows now, not at reconciliation), the journal-entry lines checked against their own schedules — the management fee against its rate on revenue, the condo fee against the condo budget, insurance and taxes against the prepaid schedule — and the flags already raised on a recoverable line. Actuals to date from the GL, budget for the rest of the year.</>}
+        info={<>Each reconciled building&apos;s recoverable expenses to date. The lines a journal entry books have no invoice in AvidXchange, so each is checked against its own schedule: the management fee against its rate on revenue, the condo fee against the condo budget, insurance and taxes against the prepaid schedule. Plus the flags already raised on a recoverable line. Invoiced expenses are tied to AvidXchange at reconciliation.</>}
         pickers={
           <HeaderSelect value={String(year)} onChange={(v) => setYear(Number(v))} displayLabel={String(year)} ariaLabel="Year">
             {[new Date().getFullYear(), new Date().getFullYear() - 1].map((y) => <option key={y} value={y}>{y}</option>)}
@@ -57,17 +55,16 @@ export default function PoolTrackerPage() {
         meta={<MetaLine>{data ? <>Actuals through {through ? MONTHS[through - 1] : "—"} · {bs.length} buildings · <Link className="text-link" href="/cam-recon">CAM Reconciliation <ChevronRight size={16} strokeWidth={1.75} /></Link></> : "Reading every building…"}</MetaLine>}
       />
       {error && <StatusBanner tone="danger" title="Something went wrong">{error}</StatusBanner>}
-      {!data && !error ? <LoadingState status="Reading each building's GL and budget" /> : data && (<>
+      {!data && !error ? <LoadingState status="Reading each building's GL" /> : data && (<>
         <div className="pills">
           <StatPill label="On Track" value={String(bs.filter((b) => b.status === "on-track").length)} />
-          <StatPill label="Over Budget" value={String(over)} />
           <StatPill label="To Check" value={String(toCheck)} />
         </div>
         <div className="card" style={{ padding: 0, overflowX: "auto", marginTop: 16 }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 900 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 700 }}>
             <thead><tr>
               <th style={{ ...thL, width: 36 }} /><th style={thL}>Building</th>
-              <th style={th}>Pool YTD</th><th style={th}>Budget YTD</th><th style={th}>Full Year</th><th style={th}>vs Budget</th><th style={th}>Billed YTD</th><th style={thL}>Status</th>
+              <th style={th}>Pool YTD</th><th style={th}>Billed YTD</th><th style={thL}>Status</th>
             </tr></thead>
             <tbody>
               {bs.map((b) => {
@@ -79,11 +76,6 @@ export default function PoolTrackerPage() {
                     <td style={tdL}>{isOpen ? <ChevronDown size={16} strokeWidth={1.75} /> : <ChevronRight size={16} strokeWidth={1.75} />}</td>
                     <td style={tdL}><code>{b.code}</code> · <strong>{b.name}</strong></td>
                     <td style={td}>{money(b.pool.ytdActual)}</td>
-                    <td style={td}>{money(b.pool.ytdBudget)}</td>
-                    <td style={td}>{money(b.pool.projected)}</td>
-                    <td style={{ ...td, color: b.pool.diff > 0 && b.status === "watch" ? "var(--c-b54708)" : undefined }}>
-                      {money(b.pool.diff)}{b.pool.pct != null ? <div className="small muted">{b.pool.pct >= 0 ? "+" : ""}{(b.pool.pct * 100).toFixed(1)}%</div> : null}
-                    </td>
                     <td style={td}>{money(b.recoveries.ytdBilled)}</td>
                     <td style={{ ...tdL, color: s.color }}>
                       <span style={{ display: "inline-flex", gap: 6, alignItems: "center", fontWeight: 600 }}>
@@ -92,7 +84,7 @@ export default function PoolTrackerPage() {
                       </span>
                     </td>
                   </tr>,
-                  isOpen && <tr key={`${b.code}-d`}><td colSpan={8} style={{ ...tdL, background: "var(--c-f8fafc)", padding: 16 }}><Detail b={b} /></td></tr>,
+                  isOpen && <tr key={`${b.code}-d`}><td colSpan={5} style={{ ...tdL, background: "var(--c-f8fafc)", padding: 16 }}><Detail b={b} /></td></tr>,
                 ];
               })}
             </tbody>
@@ -129,11 +121,11 @@ function Detail({ b }: { b: PoolBuilding }) {
         </div>
       )}
       <div>
-        <strong className="small">Recoverable lines, furthest from budget first</strong>
+        <strong className="small">Recoverable lines to date</strong>
         <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 6 }}>
-          <thead><tr><th style={thL}>Line</th><th style={th}>YTD</th><th style={th}>Budget YTD</th><th style={th}>Full Year</th><th style={th}>Budget</th><th style={th}>vs Budget</th></tr></thead>
+          <thead><tr><th style={thL}>Line</th><th style={th}>YTD</th></tr></thead>
           <tbody>{b.lines.map((l) => (
-            <tr key={l.label}><td style={tdL}>{l.label}</td><td style={td}>{money(l.ytdActual)}</td><td style={td}>{money(l.ytdBudget)}</td><td style={td}>{money(l.projected)}</td><td style={td}>{money(l.budget)}</td><td style={{ ...td, fontWeight: 600 }}>{money(l.diff)}</td></tr>
+            <tr key={l.label}><td style={tdL}>{l.label}</td><td style={td}>{money(l.ytdActual)}</td></tr>
           ))}</tbody>
         </table>
       </div>

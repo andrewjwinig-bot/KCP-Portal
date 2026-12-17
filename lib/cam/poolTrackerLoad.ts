@@ -63,7 +63,7 @@ export async function loadPoolTracker(year: number): Promise<PoolBuilding[]> {
       .filter((i) => i.propertyKey === b.code && poolSections.has(i.section))
       .map((i) => ({ line: i.line, kind: i.kind, why: i.why, amount: Math.round(i.amount), tier: i.tier as "fix" | "look", month: i.monthLabel }))
       .sort((a, c) => (a.tier === c.tier ? c.amount - a.amount : a.tier === "fix" ? -1 : 1));
-    const base = { code: b.code, name: b.name, kind: b.kind, through, pool: poolTotals(lines), recoveries, lines: lines.sort((x, y) => Math.abs(y.diff) - Math.abs(x.diff)), checks, issues };
+    const base = { code: b.code, name: b.name, kind: b.kind, through, pool: poolTotals(lines), recoveries, lines: lines.sort((x, y) => y.ytdActual - x.ytdActual), checks, issues };
     out.push({ ...base, status: judgePool(base) });
   }
   return out;
