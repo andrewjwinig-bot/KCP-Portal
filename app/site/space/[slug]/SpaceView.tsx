@@ -21,8 +21,9 @@ export default function SpaceView({ l, property, brand, others, similar, pageUrl
   l: SpaceListing; property: SiteProperty | null; brand: PropertyBrand | null; others: SpaceListing[];
   similar: SpaceListing[]; pageUrl: string; propertyHref: string;
 }) {
-  const imgs = l.images ?? [];
   const tf = testFitForListing(l.id);
+  // With test-fits the layouts show above; the gallery is where it is.
+  const imgs = (l.images ?? []).filter((im) => !tf || !/\/api\/website\/testfit\b/.test(im.url));
   const [i, setI] = useState(0);
   const [busy, setBusy] = useState(false);
   const label = `${l.space} · ${l.propertyName}`;
@@ -46,6 +47,24 @@ export default function SpaceView({ l, property, brand, others, similar, pageUrl
   const town = property?.city && property?.state ? `${property.city}, ${property.state}` : property?.city ?? "";
   // Some addresses already end in the town ("… Academy Rd, Philadelphia, PA").
   const where = property?.address && town && property.address.includes(property.city ?? "\u0000") ? property.address : [property?.address, town].filter(Boolean).join(", ");
+
+  const gallery = imgs.length > 0 ? (
+              <div className="sp-media">
+                <div className="sp-main">
+                  <img src={imgs[i].url} alt={imgs[i].alt || `${l.space} at ${l.propertyName}`}
+                    className={isPlan(imgs[i].url) ? "contain" : "cover"} />
+                </div>
+                {imgs.length > 1 && (
+                  <div className="sp-thumbs">
+                    {imgs.map((im, k) => (
+                      <button key={k} type="button" onClick={() => setI(k)} className={k === i ? "on" : ""} aria-label={`Show image ${k + 1}`}>
+                        <img src={im.url} alt="" className={isPlan(im.url) ? "contain" : "cover"} loading="lazy" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+  ) : null;
 
   return (
     <div className="bg-slate-50 pb-28">
@@ -98,24 +117,11 @@ export default function SpaceView({ l, property, brand, others, similar, pageUrl
       <div className="container mx-auto px-4 py-10">
         <div className="sp-grid">
           <div>
-            {imgs.length > 0 && (
-              <div className="sp-media">
-                <div className="sp-main">
-                  <img src={imgs[i].url} alt={imgs[i].alt || `${l.space} at ${l.propertyName}`}
-                    className={isPlan(imgs[i].url) ? "contain" : "cover"} />
-                </div>
-                {imgs.length > 1 && (
-                  <div className="sp-thumbs">
-                    {imgs.map((im, k) => (
-                      <button key={k} type="button" onClick={() => setI(k)} className={k === i ? "on" : ""} aria-label={`Show image ${k + 1}`}>
-                        <img src={im.url} alt="" className={isPlan(im.url) ? "contain" : "cover"} loading="lazy" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
+            {/* A suite with test-fits leads with its LAYOUT OPTIONS (owner,
+                12/17/26: "show the layout options first … the location within the
+                building is less relevant so it can go to the bottom"). */}
+            {tf && <SpaceLayouts tf={tf} />}
+            {!tf && gallery}
             <div className="sp-card">
               <h2 className="sp-h2">The space</h2>
               <dl className="sp-facts">
@@ -130,7 +136,12 @@ export default function SpaceView({ l, property, brand, others, similar, pageUrl
               )}
             </div>
 
-            {tf && <SpaceLayouts tf={tf} />}
+            {tf && imgs.length > 0 && (
+              <div className="sp-card">
+                <h2 className="sp-h2">Where it is</h2>
+                {gallery}
+              </div>
+            )}
           </div>
 
           <aside className="sp-side">
