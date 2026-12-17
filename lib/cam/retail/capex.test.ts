@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { capexByLabel, capexAmountIn, capexSchedule, capexTotal, sharesCapex, capexFor } from "./capex";
+import { capexByLabel, capexAmountIn, capexSchedule, capexTotal, sharesCapex, capexFor, excludedByLease } from "./capex";
 
 describe("amortized capital projects", () => {
   const lh = capexByLabel("9510", "Parking Lot Cap Ex")!;
@@ -42,5 +42,13 @@ describe("Brookwood's schedule reads from 2021", () => {
     expect(capexTotal(bw)).toBeCloseTo(463534.4, 1);
     expect(s.at(-1)!.remaining).toBe(0);
     expect(capexAmountIn(bw, 2026)).toBeCloseTo(46353.44, 2);
+  });
+
+  it("a tenant excluded from the line it was billed inside does not share it", () => {
+    const bw = capexByLabel("2300", "Cap Ex Amortization (2021 Project)")!;
+    expect(excludedByLease(bw, ["Parking Lot Maintenance"])).toBe(true);
+    expect(excludedByLease(bw, ["Cap Ex Amortization (2021 Project)"])).toBe(true);
+    expect(excludedByLease(bw, ["Building Maintenance", "Security"])).toBe(false);
+    expect(sharesCapex(bw, "2300-1883")).toBe(false);
   });
 });

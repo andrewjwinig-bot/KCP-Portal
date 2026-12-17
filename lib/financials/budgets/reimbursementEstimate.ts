@@ -28,7 +28,7 @@ import { snowExclusionFraction } from "@/lib/cam/office/compute";
 import { resolveCurrentRentroll } from "@/lib/rentroll/current";
 import { currentUnitRef } from "@/lib/cam/unitRenames";
 import { getCategoryDenominator, isTenantExcluded } from "@/lib/cam/propertyRules";
-import { capexFor, capexAmountIn, capexByLabel, sharesCapex } from "@/lib/cam/retail/capex";
+import { capexFor, capexAmountIn, capexByLabel, sharesCapex, excludedByLease } from "@/lib/cam/retail/capex";
 import type { LeaseAssumption } from "./leasingAssumptions";
 import {
   retailRecovery, officeRecovery, retailLeaseUp, retailProRata, monthsBetween, totalRecoveries,
@@ -432,9 +432,10 @@ export async function estimateReimbursements(
     const capexDue = capexFor(code).filter((c) => capexAmountIn(c, budgetYear) > 0);
     const withCapex = <T extends { unitRef: string; grossLease?: boolean; camSchedule?: { glAccount: string; label: string; amount: number; billed: boolean; nonControllable: boolean }[] }>(t: T): T => {
       if (!t.camSchedule?.length) return t;
+      const outLines = t.camSchedule.filter((l) => !l.billed).map((l) => l.label);
       const add = capexDue.filter((c) => !t.camSchedule!.some((l) => l.label === c.label))
         .map((c) => ({ glAccount: "—", label: c.label, amount: 0, nonControllable: true,
-          billed: !t.grossLease && sharesCapex(c, t.unitRef, rollUnits.get(canon(t.unitRef))?.leaseFrom) }));
+          billed: !t.grossLease && sharesCapex(c, t.unitRef, rollUnits.get(canon(t.unitRef))?.leaseFrom) && !excludedByLease(c, outLines) }));
       return add.length ? { ...t, camSchedule: [...t.camSchedule, ...add] } : t;
     };
     // INS off the budget's PROPERTY insurance (the pool tenants recover —
@@ -575,7 +576,7 @@ export async function estimateReimbursements(
           unitRef: row.unitRef,
           camSchedule: (first?.camSchedule ?? []).map((l) => {
             const c = capexByLabel(code, l.label);
-            return { ...l, billed: c ? sharesCapex(c, row.unitRef, leaseFrom) : !excludedLines.has(l.label.trim().toLowerCase()) };
+            return { ...l, billed: c ? sharesCapex(c, row.unitRef, leaseFrom) && !excludedByLease(c, [...excludedLines] as string[]) : !excludedLines.has(l.label.trim().toLowerCase()) };
           }),
         }).camSchedule ?? [];
         const camB = resolveCam && schedule.length

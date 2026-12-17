@@ -31,6 +31,10 @@ export type CapexAmortization = {
   occupiedBy?: string;
   /** Tenants the lease itself excludes, by unit ref. */
   excludedUnits?: string[];
+  /** The CAM line it was billed INSIDE before it had its own (2300: Parking
+   *  Lot Maintenance, 2021–2024). A tenant excluded from that line never paid
+   *  it, so it does not share it (`excludedByLease`). */
+  billedInside?: string;
   /** The amortization schedule as kept by the team — each year's amount, the
    *  last one often a partial. Wins over `annual` for the years it lists. */
   schedule?: { year: number; amount: number }[];
@@ -96,6 +100,7 @@ export const CAPEX_AMORTIZATIONS: CapexAmortization[] = [
     // never paid it and does not share it now (owner, 12/17/26: its $3,764
     // share read as a gap between the estimates and the CAM recovery line).
     excludedUnits: ["2300-1883"],
+    billedInside: "Parking Lot Maintenance",
     // The 2024 reconciliation billed it INSIDE Parking Lot Maintenance:
     // 6360-8502 read $55,597.44 = $46,353.44 of this + $9,244.00 of repairs
     // (owner's 2024 CAM Billings workbook). Owner confirmed it was billed the
@@ -169,6 +174,14 @@ export function sharesCapex(c: CapexAmortization, unitRef: string, leaseFrom?: s
   if (!c.occupiedBy) return true;
   const from = toIso(leaseFrom);
   return !from || from <= c.occupiedBy;
+}
+
+/** Does the tenant's lease exclude it — the project's own line, or the line
+ *  it was billed inside before (a tenant out of Parking Lot Maintenance never
+ *  paid the 2021 paving, so it does not pay it now)? */
+export function excludedByLease(c: CapexAmortization, excludedLabels: string[]): boolean {
+  const ex = new Set(excludedLabels.map((l) => l.trim().toLowerCase()));
+  return ex.has(c.label.toLowerCase()) || (!!c.billedInside && ex.has(c.billedInside.toLowerCase()));
 }
 
 /** Year-by-year schedule for the ⓘ: each year's amount and what is left. */
