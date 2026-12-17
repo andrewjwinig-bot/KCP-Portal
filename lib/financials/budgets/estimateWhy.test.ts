@@ -139,3 +139,31 @@ describe("today's estimate below the recon year's actual is said first", async (
     expect(catchUpNote(small, 2025)).toBe("**Catch-up** (+$20/mo) — the 2026 estimate is $20 a month below what 2025 actually cost; it was set too low.");
   });
 });
+
+describe("a charge held flat lists no increases under it", () => {
+  // Land Medical 3640-101's shape (owner, 12/17/26): CAM held at $120 while
+  // its lines rose over the new base — the rises explain nothing billed.
+  const office = {
+    kind: "office", proRataPct: 1.2, baseYear: 2025, reset: { date: "2025-10-01", from: 2020 },
+    lines: [
+      { label: "Building Maintenance", account: "6220-8502", budget: 200_000, base: 107_000, over: 93_000 },
+      { label: "Maintenance Salaries", account: "6030-8502", budget: 60_000, base: 41_000, over: 19_000 },
+    ],
+    check: { ret: { budget: 50_000, base: 30_000 } },
+  } as unknown as EstimateRow["method"];
+  const r = {
+    ...row, unitRef: "3640-101", method: office,
+    now: { cam: 120, ins: 0, ret: 0, total: 120 }, next: { cam: 120, ins: 0, ret: 20, total: 140 }, change: 20,
+    why: [
+      { part: "cam", now: 120, recon: 110, next: 120, held: 110, catchUp: 0, budgetChange: 0, poolPct: null, overridden: false, year: 1440, months: 12 },
+      { part: "ret", now: 0, recon: 0, next: 20, catchUp: 0, budgetChange: 20, poolPct: null, overridden: false, year: 240, months: 12 },
+    ],
+  } as unknown as EstimateRow;
+  it("keeps the hold, the reset and the part that rises; drops the CAM lines", () => {
+    const lines = plainWhy(r, 2025).map(whyPlain);
+    expect(lines[0]).toMatch(/^Held at today's CAM/);
+    expect(lines.some((l) => /^New base year '25/.test(l))).toBe(true);
+    expect(lines.some((l) => /^RET \(\+\$20\/mo/.test(l))).toBe(true);
+    expect(lines.some((l) => /Building Maint\.|Maint\. Salaries/.test(l))).toBe(false);
+  });
+});
