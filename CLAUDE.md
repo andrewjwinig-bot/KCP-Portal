@@ -6364,7 +6364,7 @@ unreconciled 60+ days. Her steps are the page's (i) (Skyline menu paths, the
 REC1 / REC2 naming). Once every account is done, **Tell Tanya — Management
 Fees** (a button, owner's choice — never automatic) emails Tanya
 (`BANK_RECS_DONE_TO`, trovkin@), Marie copied (`BANK_RECS_DONE_CC`), recorded
-per month (`bank-rec-tanya/<YYYY-MM>`). Month Close's Bank Recs item reads the
+per month (`bank-rec-tanya/<YYYY-MM>`). **It reads Marie's folder ON ITS OWN once connected** (owner, 12/17/26: "can i just link it to the folder where marie saves all the statements"): **Pull from Share Drive** (labelled, Chrome / Edge) connects KCP - Documents once; after that, opening a month reads that month's folder silently whenever the browser still grants it (`grantedFolder` — Chrome's "Allow on every visit", never a prompt), uploading only files the page hasn't read. Month Close's Bank Recs item reads the
 same checklist. Pure logic `lib/bank-rec/checklist.ts` (pinned by its test),
 loader / email `checklistLoad.ts`, API `/api/bank-rec/checklist`. The Checking
 Account Report and the portal's own line-by-line engine below are no longer

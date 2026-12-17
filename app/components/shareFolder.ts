@@ -53,6 +53,16 @@ export async function connectedFolder(id: string): Promise<DirHandle | null> {
   return p === "granted" ? h : null;
 }
 
+/** The remembered folder ONLY if the browser still lets this page read it
+ *  without asking (Chrome's "Allow on every visit") — never prompts, so a
+ *  page can use it on open. Null otherwise. */
+export async function grantedFolder(id: string): Promise<DirHandle | null> {
+  const h = await idb<DirHandle | undefined>("readonly", (s) => s.get(id)).catch(() => undefined);
+  if (!h) return null;
+  const p = (await h.queryPermission?.({ mode: "read" }).catch(() => "denied")) ?? "denied";
+  return p === "granted" ? h : null;
+}
+
 /** Ask the person to pick the folder, and remember it under `id`. */
 export async function connectFolder(id: string): Promise<DirHandle | null> {
   const w = window as unknown as { showDirectoryPicker: (o: { id: string; mode: "read"; startIn?: string }) => Promise<DirHandle> };

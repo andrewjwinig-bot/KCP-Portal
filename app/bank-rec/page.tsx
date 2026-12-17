@@ -23,7 +23,7 @@ import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import { pickInto } from "@/app/components/pickFiles";
 import { useUser } from "@/app/components/UserProvider";
 import { useImport } from "@/app/components/import/ImportProvider";
-import { child, connectFolder, connectedFolder, filesUnder, folderAccessSupported, forgetFolder, resolvePath, SHARE_ID, type DirHandle } from "@/app/components/shareFolder";
+import { child, connectFolder, connectedFolder, filesUnder, folderAccessSupported, forgetFolder, grantedFolder, resolvePath, SHARE_ID, type DirHandle } from "@/app/components/shareFolder";
 import { BANK_ACCOUNTS } from "@/lib/properties/data";
 import { BANK_REC_DUE_DAY } from "@/lib/bank-rec/util";
 import type { ChecklistRow } from "@/lib/bank-rec/checklist";
@@ -66,7 +66,7 @@ function Instructions({ period }: { period: string }) {
       <div><b>3. Rec1 — Stmt Processing › Bank Statement Reconciliation</b>
         <ol style={step}><li>Select the account, Save; reconcile date = the new month end; Preview.</li><li>Out of balance: research (Calc Difference). Print correctly? NO.</li><li>In balance: Export to the month&rsquo;s bank folder, renaming the statement&rsquo;s file from STMT to <b>REC1</b>. Print correctly? YES. Reconcile transactions? YES.</li></ol></div>
       <div><b>4. Rec2</b> — only once Rec1 is in balance. Same screen; Preview (totals only). Save it as <b>REC2</b>. Print correctly? YES. Reconcile transactions? YES. An account with no activity is saved once, as <b>Rec1&amp;2</b>.</div>
-      <div><b>5.</b> Import (or Pull from Share Drive) here — every account should read Done. Then <b>tell Tanya</b> she can do Management Fees.</div>
+      <div><b>5.</b> <b>Pull from Share Drive</b> — the first time, choose your KCP - Documents folder and, when Chrome asks, <b>Allow on every visit</b>; after that the page reads the month&rsquo;s folder on its own each time it opens. Every account should read Done. Then <b>tell Tanya</b> she can do Management Fees.</div>
     </div>
   );
 }
@@ -137,29 +137,44 @@ export default function BankRecsPage() {
 
   // The month's folder straight from the synced share drive (Chrome / Edge):
   // "!<year> Year End\Bank Account Reconciliations\<NN Month YYYY>\<Bank>".
-  async function pull() {
+  // SILENT (owner, 12/17/26: "can i just link it to the folder where marie
+  // saves all the statements and it can find them there?"): once the share
+  // drive is connected and the browser lets the page read it without asking,
+  // opening a month reads that month's folder on its own — only files the
+  // page hasn't read yet, and saying nothing when there are none.
+  async function pull(opts: { root?: DirHandle; silent?: boolean } = {}) {
     const y = period.slice(0, 4), mm = period.slice(5);
     const where = `!${y} Year End\\Bank Account Reconciliations`;
+    const quiet = (n: typeof note) => { if (!opts.silent) setNote(n); };
     try {
-      const root = (await connectedFolder(SHARE_ID)) ?? (await connectFolder(SHARE_ID));
+      const root = opts.root ?? (await connectedFolder(SHARE_ID)) ?? (await connectFolder(SHARE_ID));
       if (!root) return;
       let month: DirHandle | null = null;
       if (/^\d{2}\s/.test(root.name) && /\d{4}\s*$/.test(root.name)) {
         if (root.name.startsWith(`${mm} `) && root.name.trim().endsWith(y)) month = root;
-        else { await forgetFolder(SHARE_ID); setNote({ tone: "warning", title: `You connected "${root.name}", not ${periodLabel(period)}`, meta: "Click again and choose the Bank Account Reconciliations folder (or KCP - Documents)." }); return; }
+        else { if (opts.silent) return; await forgetFolder(SHARE_ID); setNote({ tone: "warning", title: `You connected "${root.name}", not ${periodLabel(period)}`, meta: "Click again and choose the Bank Account Reconciliations folder (or KCP - Documents)." }); return; }
       } else {
         const recsDir = await resolvePath(root, ["Data", "Accounting", `!${y} Year End`, "Bank Account Reconciliations"]);
-        if (!recsDir) { await forgetFolder(SHARE_ID); setNote({ tone: "danger", title: `Couldn't find ${where} in "${root.name}"`, meta: "Click again and choose your KCP - Documents folder (or the Bank Account Reconciliations folder)." }); return; }
+        if (!recsDir) { if (opts.silent) return; await forgetFolder(SHARE_ID); setNote({ tone: "danger", title: `Couldn't find ${where} in "${root.name}"`, meta: "Click again and choose your KCP - Documents folder (or the Bank Account Reconciliations folder)." }); return; }
         month = await child(recsDir, (n) => n.startsWith(`${mm} `));
-        if (!month) { setNote({ tone: "warning", title: `No ${mm} folder in ${where} yet`, meta: `The ${periodLabel(period)} statements haven't been saved.` }); return; }
+        if (!month) { quiet({ tone: "warning", title: `No ${mm} folder in ${where} yet`, meta: `The ${periodLabel(period)} statements haven't been saved.` }); return; }
       }
-      const found = (await filesUnder(month, 2)).filter((f) => /\.pdf$/i.test(f.handle.name));
-      if (!found.length) { setNote({ tone: "warning", title: `No PDFs in "${month.name}"`, meta: "Looked in each bank's folder." }); return; }
+      const known = new Set((data?.rows ?? []).flatMap((r) => [r.statement.file, r.rec1.file, r.rec2.file]).filter(Boolean) as string[]);
+      const found = (await filesUnder(month, 2)).filter((f) => /\.pdf$/i.test(f.handle.name) && !(opts.silent && known.has(f.handle.name)));
+      if (!found.length) { quiet({ tone: "warning", title: `No PDFs in "${month.name}"`, meta: "Looked in each bank's folder." }); return; }
       await importFiles(await Promise.all(found.map((f) => f.handle.getFile())));
     } catch (e) {
-      setNote({ tone: "danger", title: "Couldn't read the share drive", meta: (e as Error).message });
+      quiet({ tone: "danger", title: "Couldn't read the share drive", meta: (e as Error).message });
     }
   }
+
+  const autoTried = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!data || !canPull || autoTried.current.has(period)) return;
+    autoTried.current.add(period);
+    grantedFolder(SHARE_ID).then((root) => { if (root) pull({ root, silent: true }); }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, canPull, period]);
 
   async function post(body: Record<string, unknown>): Promise<boolean> {
     const r = await fetch("/api/bank-rec/checklist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ period, ...body }) }).catch(() => null);
@@ -218,7 +233,7 @@ export default function BankRecsPage() {
         }}
         actions={<>
           <button className="btn import" onClick={() => pickInto(fileInput.current, "bank-recs")}><Upload size={16} strokeWidth={1.75} aria-hidden /> Import Bank Rec Files</button>
-          {canPull && <button className="btn icon-tip" onClick={pull} aria-label="Pull from Share Drive" data-tip="Pull from Share Drive"><FolderSync size={16} strokeWidth={1.75} aria-hidden /></button>}
+          {canPull && <button className="btn" onClick={() => pull()}><FolderSync size={16} strokeWidth={1.75} aria-hidden /> Pull from Share Drive</button>}
           <InfoPopover label="Marie's steps"><Instructions period={period} /></InfoPopover>
           <input ref={fileInput} type="file" data-import="Bank Rec Files" hidden multiple accept=".pdf" onChange={(e) => { importFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
         </>}
