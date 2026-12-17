@@ -5,6 +5,7 @@ import "server-only";
 import { getJSON, storeJSON } from "@/lib/storage";
 import { withCurrentLineKeys } from "@/lib/financials/operating-statements/lineRenames";
 import { applyEdit, type LineOverrides } from "./lineOverrides";
+import { condoDraftSeeds2027 } from "./condoBudget2026";
 
 const PREFIX = "budget-line-overrides";
 const idFor = (budgetYear: number, propertyCode: string) => `${budgetYear}-${propertyCode.toUpperCase()}`;
@@ -29,6 +30,8 @@ export const SEEDED_LINE_OVERRIDES: Record<string, LineOverrides> = {
     "Expenses::Outside Consultants": OUTSIDE_CONSULTANTS,
     "Expenses::Outside Consultants#@line": OUTSIDE_CONSULTANTS,
   },
+  // The JV III condo (PIIICO): its 2026 budget +3%, line by line (condoBudget2026.ts).
+  "2027-PIIICO": condoDraftSeeds2027(),
   "2027-9000": {
     // Parking lot (owner: "somewhere between 1100 and 9510 sized … closer to
     // 1100"): 1100 budgets $3,600 sweeping / $5,000 maintenance, 9510 $16,583 /
