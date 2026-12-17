@@ -9,6 +9,7 @@
 // never re-seed even if every entry is later deleted — staff can
 // wipe a seed without it coming back.
 
+import { withCondoBudget2026 } from "./condoBudget2026";
 import { readSecureFile, SECURE_FILES } from "@/lib/secureFiles";
 import "server-only";
 import fs from "fs/promises";
@@ -576,13 +577,15 @@ async function saveManifest(workbooks: BudgetWorkbook[], seeded = true): Promise
 }
 
 export async function listBudgets(): Promise<BudgetWorkbook[]> {
-  const all = await loadManifest();
+  // The JV III condo's 2026 budget is a code seed (condoBudget2026.ts) —
+  // read here, never written into the manifest.
+  const all = withCondoBudget2026(await loadManifest());
   // Newest year first, then category name.
   return [...all].sort((a, b) => b.year - a.year || a.label.localeCompare(b.label));
 }
 
 export async function getBudget(id: string): Promise<BudgetWorkbook | null> {
-  const all = await loadManifest();
+  const all = withCondoBudget2026(await loadManifest());
   return all.find((w) => w.id === id) ?? null;
 }
 
