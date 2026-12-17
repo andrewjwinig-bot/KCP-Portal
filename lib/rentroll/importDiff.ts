@@ -14,6 +14,7 @@
 // Pure — no storage, no I/O.
 
 import { sameTenant } from "@/lib/leasing/confirmedMoveouts";
+import { isCommonAreaUnit } from "./commonArea";
 
 type Unit = {
   unitRef: string; occupantName: string; isVacant: boolean; amenity?: unknown; sqft: number;
@@ -99,9 +100,13 @@ export function diffRentRoll(previous: Roll, imported: Roll, meta: { at: string;
 
   for (const p of imported?.properties ?? []) {
     const code = String(p.propertyCode).toUpperCase();
-    const now = (p.units ?? []).filter((u) => !u.amenity);
+    // The Office Works' shared rooms (conference rooms, the courtesy office,
+    // the break / lounge areas) are common area, not tenants — even when
+    // Skyline gives them lease dates (owner, 12/2026).
+    const common = (u: Unit) => !!u.amenity || isCommonAreaUnit(u as any, code);
+    const now = (p.units ?? []).filter((u) => !common(u));
     const prior = prevBy.get(code);
-    const was = (prior?.units ?? []).filter((u) => !u.amenity);
+    const was = (prior?.units ?? []).filter((u) => !common(u));
     const pcStart = suites.length;
 
     if (prior) {

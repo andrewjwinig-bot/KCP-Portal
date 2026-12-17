@@ -142,10 +142,8 @@ export function OpenCreditsView({ embedded = false }: { embedded?: boolean } = {
         <div className="muted small">
           {/* The same account Receipt Reconciliation reads: the Credit Balance
               report where it covers a property, else the laser statement. */}
-          {asOf && <>Credit Balance Report as of <b>{longDate(asOf)}</b>, credits itemized with their dates. </>}
-          {data.laser && <>{asOf ? "Properties it doesn\u2019t cover" : "Credits"} are from the <b>Laser Statement</b> as of {longDate(data.laser.asOf)}, where they print as one undated total. Import the Credit Balance Report to itemize them.</>}
-          {!asOf && !data.laser && <>No Laser Statement or Credit Balance Report imported yet.</>}
-          {!!data.small && <> {data.small} credit{data.small === 1 ? "" : "s"} under ${data.minCredit ?? 5} not shown.</>}
+          {/* One line (owner: "trim this to just 'As of …'"): the newest source's date. */}
+          {asOf ? <>As of {longDate(asOf)}</> : data.laser ? <>As of {longDate(data.laser.asOf)}</> : <>No Laser Statement or Credit Balance Report imported yet.</>}
         </div>
       )}
 

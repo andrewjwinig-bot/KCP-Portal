@@ -732,6 +732,17 @@ never "all clear".
 
 # Occupancy — ONE property list, ONE rule, everywhere
 
+**THE OFFICE WORKS' SHARED ROOMS ARE COMMON AREA, OUT OF ITS OCCUPANCY** (owner,
+12/2026: "these are not tenants … even if there are dates in skyline just
+remove it"; "shouldnt count towards office works occupancy";
+`lib/rentroll/commonArea.ts`, pinned by its test). A 4900 unit that is shared
+space by suite or name (`isSharedSpace` — conference rooms, the courtesy
+office, break / lounge areas …) and bills no rent is marked `commonArea` and
+taken out of the property's total, occupied and vacant SF — at import
+(`parseRentRollExcel`) and on every read (`composeCurrentRoll`, so older
+snapshots too). `occupancyOf` skips it, the rent-roll import's changes list
+never calls it a new tenant, and the Rent Roll page labels it like an amenity.
+
 Owner, 11/2026 (Alison's dashboard read 74.2% on Portfolio Occupancy and 74.6%
 on the Monthly Review: "which one is right … the data needs to be consistent
 and correct"). Neither was: the card's hard-coded Retail list had no 9000

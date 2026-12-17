@@ -524,7 +524,9 @@ function UnitsTable({ units, propertyCode, hideNNN, tenantMeta, onBaseYearChange
             {displayed.map((unit, i) => {
               // Render-time amenity overlay so the rent-roll labels work
               // even on parsed JSON that pre-dates the amenity field.
-              const amenity = unit.amenity ?? amenityFor(unit.unitRef);
+              // The Office Works' shared rooms read as common area, like an amenity.
+              const amenity = unit.amenity ?? amenityFor(unit.unitRef)
+                ?? ((unit as { commonArea?: boolean }).commonArea ? { label: unit.occupantName || "Common area" } : null);
               const isAmenity = !!amenity;
               const effectiveVacant = isAmenity ? false : unit.isVacant;
               const occupantLabel = isAmenity ? amenity!.label : unit.occupantName;

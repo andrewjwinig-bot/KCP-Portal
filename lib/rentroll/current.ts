@@ -1,4 +1,5 @@
 import "server-only";
+import { withCommonAreas } from "./commonArea";
 import { getJSON, listJSON } from "@/lib/storage";
 import { importRank, snapshotMonthKey } from "./snapshot";
 import type { RentRollData, RentRollUnit } from "./parseRentRollExcel";
@@ -45,7 +46,8 @@ export function composeCurrentRoll<T extends { properties?: any[] }>(snapshots: 
       else if (r.localeCompare(was.r) > 0) best.set(c, { p, r, order: was.order });
     }
   }
-  const props = [...best.values()].sort((a, b) => a.order - b.order).map((x) => x.p);
+  // The Office Works' shared rooms are common area, out of its SF (commonArea.ts).
+  const props = [...best.values()].sort((a, b) => a.order - b.order).map((x) => withCommonAreas(x.p));
   return { ...(sorted[0] as T), properties: props };
 }
 
