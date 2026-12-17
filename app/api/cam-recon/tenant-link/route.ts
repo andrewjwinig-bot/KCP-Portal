@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isDraftRecon } from "@/lib/cam/reconYears";
 import { cookies } from "next/headers";
 import { SITE_COOKIE, verifySiteToken } from "@/lib/site-auth";
 import { ALL_USERS, isPathAllowed, USERS, type UserId } from "@/lib/users";
@@ -70,6 +71,8 @@ export async function POST(req: NextRequest) {
     const kind: TenantLinkKind = body?.kind === "office" ? "office" : "retail";
     const tenantName = String(body?.tenantName ?? "");
     if (!property || !unitRef || !year) return NextResponse.json({ error: "property, unitRef, year are required" }, { status: 400 });
+    // A DRAFT year (reconYears.ts) is never shared with a tenant.
+    if (isDraftRecon(year)) return NextResponse.json({ error: `The ${year} reconciliation is still a draft — it can't be shared with tenants yet.` }, { status: 409 });
 
     // One link per tenant: retire any existing active link for this unit/year
     // so the new one replaces it rather than piling up.
