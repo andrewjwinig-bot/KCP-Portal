@@ -20,6 +20,8 @@ import { getJobRuns } from "@/lib/jobs/runStore";
 import { judgeJob } from "@/lib/jobs/watch";
 import { loadStatement } from "@/lib/financials/operating-statements/loadStatement";
 import { loadReprojection } from "@/lib/financials/reprojections/load";
+import { backtestAllOffice } from "@/lib/cam/office/backtestLoad";
+import { CLOSED_RECON_THROUGH } from "@/lib/cam/reconYears";
 import { disagreements, inPool, occupancyDisagreement, reprojYtd } from "./consistency";
 import { resolveCurrentRentroll } from "@/lib/rentroll/current";
 import { spacesFromRoll, type RollPropertyForSpace } from "@/lib/interplex/spaces";
@@ -101,6 +103,27 @@ export async function loadDataHealth(now = new Date()): Promise<{ checks: Health
             ? `2010 booked nothing — buildings ${money(m.buildingsFee)}`
             : `2010 ${money(m.likRevenue)} vs buildings ${money(m.buildingsFee)} (${m.variance < 0 ? "short" : "over"} ${money(m.variance)})`,
         })),
+      };
+    }),
+
+    // The automated CAM recon method re-run on the last closed year, beside
+    // the reconciliation as SENT (lib/cam/office/backtest.ts).
+    run("cam-backtest", "Automated CAM recon reproduces the sent year", "/cam-recon/backtest", async () => {
+      const bs = await backtestAllOffice(CLOSED_RECON_THROUGH);
+      const judged = bs.filter((b) => b.gl === "ok");
+      const off = judged.filter((b) => !b.ties);
+      if (!judged.length) return { status: "unknown" as HealthStatus, summary: `No office building has a full ${CLOSED_RECON_THROUGH} GL in the portal to test against`, items: [] };
+      return {
+        status: (off.length ? "warn" : "ok") as HealthStatus,
+        summary: off.length
+          ? `${off.length} of ${judged.length} office buildings differ from the ${CLOSED_RECON_THROUGH} statements as sent`
+          : `All ${judged.length} office buildings with a full GL reproduce ${CLOSED_RECON_THROUGH} to $5`,
+        todo: off.length ? "Open the back-test: each difference names its line, escrow or gross-up" : undefined,
+        items: off.map((b) => {
+          const t = b.tenants.filter((x) => Math.abs(x.diff) > 5);
+          const l = b.lines.filter((x) => Math.abs(x.diff) > 5);
+          return { label: `${b.code} · ${b.name}`, detail: `${t.length} tenants, ${l.length} expense lines off`, href: "/cam-recon/backtest" };
+        }),
       };
     }),
 

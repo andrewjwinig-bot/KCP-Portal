@@ -38,11 +38,12 @@ export type GlYearSource = {
 
 /** The pool with `year` filled from the GL — only accounts the pool keyed no
  *  figure for that year, so a keyed year is never overwritten. */
-export function poolWithGlYear(pool: OfficeExpensePool, src: GlYearSource): OfficeExpensePool {
+export function poolWithGlYear(pool: OfficeExpensePool, src: GlYearSource, opts: { replace?: boolean } = {}): OfficeExpensePool {
   const y = String(src.year);
   const values: OfficeExpensePool["values"] = { ...pool.values };
   const set = (acct: string, v: number) => {
-    if (values[acct]?.[y] != null) return;
+    // `replace` (the back-test): the GL over a keyed year, to compare them.
+    if (!opts.replace && values[acct]?.[y] != null) return;
     values[acct] = { ...(values[acct] ?? {}), [y]: v };
   };
   for (const l of pool.opexLines) {
