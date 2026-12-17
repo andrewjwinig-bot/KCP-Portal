@@ -202,7 +202,23 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   const lead = [...(note ? [note] : []), ...(held ? [held] : []), ...(stand ? [stand] : [])];
   const body = whyOf(e, ry, notes);
   // The one-line reason for such a tenant only repeats the standing sentence.
-  const rest = body.lines.filter((w) => !(standing && w === e.reason));
+  // A charge held flat needs no list of what rose under it — the net came out
+  // lower, so the increases explain nothing that is billed (owner, 12/17/26).
+  // Only that part's expense lines go; the base-year reset and any other part
+  // that does rise stay.
+  const heldSet = new Set(heldParts.map((w) => w.part));
+  const office = e.method?.kind === "office";
+  const partOfLine = (w: string): EstimatePart | null => {
+    const t = whyPlain(w);
+    if (!/\/mo\b/.test(t)) return null;
+    if (/^(RET|Real Estate Taxes)\b/.test(t)) return "ret";
+    if (/^(INS|Insurance)\b/.test(t)) return office ? "cam" : "ins";
+    return "cam";
+  };
+  const rest = body.lines.filter((w) => !(standing && w === e.reason)).filter((w) => {
+    const part = partOfLine(w);
+    return !(part && heldSet.has(part));
+  });
   if (opts?.tenant) {
     // An office tenant pays over its base year: the PDF says how, and which
     // expenses — never a catch-up to the recon year.
