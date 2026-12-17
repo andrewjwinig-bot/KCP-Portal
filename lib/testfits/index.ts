@@ -369,6 +369,21 @@ export const TEST_FITS: Record<string, TestFit> = {
       { key: "roomy", name: "Roomy", desks: 16, summary: "2 private 8×8 cubicles, 13 private offices, lounge, conference for 8, meeting room, break room" },
     ],
   },
+  // Its only plan is a SCAN with no dimensions (J.C. Polek, labelled Suite 315): traced and
+  // scaled by registering it to Building 7's floor-3 plan — Suite 200's scale, ± 1 ft
+  // (owner approved building from the scan, 12/17/26).
+  "4070-303": {
+    unit: "4070-303",
+    label: "Building 7 · Suite 303",
+    rsf: 9877,
+    usableSf: 8695,
+    north: 174.5,
+    layouts: [
+      { key: "open", name: "Max", desks: 31, summary: "24 desks, 6 private offices, 2 conference rooms, meeting room, break room, reception" },
+      { key: "balanced", name: "Balanced", desks: 21, summary: "10 desks, 4 8×8 cubicles, 6 private offices, 2 conference rooms, meeting room, break room, reception" },
+      { key: "roomy", name: "Roomy", desks: 14, summary: "7 private 8×8 cubicles, 6 private offices, 2 conference rooms, meeting room, break room, reception" },
+    ],
+  },
   "4080-208": {
     unit: "4080-208",
     label: "Building 8 · Suite 208",
@@ -488,7 +503,6 @@ export const AWAITING_CLEAN_PLAN: Record<string, string> = {
   "3640-203": "scan",
   "4060-310": "scan",
   "40A0-204": "scan",
-  "4070-303": "scan labelled Suite 315",
 };
 
 /** THE ROLL-OVER RULE (owner, 12/2026: "when an occupied office space becomes
