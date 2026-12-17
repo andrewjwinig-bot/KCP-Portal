@@ -48,3 +48,15 @@ describe("a study made before a wall was corrected", () => {
     expect(out.floors[0].rooms.find((r: { id: string }) => r.id === "r1129z3k").pts).toEqual(canon.find((r) => r.id === "r1129z3k")!.pts);
   });
 });
+
+describe("4050-119 east wall", () => {
+  it("a study made before the fix loses its east-wall windows and keeps the rest", () => {
+    const shell = { id: "r1n1udg", pts: (SUITE_ROOMS["4050-119"][0] as { pts: number[][] }).pts, openings: [
+      ...[0, 1, 2].map((k) => ({ id: `rw5-${k}`, edge: 5, t: 1 + k, type: "window", w: 1.524 })),
+      { id: "rw6-0", edge: 6, t: 1.1, type: "window", w: 1.524 },
+      { id: "o-entry", edge: 9, t: 4.775, type: "door", w: 1.45 },
+    ] };
+    const out = withWallRevisions("4050-119", { floors: [{ rooms: [shell] }] }, "2026-12-10T00:00:00Z") as { floors: { rooms: { openings: { id: string }[] }[] }[] };
+    expect(out.floors[0].rooms[0].openings.map((o) => o.id)).toEqual(["rw6-0", "o-entry"]);
+  });
+});

@@ -111,10 +111,12 @@ function jpeg(c: HTMLCanvasElement): string {
 
 export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRef: string; tf: TestFit | null; canEdit: boolean; onCapacity?: (text: string) => void }) {
   // Walls and doors: Drew / admin only (lib/testfits/walls.ts); the save route checks again.
-  const { user } = useUser();
-  const archEditor = canEdit && canEditWalls(user?.id);
+  // Judged by WHO IS SIGNED IN, as the save route judges it — never the
+  // profile being viewed (Drew viewing as Nancy lost the Subdivide button).
+  const { user, loggedInUser } = useUser();
+  const archEditor = canEdit && (canEditWalls(loggedInUser) || canEditWalls(user?.id));
   // Subdivide studies: Drew, Alison and admin make and edit them; the rest read them.
-  const subdivider = canEdit && canSubdivide(user?.id);
+  const subdivider = canEdit && (canSubdivide(loggedInUser) || canSubdivide(user?.id));
   const [parts, setParts] = useState<Subdivision | null>(null);
   const [changes, setChanges] = useState<StudyChanges | null>(null);
   // A study flips back to the suite as it is today (owner: "quickly toggle between existing layout and new layout").
