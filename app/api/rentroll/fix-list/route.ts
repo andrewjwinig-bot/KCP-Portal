@@ -41,9 +41,14 @@ export async function POST(req: NextRequest) {
   if (!(await who(req))) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
   const body = await req.json().catch(() => ({}));
   const { month, current } = await context();
-  if (body?.action === "preview") return NextResponse.json({ month, results: await previewRollReview(month, current) });
+  if (body?.action === "preview") {
+    const results = await previewRollReview(month, current);
+    console.info(`[rentroll fix-list] preview ${month} ` + results.map((r) => `${r.group}:${r.items}:${r.ok ? "sent" : r.error}`).join(" "));
+    return NextResponse.json({ month, results });
+  }
   if (body?.action === "send" && (body.group === "sc" || body.group === "office")) {
     const r = await sendRollReviewNow(month, body.group, current);
+    console.info(`[rentroll fix-list] send ${month} ${body.group}:${r.items}:${r.ok ? "sent" : r.error}`);
     return NextResponse.json({ month, ...r }, { status: r.ok ? 200 : 400 });
   }
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
