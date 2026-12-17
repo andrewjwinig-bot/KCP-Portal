@@ -82,3 +82,35 @@ export function withCondoBudget2026(all: BudgetWorkbook[]): BudgetWorkbook[] {
   const has = all.some((w) => w.year === 2026 && w.properties.some((p) => String(p.propertyCode).toUpperCase() === CONDO_BUDGET_PROPERTY));
   return has ? all : [...all, condoBudget2026()];
 }
+
+/** THE 2027 CONDO DRAFT'S STARTING FIGURES (owner, 12/17/26: "plug in fixed
+ *  2027 figures"): each 2026 budget line grown 3%, month by month, whole
+ *  dollars — seeded on the condo's draft (`SEEDED_LINE_OVERRIDES`) under the
+ *  line's key AND its whole-line override, so Greg types over them and ↺ hands
+ *  a line back to the GL. Real estate taxes stay the parcel's computed bill and
+ *  the management fee stays 3% of the assessments. */
+const DRAFT_LINE: Record<string, [section: string, label: string]> = {
+  "6130-8502": ["Reimbursable Expenses", "Water & Sewer"],
+  "6220-8502": ["Reimbursable Expenses", "Building Maintenance"],
+  "6270-8502": ["Reimbursable Expenses", "Trash Removal"],
+  "6350-8502": ["Reimbursable Expenses", "Security"],
+  "6360-8502": ["Reimbursable Expenses", "Parking Lot Maintenance"],
+  "6370-8502": ["Reimbursable Expenses", "Snow Removal"],
+  "6380-8502": ["Reimbursable Expenses", "Landscaping"],
+  "6510-8502": ["Reimbursable Expenses", "Insurance"],
+  "8310-8501": ["Non-Reimbursable Expenses", "General & Administrative"],
+};
+
+export function condoDraftSeeds2027(): Record<string, { months: number[]; by: string }> {
+  const out: Record<string, { months: number[]; by: string }> = {};
+  for (const l of EXPENSES) {
+    const at = l.glAccount ? DRAFT_LINE[l.glAccount] : undefined;
+    if (!at) continue;
+    const months = l.months.map((v) => Math.round(v * 1.03));
+    const entry = { months, by: `2026 condo budget +3% (${l.label}${l.notes ? ` — 2026: ${l.notes}` : ""})` };
+    const key = `${at[0]}::${at[1]}`;
+    out[key] = entry;
+    out[`${key}#@line`] = entry;
+  }
+  return out;
+}
