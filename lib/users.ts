@@ -147,7 +147,10 @@ export const USERS: Record<UserId, UserDef> = {
       "financials-statements",
       "bank-balances",
       "cash-analysis-draft",
-      "tenant-statements",
+      // Not "tenant-statements": Receivables and Tenant Notices are off his
+      // sidebar (owner, 12/2026) — the pages stay open to him. Open Credits
+      // keeps its own key.
+      "open-credits",
       "investor-k1",
       "uo-tax",
       "invoice-history",
@@ -515,6 +518,8 @@ export function isPathAllowed(userId: UserId, pathname: string): boolean {
   // reports, filtered to the ones this person can reach. Exact path only —
   // /reports/monthly and anything else under it keeps its own gate.
   if (pathname === "/reports") return !NO_REPORT_CENTER.has(userId);
+  // The Drafts landing likewise lists only the draft pages a person can open.
+  if (pathname === "/drafts") return true;
   return u.allowedPathPrefixes.some((p) => {
     if (p === "/") return pathname === "/";
     return pathname === p || pathname.startsWith(p + "/");

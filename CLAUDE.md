@@ -945,6 +945,18 @@ The user has flagged repeated drift in pill / chip / badge styling across new pa
   inside its own card (`overflowX: auto`), never widen the page.
 - When a section's purpose mirrors something on another page (a download menu, a hidden-accounts list, a KPI row, a tab+filter+table), copy that page's component/markup/spacing rather than approximating it inline.
 
+**DRAFTS — pages still being finished have ONE sidebar item** (owner,
+12/2026: "move Prepaids, Bank Recs, Phila U&O to one drafts page since these
+pages are still drafts"). `lib/drafts.ts` (`DRAFT_PAGES`: label, href, the nav
+key that used to show it, a one-line description and what is left) drives the
+`/drafts` landing (open to everyone like `/reports`, listing only the drafts a
+person can open) and the sidebar's **Drafts** item (above Reports): shown to
+anyone holding one of those nav keys, lit on any draft page, its badge the
+draft pages' action items summed. The pages keep their URLs and access. A
+finished page leaves the list and goes back in its group. **Drew's sidebar has
+no Receivables or Tenant Notices** (owner) — his profile carries `open-credits`,
+not `tenant-statements`; the pages stay open to him.
+
 **The sidebar (`app/components/Sidebar.tsx`)**: within a group the order is
 `GROUP_CHILD_ORDER` — Financials: Operating Statements, Reprojections,
 Budgets (Balance Sheet, the 1099 Register and **Management Fees** are NOT in
