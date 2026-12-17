@@ -7,6 +7,7 @@
 // "Max / Balanced / Roomy" tabs are ours, not the prospect's).
 
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import type { FitoutEstimate } from "./fitoutCost";
 import { imagePath, pictureStamp, picturesStale, viewerUrl, type SavedLayoutMeta, type TestFit } from "./index";
 
 const W = 792, H = 612, M = 32, G = 14;
@@ -119,6 +120,8 @@ export type StudyPdfInput = {
   /** People in the stock layout shown as today (its own sheet), when one is. */
   todayPeople?: number | null;
   rows: StudyPdfRow[]; suiteSf: number; suiteUsable?: number; changes?: string | null;
+  /** The study's fit-out estimate (fitoutCost.ts), on its own page. */
+  fitout?: (FitoutEstimate & { contingencyPct: number; rentPsf: number | null }) | null;
 };
 
 export async function buildStudyPdf(input: StudyPdfInput, fetchBytes: (path: string) => Promise<ArrayBuffer>): Promise<Uint8Array> {
@@ -224,6 +227,59 @@ export async function buildStudyPdf(input: StudyPdfInput, fetchBytes: (path: str
     "Conceptual study for discussion. Dimensions are approximate and should be field verified.",
   ];
   for (const t of notes) { page.drawText(t, { x: M, y, size: 9, font, color: muted, maxWidth: W - 2 * M }); y -= 14; }
+
+  if (input.fitout) {
+    const f = input.fitout;
+    const pg = header(`Fit-Out Estimate · ${input.studyName}`);
+    let yy = H - band - 44;
+    pg.drawText("Fit-Out Estimate", { x: M, y: yy, size: 18, font: bold, color: ink });
+    yy -= 18;
+    pg.drawText(`${input.label} · ${input.studyName}`, { x: M, y: yy, size: 10.5, font, color: muted });
+    yy -= 34;
+    const usd = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
+    const tiles: [string, string][] = [
+      ["EST. COST", usd(f.total)],
+      ["COST / SF", f.perRsf != null ? `$${f.perRsf.toFixed(2)}` : "—"],
+      ["RENT / YR", f.annualRent != null ? usd(f.annualRent) : "—"],
+      ["PAYBACK", f.months != null ? `${f.months.toLocaleString("en-US")} mo` : "—"],
+    ];
+    const tw = (W - 2 * M - 3 * 12) / 4;
+    tiles.forEach(([l, v], i) => {
+      const x = M + i * (tw + 12);
+      pg.drawRectangle({ x, y: yy - 30, width: tw, height: 52, borderColor: i === 0 ? navy : rule, borderWidth: 0.75 });
+      pg.drawText(v, { x: x + 12, y: yy, size: 17, font: bold, color: ink });
+      pg.drawText(l, { x: x + 12, y: yy - 20, size: 8.5, font: bold, color: i === 0 ? navy : muted });
+    });
+    yy -= 66;
+    const c1 = M, c2 = M + 420, c3 = W - M;
+    const right = (t: string, x: number, y: number, f2 = font, c = ink) => pg.drawText(t, { x: x - f2.widthOfTextAtSize(t, 10.5), y, size: 10.5, font: f2, color: c });
+    pg.drawText("ITEM", { x: c1, y: yy, size: 8.5, font: bold, color: muted });
+    right("QUANTITY", c2, yy, bold, muted);
+    right("COST", c3, yy, bold, muted);
+    yy -= 8;
+    pg.drawLine({ start: { x: M, y: yy }, end: { x: W - M, y: yy }, thickness: 0.75, color: rule });
+    const rowsOut: [string, string, string][] = [
+      ...f.lines.map((l): [string, string, string] => [l.label, l.qty, Math.round(l.amount).toLocaleString("en-US")]),
+      ["Contingency", `${f.contingencyPct}%`, f.contingency.toLocaleString("en-US")],
+    ];
+    for (const [a, b, c] of rowsOut) {
+      yy -= 20;
+      pg.drawText(a, { x: c1, y: yy, size: 10.5, font, color: ink });
+      right(b, c2, yy, font, muted);
+      right(c, c3, yy);
+      pg.drawLine({ start: { x: M, y: yy - 7 }, end: { x: W - M, y: yy - 7 }, thickness: 0.5, color: hair });
+    }
+    yy -= 24;
+    pg.drawLine({ start: { x: M, y: yy + 14 }, end: { x: W - M, y: yy + 14 }, thickness: 1.5, color: rule });
+    pg.drawText("Total", { x: c1, y: yy, size: 10.5, font: bold, color: ink });
+    right(usd(f.total), c3, yy, bold);
+    yy -= 32;
+    const notes = [
+      f.rentPsf ? `Rent: the new suites' RSF at $${f.rentPsf.toFixed(2)}/SF a year. Payback is the estimated cost over a month's rent.` : "No asking rent set, so no rent or payback.",
+      "Rough estimate for discussion — get bids before committing. Walls and doors are measured off the study; paint and carpet cover the new suites' usable SF.",
+    ];
+    for (const t of notes) { pg.drawText(t, { x: M, y: yy, size: 9, font, color: muted, maxWidth: W - 2 * M }); yy -= 14; }
+  }
 
   await sheet(input.today, input.todayPeople ? `Today · As Built · ${input.todayPeople} Employees` : "Today · As Built");
   return pdf.save();

@@ -8,6 +8,7 @@ import { logAudit } from "@/lib/audit";
 import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
 import { SUITE_ROOMS } from "@/lib/testfits/rooms";
 import { getSuiteWalls, saveSuiteWalls } from "@/lib/testfits/wallStore";
+import { getAskingRent, getFitoutRates, saveAskingRent, saveFitoutRates } from "@/lib/testfits/fitoutStore";
 
 // The unit page's test-fit editor (owner, 12/2026: "allow me to rearrange some
 // of the furniture on the plans and then save it"). GET → what is saved per
@@ -51,7 +52,12 @@ export async function GET(_req: Request, { params }: Ctx) {
   if (!testFitFor(unit)) return NextResponse.json({ saved: {} });
   try {
     const [saved, order] = await Promise.all([savedLayoutsFor(unit), getTabOrder(unit).catch(() => null)]);
-    return NextResponse.json({ saved, order });
+    // The subdivide studies' fit-out estimate — for those who make studies only.
+    const me = await budgetUser();
+    const fitout = me && canSubdivide(me)
+      ? await Promise.all([getFitoutRates(), getAskingRent(unit)]).then(([r, rent]) => ({ rates: r.rates, ratesSavedBy: r.savedBy ?? null, ratesSavedAt: r.savedAt ?? null, rentPsf: rent?.rentPsf ?? null }))
+      : null;
+    return NextResponse.json({ saved, order, fitout });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not read the layouts." }, { status: 503 });
   }
@@ -77,7 +83,22 @@ export async function POST(req: Request, { params }: Ctx) {
     layout?: string; plan?: Record<string, unknown>; desks?: number; summary?: string; images?: { "2d"?: string; "3d"?: string };
     name?: string; from?: string; walls?: boolean; study?: boolean; retake?: boolean;
     spaces?: unknown; spacesOnly?: boolean; order?: unknown;
+    fitoutRates?: unknown; askingRent?: unknown;
   } | null;
+  // The fit-out estimate's rates (every suite) and this suite's asking rent.
+  if (b && ("fitoutRates" in b || "askingRent" in b)) {
+    if (!canSubdivide(me)) return NextResponse.json({ error: "Only Drew or Alison can change the fit-out estimate." }, { status: 403 });
+    const by = USERS[me]?.label ?? me;
+    if ("fitoutRates" in b) {
+      const doc = await saveFitoutRates(b.fitoutRates, by);
+      await logAudit({ event: "testfit.fitoutRates", user: me, ip: null, detail: JSON.stringify(doc.rates) }).catch(() => undefined);
+      return NextResponse.json({ ok: true, rates: doc.rates });
+    }
+    const rent = Number(b.askingRent);
+    if (!Number.isFinite(rent) || rent <= 0 || rent > 500) return NextResponse.json({ error: "Type the asking rent a square foot a year." }, { status: 400 });
+    const doc = await saveAskingRent(unit, rent, by);
+    return NextResponse.json({ ok: true, rentPsf: doc.rentPsf });
+  }
   // The tabs' order, dragged on the unit page (lib/testfits/tabOrder.ts).
   if (b && "order" in b) {
     if (!testFitFor(unit)) return NextResponse.json({ error: "No such suite." }, { status: 404 });

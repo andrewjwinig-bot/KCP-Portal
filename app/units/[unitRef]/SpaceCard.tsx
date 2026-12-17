@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CircleCheck, CopyPlus, Map as MapIcon, SquareSplitHorizontal, LayoutGrid, Link2, Maximize2, Pencil, Plus, Redo2, RotateCcw, Save, Undo2, Shuffle, Trash2, Users, X } from "lucide-react";
 import { SectionLabel } from "@/app/properties/PropertyDetail";
 import { StatusBanner } from "@/app/components/StatusBanner";
@@ -17,6 +17,8 @@ import {
 import { generateLayout, STYLE_LABEL, type Generated, type LayoutStyle, type PieceDef } from "@/lib/testfits/generate";
 import { downloadStudyPdf, downloadTestFitPdf, type StudyPdfRow } from "@/lib/testfits/pdf";
 import FloorplanCard from "./FloorplanCard";
+import FitoutEstimateCard, { useFitoutEstimate, type FitoutSettings } from "./FitoutEstimate";
+import type { FitoutRates } from "@/lib/testfits/fitoutCost";
 import { useUser } from "@/app/components/UserProvider";
 import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
 import { fromSpaces, isFixedFixture, nearestStockLayout, sfPerEmployee, subdivision, type PlannerSpace, type Subdivision } from "@/lib/testfits/subdivide";
@@ -118,6 +120,10 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   // Subdivide studies: Drew, Alison and admin make and edit them; the rest read them.
   const subdivider = canEdit && (canSubdivide(loggedInUser) || canSubdivide(user?.id));
   const [parts, setParts] = useState<Subdivision | null>(null);
+  // The study's fit-out estimate (FitoutEstimate.tsx): rates + this suite's
+  // asking rent from the GET (studies' makers only), the last tenant's rent.
+  const [fitout, setFitout] = useState<FitoutSettings | null>(null);
+  const [lastRent, setLastRent] = useState<number | null>(null);
   const [changes, setChanges] = useState<StudyChanges | null>(null);
   // A study flips back to the suite as it is today (owner: "quickly toggle between existing layout and new layout").
   const [before, setBefore] = useState(false);
@@ -162,7 +168,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     if (!tf) return;
     try {
       const r = await fetch(`/api/suites/${encodeURIComponent(unitRef)}/testfit`, { cache: "no-store" });
-      if (r.ok) { const j = await r.json(); setSaved(j.saved ?? {}); if (Array.isArray(j.order)) setOrder(j.order); }
+      if (r.ok) { const j = await r.json(); setSaved(j.saved ?? {}); if (Array.isArray(j.order)) setOrder(j.order); if (j.fitout) setFitout(j.fitout); }
     } catch { /* the originals still show */ }
   }, [tf, unitRef]);
   useEffect(() => { void loadSaved(); }, [loadSaved]);
@@ -221,6 +227,28 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   };
   const isStudy = !!layout && studies.some((s) => s.key === layout.key);
   studyRef.current = isStudy;
+  // The last tenant's rent ($/SF/yr) starts the estimate's asking rent.
+  useEffect(() => {
+    if (!isStudy || !fitout || lastRent != null) return;
+    fetch(`/api/suites/${encodeURIComponent(unitRef)}/leasing`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { const v = Number(j?.lastTenant?.rentPsf); setLastRent(Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0); })
+      .catch(() => setLastRent(0));
+  }, [isStudy, fitout, lastRent, unitRef]);
+  const fitoutSuites = useMemo(() => (parts?.pieces ?? []).map((p) => ({ usable: p.sf, rsf: p.rsf })), [parts]);
+  const rentInUse = fitout?.rentPsf ?? (lastRent || null);
+  const estimate = useFitoutEstimate(changes, fitoutSuites, fitout, rentInUse, parts?.suite.rsf ?? fit?.rsf ?? null);
+  const saveRent = async (v: number) => {
+    setFitout((f) => (f ? { ...f, rentPsf: v } : f));
+    try { await post({ askingRent: v }); } catch (e) { setError(e instanceof Error ? e.message : "The asking rent did not save."); }
+  };
+  const saveRates = async (rates: FitoutRates): Promise<string | null> => {
+    try {
+      const j = (await post({ fitoutRates: rates })) as unknown as { rates?: FitoutRates };
+      setFitout((f) => (f ? { ...f, rates: j.rates ?? rates } : f));
+      return null;
+    } catch (e) { return e instanceof Error ? e.message : "The rates did not save."; }
+  };
   // A study saved before the Space Finder carries no spaces: send them once,
   // as read off the planner, so it lists (plan and pictures untouched).
   const spacesSent = useRef<string | null>(null);
@@ -593,7 +621,8 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
         for (const r of p.rooms ?? []) rows.push({ name: r.name, usable: r.sf, sf: r.rsf, fits: r.codeMax, desks: r.desks, room: true });
       }
       if (parts?.dead) rows.push({ name: "Dead space", usable: parts.dead.sf, sf: 0, fits: 0, desks: 0, room: true });
-      await downloadStudyPdf({ label: fit.label, studyName: layout.name, proposed, today, todayPeople: nearest?.desks ?? null, rows, suiteSf: parts?.suite.rsf ?? fit.rsf, suiteUsable: parts?.suite.sf, changes: changesText(changes) });
+      await downloadStudyPdf({ label: fit.label, studyName: layout.name, proposed, today, todayPeople: nearest?.desks ?? null, rows, suiteSf: parts?.suite.rsf ?? fit.rsf, suiteUsable: parts?.suite.sf, changes: changesText(changes),
+        fitout: estimate && fitout ? { ...estimate, contingencyPct: fitout.rates.contingencyPct, rentPsf: rentInUse } : null });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The PDF could not be built.");
       k.before?.(wasToday);
@@ -809,6 +838,10 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
           )}
           {heal && <div className="muted" style={{ fontSize: "var(--fs-13)", marginTop: 6 }}>Updating saved layout pictures · {heal.left} to go</div>}
           {isStudy && <StudyTable parts={parts} editable={subdivider} changes={changes} onRename={(kind, x, z, name) => kcp()?.nameAt?.(kind, x, z, name)} />}
+          {isStudy && fitout && estimate && !!parts?.pieces.length && (
+            <FitoutEstimateCard unitRef={unitRef} estimate={estimate} settings={fitout} rentPsf={rentInUse}
+              rentFromLast={!fitout.rentPsf && !!lastRent} editable={subdivider} onRent={saveRent} onRates={saveRates} />
+          )}
         </>
       )}
 
@@ -861,7 +894,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
 /** The study's new suites: usable SF off the plan, their share of the suite's
  *  rentable SF, the doors in from outside the suite, and what is left. */
 /** What the study changes from the suite as it is (app.js, KQdiff). */
-type StudyChanges = { newWallFt: number; removedWallFt: number; doorsAdded: number; doorsRemoved: number };
+type StudyChanges = { newWallFt: number; removedWallFt: number; doorsAdded: number; doorsRemoved: number; newWallRuns?: number[]; removedWallRuns?: number[] };
 
 /** The level of work a study implies: new walls and doors in orange, what comes
  *  out in red, as the plan draws them (owner: "so we know what the level of
