@@ -7673,7 +7673,26 @@ The user has repeatedly flagged data living in the wrong place / pages drifting.
   inline Escrow cells on the Building Summary), because escrow is "what was
   actually billed" and staff correct it at recon time; it does not appear in
   the expense history, so nothing else drifts.
-- **NOTHING IMPORTS ESCROW BILLED.** Every `opexEscrow` / `retEscrow` /
+- **ESCROW BILLED IS READ OFF THE GL** (owner, 12/2026: "Escrow billed should
+  be pulled … don't you have everything you need?"; `lib/cam/escrowGl.ts` pure,
+  pinned by its test; `escrowGlLoad.ts`). Every CAM / RET / INS estimate posts to
+  the reimbursement accounts (the statement mapping's Common Area / Real Estate
+  Taxes / Insurance lines, `basisForLine`) with the tenant's suite in the charge
+  — the rent check's own evidence (`identifyTx`, never a name-matched payer). A
+  tenant's escrow = the year's charges on their suite inside their lease months
+  (`leaseWindow`: retail `rcd` / `vacatedISO`, office `leaseFrom` / `movedOut`),
+  LESS the 4/30 true-ups (YEC / RER / YEI). Charges naming no suite are reported,
+  never guessed; a quarterly-billed tenant (Wawa) is left out; 8200 (cash basis)
+  is never read. **From 2026 (`ESCROW_FROM_GL_YEAR`) the recon USES it**
+  (`loadRetailRecon` / `loadOfficeRecon`; office op ex = CAM + any 4930), when the
+  GL has a full year WITH transaction detail — a figure typed on the recon page
+  still wins. **2025 is compared, never changed** (its statements went out on
+  the workbook): the recon page's **Escrow vs GL** check (`EscrowGlCheck.tsx`,
+  `GET /api/cam-recon/escrow-gl`, `escrowCheck.ts`) puts each tenant's keyed
+  escrow beside the GL's, under the Building Summary. No GL, a totals-only GL
+  (re-import with detail) or a partial year say so. The Skyline activity report
+  is no longer needed for it.
+- **THROUGH 2025, NOTHING IMPORTED ESCROW BILLED** (from 2026 it is the GL, above). Every `opexEscrow` / `retEscrow` /
   `camEscrow` / `insEscrow` is hand-keyed into a seed from the reconciliation
   workbook, then optionally corrected through the stores above. It is the one
   input in this engine with no ingestion path, which is how the same figure
@@ -7727,7 +7746,7 @@ then the user imports Skyline reports, so keep ingestion paths import-friendly.
   (from operating statements), the tenant's YTD escrow billed, and occupancy
   through the move-out date → `balance = YTD due − YTD escrow`. An interim/
   move-out statement layered on the existing per-tenant compute + PDF.
-- **ESCROW BILLED ← Skyline's activity report, and the statement carries the
+- **ESCROW BILLED ← the GL (built — see above), and the statement carries the
   account** (owner, 11/2026 — decided, not built; needs one real export to
   write the parser). Run Skyline's itemized activity report once all twelve
   months have billed — as soon as December's statements go out (owner: no

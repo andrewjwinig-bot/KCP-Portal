@@ -11,6 +11,7 @@ import { RETAIL_RECON_FIXTURES } from "./registry";
 import { allocationFor } from "./allocation";
 import { getCamConfig } from "../configStorage";
 import { getEscrowOverrides } from "./escrowStore";
+import { loadEscrowFromGl, ESCROW_FROM_GL_YEAR } from "../escrowGlLoad";
 import { getPoolOverride } from "./poolStore";
 import { getFinalOverrides, RET_FINAL_KEY } from "./finalStore";
 import { retailHistoryYears, retailLineHistory, retailInsHistory, retailRetHistory } from "./expenseHistory";
@@ -93,11 +94,21 @@ export async function loadRetailRecon(property: string, year: number): Promise<L
   };
 
   const escrowOverrides = await getEscrowOverrides(property, year);
+  // From 2026 the escrow billed is READ OFF THE GL (escrowGl.ts): each
+  // tenant's estimates on their suite for the year, less the 4/30 true-ups.
+  // A figure typed on the recon page still wins; no full year of GL detail
+  // keeps the roster's figure.
+  const glEscrow = year >= ESCROW_FROM_GL_YEAR
+    ? await loadEscrowFromGl(property, year, reconYear.roster.map((u) => ({ unitRef: u.unitRef, name: u.name, from: u.rcd, to: u.vacatedISO }))).catch(() => null)
+    : null;
+  const fromGl = glEscrow?.status === "ok" ? glEscrow.result : null;
   const roster = reconYear.roster.map((u) => {
     const ov = escrowOverrides[u.unitRef];
-    if (!ov) return u;
+    const g = fromGl?.byUnit[u.unitRef];
+    const base = g ? { ...u, camEscrow: Math.round(g.cam), insEscrow: Math.round(g.ins), retEscrow: Math.round(g.ret) } : u;
+    if (!ov) return base;
     return {
-      ...u,
+      ...base,
       ...(ov.camEscrow != null ? { camEscrow: ov.camEscrow } : {}),
       ...(ov.insEscrow != null ? { insEscrow: ov.insEscrow } : {}),
       ...(ov.retEscrow != null ? { retEscrow: ov.retEscrow } : {}),
