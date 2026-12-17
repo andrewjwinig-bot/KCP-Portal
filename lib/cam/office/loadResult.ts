@@ -11,6 +11,7 @@ import type { OfficeExpensePool } from "./types";
 import { assembleTenantInputs, type OfficeLeaseConfig, type ResetInfo, type SnowExclusionInfo } from "./assemble";
 import { OFFICE_RECON_FIXTURES } from "./registry";
 import { getOverrides, mergeConfig } from "./configStore";
+import { loadEscrowFromGl, ESCROW_FROM_GL_YEAR } from "../escrowGlLoad";
 import { getUnitConfigs } from "./unitConfig";
 import { getExpenseOverrides } from "./expenseStore";
 import { finalsFromSummary, mergeExpenseSummary } from "./expenseSummary";
@@ -66,7 +67,23 @@ export async function loadOfficeRecon(property: string, year: number): Promise<L
     };
   }
 
-  const config = mergeConfig(seededWithUnit, await getOverrides(property, year));
+  const overrides = await getOverrides(property, year);
+  const config = mergeConfig(seededWithUnit, overrides);
+  // From 2026 the escrow billed is READ OFF THE GL (escrowGl.ts) — op ex
+  // (CAM, with any insurance charge) and RET on the tenant's suite, less the
+  // 4/30 true-ups. A figure typed on the recon page still wins.
+  if (year >= ESCROW_FROM_GL_YEAR) {
+    const gl = await loadEscrowFromGl(property, year, reconYear.roster.map((u) => ({ unitRef: u.unitRef, name: u.occupantName, from: u.leaseFrom, to: u.movedOut ?? null }))).catch(() => null);
+    if (gl?.status === "ok" && gl.result) {
+      for (const [unitRef, cfg] of Object.entries(config)) {
+        const g = gl.result.byUnit[unitRef];
+        if (!g) continue;
+        const ov = overrides[unitRef] ?? {};
+        if (ov.opexEscrow == null) cfg.opexEscrow = Math.round(g.cam + g.ins);
+        if (ov.retEscrow == null) cfg.retEscrow = Math.round(g.ret);
+      }
+    }
+  }
   const resets = { ...reconYear.resets, ...(await loadBaseYearResets()) };
   const snowExclusions = await loadSnowExclusions();
   const tenants = assembleTenantInputs(reconYear.roster, year, config, resets, snowExclusions);

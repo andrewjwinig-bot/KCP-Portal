@@ -27,6 +27,7 @@ import type { PropertyAllocation } from "@/lib/cam/retail/allocation";
 import { retailYearEndRows } from "@/lib/cam/retail/exports";
 import { InfoPopover } from "@/app/components/InfoPopover";
 import { CapexInfo } from "./CapexInfo";
+import { EscrowGlCheck } from "./EscrowGlCheck";
 import {
   QUARTERS,
   QUARTERLY_BILLINGS,
@@ -642,6 +643,9 @@ export default function OfficeCamReconPage() {
 
       {/* Building Summary is always the top content card. */}
       {!isQuarterly && isRetail && !rSelected && activeRetail && <RetailBuildingSummary result={activeRetail} onPick={pickUnit} onEditEscrow={saveRetailField} footer={kpiTiles} />}
+      {!isQuarterly && isRetail && !rSelected && activeRetail && (
+        <EscrowGlCheck properties={isMixed ? [property, available.find((a) => a.propertyCode === property)?.mixedOfficeCode ?? `${property}O`] : [property]} year={year} />
+      )}
       {isRetail && !rSelected && !isMixed && expenseFinal && (
         <RetailFinalExpenseSummary
           data={expenseFinal}
@@ -663,6 +667,7 @@ export default function OfficeCamReconPage() {
       {isRetail && rSelected && <RetailTenantStatement t={rSelected} reconYear={year} contact={contacts[rSelected.unitRef]} />}
 
       {!selected && result && <BuildingSummary result={result} onPick={pickUnit} onEditEscrow={saveField} footer={kpiTiles} />}
+      {!selected && result && <EscrowGlCheck properties={[property]} year={year} />}
       {!selected && result && <RecoveryByBaseYear result={result} />}
       {!selected && expenseSummary.length > 0 && <FinalExpenseSummary rows={expenseSummary} editable={expenseEditable} year={year} property={property} onEdit={saveExpense} onPullGlFinals={pullGlFinals} historyYears={expenseHistoryYears} historyHref={`/rentroll/base-years?property=${property}`} glImport={glImport} />}
       {selected && <TenantStatement t={selected} reconYear={year} estimate={estimates.find((e) => e.unitRef === selected.unitRef)} contact={contacts[selected.unitRef]} />}
