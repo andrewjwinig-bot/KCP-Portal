@@ -16,6 +16,7 @@ import AllowedLink from "../components/AllowedLink";
 import { isPathAllowed } from "@/lib/users";
 import { MetaLine } from "../components/LastImported";
 import { RentRollChangesModal } from "./RentRollChangesModal";
+import { FixListModal } from "./FixListModal";
 import type { RollChanges } from "@/lib/rentroll/importDiff";
 import { HeaderSelect } from "@/app/components/HeaderSelect";
 import { PageHeader } from "@/app/components/PageHeader";
@@ -1455,6 +1456,7 @@ export default function RentRollPage() {
   const [loading, setLoading]   = useState(true);
   const [currentMonthKey, setCurrentMonthKey] = useState("");
   const [snapshotList, setSnapshotList] = useState<import("../../lib/rentroll/snapshot").RentRollSnapshotSummary[]>([]);
+  const [showFixLists, setShowFixLists] = useState(false);
   const [reportMonth, setReportMonth] = useState<string>(""); // "" = current; otherwise YYYY-MM
   // Full rent roll for the selected historical month. Null when viewing
   // "Current" (then the page renders rawRentroll instead).
@@ -1898,6 +1900,12 @@ export default function RentRollPage() {
               What changed in the last import ({rollChanges.suites.length})
             </button>
           )}
+          {(user.id === "drew" || user.id === "admin") && (
+            <button type="button" className="text-link" onClick={() => setShowFixLists(true)}
+              style={{ background: "none", border: 0, padding: 0, cursor: "pointer", font: "inherit" }}>
+              Skyline fix lists
+            </button>
+          )}
         </MetaLine>}
       >
         {reportMonth && Object.keys(carriedFrom).length > 0 && (() => {
@@ -2020,6 +2028,7 @@ export default function RentRollPage() {
           })()}
         </div>
       )}
+      {showFixLists && <FixListModal onClose={() => setShowFixLists(false)} />}
       {showRollChanges && rollChanges && <RentRollChangesModal changes={rollChanges} onClose={() => setShowRollChanges(false)} />}
     </main>
     </DbaContext.Provider>

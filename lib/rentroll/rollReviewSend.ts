@@ -113,3 +113,58 @@ export async function maybeSendRollReview(o: { month: string; importedCodes: str
   }
   return out;
 }
+
+// ── PREVIEW, THEN SEND (owner, 12/17/26: "can you send it to me first so i
+// can review"). The month's list for each person, built from the CURRENT roll
+// over every one of their properties, emailed to Drew alone; nothing is
+// recorded. Once he has read it, `sendRollReviewNow` sends it to Harry /
+// Nancy and records the month — even over a record already there (December's
+// first send went out on misread dates).
+
+export type RollReviewList = { group: ReviewGroup; person: string; items: number; suites: number; props: PropertyIssues[]; sent: Sent | null };
+
+export async function rollReviewLists(month: string, current: Roll): Promise<RollReviewList[]> {
+  const out: RollReviewList[] = [];
+  for (const group of ["sc", "office"] as ReviewGroup[]) {
+    const mine = (current?.properties ?? []).filter((p) => reviewGroupOf(String(p.propertyCode ?? "").toUpperCase()) === group);
+    const props = rollIssues(mine, reviewContext(month, group));
+    const suites = mine.reduce((a, p) => a + (p.units ?? []).filter((u: any) => u?.unitRef && !u.amenity).length, 0);
+    const sent = (await getJSON(PREFIX, `${month}-${group}`).catch(() => null)) as Sent | null;
+    out.push({ group, person: REVIEW_PERSON[group].name, items: props.reduce((a, p) => a + p.issues.length, 0), suites, props, sent });
+  }
+  return out;
+}
+
+/** Each person's list, to Drew only, marked PREVIEW. Records nothing. */
+export async function previewRollReview(month: string, current: Roll): Promise<{ group: ReviewGroup; items: number; ok: boolean; error?: string }[]> {
+  const lists = await rollReviewLists(month, current);
+  const out = [];
+  for (const l of lists) {
+    if (!l.items) { out.push({ group: l.group, items: 0, ok: true }); continue; }
+    const mail = rollReviewEmail(l.group, month, l.props);
+    const r = await sendMailDetailed({
+      to: COPY_TO, from: FROM,
+      subject: `PREVIEW for ${l.person} — ${mail.subject}`,
+      htmlBody: mail.html, textBody: mail.text,
+      headers: [{ Name: "Reply-To", Value: VERIFIED_FROM }],
+    }).catch((e) => ({ ok: false, error: String(e?.message ?? e) } as any));
+    out.push({ group: l.group, items: l.items, ok: !!r?.ok, error: r?.ok ? undefined : r?.error ?? "not sent" });
+  }
+  return out;
+}
+
+/** Send one person's list now (after the preview), Bcc Drew, and record it. */
+export async function sendRollReviewNow(month: string, group: ReviewGroup, current: Roll): Promise<{ ok: boolean; items: number; error?: string }> {
+  const l = (await rollReviewLists(month, current)).find((x) => x.group === group)!;
+  if (!l.items) return { ok: false, items: 0, error: "Nothing to fix" };
+  const mail = rollReviewEmail(group, month, l.props);
+  const r = await sendMailDetailed({
+    to: TO[group], from: FROM, bcc: COPY_TO === TO[group] ? undefined : COPY_TO,
+    subject: mail.subject, htmlBody: mail.html, textBody: mail.text,
+    headers: [{ Name: "Reply-To", Value: VERIFIED_FROM }],
+  }).catch((e) => ({ ok: false, error: String(e?.message ?? e) } as any));
+  if (!r?.ok) return { ok: false, items: l.items, error: r?.error ?? "not sent" };
+  const codes = (current?.properties ?? []).map((p) => String(p.propertyCode ?? "").toUpperCase()).filter((c) => reviewGroupOf(c) === group);
+  await storeJSON(PREFIX, `${month}-${group}`, { month, group, at: new Date().toISOString(), to: TO[group], items: l.items, codes } satisfies Sent);
+  return { ok: true, items: l.items };
+}
