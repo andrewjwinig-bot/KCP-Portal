@@ -417,7 +417,7 @@ export default function BudgetDraftPage() {
             {budgetBooks().filter((b) => payrollOk || b.id !== "lik-payroll").map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </HeaderSelect>
           <HeaderSelect value={String(year)} onChange={(v) => setYear(Number(v))} ariaLabel="Year" muted displayLabel={String(year)}>
-            {[thisYear, thisYear + 1, thisYear + 2].map((y) => <option key={y} value={y}>{y}</option>)}
+            {[thisYear, thisYear + 1].map((y) => <option key={y} value={y}>{y}</option>)}
           </HeaderSelect>
         </>}
         actions={isPayroll ? undefined : (() => {

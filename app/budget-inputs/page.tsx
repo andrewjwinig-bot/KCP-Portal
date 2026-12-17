@@ -20,7 +20,7 @@ export default function BudgetInputsPage() {
   const book = bookById(bookId) ?? bookById("shopping-centers")!;
   const props = bookProperties(book);
   const current = only ? props.find((p) => p.code === only) : undefined;
-  const years = [thisYear, thisYear + 1, thisYear + 2];
+  const years = [thisYear, thisYear + 1]; // this year and the one being budgeted — never two out (owner, 12/17/26)
 
   return (
     <main style={{ display: "flex", flexDirection: "column", gap: 14 }}>
