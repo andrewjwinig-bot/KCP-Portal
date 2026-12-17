@@ -5290,6 +5290,22 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   year by CAM-INS-RET (its columns say the year and what each is — "2026 Estimate · Billed now", "2025 Actual · Reconciled", "2027 Calculated · From the budget", "2027 Estimate · What bills in Jan"; owner: "i dont follow"), and the expense-by-expense breakdown with each line's
   note; Drew / Alison / admin set an estimate by hand there. The recovery
   review banner stays, one line per group. Pinned by `estimateWhy.test.ts`.
+- **A FALLING ESTIMATE IS HELD AT TODAY'S BILLING** (owner, 12/17/26: "if a
+  tenants estimates fall below their current estimates it should just keep
+  them flat and not reduce"; `estimateRows` in `estimatesByTenant.ts`, pinned
+  by its test). EACH CHARGE ON ITS OWN: a CAM / INS / RET estimate the budget
+  brings below what the tenant is billed today stays at today's figure
+  (`WhyPart.held` = the lower figure the budget came to; one that rises still
+  rises) — imported exactly as billed, not rounded to $5. Every tenant,
+  office included, EXCEPT Wakefern 4500-3021 (`FOLLOWS_BUDGET_DOWN`); never a
+  charge set by hand, collected at recon or billed quarterly, and never a
+  tenant with no rent in the budget year or backed out (still $0). The
+  BUDGET's recovery lines stay what the budget came to — the extra is billed
+  and credited at reconciliation — so the tie-out sets it aside
+  (`TiePart.heldFlat`) and the recompute check reads `held`. The window shows
+  "held at today · budget $x"; the staff Why leads "Held at today's CAM
+  ($x/mo; budget $y) — never lowered"; the tenant PDF says it "stays at the
+  current monthly amount".
 - **CAM ESTIMATES BY TENANT** (`estimatesByTenant.ts`,
   `EstimatesByTenantCard.tsx`, its own card below Revenues). The REVIEW before
   the estimates are imported into Skyline as each tenant's monthly charges,

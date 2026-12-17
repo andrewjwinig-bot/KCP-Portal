@@ -90,13 +90,16 @@ export function recomputeTenant(e: EstimateRow, sections?: SectionLite[], reconY
   const out: ReviewItem[] = [];
   const m = e.method;
   const w = (p: EstimatePart) => e.why.find((x) => x.part === p);
+  // A charge held flat at today's billing is checked on the figure the budget
+  // came to — the hold is a rule, not an engine error.
+  const nx = (p: EstimatePart) => w(p)?.held ?? e.next[p];
   // Only a category the engine estimated is compared: not one set by hand,
   // not one collected at reconciliation only.
   const comparable = (p: EstimatePart) => { const x = w(p); return !!x && !x.overridden && x.annual == null && (x.months ?? 0) > 0; };
   const compare = (p: EstimatePart, expectYear: number, how: string) => {
     if (!comparable(p)) return;
     const expect = expectYear / 12;
-    const got = e.next[p];
+    const got = nx(p);
     if (Math.abs(expect - got) > RECOMPUTE_TOLERANCE) {
       out.push({ kind: "recompute", severity: "error",
         text: `${NAME[p]}: estimate is ${usd(got)}/mo, but ${how} = ${usd(expectYear)}/yr = ${usdC(expect)}/mo (off ${usd(got - expect)}/mo).` });
@@ -156,7 +159,7 @@ export function recomputeTenant(e: EstimateRow, sections?: SectionLite[], reconY
       const rc = m.reconCalc;
       const fromRecon = rc && rc.retPool > 0 ? (m.recon.ret / (rc.occ || 1)) * (b.ret.expense / rc.retPool) : null;
       const x = w("ret");
-      if (fromRecon != null && comparable("ret") && x && Math.abs(year / 12 - e.next.ret) > RECOMPUTE_TOLERANCE && Math.abs(fromRecon / 12 - e.next.ret) <= RECOMPUTE_TOLERANCE) {
+      if (fromRecon != null && comparable("ret") && x && Math.abs(year / 12 - nx("ret")) > RECOMPUTE_TOLERANCE && Math.abs(fromRecon / 12 - nx("ret")) <= RECOMPUTE_TOLERANCE) {
         out.push({ kind: "recon-ret", severity: "review",
           text: `Real Estate Taxes: the ${ryText} recon billed ${usd(m.recon.ret)}, not its pool × share (${usd(rc.retPool)} × ${pct(b.ret.prs)} = ${usd(rc.retPool * b.ret.prs / 100)}); the estimate follows the recon. Check the ${ryText} recon.` });
       } else {
@@ -173,8 +176,8 @@ export function recomputeTenant(e: EstimateRow, sections?: SectionLite[], reconY
     const k = m.check;
     const share = (m.proRataPct || 0) / 100;
     if (k.baseUnknown) {
-      for (const p of ["cam", "ret"] as const) if (comparable(p) && Math.abs(e.next[p]) > RECOMPUTE_TOLERANCE)
-        out.push({ kind: "recompute", severity: "error", text: `${NAME[p]}: base year ${m.baseYear} is after the last reconciliation, so nothing should be estimated — but it is ${usd(e.next[p])}/mo.` });
+      for (const p of ["cam", "ret"] as const) if (comparable(p) && Math.abs(nx(p)) > RECOMPUTE_TOLERANCE)
+        out.push({ kind: "recompute", severity: "error", text: `${NAME[p]}: base year ${m.baseYear} is after the last reconciliation, so nothing should be estimated — but it is ${usd(nx(p))}/mo.` });
     } else {
       const lines = m.lines ?? [];
       if (lines.length) {
@@ -226,6 +229,9 @@ export type TiePart = {
   atRecon: number;
   /** Each estimate rounded to $5, × its months, against the exact figure. */
   rounding: number;
+  /** Estimates held at today's billing above what the budget came to —
+   *  billed, and credited back at reconciliation. */
+  heldFlat?: number;
   /** What none of those explains. */
   unexplained: number;
   ties: boolean;
@@ -249,14 +255,16 @@ export function estimateTie(rows: EstimateRow[], revenue: RevenueLite[], section
       for (const l of s.lines) if (basisForLine(l.label, l.mask ?? "") === lineOf(p)) { budget += l.total; lines++; }
     }
     const shown = rows.filter((e) => !speculative(e));
-    let imported = 0, rounding = 0, atRecon = 0, specs = 0;
+    let imported = 0, rounding = 0, atRecon = 0, specs = 0, held = 0;
     for (const e of shown) {
       const x = e.why.find((q) => q.part === p);
       if (!x) continue;
       if (x.annual != null) { atRecon += x.year ?? x.annual; continue; }
       const months = x.months ?? 0;
-      imported += e.next[p] * months;
-      rounding += (x.year ?? 0) - e.next[p] * months;
+      const base = x.held ?? e.next[p];
+      imported += base * months;
+      rounding += (x.year ?? 0) - base * months;
+      if (x.held != null) held += (e.next[p] - x.held) * months;
     }
     for (const e of rows.filter(speculative)) specs += e.why.find((q) => q.part === p)?.year ?? 0;
     // Suites with no tenant (a lease-up of a vacancy) are not estimate rows.
@@ -278,7 +286,7 @@ export function estimateTie(rows: EstimateRow[], revenue: RevenueLite[], section
       const diffs: { who: string; line: number; est: number }[] = [];
       for (const e of shown) {
         const x = e.why.find((q) => q.part === p);
-        const est = !x ? 0 : x.annual != null ? (x.year ?? x.annual) : (x.year ?? e.next[p] * (x.months ?? 0));
+        const est = !x ? 0 : x.annual != null ? (x.year ?? x.annual) : (x.year ?? (x.held ?? e.next[p]) * (x.months ?? 0));
         const line = byUnit.get(e.unitRef.toUpperCase())?.total ?? 0;
         byUnit.delete(e.unitRef.toUpperCase());
         if (Math.abs(line - est) > TIE_TOLERANCE) diffs.push({ who: `${e.tenant || e.unitRef} (${e.unitRef})`, line, est });
@@ -290,7 +298,7 @@ export function estimateTie(rows: EstimateRow[], revenue: RevenueLite[], section
       const offLine = budget - rowsTotal;
       if (Math.abs(offLine) > TIE_TOLERANCE) causes.push(`${usd(offLine)} of the ${NAME[p]} recovery line comes from no tenant — typed on the line in the budget, not from the tenants' recoveries`);
     }
-    parts.push({ part: p, budget: r0(budget), imported: r0(imported), leaseUps: r0(specs), atRecon: r0(atRecon), rounding: r0(rounding),
+    parts.push({ part: p, budget: r0(budget), imported: r0(imported), leaseUps: r0(specs), atRecon: r0(atRecon), rounding: r0(rounding), ...(Math.abs(held) >= 1 ? { heldFlat: r0(held) } : {}),
       unexplained: r0(unexplained), ties: Math.abs(unexplained) <= TIE_TOLERANCE, ...(causes.length ? { causes } : {}) });
   }
   const fp = parts.map((x) => `${x.part}:${x.budget}:${x.imported}:${x.unexplained}`).join("|");
@@ -303,7 +311,8 @@ export function tieText(t: TiePart): string {
   if (t.leaseUps) bits.push(`lease-ups ${usd(t.leaseUps)}`);
   if (t.atRecon) bits.push(`collected at reconciliation ${usd(t.atRecon)}`);
   if (t.rounding) bits.push(`rounding to $5 ${usd(t.rounding)}`);
-  const head = `${NAME[t.part]}: budget ${usd(t.budget)} = ${bits.join(" + ")}`;
+  const head0 = `${NAME[t.part]}: budget ${usd(t.budget)} = ${bits.join(" + ")}`;
+  const head = t.heldFlat ? `${head0}; plus ${usd(t.heldFlat)} held at today's estimates (credited at reconciliation)` : head0;
   return t.ties ? `${head}${Math.abs(t.unexplained) >= 1 ? ` (${usd(t.unexplained)} from splitting the line)` : ""} — ties.` : `${head} + ${usd(t.unexplained)} NOT EXPLAINED — doesn't tie.`;
 }
 

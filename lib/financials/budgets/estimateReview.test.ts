@@ -126,7 +126,7 @@ describe("check 1 — the independent recompute", () => {
       poolRatios: { cam: 1.05, ins: 1, ret: 1.04 }, tenancy: [suite("4070-1")],
       accountBudgets: new Map([["6220-8502", 66000], ["6380-8502", 30000]]),
     }))!;
-    const rows = estimateRows(revenueOf(est, { cam: 70, ins: 0, ret: 30 }), est);
+    const rows = estimateRows(revenueOf(est, { cam: 40, ins: 0, ret: 10 }), est);
     expect(recomputeTenant(rows[0], undefined).filter((i) => i.severity === "error")).toEqual([]);
     const bad = { ...rows[0], next: { ...rows[0].next, cam: rows[0].next.cam + 20, total: rows[0].next.total + 20 } };
     expect(recomputeTenant(bad, undefined)[0].text).toMatch(/^CAM: estimate is \$\d+\/mo, but \$16,000 over base × 4\.00%/);

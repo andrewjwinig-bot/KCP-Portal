@@ -193,7 +193,13 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   // tenant's PDF only ever says the neutral "new" line.
   const standing = e.overridden ? null : reconStanding(e, ry);
   const stand = standing ? (opts?.tenant ? standing.tenant : standing.staff) : undefined;
-  const lead = [...(note ? [note] : []), ...(stand ? [stand] : [])];
+  // A charge held flat at today's billing says so first (owner, 12/17/26).
+  const heldParts = e.overridden ? [] : e.why.filter((w) => w.held != null);
+  const short: Record<EstimatePart, string> = { cam: "CAM", ins: "INS", ret: "RET" };
+  const held = !heldParts.length ? null : opts?.tenant
+    ? `Your ${heldParts.map((w) => PART_NAME[w.part]).join(" and ")} estimate${heldParts.length > 1 ? "s stay" : " stays"} at the current monthly amount.`
+    : `Held at today's ${heldParts.map((w) => `${short[w.part]} ($${Math.round(w.next).toLocaleString("en-US")}/mo; budget $${Math.round(w.held!).toLocaleString("en-US")})`).join(", ")} — never lowered`;
+  const lead = [...(note ? [note] : []), ...(held ? [held] : []), ...(stand ? [stand] : [])];
   const body = whyOf(e, ry, notes);
   // The one-line reason for such a tenant only repeats the standing sentence.
   const rest = body.lines.filter((w) => !(standing && w === e.reason));
