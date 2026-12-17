@@ -33,4 +33,18 @@ describe("a study made before a wall was corrected", () => {
     expect(out.floors[0].rooms.find((r: { id: string }) => r.id === "r4o8752").pts).toEqual([[4.5, 0], [9, 0], [9, 4], [4.5, 4]]);
     expect(withWallRevisions("4080-105", oldStudy(), "2026-12-16T00:00:00Z", shipped)).toEqual(oldStudy());
   });
+  it("4050-101: the entries become double doors and Reception opens to the Conference room", () => {
+    const p = JSON.parse(fs.readFileSync("public/site/testfits/4050-101/open.json", "utf8"));
+    const rooms = p.floors[0].rooms;
+    const rev = WALL_REVISIONS["4050-101"][2];
+    for (const r of rooms) if (rev.was[r.id]) r.pts = structuredClone(rev.was[r.id]);
+    const sh = rooms.find((r: { id: string }) => r.id === "r19sv9m");
+    for (const o of sh.openings) if (o.id === "o-entry" || o.id === "o5kmrfs") { o.type = "door"; o.w = 0.85; }
+    const out = withWallRevisions("4050-101", p, "2026-12-16T21:00:00Z", p) as typeof p;
+    const ops = out.floors[0].rooms.find((r: { id: string }) => r.id === "r19sv9m").openings;
+    expect(ops.find((o: { id: string }) => o.id === "o-entry")).toMatchObject({ type: "double", w: 1.8 });
+    expect(ops.find((o: { id: string }) => o.id === "o5kmrfs")).toMatchObject({ type: "double", w: 1.55 });
+    const canon = SUITE_ROOMS["4050-101"] as Array<{ id: string; pts: number[][] }>;
+    expect(out.floors[0].rooms.find((r: { id: string }) => r.id === "r1129z3k").pts).toEqual(canon.find((r) => r.id === "r1129z3k")!.pts);
+  });
 });
