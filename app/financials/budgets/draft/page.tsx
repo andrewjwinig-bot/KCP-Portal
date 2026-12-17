@@ -393,6 +393,12 @@ export default function BudgetDraftPage() {
   };
   // The meta line says which budget is open: the year's kind, then the
   // property (or the book's roll-up).
+  // The condo fees card: leads the condo's own tab, sits under the grid on a building's.
+  const condoCard = draft?.condoFees && !key.startsWith("book:") ? (
+    <CondoFeesCard fees={draft.condoFees} propertyCode={bookCodeOf(draft.propertyCode)} canEdit={canEditCondoReserve(user.id as UserId)}
+      onSaved={() => setRefreshTick((t) => t + 1)} />
+  ) : null;
+  const condoOwnTab = !!draft && bookCodeOf(draft.propertyCode) === "3610A";
   const openName = label?.propertyCode && !key.startsWith("book:") ? bookProperties(book).find((p) => p.code === bookCodeOf(label.propertyCode))?.name : null;
   const metaText = `${year} ${isPayroll ? "Payroll Budget" : "Operating Budget"}`
     + (openName ? ` · ${label!.propertyCode} · ${openName}` : key.startsWith("book:") ? ` · All ${book.name}` : "");
@@ -450,11 +456,10 @@ export default function BudgetDraftPage() {
         <PublishCard book={book} draft={draft} />
       )}
       {/* The JV III condo: the assessments its expenses set, by building
-          (condoFees.ts) — on the condo's own tab and each building's. */}
-      {draft?.condoFees && !key.startsWith("book:") && (
-        <CondoFeesCard fees={draft.condoFees} propertyCode={bookCodeOf(draft.propertyCode)} canEdit={canEditCondoReserve(user.id as UserId)}
-          onSaved={() => setRefreshTick((t) => t + 1)} />
-      )}
+          (condoFees.ts). On the condo's OWN tab it leads (it is what that
+          budget produces); on Buildings 1 / 2 / 4 it sits under the grid,
+          beside the Other-Condo Fee line it explains (owner, 12/17/26). */}
+      {condoCard && condoOwnTab && condoCard}
 
 
       {loading && !draft && (
@@ -497,6 +502,7 @@ export default function BudgetDraftPage() {
               ? (sec, l) => setBreakdown({ label: l.label, section: sec.name, rows: (l.byProperty ?? []).map((b) => ({ code: b.code, name: b.name, total: b.total, months: b.months })) })
               : (sec, l) => setHistLine({ label: l.label, mask: l.mask, section: sec.name, sign: sec.role === "revenue" || sec.role === "reimbursement" ? -1 : 1, locked: !!l.inputKind || l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "items" || l.source === "pool" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "loans" || l.source === "condo", forecast: l.basisTotal, budget: l.total, months: l.months, poolKeys: l.pool?.filter((p) => !p.payrollBudget).map((p) => p.key) })}
           />
+          {condoCard && !condoOwnTab && condoCard}
 
 
 
