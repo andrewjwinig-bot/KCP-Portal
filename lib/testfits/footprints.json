@@ -264,5 +264,9 @@
  "fix-basin-wall": {
   "w": 0.48,
   "d": 0.38
+ },
+ "lounge-walnut": {
+  "w": 0.82,
+  "d": 0.8
  }
 }

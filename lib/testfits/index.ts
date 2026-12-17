@@ -247,9 +247,9 @@ export const TEST_FITS: Record<string, TestFit> = {
     usableSf: 8260,
     north: 354.5,
     layouts: [
-      { key: "open", name: "Max", desks: 46, summary: "32 desks, 14 private offices, two training rooms, conference for 8, lunch room, copy room" },
-      { key: "balanced", name: "Balanced", desks: 30, summary: "16 desks, 14 private offices, two training rooms, conference for 8, lunch room, copy room" },
-      { key: "roomy", name: "Roomy", desks: 20, summary: "6 private 8×8 cubicles, 14 private offices, two training rooms, conference for 8, lunch room, copy room" },
+      { key: "open", name: "Max", desks: 45, summary: "32 desks, 13 private offices, reception, two training rooms, conference for 8, lunch room, copy room" },
+      { key: "balanced", name: "Balanced", desks: 29, summary: "16 desks, 13 private offices, reception, two training rooms, conference for 8, lunch room, copy room" },
+      { key: "roomy", name: "Roomy", desks: 19, summary: "6 private 8×8 cubicles, 13 private offices, reception, two training rooms, conference for 8, lunch room, copy room" },
     ],
   },
   "4050-117": {
@@ -555,7 +555,7 @@ export function cleanStudySpaces(v: unknown): StudySpace[] | null {
  *  layout older than it is re-shot the next time its unit page opens.
  *  12/16/26: the furniture itself changed — low-wall cubicles and screened
  *  white desks ("lower and modernize"), so every saved picture is re-shot. */
-export const PICTURES_CURRENT_FROM = "2026-12-16T21:40:00Z";
+export const PICTURES_CURRENT_FROM = "2026-12-17T02:30:00Z";
 
 /** When a saved layout's pictures were taken — the cache-buster for its images. */
 export const pictureStamp = (m?: SavedLayoutMeta | null): string | undefined => m?.picturesAt ?? m?.savedAt;
