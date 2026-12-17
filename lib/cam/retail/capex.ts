@@ -91,6 +91,11 @@ export const CAPEX_AMORTIZATIONS: CapexAmortization[] = [
     firstYear: 2026,
     lastYear: 2031,
     occupiedBy: "2021-12-10",
+    // Wawa (outparcel) is excluded from every CAM line — Parking Lot
+    // Maintenance included, which is where this was billed 2021–2024 — so it
+    // never paid it and does not share it now (owner, 12/17/26: its $3,764
+    // share read as a gap between the estimates and the CAM recovery line).
+    excludedUnits: ["2300-1883"],
     // The 2024 reconciliation billed it INSIDE Parking Lot Maintenance:
     // 6360-8502 read $55,597.44 = $46,353.44 of this + $9,244.00 of repairs
     // (owner's 2024 CAM Billings workbook). Owner confirmed it was billed the
