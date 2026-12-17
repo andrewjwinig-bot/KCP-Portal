@@ -34,6 +34,13 @@ export function EstimateReviewPanel({ year, gate, canSign, busy, error, onSign, 
           ? <div style={{ display: "grid", gap: 2 }}>{gate.issues.map((x, i) => <div key={i}>{x}</div>)}</div>
           : s ? "The Skyline import is ready." : "Look over the estimates, then sign off to release the Skyline import."}
       </StatusBanner>
+      {gate.notes?.length ? (
+        <div style={{ marginTop: 8 }}>
+          <StatusBanner compact tone="info" title="Why the estimates differ from the budget's recovery line">
+            <div style={{ display: "grid", gap: 2 }}>{gate.notes.map((x, i) => <div key={i}>{x}</div>)}</div>
+          </StatusBanner>
+        </div>
+      ) : null}
       {error && <div style={{ color: "var(--c-b42318)", fontSize: "var(--fs-13)", marginTop: 6 }}>{error}</div>}
     </div>
   );

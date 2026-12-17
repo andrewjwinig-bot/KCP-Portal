@@ -229,6 +229,10 @@ export type TiePart = {
   /** What none of those explains. */
   unexplained: number;
   ties: boolean;
+  /** Where the gap is (owner, 12/17/26: "i need to know"): each tenant whose
+   *  share of the recovery line differs from what its estimate bills, and any
+   *  part of the line no tenant's revenue row explains. */
+  causes?: string[];
 };
 export type EstimateTie = { parts: TiePart[]; ties: boolean; fp: string };
 
@@ -260,8 +264,34 @@ export function estimateTie(rows: EstimateRow[], revenue: RevenueLite[], section
     for (const r of revenue) if (!r.tenant && !r.recoveryOnly && !named.has(r.unitRef.toUpperCase())) specs += sum(r[p]);
     if (!lines && Math.abs(imported) < 1 && Math.abs(specs) < 1 && Math.abs(atRecon) < 1) continue;
     const unexplained = budget - imported - specs - atRecon - rounding;
+    const causes: string[] = [];
+    if (Math.abs(unexplained) > TIE_TOLERANCE) {
+      // Tenant by tenant: what the line carries for the suite vs what its
+      // estimate bills (monthly × months + collected at reconciliation).
+      const byUnit = new Map<string, { tenant: string; total: number }>();
+      for (const r of revenue) {
+        const k = r.unitRef.toUpperCase(), v = byUnit.get(k);
+        byUnit.set(k, { tenant: v?.tenant || r.tenant, total: (v?.total ?? 0) + sum(r[p]) });
+      }
+      let rowsTotal = 0;
+      for (const v of byUnit.values()) rowsTotal += v.total;
+      const diffs: { who: string; line: number; est: number }[] = [];
+      for (const e of shown) {
+        const x = e.why.find((q) => q.part === p);
+        const est = !x ? 0 : x.annual != null ? (x.year ?? x.annual) : (x.year ?? e.next[p] * (x.months ?? 0));
+        const line = byUnit.get(e.unitRef.toUpperCase())?.total ?? 0;
+        byUnit.delete(e.unitRef.toUpperCase());
+        if (Math.abs(line - est) > TIE_TOLERANCE) diffs.push({ who: `${e.tenant || e.unitRef} (${e.unitRef})`, line, est });
+      }
+      for (const e of rows.filter(speculative)) byUnit.delete(e.unitRef.toUpperCase());
+      for (const [unit, v] of byUnit) if (v.tenant && Math.abs(v.total) > TIE_TOLERANCE) diffs.push({ who: `${v.tenant} (${unit}) — no estimate row`, line: v.total, est: 0 });
+      diffs.sort((a, b) => Math.abs(b.line - b.est) - Math.abs(a.line - a.est));
+      for (const d of diffs.slice(0, 5)) causes.push(`${d.who}: the budget carries ${usd(d.line)}, the estimate bills ${usd(d.est)} (${d.line > d.est ? "" : "−"}${usd(Math.abs(d.line - d.est))})`);
+      const offLine = budget - rowsTotal;
+      if (Math.abs(offLine) > TIE_TOLERANCE) causes.push(`${usd(offLine)} of the ${NAME[p]} recovery line comes from no tenant — typed on the line in the budget, not from the tenants' recoveries`);
+    }
     parts.push({ part: p, budget: r0(budget), imported: r0(imported), leaseUps: r0(specs), atRecon: r0(atRecon), rounding: r0(rounding),
-      unexplained: r0(unexplained), ties: Math.abs(unexplained) <= TIE_TOLERANCE });
+      unexplained: r0(unexplained), ties: Math.abs(unexplained) <= TIE_TOLERANCE, ...(causes.length ? { causes } : {}) });
   }
   const fp = parts.map((x) => `${x.part}:${x.budget}:${x.imported}:${x.unexplained}`).join("|");
   return { parts, ties: parts.every((x) => x.ties), fp };
@@ -294,8 +324,17 @@ export function estimateReview(rows: EstimateRow[], revenue: RevenueLite[], sect
 export function propertyIssues(review: EstimateReview): string[] {
   const out: string[] = [];
   for (const t of review.tenants) for (const i of t.items) out.push(`${t.tenant || t.unitRef}: ${i.text}`);
+  return out;
+}
+
+/** Where the estimates and the recovery lines differ — a NOTICE, never a
+ *  problem (owner, 12/17/26: "indicate thats the cause of the variance as a
+ *  notice but its not a problem"). */
+export function propertyNotes(review: EstimateReview): string[] {
+  const out: string[] = [];
   for (const p of review.tie.parts) if (!p.ties) {
-    out.push(`${NAME[p.part]} estimates are ${usd(Math.abs(p.unexplained))} a year ${p.unexplained > 0 ? "short of" : "over"} the budget's ${NAME[p.part]} recovery line.`);
+    const why = p.causes?.length ? ` ${p.causes.join(" · ")}.` : "";
+    out.push(`${NAME[p.part]} estimates are ${usd(Math.abs(p.unexplained))} a year ${p.unexplained > 0 ? "short of" : "over"} the ${NAME[p.part]} recovery line.${why}`);
   }
   return out;
 }
@@ -311,12 +350,14 @@ export type Gate = {
   /** Signed off, but on figures the budget has since moved. */
   stale: Signoff | null;
   issues: string[];
+  /** The tie-out's differences, with their cause — said, not a problem. */
+  notes: string[];
   blocked: boolean;
 };
 export function gateOf(review: EstimateReview, signoffs: Signoffs | null | undefined): Gate {
   const s = (signoffs ?? {})[PROPERTY_KEY] ?? null;
   const ok = !!s && !!review.fp && s.fp === review.fp;
-  return { signoff: ok ? s : null, stale: s && !ok ? s : null, issues: propertyIssues(review), blocked: !ok };
+  return { signoff: ok ? s : null, stale: s && !ok ? s : null, issues: propertyIssues(review), notes: propertyNotes(review), blocked: !ok };
 }
 
 /** Why the import is held, in one line. */

@@ -5432,7 +5432,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     draft's own figure per GL account / insurance bucket, the roll's SF; off
     $5+/mo) and estimates not adding up to the budget's recovery line ("Real
     Estate Taxes estimates are $1,200 a year short of the budget's … line").
-    **ONE SIGN-OFF**: "Looks good — sign off" on the card (`EstimateReviewPanel`,
+    **A gap between the estimates and a recovery line is a NOTICE, not a problem** (owner, 12/17/26: "indicate thats the cause of the variance as a notice but its not a problem"; `propertyNotes`): an info banner under the sign-off says where it comes from — each tenant whose share of the line its estimate does not bill ("the budget carries $x, the estimate bills $y"), or the part of the line no tenant explains — with reconciliation collections, lease-ups and rounding already set aside. Only an estimate that does not follow its own budget is a problem (`propertyIssues`). **ONE SIGN-OFF**: "Looks good — sign off" on the card (`EstimateReviewPanel`,
     key `PROPERTY_KEY`, Drew / Alison / admin, no note required) against a
     fingerprint of every estimate (`review.fp`); a budget change reopens it.
     It releases the card's Skyline import and that property on the CAM / RET
