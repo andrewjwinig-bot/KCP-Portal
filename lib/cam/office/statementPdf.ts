@@ -25,6 +25,9 @@ export type StatementOpts = {
   footerRight: string;
   /** Extra italic footnotes above the contact line. */
   footnotes?: string[];
+  /** A DRAFT year (reconYears.ts): stamped DRAFT across the page and in the
+   *  title — never sent to a tenant. */
+  draft?: boolean;
 };
 
 /** Draw one tenant statement onto the current page of a jsPDF doc. */
@@ -66,7 +69,7 @@ export function drawTenantStatement(doc: any, t: TenantReconResult, year: number
   doc.setFont("helvetica", "bold"); doc.setFontSize(15);
   doc.text("CAM / RET Reconciliation", R, 38, { align: "right" });
   doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
-  doc.text(opts.subtitle, R, 54, { align: "right" });
+  doc.text(opts.draft ? `DRAFT · ${opts.subtitle}` : opts.subtitle, R, 54, { align: "right" });
 
   // ── Tenant block ─────────────────────────────────────────────────────────
   y = 112;
@@ -181,4 +184,15 @@ export function drawTenantStatement(doc: any, t: TenantReconResult, year: number
   ink(MUTED); doc.setFontSize(8);
   doc.text("Invoices available, upon request.", L, 766);
   doc.text(opts.footerRight, R, 766, { align: "right" });
+  if (opts.draft) draftStamp(doc);
+}
+
+/** DRAFT across the page — a statement for review, never for a tenant. */
+export function draftStamp(doc: any) {
+  const GState = (doc as { GState?: new (o: object) => unknown }).GState;
+  doc.saveGraphicsState?.();
+  if (GState) doc.setGState(new GState({ opacity: 0.12 }));
+  doc.setTextColor(180, 35, 24); doc.setFont("helvetica", "bold"); doc.setFontSize(110);
+  doc.text("DRAFT", 306, 470, { align: "center", angle: 35 });
+  doc.restoreGraphicsState?.();
 }

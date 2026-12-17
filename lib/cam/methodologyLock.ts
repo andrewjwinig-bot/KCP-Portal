@@ -13,9 +13,8 @@
 import "server-only";
 import { getJSON, storeJSON } from "@/lib/storage";
 
-/** The last reconciliation year that has gone out to tenants. Move it forward
- *  once a year's statements are sent (2026 → after the 2026 recons go out). */
-export const CLOSED_RECON_THROUGH = 2025;
+import { CLOSED_RECON_THROUGH } from "./reconYears";
+export { CLOSED_RECON_THROUGH };
 
 const PREFIX = "cam-methodology-locks";
 

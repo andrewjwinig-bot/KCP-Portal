@@ -9,12 +9,14 @@ import "server-only";
 import { reconcileBuilding } from "./compute";
 import type { OfficeExpensePool } from "./types";
 import { assembleTenantInputs, type OfficeLeaseConfig, type ResetInfo, type SnowExclusionInfo } from "./assemble";
-import { OFFICE_RECON_FIXTURES } from "./registry";
+import { OFFICE_RECON_FIXTURES, type OfficeReconYear } from "./registry";
 import { getOverrides, mergeConfig } from "./configStore";
 import { loadEscrowFromGl, ESCROW_FROM_GL_YEAR } from "../escrowGlLoad";
 import { getUnitConfigs } from "./unitConfig";
 import { getExpenseOverrides } from "./expenseStore";
-import { finalsFromSummary, mergeExpenseSummary } from "./expenseSummary";
+import { finalsFromSummary, mergeExpenseSummary, mergeExpenseSummaryFromPool } from "./expenseSummary";
+import { officeGlYear } from "./glYearLoad";
+import { isDraftReconYear, loadDraftOfficeYear } from "./draftYearLoad";
 import { getJSON } from "@/lib/storage";
 import { createMapStore } from "@/lib/collectionStore";
 import { lockedOrLive } from "../methodologyLock";
@@ -55,7 +57,10 @@ export type LoadedOfficeRecon = {
  *  methodology from the frozen copy (methodologyLock.ts). */
 export async function officeReconInputs(property: string, year: number) {
   const fixture = OFFICE_RECON_FIXTURES[property];
-  const reconYear = fixture?.byYear[year];
+  // A year not keyed in the fixtures is the DRAFT year built from its rent
+  // rolls (draftYear.ts) — only the year after the last closed one.
+  const reconYear: OfficeReconYear | null | undefined = fixture?.byYear[year]
+    ?? (fixture && isDraftReconYear(year) ? await loadDraftOfficeYear(property, year, await loadBaseYearResets()).catch(() => null) : null);
   if (!fixture || !reconYear) return null;
 
   const unitConfigs = await lockedOrLive("office-unit-configs", year, () => getUnitConfigs());
@@ -92,10 +97,23 @@ export async function officeReconInputs(property: string, year: number) {
   const tenants = assembleTenantInputs(reconYear.roster, year, config, resets, snowExclusions);
 
   const JV_III = new Set(["3610", "3620", "3640"]);
-  const pool = JV_III.has(property)
+  const keyed = JV_III.has(property)
     ? fixture.pool
     : { ...fixture.pool, opexLines: fixture.pool.opexLines.filter((l) => !l.glAccount.startsWith("6990")) };
-  return { fixture, reconYear, config, tenants, pool, isJvIII: JV_III.has(property) };
+  // A year the workbooks never keyed reads its expenses off the GL (glYear.ts).
+  const fromGl = await officeGlYear(property, keyed, year).catch(() => null);
+  const pool = fromGl?.pool ?? keyed;
+  return { fixture, reconYear, config, tenants, pool, isJvIII: JV_III.has(property), glYear: fromGl?.source ?? null };
+}
+
+/** The year's Final Expense Summary: the keyed rows where a workbook supplied
+ *  them, else every schedule line off the pool (the GL, for a GL year), with
+ *  the FINALs typed on the recon page laid over either. */
+export async function officeExpenseSummary(property: string, year: number, pool: OfficeExpensePool, isJvIII: boolean) {
+  const overrides = await getExpenseOverrides(property, year);
+  const keyedRows = mergeExpenseSummary(property, year, overrides);
+  const rows = keyedRows.length ? keyedRows : mergeExpenseSummaryFromPool(pool, year, overrides);
+  return rows.filter((r) => r.account !== "6990-8502" || isJvIII);
 }
 
 /** Reconcile one office property/year. Returns null when there's no fixture for
@@ -109,8 +127,7 @@ export async function loadOfficeRecon(property: string, year: number): Promise<L
   // seeded expense-history pool directly.
   let finals: Record<string, number> | undefined;
   if (year >= ADJUSTMENTS_FROM_YEAR) {
-    const summary = mergeExpenseSummary(property, year, await getExpenseOverrides(property, year))
-      .filter((r) => r.account !== "6990-8502" || isJvIII);
+    const summary = await officeExpenseSummary(property, year, pool, isJvIII);
     finals = summary.length ? finalsFromSummary(summary) : undefined;
   }
 

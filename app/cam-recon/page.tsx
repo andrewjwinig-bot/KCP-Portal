@@ -21,6 +21,7 @@ import {
 } from "@/lib/cam/office/exports";
 import type { BuildingReconResult, TenantReconResult } from "@/lib/cam/office/types";
 import { drawTenantStatement as drawTenantStatementShared } from "@/lib/cam/office/statementPdf";
+import { isDraftRecon } from "@/lib/cam/reconYears";
 import { drawRetailStatement as drawRetailStatementShared } from "@/lib/cam/retail/statementPdf";
 import type { RetailBuildingResult, RetailTenantResult } from "@/lib/cam/retail/types";
 import type { PropertyAllocation } from "@/lib/cam/retail/allocation";
@@ -106,6 +107,7 @@ function drawTenantStatement(doc: unknown, t: TenantReconResult, year: number, p
     baseColLabel: `B/Y ${t.noBaseStop ? "—" : t.baseYear}`,
     actualColLabel: `Actual ${year}`,
     footerRight: `${year} CAM / RET Reconciliation  ·  Suite ${t.suite}`,
+    draft: isDraftRecon(year),
   });
 }
 
@@ -160,6 +162,7 @@ export default function OfficeCamReconPage() {
   // Retail Final Expense Summary (CAM lines + INS + RET) for the property view.
   const [expenseFinal, setExpenseFinal] = useState<RetailFinalData | null>(null);
   const [glImport, setGlImport] = useState<{ at: string; by: string | null } | null>(null);
+  const [glYear, setGlYear] = useState<{ through: number; factor: number | null; avgOccupancy: number | null } | null>(null);
   const [estimates, setEstimates] = useState<NextYearEstimate[]>([]);
   const [contacts, setContacts] = useState<Record<string, { email: string; cc: string }>>({});
   const [expenseSummary, setExpenseSummary] = useState<ExpRow[]>([]);
@@ -280,6 +283,7 @@ export default function OfficeCamReconPage() {
       setExpenseEditable(!!j?.expenseEditable);
       setExpenseHistoryYears(j?.expenseHistoryYears ?? []);
       setGlImport(j?.glImport ?? null);
+      setGlYear(j?.glYear ?? null);
       setWarnings(j?.warnings ?? []);
     } finally {
       setLoading(false);
@@ -667,6 +671,14 @@ export default function OfficeCamReconPage() {
       {isRetail && !rSelected && activeRetail && <RetailConfigTable result={activeRetail} onPick={pickUnit} />}
       {isRetail && rSelected && <RetailTenantStatement t={rSelected} reconYear={year} contact={contacts[rSelected.unitRef]} />}
 
+      {!isRetail && result && isDraftRecon(year) && (
+        <StatusBanner tone="info" title={`Draft · ${year} reconciliation`}>
+          Tenants from the {year} rent rolls, terms from the <Link className="text-link" href="/cam-recon/review">Methodology Review</Link>, expenses and estimates billed from the GL
+          {glYear ? ` through ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Math.max(0, glYear.through - 1)]}` : " (no GL imported yet)"}
+          {glYear?.factor != null && glYear.factor !== 1 && glYear.avgOccupancy != null ? ` · gross-up ×${glYear.factor.toFixed(3)} (95% ÷ ${(glYear.avgOccupancy * 100).toFixed(1)}% average occupancy)` : ""}
+          . Statements read DRAFT and can&apos;t be shared with tenants.
+        </StatusBanner>
+      )}
       {!selected && result && <BuildingSummary result={result} onPick={pickUnit} onEditEscrow={saveField} footer={kpiTiles} />}
       {!selected && result && <EscrowGlCheck properties={[property]} year={year} />}
       {!selected && result && <RecoveryByBaseYear result={result} />}

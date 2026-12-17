@@ -4,7 +4,8 @@ import { nextYearEstimate } from "@/lib/cam/office/exports";
 import type { OfficeLeaseConfig } from "@/lib/cam/office/assemble";
 import { OFFICE_RECON_FIXTURES, availableOfficeRecons } from "@/lib/cam/office/registry";
 import { saveOverride } from "@/lib/cam/office/configStore";
-import { officeReconInputs } from "@/lib/cam/office/loadResult";
+import { officeReconInputs, officeExpenseSummary } from "@/lib/cam/office/loadResult";
+import { CLOSED_RECON_THROUGH } from "@/lib/cam/methodologyLock";
 import { getContactOverrides, mergeContacts, saveContact } from "@/lib/cam/office/contactStore";
 import { DEFAULT_CC } from "@/lib/cam/office/contacts";
 import { getSuiteContactsMap } from "@/lib/suites/contactsStorage";
@@ -49,20 +50,19 @@ export async function GET(req: NextRequest) {
   const year = Number(searchParams.get("year"));
 
   if (!property) {
-    return NextResponse.json({ available: availableOfficeRecons() });
-  }
-
-  const fixture = OFFICE_RECON_FIXTURES[property];
-  const reconYear = fixture?.byYear[year];
-  if (!fixture || !reconYear) {
-    return NextResponse.json({ error: `No ${year} recon for ${property}` }, { status: 404 });
+    // The DRAFT year (the one after the last closed recon) is offered once
+    // the clock reaches it; it is built from that year's rent rolls.
+    const draft = CLOSED_RECON_THROUGH + 1;
+    const available = availableOfficeRecons().map((a) => (draft <= new Date().getFullYear() && !a.years.includes(draft) ? { ...a, years: [draft, ...a.years] } : a));
+    return NextResponse.json({ available, draftYear: draft });
   }
 
   // The tenants, their methodology (frozen for a closed year) and the GL
   // escrow — the SAME inputs the statements reconcile from.
   const inputs = await officeReconInputs(property, year);
   if (!inputs) return NextResponse.json({ error: `No ${year} recon for ${property}` }, { status: 404 });
-  const { config, tenants, pool } = inputs;
+  const { config, tenants, pool, glYear, reconYear } = inputs;
+  const draft = !OFFICE_RECON_FIXTURES[property]?.byYear[year];
   const JV_III = new Set(["3610", "3620", "3640"]);
 
   // Final Expense Summary. For 2025 the historic operating-expense pool IS the
@@ -73,10 +73,11 @@ export async function GET(req: NextRequest) {
   // differ from the booked history.
   const ADJUSTMENTS_FROM_YEAR = 2026;
   const expenseEditable = year >= ADJUSTMENTS_FROM_YEAR;
-  const expenseSummary = (expenseEditable
-    ? mergeExpenseSummary(property, year, await getExpenseOverrides(property, year))
-    : mergeExpenseSummaryFromPool(pool, year, {})
-  ).filter((r) => r.account !== "6990-8502" || JV_III.has(property));
+  // From 2026 a building with no keyed figures reads them off the GL
+  // (glYear.ts) — the schedule lines are the pool's, FINALs still win.
+  const expenseSummary = expenseEditable
+    ? await officeExpenseSummary(property, year, pool, JV_III.has(property))
+    : mergeExpenseSummaryFromPool(pool, year, {}).filter((r) => r.account !== "6990-8502" || JV_III.has(property));
   const finals = expenseEditable && expenseSummary.length ? finalsFromSummary(expenseSummary) : undefined;
 
   // Trend columns for the Final Expense Summary: the up-to-3 years before the
@@ -149,7 +150,7 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ result, estimates, contacts, expenseSummary: expenseSummaryWithHistory, expenseEditable, expenseHistoryYears, warnings, glImport: glLive ? { at: glLive.uploadedAt, by: glLive.uploadedBy ?? null } : null });
+  return NextResponse.json({ result, estimates, contacts, expenseSummary: expenseSummaryWithHistory, expenseEditable, expenseHistoryYears, warnings, glYear, draft, glImport: glLive ? { at: glLive.uploadedAt, by: glLive.uploadedBy ?? null } : null });
 }
 
 const EDITABLE_FIELDS = new Set<keyof OfficeLeaseConfig>([
@@ -168,7 +169,7 @@ export async function POST(req: NextRequest) {
     const unitRef = String(body?.unitRef ?? "");
     const field = String(body?.field ?? "");
 
-    if (!OFFICE_RECON_FIXTURES[property]?.byYear[year]) {
+    if (!OFFICE_RECON_FIXTURES[property]?.byYear[year] && !(OFFICE_RECON_FIXTURES[property] && year === CLOSED_RECON_THROUGH + 1)) {
       return NextResponse.json({ error: "Unknown property/year" }, { status: 400 });
     }
 
@@ -192,7 +193,8 @@ export async function POST(req: NextRequest) {
       // Record the effective FINAL into history for this year only (prior
       // years stay locked).
       if (field === "final") {
-        const merged = mergeExpenseSummary(property, year, await getExpenseOverrides(property, year));
+        const inp = await officeReconInputs(property, year);
+        const merged = inp ? await officeExpenseSummary(property, year, inp.pool, inp.isJvIII) : mergeExpenseSummary(property, year, await getExpenseOverrides(property, year));
         const row = merged.find((r) => r.account === account);
         if (row) await syncFinalToHistory(property, year, account, row.label, row.final);
       }
