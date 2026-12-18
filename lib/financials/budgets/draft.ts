@@ -554,6 +554,9 @@ function applyTyped(sections: BudgetDraftSection[], doc: LineOverrides, itemized
   }
 }
 
+/** JV III and its condo — the only properties with condo lines. */
+const JV3_CONDO_CODES = new Set(["3610", "3620", "3630", "3640", "PJV3", "PIIICO", "3610A", "CONDO"]);
+
 /** The key a WHOLE-LINE override is stored under. */
 export const LINE_OVERRIDE = "@line";
 
@@ -1697,6 +1700,24 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         || (sec.role === "reimbursable-expense" && /^\s*management\s+fee/i.test(l.label))
         || (!officeCentre && (/^\s*cleaning\s*&\s*supplies/i.test(l.label) || /^\s*office\s+center/i.test(l.label)));
       sec.lines = sec.lines.filter((l) => !(hidden(l) && l.total === 0 && l.basisTotal === 0));
+      if (sec.lines.length !== before) {
+        const subtotal = new Array(12).fill(0);
+        for (const l of sec.lines) addInto(subtotal, l.months);
+        sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
+      }
+    }
+  }
+
+  // ONLY JV III HAS A CONDO (owner, 12/2026: "nothing but JVIII should have
+  // condo related lines on the budget … hide these from any other
+  // properties"). The statement mapping gives NI LLC its Condo Expense
+  // Reimbursement / True up / Other-Condo Fee and everyone else a Condo Assn
+  // line; outside JV III and the condo itself they are dropped while empty
+  // (budget AND this year $0), so money that ever posts there still shows.
+  if (!JV3_CONDO_CODES.has(String(meta.propertyCode).toUpperCase()) && !isCondoAssociation(key)) {
+    for (const sec of sections) {
+      const before = sec.lines.length;
+      sec.lines = sec.lines.filter((l) => !(/condo/i.test(l.label) && l.total === 0 && l.basisTotal === 0));
       if (sec.lines.length !== before) {
         const subtotal = new Array(12).fill(0);
         for (const l of sec.lines) addInto(subtotal, l.months);
