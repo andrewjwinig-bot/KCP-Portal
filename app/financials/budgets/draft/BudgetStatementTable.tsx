@@ -492,6 +492,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     // A reassessment is why a tax line jumps — said whatever computed it.
     const re = (l as unknown as { reassessment?: string }).reassessment;
     if (re) return re[0].toUpperCase() + re.slice(1);
+    if (l.source === "electric-occ") return "Tied to occupancy: each month's Electric bill at that month's occupancy % — moves with the bill and the leasing calls";
     if (l.cleaning && !l.typed?.some(Boolean)) {
       const c = l.cleaning;
       return `Tied to occupancy: occupied SF at $${c.rates.occupied.toFixed(4)}/SF/mo + porter $${Math.round(c.porterMonthly).toLocaleString("en-US")}/mo (${(c.porterShare * 100).toFixed(2)}% of $${Math.round(c.rates.porter).toLocaleString("en-US")}); vacant SF at $${c.rates.vacant.toFixed(4)}; PBS rates, ${draft.basisYear} budget +3%`;
@@ -882,7 +883,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                 // save to the Budget Inputs store (the same figures Greg keys on his
                 // page), so the grid and his page cannot disagree.
                 // A payroll share is set by the book's total above the grid.
-        const locked = l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "pool" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "loans" || l.source === "condo";
+        const locked = l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "pool" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "electric-occ" || l.source === "loans" || l.source === "condo";
                 const mayType = !!onEdit && (!canType || canType(sec.name, l.label));
                 const typeable = mayType && !locked && !viaSubs;
                 // A line built from parts (buckets, items, accounts) can ALSO be
@@ -929,6 +930,14 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                             extra: <VacancyRate v={v} canEdit={mayType && !draft.consolidated}
                               onSave={(cents) => onEdit!(sec, l, cents == null ? "all" : 0, cents, RATE_ACCOUNT, v.scope)} />,
                           };
+                        }
+                        if (l.electricRecovery) {
+                          const e = l.electricRecovery;
+                          return { cellHover: (m: number) => ({
+                            title: `Electric reimbursement · ${MONTHS[m]}`,
+                            rows: [{ label: "Electric bill", value: money0(e.expense[m]) }, { label: "Occupancy", value: `${(e.occupancy[m] * 100).toFixed(1)}%` }],
+                            footer: { label: "Bill at occupancy", value: money0(l.months[m]), color: COLOR_BRAND },
+                          }) };
                         }
                         if (l.cleaning) {
                           const c = l.cleaning;

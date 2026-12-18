@@ -6021,6 +6021,15 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   reimbursement line is **"Electric - Office Tenants"** (`4710-*`), the office
   tenants' direct electric billed back. Every other mapping still lists
   4910-8503 on Electric, where nothing posts.
+- **OFFICE ELECTRIC REIMBURSEMENT = THE ELECTRIC BILL × OCCUPANCY** (the 2026
+  JV III / NI LLC workbooks: 4710-8502 = E6 × E29, "Set to occupancy";
+  `electricRecovery.ts`, pinned by its test): every NI LLC and JV III
+  building's Electric reimbursement is each month's Electric expense
+  (6120-8502) × that month's occupancy (occupied SF ÷ all SF off the draft's
+  leasing), locked (source `electric-occ`). The expense itself stays the
+  reprojection +3% — the 2026 figures came from ISG's broker estimate
+  (`Business Plans - All Entities\2026\ISG Electric data`), which has no 2027
+  edition yet.
 - **ONLY JV III HAS CONDO LINES** (owner, 12/2026: "nothing but JVIII should
   have condo related lines on the budget … hide these from any other
   properties not in JV III"): every draft outside JV III (3610 / 3620 / 3640,
