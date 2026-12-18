@@ -881,14 +881,17 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
   // ends in "Cash Flow" instead of "before / after debt service" over a
   // section of zeros. Only while it is empty (budget AND reprojection $0), so
   // a loan paid off this year still shows the year it stopped.
-  // A LINE WHOSE ROWS ARE ALL SEEDED FROM LAST YEAR'S BUDGET compares with
+  // AN INSURANCE LINE WHOSE ROWS ARE ALL SEEDED FROM LAST YEAR'S BUDGET compares with
   // their sum (owner, 12/18/26, 4080's Insurance: $18,260 booked against rows
   // adding to $71,120 — "its just the sum of the sublines?"). The rows read
   // against the 2026 budget (items have no reprojection), so the line, its
   // section and the totals read the same figure.
   const seededRows = (l: Line) => {
     const subs = l.subLines ?? [];
-    return subs.length > 0 && subs.every((x) => x.bucket === "seeded") ? subs : null;
+    // INSURANCE ONLY (owner, 12/18/26: every other line "should go against
+    // reprojections … by now we have enough info posted"). Insurance is the one
+    // the 2026 books under-carry; its items still read their 2026 budget.
+    return l.inputKind === "insurance" && subs.length > 0 && subs.every((x) => x.bucket === "seeded") ? subs : null;
   };
   const lineBasis = (l: Line): number => {
     if (l.priorBills != null) return l.priorBills;
