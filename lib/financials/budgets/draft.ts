@@ -43,6 +43,7 @@ import { bucketsFor } from "./lineBuckets";
 import { itemizedLines, priorLineFor, resolveBuckets, seedBuckets, type ResolvedBucket, type SeedBucket } from "./lineItems";
 import { cleaningBudget, isCleaningLine, isCleaningProperty, type CleaningBudget } from "./cleaningRates";
 import { getCleaningRateInputs } from "./cleaningRateStore";
+import { electricRecoveryMonths, isElectricLine, occupancyByMonth } from "./electricRecovery";
 import { insuranceRenewalFor } from "./insuranceRenewal";
 import { payrollBlocks, poolAnnual, allocatePool, type PoolBlock, type PoolEntries } from "./payrollPools";
 import { getPoolEntries } from "./payrollPoolStore";
@@ -107,7 +108,9 @@ export type DraftSource = "reproj-growth" | "reproj-flat" | "leases" | "cam-esti
    *  Taxes — `LIK_BUSINESS_TAXES`), each a typeable row. */
   | "schedule"
   /** Snow: the trailing three-year average, month by month (`snowAverage.ts`). */
-  | "snow-avg";
+  | "snow-avg"
+  /** Office Electric reimbursement: the Electric bill × occupancy (`electricRecovery.ts`). */
+  | "electric-occ";
 
 export type BudgetDraftLine = {
   label: string;
@@ -126,6 +129,8 @@ export type BudgetDraftLine = {
   vacancy?: VacancyUtilities;
   /** Business-park cleaning: occupied / vacant SF × the PBS rates + porter. */
   cleaning?: CleaningBudget;
+  /** Office Electric reimbursement's working: occupancy and the bill, by month. */
+  electricRecovery?: { occupancy: number[]; expense: number[] };
   /** The GL accounts the reprojection found on this line — what Publish to
    *  Budgets codes a single-account line to (`publish.ts`). */
   glAccounts?: string[];
@@ -568,7 +573,7 @@ export const LINE_OVERRIDE = "@line";
  *  to them. Only lines WITH parts take it — a plain line is typed directly. */
 export function withLineOverride(sec: BudgetDraftSection, l: BudgetDraftLine, doc: LineOverrides): BudgetDraftLine {
   if (!l.subLines?.length) return l;
-  if (l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "loans" || l.source === "condo") return l;
+  if (l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "electric-occ" || l.source === "loans" || l.source === "condo") return l;
   const ov = doc[`${lineKey(sec.name, l.label)}#${LINE_OVERRIDE}`];
   if (!ov?.months?.some((v) => v != null)) return l;
   const { months, typed } = mergeMonths(l.months, ov);
@@ -600,7 +605,7 @@ export function typedLine(sec: BudgetDraftSection, l: BudgetDraftLine, doc: Line
   // is typed like any sub-line (below).
   if (l.source === "office-lease" && !l.subLines?.some((s) => s.typeable)) return l;
   // The management fee is a formula on revenue — typed revenue moves it.
-  if (l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy") return l;
+  if (l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "electric-occ") return l;
   // The condo's assessments are computed from its expenses (condoFees.ts).
   if (l.source === "condo") return l;
   // Debt service is the lender's schedule (Debt Tracker) — change the loan's
@@ -1503,6 +1508,23 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         if (!v) return l;
         const months = monthsAt(v.rate, v.sf);
         return { ...l, months, total: r0(sum(months)), source: "vacancy" as DraftSource, subLines: undefined, typed: undefined, vacancy: v };
+      });
+      const subtotal = new Array(12).fill(0);
+      for (const l of sec.lines) addInto(subtotal, l.months);
+      sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
+    }
+  }
+  // OFFICE ELECTRIC REIMBURSEMENT = the Electric bill × occupancy, month by
+  // month (electricRecovery.ts — the 2026 workbooks' "Set to occupancy").
+  if (lease.hasData && isCleaningProperty(meta.propertyCode)) {
+    const occ = occupancyByMonth(lease.rows ?? []);
+    const bill = sections.filter((s) => s.role === "reimbursable-expense").flatMap((s) => s.lines).find((l) => isElectricLine(l.label));
+    if (bill) for (const sec of sections) {
+      if (sec.role !== "reimbursement") continue;
+      sec.lines = sec.lines.map((l) => {
+        if (!isElectricLine(l.label)) return l;
+        const months = electricRecoveryMonths(bill.months, occ);
+        return { ...l, months, total: r0(sum(months)), source: "electric-occ" as DraftSource, subLines: undefined, typed: undefined, electricRecovery: { occupancy: occ, expense: bill.months.slice() } };
       });
       const subtotal = new Array(12).fill(0);
       for (const l of sec.lines) addInto(subtotal, l.months);
