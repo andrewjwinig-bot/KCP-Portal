@@ -1,0 +1,118 @@
+// CONTRACTUAL ITEMS PRICED FROM THE GL (owner, 12/2026: "verizon for example
+// we get a bill every month and its in the GL so we should seed the
+// contractual items with the actual expense amounts … instead of just budget
+// +3% … actually want you to utilize our data").
+//
+// A bucketed line's Contractual items (Verizon, Comcast, Kastle Security,
+// Elevator Service, HVAC Contracts…) carry over from last year's budget of
+// record by NAME. Each is matched to the vendor that bills it on the line's
+// own GL accounts, and priced off that vendor's bills over the last twelve
+// posted months:
+//   • a FLAT contract (the last three bills within 5%) is the latest bill —
+//     held flat, no +3%: the latest bill already carries any escalation —
+//     every month if billed in 9+ of the 12, else × the bills it sent;
+//   • a vendor whose bills VARY (HVAC, elevator — owner: "arent the exact
+//     same every month") is what it actually billed over those 12 months;
+//   • a year not billed monthly is laid on the months the budget item already
+//     uses (the contract's schedule), else the months the GL shows.
+// An item no vendor matches keeps its +3%. Typed months still win.
+//
+// Pure: the caller hands in the line's transactions.
+
+export type ContractBill = { ym: number; vendor: string; amount: number };
+export type VendorPricing = {
+  vendor: string;
+  /** Months in the window the vendor billed (net > 0). */
+  bills: number;
+  monthly: boolean;
+  rate: number;
+  /** The rate is the latest bill (last three within 5%). */
+  flat: boolean;
+  latestYm: number;
+  /** What the vendor billed over the twelve months. */
+  total: number;
+  /** Calendar months (0–11) the vendor billed in the window. */
+  months: boolean[];
+};
+
+/** year × 12 + (month − 1). */
+export const ymOf = (year: number, month: number) => year * 12 + (month - 1);
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const ymLabel = (ym: number) => `${MON[ym % 12]} ${String(Math.floor(ym / 12) % 100).padStart(2, "0")}`;
+
+const GENERIC = new Set([
+  "service", "services", "contract", "contracts", "contractual", "inc", "llc", "co", "corp", "corporation",
+  "company", "systems", "system", "repair", "repairs", "maintenance", "maint", "the", "and", "of", "monthly",
+  "fee", "fees", "cable", "group", "lp", "ltd", "construction", "llp", "usa", "pa", "solutions", "misc", "miscellaneous", "expense", "expenses", "other", "general",
+]);
+/** An item named for the service rather than the vendor. */
+const ALIASES: Record<string, string[]> = {
+  rug: ["cintas", "unifirst", "aramark"],
+  mats: ["cintas", "unifirst", "aramark"],
+  pest: ["orkin", "terminix", "rentokil"],
+};
+
+const tokens = (s: string) => s.toLowerCase().replace(/&/g, " ").split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !GENERIC.has(t));
+export const vendorKey = (v: string) => tokens(v).join(" ") || v.trim().toLowerCase();
+
+/** Each vendor's billing over the twelve months ending `throughYm`. */
+export function vendorPricing(bills: ContractBill[], throughYm: number): VendorPricing[] {
+  const from = throughYm - 11;
+  const by = new Map<string, { name: string; months: Map<number, number> }>();
+  for (const b of bills) {
+    if (b.ym < from || b.ym > throughYm || !b.vendor?.trim()) continue;
+    const k = vendorKey(b.vendor);
+    const v = by.get(k) ?? { name: b.vendor.trim(), months: new Map() };
+    v.months.set(b.ym, (v.months.get(b.ym) ?? 0) + b.amount);
+    by.set(k, v);
+  }
+  const out: VendorPricing[] = [];
+  for (const v of by.values()) {
+    const billed = [...v.months.entries()].filter(([, a]) => a > 0.005).sort((a, b) => a[0] - b[0]);
+    if (billed.length < 2) continue;
+    const amts = billed.map(([, a]) => a);
+    const last3 = amts.slice(-3);
+    const flat = last3.length >= 2 && Math.max(...last3) <= Math.min(...last3) * 1.05;
+    const sorted = [...amts].sort((a, b) => a - b);
+    const median = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+    const months = new Array(12).fill(false) as boolean[];
+    for (const [ym] of billed) months[ym % 12] = true;
+    out.push({
+      vendor: v.name, bills: billed.length, monthly: billed.length >= 9,
+      rate: Math.round((flat ? amts[amts.length - 1] : median) * 100) / 100,
+      flat, latestYm: billed[billed.length - 1][0], months,
+      total: Math.round(amts.reduce((a, b) => a + b, 0) * 100) / 100,
+    });
+  }
+  return out;
+}
+
+/** The one vendor a budget item names (a shared distinctive word, or a
+ *  service alias — "Rug Rental" → Cintas). Ambiguous → the one billing most. */
+export function matchVendor(item: string, vendors: VendorPricing[]): VendorPricing | null {
+  const it = tokens(item);
+  if (!it.length) return null;
+  const want = new Set(it.flatMap((t) => [t, ...(ALIASES[t] ?? [])]));
+  const hits = vendors.filter((v) => tokens(v.vendor).some((t) => want.has(t)));
+  if (!hits.length) return null;
+  return hits.sort((a, b) => b.bills * b.rate - a.bills * a.rate)[0];
+}
+
+const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+/** An item's months priced from its vendor, and the note that says how. */
+export function pricedItem(prior: number[], v: VendorPricing): { seed: number[]; note: string } {
+  const latest = `latest bill (${ymLabel(v.latestYm)}), held flat`;
+  if (v.monthly && v.flat) {
+    return { seed: new Array(12).fill(Math.round(v.rate)), note: `From the GL: ${v.vendor} — ${usd(v.rate)} a month, the ${latest}` };
+  }
+  // Varying bills: the twelve months' actual; a flat schedule: rate × bills.
+  const annual = v.flat ? v.rate * v.bills : v.total;
+  const note = v.flat
+    ? `From the GL: ${v.vendor} — ${v.bills} bills in the last 12 months at ${usd(v.rate)} (${latest})`
+    : `From the GL: ${v.vendor} — ${usd(Math.round(v.total))} billed over the last 12 months (${v.bills} bills, amounts vary)`;
+  const shape = v.monthly ? new Array(12).fill(true) : prior.map((x) => (x || 0) > 0);
+  const on = shape.some(Boolean) ? shape : v.months;
+  const k = on.filter(Boolean).length || 1;
+  return { seed: on.map((x) => (x ? Math.round(annual / k) : 0)), note };
+}

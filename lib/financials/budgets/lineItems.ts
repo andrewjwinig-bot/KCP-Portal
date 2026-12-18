@@ -30,6 +30,7 @@ import { renewalMonths } from "./expenseInputs";
 import { renewalSpread, type RenewalSeed } from "./insuranceRenewal";
 import { lineKey, mergeMonths, type LineOverrides } from "./lineOverrides";
 import type { SectionRole } from "@/lib/financials/operating-statements/types";
+import { matchVendor, pricedItem, type VendorPricing } from "./glContractPricing";
 
 export const ITEM_GROWTH = 1.03;
 
@@ -41,6 +42,8 @@ export type SeedItem = {
   seed: number[];
   /** The workbook's own note on the row, when it has one. */
   note?: string;
+  /** The GL vendor the item is priced from (glContractPricing.ts). */
+  vendor?: string;
 };
 export type SeedBucket = {
   name: string;
@@ -80,10 +83,15 @@ function bucketOf(set: BucketSet, label: string): string | null {
  * when that line carries no breakdown to seed from (the draft then keeps its
  * base-bucket behaviour).
  */
-export function seedBuckets(set: BucketSet, prior: BudgetLine | null | undefined): SeedBucket[] | null {
+export function seedBuckets(
+  set: BucketSet, prior: BudgetLine | null | undefined, vendors?: VendorPricing[] | null,
+  /** Whether anything is typed on `bucket/item` — such an item is never moved. */
+  typedItem?: (bucket: string, item: string) => boolean,
+): SeedBucket[] | null {
   const subs = (prior?.subLines ?? []).filter((s) => !s.isSubtotal);
   if (!subs.length) return null;
   const out = new Map<string, SeedBucket>(set.buckets.map((b) => [b, { name: b, prior: zero(), items: [] }]));
+  const usedVendors = new Set<string>();
   // Insurance lists its policies directly under the line; the other lines put
   // a bucket row ("Building Maint.-Contractual") with its items beneath.
   for (const s of subs) {
@@ -96,7 +104,24 @@ export function seedBuckets(set: BucketSet, prior: BudgetLine | null | undefined
     const seedOf = (prior: number[]) => (isBig(b) ? zero() : insurance ? renewed(prior) : grown(prior));
     const add = (x: BudgetLine) => {
       const prior = x.months.map((v) => v || 0);
-      bucket.items.push({ name: x.label.trim(), prior, seed: seedOf(prior), note: x.notes ?? undefined });
+      // A Contractual item is priced off its vendor's actual GL bills
+      // (glContractPricing.ts); no match keeps last year +3%.
+      const glPriced = (b === "Contractual" || b === "Recurring") && set.buckets.includes("Contractual");
+      // Each vendor prices ONE item — a second item naming it keeps its +3%.
+      const v0 = glPriced && vendors?.length ? matchVendor(x.label, vendors) : null;
+      const v = v0 && !usedVendors.has(v0.vendor) ? v0 : null;
+      if (v) usedVendors.add(v.vendor);
+      const priced = v ? pricedItem(prior, v) : null;
+      // A Recurring item whose vendor bills a FLAT amount every month is a
+      // contract (Orkin — owner: "maybe we move them to contractual") — moved
+      // there, unless someone has typed on it where it sits.
+      const target = v && b === "Recurring" && v.monthly && v.flat && !typedItem?.(b, x.label.trim()) ? out.get("Contractual")! : bucket;
+      if (target !== bucket) {
+        target.items.push({ name: x.label.trim(), prior, seed: priced!.seed, note: `${priced!.note} · moved from Recurring (billed monthly)`, vendor: v!.vendor });
+        target.prior = target.prior.map((p, i) => p + prior[i]);
+        return;
+      }
+      bucket.items.push({ name: x.label.trim(), prior, seed: priced?.seed ?? seedOf(prior), note: priced?.note ?? x.notes ?? undefined, ...(v ? { vendor: v.vendor } : {}) });
       bucket.prior = bucket.prior.map((v, i) => v + prior[i]);
     };
     if (items.length) items.forEach(add);
@@ -126,7 +151,7 @@ export function priorLineFor(prior: PropertyBudget | null | undefined, section: 
   return all.length === 1 ? all[0] : null;
 }
 
-export type ResolvedItem = { name: string; months: number[]; typed?: boolean[]; prior: number[]; note?: string; key: string };
+export type ResolvedItem = { name: string; months: number[]; typed?: boolean[]; prior: number[]; note?: string; key: string; vendor?: string };
 export type ResolvedBucket = { name: string; months: number[]; typed?: boolean[]; prior: number[]; note?: string; key: string; items: ResolvedItem[] };
 
 /** The seed with typed months laid over, and the sums rolled up. */
@@ -138,7 +163,7 @@ export function resolveBuckets(section: string, label: string, seeds: SeedBucket
       const key = `${b.name}/${it.name}`;
       const { months, typed } = mergeMonths(it.seed, doc[`${base}#${key}`]);
       const ov = doc[`${base}#${key}`];
-      return { name: it.name, months, typed: typed.some(Boolean) ? typed : undefined, prior: it.prior, note: ov?.source ?? it.note, key };
+      return { name: it.name, months, typed: typed.some(Boolean) ? typed : undefined, prior: it.prior, note: ov?.source ?? it.note, key, vendor: it.vendor };
     });
     if (items.length) {
       const months = zero();
@@ -224,6 +249,8 @@ export function itemizedLines(
   sections: { name: string; role: SectionRole; lines: { label: string }[] }[],
   doc: LineOverrides,
   renewal?: RenewalSeed | null,
+  /** Each line's vendors priced off its GL bills, by line key. */
+  vendorsByLine?: Map<string, VendorPricing[]>,
 ): Map<string, ResolvedBucket[]> {
   const out = new Map<string, ResolvedBucket[]>();
   const insLines = sections.flatMap((sec) => sec.lines
@@ -236,7 +263,8 @@ export function itemizedLines(
     const priorLine = priorLineFor(prior, sec.name, l.label);
     const seeds = renewal && isInsurance(set)
       ? renewalBuckets(set, priorLine, renewal, premiumOn?.sec === sec && premiumOn.l === l)
-      : seedBuckets(set, priorLine);
+      : seedBuckets(set, priorLine, vendorsByLine?.get(lineKey(sec.name, l.label)),
+          (b, it) => !!doc[`${lineKey(sec.name, l.label)}#${b}/${it}`]);
     if (!seeds) continue;
     out.set(lineKey(sec.name, l.label), resolveBuckets(sec.name, l.label, seeds, doc));
   }

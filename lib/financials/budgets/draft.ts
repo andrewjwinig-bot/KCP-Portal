@@ -67,7 +67,9 @@ import { applyEstimateOverrides } from "./estimateOverrides";
 import { getEstimateOverrides } from "./estimateOverrideStore";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { isVacancyUtilitiesLine, resolveRate, monthsAt, sharedRateFor, type VacancyUtilities } from "./vacancyUtilities";
-import { assembledGlConsolidated } from "@/lib/financials/operating-statements/statementStore";
+import { assembledGlConsolidated, assembledTransactions } from "@/lib/financials/operating-statements/statementStore";
+import { vendorPricing, ymOf, type ContractBill, type VendorPricing } from "./glContractPricing";
+import type { GlTransaction } from "@/lib/financials/operating-statements/glParser";
 import { bankCashFor } from "@/lib/financials/bank-balances/lineCashStore";
 import { fundLineOf } from "@/lib/financials/bank-balances/lineCash";
 import { budgetedDistributions, cashOnGl, distributionsOnGl, plannedDistributions, projectBalance, rollForward, rollFromDate, DISTRIBUTIONS_SECTION, DISTRIBUTIONS_LABEL, OPENING_LABEL, type DraftCash } from "./cashForecast";
@@ -207,6 +209,9 @@ export type BudgetSubLine = {
    *  the payroll budget's Auto Allowance, inside the salary account it is
    *  billed on. It publishes folded into that account. */
   partOf?: string;
+  /** An item priced from a GL vendor's bills — clicking it opens that
+   *  vendor's charges (glContractPricing.ts). */
+  vendor?: string;
 };
 
 export type BudgetDraftSection = {
@@ -650,7 +655,7 @@ function fromItems(l: BudgetDraftLine, buckets: ResolvedBucket[], inputKind?: Ex
     typed: b.typed, typeable: b.items.length === 0, prior: tot(b.prior), note: b.note,
     items: b.items.length ? b.items.map((it) => ({
       account: it.key, label: it.name, months: it.months, total: tot(it.months), basisTotal: 0,
-      typed: it.typed, typeable: true, prior: tot(it.prior), note: it.note,
+      typed: it.typed, typeable: true, prior: tot(it.prior), note: it.note, vendor: it.vendor,
     })) : undefined,
   }));
   const months = new Array(12).fill(0);
@@ -677,6 +682,34 @@ function withBuckets(sec: BudgetDraftSection, l: BudgetDraftLine, doc: LineOverr
   return { ...l, subLines, months: months.map(r0), total: r0(sum(months)) };
 }
 
+
+/** Each Contractual-bucketed line's vendors, priced off their GL bills over
+ *  the twelve posted months ending at the basis year's last (glContractPricing.ts). */
+async function contractVendors(key: string, basisYear: number, sections: BudgetDraftSection[]): Promise<Map<string, VendorPricing[]>> {
+  const lines = sections.flatMap((sec) => sec.lines
+    .filter((l) => bucketsFor(sec.role, l.label)?.buckets.includes("Contractual") && (l.glAccounts ?? []).length)
+    .map((l) => ({ k: lineKey(sec.name, l.label), accts: new Set(l.glAccounts) })));
+  const out = new Map<string, VendorPricing[]>();
+  if (!lines.length) return out;
+  const [cur, prev] = await Promise.all([
+    assembledTransactions(key, basisYear).catch(() => ({} as Record<string, GlTransaction[]>)),
+    assembledTransactions(key, basisYear - 1).catch(() => ({} as Record<string, GlTransaction[]>)),
+  ]);
+  let through = 0;
+  for (const txs of Object.values(cur)) for (const t of txs) through = Math.max(through, t.month);
+  if (!through) return out;
+  for (const { k, accts } of lines) {
+    const bills: ContractBill[] = [];
+    for (const [year, byAcct] of [[basisYear, cur], [basisYear - 1, prev]] as const) {
+      for (const a of accts) for (const t of byAcct[a] ?? []) {
+        if (t.vendor && t.month >= 1) bills.push({ ym: ymOf(year, t.month), vendor: t.vendor, amount: t.amount });
+      }
+    }
+    const v = vendorPricing(bills, ymOf(basisYear, through));
+    if (v.length) out.set(k, v);
+  }
+  return out;
+}
 
 /** A property's budget of record for `year` — a final (or uploaded) workbook
  *  before a draft one. Null when there is none, or the draft is a fund. */
@@ -1521,7 +1554,8 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   }
   // INSURANCE: the bound renewal (insuranceRenewal.ts) seeds the Insurance
   // line where the broker's allocation carries the property.
-  const itemized = itemizedLines(priorProperty, sections, typedDoc, insuranceRenewalFor(budgetYear, meta.propertyCode));
+  const itemized = itemizedLines(priorProperty, sections, typedDoc, insuranceRenewalFor(budgetYear, meta.propertyCode),
+    await contractVendors(key, basisYear, sections).catch(() => undefined));
   // OFFICE CLEANING is a formula on occupancy (cleaningRates.ts): occupied SF
   // × the PBS rate + the porter share, vacant SF × the vacant rate — month by
   // month off the leasing calls, never last year's budget +3%.
