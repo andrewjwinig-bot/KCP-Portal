@@ -229,7 +229,7 @@ const SOURCE_WHERE: Record<string, string> = {
   "#step-rent": "Revenues — the Rent Schedule and leasing calls, below",
 };
 
-function Row({ tag, icon, extra, label, months, total, basis, variant = "line", badge, onLabel, favorableUp, typed, rowKey, edit, setEdit, onCommit, onReset, toggle, onAccept, note, depth = 1, priorYear, labelNote, cellHover, totalHover, cellMark, onCellClick, flagNegative }: {
+function Row({ tag, icon, extra, label, months, total, basis, variant = "line", badge, onLabel, favorableUp, typed, rowKey, edit, setEdit, onCommit, onReset, toggle, onAccept, note, depth = 1, priorYear, priorWhat, labelNote, cellHover, totalHover, cellMark, onCellClick, flagNegative }: {
   /** The line's source marker — an ⓘ (the working, on hover) or a ↗ (worked
    *  out elsewhere). Replaces a text pill, which crowded the line name out. */
   /** Where the figure comes from, in a word (GL · Calc · +3% · Flat · Typed). */
@@ -258,6 +258,8 @@ function Row({ tag, icon, extra, label, months, total, basis, variant = "line", 
   /** Set when `basis` is LAST YEAR'S BUDGET rather than the reprojection —
    *  an item has no actuals to reproject. Rendered in italics, with a hover. */
   priorYear?: number;
+  /** What the italic comparison figure is, when it is not the year's budget. */
+  priorWhat?: string;
   /** The budget workbook's own note on the row. */
   labelNote?: string;
   /** A month cell's breakdown, shown on hover (a recovery line's tenants). */
@@ -363,7 +365,9 @@ function Row({ tag, icon, extra, label, months, total, basis, variant = "line", 
       {cell(total, "t", subtotal ? { fontSize: "var(--fs-14)", fontWeight: 800 } : { fontSize: "var(--fs-14)", fontWeight: 600 }, editable || totalHover ? 12 : undefined)}
       {basis == null ? <td style={num} /> : priorYear ? (
         <td style={{ ...num, color: "var(--muted)", fontStyle: "italic" }}>
-          <HoverCard title={`${priorYear} budget`} width={260} rows={[]} footer={{ label: "Items have no reprojection", value: money0(basis) }}>
+          <HoverCard title={`${priorYear} ${priorWhat ?? "budget"}`} width={260} rows={[]} footer={priorWhat === "tax bills"
+            ? { label: "Compared with the year's bills — the GL books escrow-paid taxes late", value: money0(basis) }
+            : { label: "Items have no reprojection", value: money0(basis) }}>
             <span>{Math.abs(basis) < 0.5 ? "–" : money0(basis)}</span>
           </HoverCard>
         </td>
@@ -887,6 +891,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     return subs.length > 0 && subs.every((x) => x.bucket === "seeded") ? subs : null;
   };
   const lineBasis = (l: Line): number => {
+    if (l.priorBills != null) return l.priorBills;
     const rows = seededRows(l);
     return rows ? rows.reduce((t, x) => t + (x.prior ?? 0), 0) : (l.basisTotal ?? 0);
   };
@@ -969,7 +974,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                 const isOpen = isOpenKey(key);
                 return (
                   <Fragment key={l.label + l.mask}>
-                    <Row label={l.label} months={l.months} total={l.total} basis={lineBasis(l)} priorYear={seededRows(l) ? draft.basisYear : undefined} flagNegative={sec.role !== "debt-service"}
+                    <Row label={l.label} months={l.months} total={l.total} basis={lineBasis(l)} priorYear={seededRows(l) || l.priorBills != null ? draft.basisYear : undefined} priorWhat={l.priorBills != null ? "tax bills" : undefined} flagNegative={sec.role !== "debt-service"}
                       icon={draft.consolidated ? undefined : sourceIcon(l)}
                       tag={draft.consolidated ? undefined : lineTag(l)}
                       // NO growth pills (owner): "+3%", "Flat", "Tax +3%" only restated

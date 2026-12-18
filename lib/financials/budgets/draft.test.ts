@@ -473,3 +473,24 @@ describe("capital is typed, never grown", () => {
     expect(by("Tenant improvements").source).not.toBe("manual");   // the deals' own rule
   });
 });
+
+describe("a real estate tax line compares with the year's tax bills", () => {
+  it("lays 4080's 2026 bills on its RET line, not the GL", async () => {
+    const { withPriorTaxBills } = await import("./draft");
+    const sections: any[] = [{ name: "Reimbursable Expenses", role: "reimbursable-expense", lines: [
+      { label: "Real Estate Taxes", months: new Array(12).fill(0), total: 150162, basisTotal: 46000, inputKind: "ret" },
+      { label: "Insurance", months: new Array(12).fill(0), total: 65522, basisTotal: 18260, inputKind: "insurance" },
+    ] }];
+    withPriorTaxBills(sections, "4080", 2026);
+    const ret = sections[0].lines[0];
+    expect(ret.priorBills).toBeGreaterThan(150162);          // 2026 values were higher
+    expect(150162 / ret.priorBills - 1).toBeLessThan(0);    // so 2027 reads DOWN, not +225%
+    expect(sections[0].lines[1].priorBills).toBeUndefined();
+  });
+  it("leaves a property the bill calendar doesn't know alone", async () => {
+    const { withPriorTaxBills } = await import("./draft");
+    const sections: any[] = [{ name: "X", role: "reimbursable-expense", lines: [{ label: "Real Estate Taxes", months: [], total: 100, inputKind: "ret" }] }];
+    withPriorTaxBills(sections, "ZZZZ", 2026);
+    expect(sections[0].lines[0].priorBills).toBeUndefined();
+  });
+});
