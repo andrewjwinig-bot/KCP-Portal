@@ -6021,6 +6021,12 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   reimbursement line is **"Electric - Office Tenants"** (`4710-*`), the office
   tenants' direct electric billed back. Every other mapping still lists
   4910-8503 on Electric, where nothing posts.
+- **ONLY JV III HAS CONDO LINES** (owner, 12/2026: "nothing but JVIII should
+  have condo related lines on the budget … hide these from any other
+  properties not in JV III"): every draft outside JV III (3610 / 3620 / 3640,
+  PJV3) and the condo itself drops any line named "condo" — NI LLC's Condo
+  Expense Reimbursement / True up / Other-Condo Fee, everyone else's Condo
+  Assn — while it is empty (budget and this year $0).
 - **Shopping centres have no condo association**: the mapping's "Condo Assn"
   recovery line (4970-*) — the Electric REIMBURSEMENT line (4710-*, $0 at
   every centre — owner) — Bad Debt ($0 at every centre — owner) — and the REIMBURSABLE section's Management Fee (6610-8502; the
