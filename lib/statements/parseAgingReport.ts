@@ -102,6 +102,14 @@ function etOffset(dateISO: string): string {
   return `${h < 0 ? "-" : "+"}${String(Math.abs(h)).padStart(2, "0")}:00`;
 }
 
+/** 1–30 / 31–60 / 61–90 / over 90 by the charge's age at the report date. */
+function bucketByDate(dateISO: string | null, asOfISO: string | null): number | null {
+  if (!dateISO || !asOfISO) return null;
+  const days = Math.round((Date.parse(`${asOfISO}T12:00:00Z`) - Date.parse(`${dateISO}T12:00:00Z`)) / 86_400_000);
+  if (!Number.isFinite(days)) return null;
+  return days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3;
+}
+
 export function parseAgingReport(buf: ArrayBuffer | Buffer): ParsedAging {
   const wb = XLSX.read(buf, { type: "buffer" });
   const sheet = wb.Sheets[wb.SheetNames[0] ?? ""];
@@ -201,17 +209,23 @@ export function parseAgingReport(buf: ArrayBuffer | Buffer): ParsedAging {
     while (codes.length && !codes[codes.length - 1]) codes.pop();
     const descs = lines(descCell?.v ?? "");
     const dates = lines(dateCell.v);
-    const buckets = bucketCols.map((c) => lines(row[c] ?? ""));
+    // The amounts sit in the cells right of the date. Their columns move with
+    // the run: the Delinquency / Aging Report run for "All" occupants prints
+    // its detail amounts one cell left of the AGED headings (1–30 under the
+    // Balance Due column), the Credit Balance run under them. So take every
+    // cell past the date, in order, and age each charge by its DATE.
+    const amountCols = nonNull.filter((x) => x.i > dateCell.i).map((x) => lines(x.v));
     codes.forEach((code, i) => {
       let amount: number | null = null;
-      let bucket = 0;
-      for (let b = 0; b < 4; b++) {
-        const a = amountOf(buckets[b][i] ?? "");
-        if (a !== null) { amount = a; bucket = b; break; }
+      let col = 0;
+      for (let b = 0; b < amountCols.length; b++) {
+        const a = amountOf(amountCols[b][i] ?? "");
+        if (a !== null) { amount = a; col = b; break; }
       }
       if (amount === null) return;
       const description = (descs[i] ?? "").trim();
-      tenant!.lines.push({ code, description, dateISO: toISODate(dates[i] ?? ""), amount, bucket, category: classifyCharge(description, amount) });
+      const dateISO = toISODate(dates[i] ?? "");
+      tenant!.lines.push({ code, description, dateISO, amount, bucket: bucketByDate(dateISO, asOfISO) ?? Math.min(col, 3), category: classifyCharge(description, amount) });
     });
   }
   if (block.tenants.length) blocks.push(block);

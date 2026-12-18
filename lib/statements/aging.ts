@@ -27,6 +27,11 @@ export type CurrentAging = {
   tenants: CurrentAgingTenant[];
   /** property code → the as-of date its figures come from. */
   coverage: Record<string, string>;
+  /** The newest report lists every tenant with a balance (run for "All"
+   *  occupants), so a tenant missing from it owes nothing — not "no credit,
+   *  read the laser statement". Judged off the report itself: it carries a
+   *  tenant who owes with no credit line, which a credits-only run never does. */
+  everyBalance?: boolean;
 };
 
 /**
@@ -49,7 +54,8 @@ export function composeAging(snaps: AgingSnapshot[], onOrBefore?: string): Curre
   const coverage: Record<string, string> = {};
   for (const s of eligible) for (const code of s.propertyCodes) coverage[code] = newest.asOf;
   const tenants: CurrentAgingTenant[] = newest.tenants.map((t) => ({ ...t, asOf: newest.asOf, runAt: newest.runAt }));
-  return { tenants, coverage };
+  const everyBalance = newest.tenants.some((t) => t.balanceDue > 0 && !t.lines.some((l) => l.amount < 0));
+  return { tenants, coverage, ...(everyBalance ? { everyBalance } : {}) };
 }
 
 export type AgingLookup =

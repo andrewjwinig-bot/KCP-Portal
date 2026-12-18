@@ -18,6 +18,7 @@ import "server-only";
 import { getJSON, listJSON, storeJSON } from "@/lib/storage";
 import { allRuns } from "./store";
 import { allAgingSnapshots, currentAging } from "./agingStore";
+import { agingLookup } from "./aging";
 import { statementOf } from "./currentAccount";
 import { accountOf, type Account } from "./receiptMatch";
 import { propertyLabel, statementPdf, suiteRecipients } from "./tenantMail";
@@ -143,6 +144,9 @@ async function loadAccounts(): Promise<{ accounts: AccountIn[]; dataAsOf: string
   const accounts: AccountIn[] = [];
   let dataAsOf: string | null = null;
   for (const unit of units) {
+    // Off an all-occupants report, a covered tenant who is not on it owes
+    // nothing — no notice on an older laser statement's charges.
+    if (aging.everyBalance && agingLookup(aging, unit).kind === "clear") continue;
     const found = await statementOf(run.period, unit, { aging }).catch(() => null);
     if (!found) continue;
     const { st, asOf } = found;

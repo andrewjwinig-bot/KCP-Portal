@@ -135,3 +135,57 @@ describe("Open Credits reads the laser statement where the report doesn't reach"
     expect(out[0].asOf).toBe("2026-11-02");
   });
 });
+
+// The Delinquency / Aging Report run for ALL occupants (owner, 12/18/26):
+// detail amounts sit one cell LEFT of the AGED headings (1–30 under Balance
+// Due), so they are read off the cells past the date and aged by date. It lists
+// tenants who owe with no credit at all, which marks it an every-balance report.
+describe("Delinquency / Aging Report run for All occupants", () => {
+  function allRun(): Buffer {
+    const rows: (string | null)[][] = [];
+    const row = (cells: Record<number, string>) => { const r: (string | null)[] = Array(38).fill(null); for (const [k, v] of Object.entries(cells)) r[Number(k)] = v; rows.push(r); };
+    row({ 17: "Korman Commercial Properties, Inc" });
+    row({ 1: "12/18/2026", 33: "10:32:34AM" });
+    row({ 17: "Aging Report\n(Detailed)" });
+    row({ 1: "Property :\n  3610", 6: "Building 1, Neshaminy Interplex\n", 20: "as of 12/18/2026" });
+    row({ 27: "AGED\n1 - 30\nDAYS", 31: "AGED\n31 - 60\nDAYS", 34: "AGED\n61-90\nDAYS", 36: "AGED OVER\n90\nDAYS" });
+    row({ 0: "Unit\nType", 5: "Unit Reference\nNumber", 12: "Occupant\nName", 22: "Deposits\nHeld", 24: "Balance \nDue" });
+    row({ 0: "CURR ", 5: "101", 11: "Altruistic Home Care Agency", 22: "0.00", 24: "3,811.00", 27: "1,905.50", 31: "1,905.50" });
+    row({ 8: "CHARGE CODE", 15: "CHARGE \nDESCRIPTION", 23: "CHARGE DATE" });
+    row({ 9: "CAM\nRNT\nCAM\nRNT", 13: "2026 CAM Estimate\nMonthly Rent\n2026 CAM Estimate\nMonthly Rent", 23: "11/01/2026\n11/01/2026\n12/01/2026\n12/01/2026", 24: "  \n  \n 110.00\n 1,795.50", 28: " 110.00\n 1,795.50\n\n" });
+    row({ 0: "CURR ", 5: "305", 11: "Partnership for Community Supp", 22: "27,010.50", 24: "(157.95)", 27: "(157.95)" });
+    row({ 8: "CHARGE CODE", 15: "CHARGE \nDESCRIPTION", 23: "CHARGE DATE" });
+    row({ 9: "PPD", 13: "PREPAIDS-OP ACH 12/3/26", 23: "12/03/2026", 24: " (157.95)" });
+    row({ 1: "PROPERTY TOTALS", 24: "3,653.05" });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Sheet1");
+    return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+  }
+
+  it("reads every line, ties every tenant and ages each charge by its date", () => {
+    const p = parseAgingReport(allRun());
+    const [alt, pcs] = p.blocks[0].tenants;
+    expect(alt.balanceDue).toBe(3811);
+    expect(alt.tiesOut).toBe(true);
+    expect(alt.lines.map((l) => [l.dateISO, l.amount, l.bucket])).toEqual([
+      ["2026-11-01", 110, 1], ["2026-11-01", 1795.5, 1], ["2026-12-01", 110, 0], ["2026-12-01", 1795.5, 0],
+    ]);
+    expect(pcs.balanceDue).toBe(-157.95);
+    expect(pcs.tiesOut).toBe(true);
+  });
+
+  it("marks the report as every balance, so a covered tenant missing from it owes nothing", () => {
+    const { blocks } = resolveAgingProperties(parseAgingReport(allRun()).blocks, []);
+    const snap: AgingSnapshot = { asOf: "2026-12-18", runAt: null, importedAt: "2026-12-18T15:40:00Z", importedBy: "Drew", sourceFile: "x.xls", propertyCodes: ["3610"], tenants: blocks.flatMap((b) => b.tenants) as AgingSnapshot["tenants"] };
+    const cur = composeAging([snap]);
+    expect(cur.everyBalance).toBe(true);
+    expect(agingLookup(cur, "3610-101").kind).toBe("found");
+    expect(agingLookup(cur, "3610-204")).toEqual({ kind: "clear", asOf: "2026-12-18" });
+  });
+
+  it("a credits-only run is not an every-balance report", () => {
+    const { blocks } = resolveAgingProperties(parseAgingReport(workbook()).blocks, [{ unitRef: "4050-113", name: "American Bread Company LLC" }]);
+    const snap: AgingSnapshot = { asOf: "2026-11-10", runAt: null, importedAt: "2026-11-10T19:00:00Z", importedBy: "Tami", sourceFile: "x.xls", propertyCodes: ["1100", "4050"], tenants: blocks.flatMap((b) => b.tenants) as AgingSnapshot["tenants"] };
+    expect(composeAging([snap]).everyBalance).toBeUndefined();
+  });
+});
