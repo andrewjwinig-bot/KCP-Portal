@@ -1577,7 +1577,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         let t = 0;
         for (const sec of p?.sections ?? []) for (const l of sec.lines) {
           if (l.isSubtotal || !l.glAccount) continue;
-          if (/^(9210|2720|2740)-8501$/.test(l.glAccount)) t += Math.abs(l.total || 0);
+          if (/^(9210-\d{4}|9430-8501|2720-8501|2740-8501)$/.test(l.glAccount)) t += Math.abs(l.total || 0);
         }
         return t;
       };
