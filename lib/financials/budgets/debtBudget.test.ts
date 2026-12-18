@@ -56,6 +56,11 @@ describe("a fund's loans, allocated to its buildings", () => {
     expect(basis).toBe("sqft");
     expect(shares).toEqual({ A: 0.75, B: 0.25 });
   });
+  it("falls back to square footage when the prior budget left a building without debt", () => {
+    const { shares, basis } = fundDebtShares([{ code: "A", priorDebt: 9000, sqft: 750 }, { code: "B", priorDebt: 0, sqft: 250 }]);
+    expect(basis).toBe("sqft");
+    expect(shares.B).toBe(0.25);
+  });
   it("scales the schedule to the share, and adds to a building's own loans", () => {
     const fund = { interest: new Array(12).fill(1000), principal: new Array(12).fill(500), loans: [{ id: "L1", lender: "Bank", ratePct: 6, interestOnly: false, maturityDate: "2030-01-01", balanceStart: 1e6, balanceEnd: 9e5, interest: 12000, principal: 6000, refinanceAssumed: false }] };
     const part = shareOfDebt(fund, 0.25);

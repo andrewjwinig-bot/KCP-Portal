@@ -115,12 +115,16 @@ export const FUND_SHELL: Record<string, string> = { "JV III": "3600", "NI LLC": 
 /**
  * Each building's share of its fund's debt. Read off LAST YEAR'S BUDGET OF
  * RECORD — each building's own debt lines over the fund's — so the draft
- * allocates exactly as the workbook did; with no prior budget (or one that
- * carried no debt) it falls back to square footage. Shares sum to 1.
+ * allocates exactly as the workbook did; with no prior budget, or one that
+ * left any building without debt, it falls back to square footage. Shares sum to 1.
  */
 export function fundDebtShares(buildings: { code: string; priorDebt: number; sqft: number }[]): { shares: Record<string, number>; basis: "prior-budget" | "sqft" } {
   const debt = buildings.reduce((a, b) => a + Math.max(0, b.priorDebt), 0);
-  if (debt > 0.5) return { shares: Object.fromEntries(buildings.map((b) => [b.code, Math.max(0, b.priorDebt) / debt])), basis: "prior-budget" };
+  // The prior budget decides only when it gave EVERY building a share: a
+  // building it left at $0 would otherwise carry none of the loan and keep
+  // this year's figure flat (owner, 12/18/26: 4050 read "Flat", no Oct–Dec).
+  const everyBuilding = buildings.every((b) => b.priorDebt > 0.5);
+  if (debt > 0.5 && everyBuilding) return { shares: Object.fromEntries(buildings.map((b) => [b.code, Math.max(0, b.priorDebt) / debt])), basis: "prior-budget" };
   const sf = buildings.reduce((a, b) => a + Math.max(0, b.sqft), 0);
   return { shares: Object.fromEntries(buildings.map((b) => [b.code, sf > 0 ? Math.max(0, b.sqft) / sf : 1 / buildings.length])), basis: "sqft" };
 }
