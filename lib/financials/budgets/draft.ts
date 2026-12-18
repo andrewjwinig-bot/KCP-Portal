@@ -68,7 +68,7 @@ import { getEstimateOverrides } from "./estimateOverrideStore";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { isVacancyUtilitiesLine, resolveRate, monthsAt, sharedRateFor, type VacancyUtilities } from "./vacancyUtilities";
 import { assembledGlConsolidated, assembledTransactions } from "@/lib/financials/operating-statements/statementStore";
-import { vendorPricing, vendorOfTx, ymOf, type ContractBill, type VendorPricing } from "./glContractPricing";
+import { stablePricing, vendorPricing, vendorOfTx, ymOf, type ContractBill, type VendorPricing } from "./glContractPricing";
 import type { GlTransaction } from "@/lib/financials/operating-statements/glParser";
 import { bankCashFor } from "@/lib/financials/bank-balances/lineCashStore";
 import { fundLineOf } from "@/lib/financials/bank-balances/lineCash";
@@ -160,6 +160,8 @@ export type BudgetDraftLine = {
    *  more than one. `typeable` sub-lines are budgeted one by one (the line is
    *  their sum); otherwise they show how a keyed/derived line splits. */
   subLines?: BudgetSubLine[];
+  /** Priced off its vendors' GL bills (`applyStablePricing`) — how, in words. */
+  glPriced?: string;
   /** Set on a line the Budget Inputs page owns (taxes, insurance, building
    *  maintenance) — keyed there, by its owner, never typed into the grid. */
   inputKind?: ExpenseInputKind;
@@ -685,20 +687,18 @@ function withBuckets(sec: BudgetDraftSection, l: BudgetDraftLine, doc: LineOverr
 
 /** Each Contractual-bucketed line's vendors, priced off their GL bills over
  *  the twelve posted months ending at the basis year's last (glContractPricing.ts). */
-async function contractVendors(key: string, basisYear: number, sections: BudgetDraftSection[]): Promise<Map<string, VendorPricing[]>> {
-  const lines = sections.flatMap((sec) => sec.lines
-    .filter((l) => bucketsFor(sec.role, l.label)?.buckets.includes("Contractual") && (l.glAccounts ?? []).length)
-    .map((l) => ({ k: lineKey(sec.name, l.label), accts: new Set(l.glAccounts) })));
-  const out = new Map<string, VendorPricing[]>();
-  if (!lines.length) return out;
+/** Every GL charge on a property's accounts over this year and last, as
+ *  vendor bills — read ONCE for the contract items and the plain lines. */
+type ContractBills = { billsFor: (accts: Iterable<string>) => ContractBill[]; throughYm: number } | null;
+async function loadContractBills(key: string, basisYear: number): Promise<ContractBills> {
   const [cur, prev] = await Promise.all([
     assembledTransactions(key, basisYear).catch(() => ({} as Record<string, GlTransaction[]>)),
     assembledTransactions(key, basisYear - 1).catch(() => ({} as Record<string, GlTransaction[]>)),
   ]);
   let through = 0;
   for (const txs of Object.values(cur)) for (const t of txs) through = Math.max(through, t.month);
-  if (!through) return out;
-  for (const { k, accts } of lines) {
+  if (!through) return null;
+  const billsFor = (accts: Iterable<string>) => {
     const bills: ContractBill[] = [];
     for (const [year, byAcct] of [[basisYear, cur], [basisYear - 1, prev]] as const) {
       for (const a of accts) for (const t of byAcct[a] ?? []) {
@@ -706,10 +706,65 @@ async function contractVendors(key: string, basisYear: number, sections: BudgetD
         if (vendor && t.month >= 1) bills.push({ ym: ymOf(year, t.month), vendor, amount: t.amount });
       }
     }
-    const v = vendorPricing(bills, ymOf(basisYear, through));
-    if (v.length) out.set(k, v);
+    return bills;
+  };
+  return { billsFor, throughYm: ymOf(basisYear, through) };
+}
+
+function contractVendors(sections: BudgetDraftSection[], data: ContractBills): Map<string, VendorPricing[]> {
+  const out = new Map<string, VendorPricing[]>();
+  if (!data) return out;
+  for (const sec of sections) for (const l of sec.lines) {
+    if (!bucketsFor(sec.role, l.label)?.buckets.includes("Contractual") || !(l.glAccounts ?? []).length) continue;
+    const v = vendorPricing(data.billsFor(new Set(l.glAccounts)), data.throughYm);
+    if (v.length) out.set(lineKey(sec.name, l.label), v);
   }
   return out;
+}
+
+/** PLAIN LINES WITH A STEADY VENDOR ARE PRICED OFF THE GL (owner, 12/18/26:
+ *  "anything thats like stable we should utilize"; `stablePricing`). A line
+ *  still on a blanket +3% (this year's reprojection or last year's budget)
+ *  — trash, parking lot sweeping, alarm monitoring, a security patrol — is
+ *  priced account by account where a flat contract carries most of it. Never
+ *  a bucketed / keyed / formula line, snow, taxes, insurance or the fee. */
+const STABLE_SOURCES = new Set<DraftSource>(["reproj-growth", "prior-budget"]);
+const NOT_STABLE = /snow|real estate tax|insurance|management fee|salar|wage|payroll|electric|gas|water|utilit|interest|depreciat|amortiz/i;
+function applyStablePricing(sections: BudgetDraftSection[], data: ContractBills) {
+  if (!data) return;
+  for (const sec of sections) {
+    if (!EXPENSE_ROLE_SET.has(sec.role) || sec.role === "capital") continue;
+    let moved = false;
+    sec.lines = sec.lines.map((l) => {
+      if (!STABLE_SOURCES.has(l.source) || bucketsFor(sec.role, l.label) || expenseInputKindOf(sec.role, l.label) || NOT_STABLE.test(l.label)) return l;
+      if (l.subLines?.length) {
+        let hit = false;
+        const subLines = l.subLines.map((x) => {
+          if (!/^\d{4}-\d{4}$/.test(x.account) || x.typed?.some(Boolean)) return x;
+          const p = stablePricing(data.billsFor([x.account]), data.throughYm);
+          if (!p) return x;
+          hit = true;
+          return { ...x, months: p.months, total: r0(sum(p.months)), note: p.note };
+        });
+        if (!hit) return l;
+        moved = true;
+        const months = new Array(12).fill(0);
+        for (const x of subLines) addInto(months, x.months);
+        return { ...l, subLines, months: months.map(r0), total: r0(sum(months)), glPriced: "Accounts priced from their vendors' GL bills — open the line for each" };
+      }
+      const accts = (l.glAccounts ?? []).filter((a) => /^\d{4}-\d{4}$/.test(a));
+      if (!accts.length) return l;
+      const p = stablePricing(data.billsFor(accts), data.throughYm);
+      if (!p) return l;
+      moved = true;
+      return { ...l, months: p.months, total: r0(sum(p.months)), glPriced: p.note };
+    });
+    if (moved) {
+      const subtotal = new Array(12).fill(0);
+      for (const x of sec.lines) addInto(subtotal, x.months);
+      sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
+    }
+  }
 }
 
 /** A property's budget of record for `year` — a final (or uploaded) workbook
@@ -1555,8 +1610,10 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   }
   // INSURANCE: the bound renewal (insuranceRenewal.ts) seeds the Insurance
   // line where the broker's allocation carries the property.
+  const contractBills = await loadContractBills(key, basisYear).catch(() => null);
+  applyStablePricing(sections, contractBills);
   const itemized = itemizedLines(priorProperty, sections, typedDoc, insuranceRenewalFor(budgetYear, meta.propertyCode),
-    await contractVendors(key, basisYear, sections).catch(() => undefined));
+    contractVendors(sections, contractBills));
   // OFFICE CLEANING is a formula on occupancy (cleaningRates.ts): occupied SF
   // × the PBS rate + the porter share, vacant SF × the vacant rate — month by
   // month off the leasing calls, never last year's budget +3%.
