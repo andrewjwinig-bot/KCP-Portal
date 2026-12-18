@@ -53,7 +53,15 @@ const ALIASES: Record<string, string[]> = {
 };
 
 const tokens = (s: string) => s.toLowerCase().replace(/&/g, " ").split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !GENERIC.has(t));
-export const vendorKey = (v: string) => tokens(v).join(" ") || v.trim().toLowerCase();
+/** A vendor's KEY is its first distinctive word with no digits — a GL charge's
+ *  vendor text often carries an invoice #, account # or month ("VERIZON
+ *  123456789 SEP"), and keyed on every word the same vendor read as a new one
+ *  each month, so nothing ever looked like a monthly bill. */
+export const vendorKey = (v: string) => tokens(v).find((t) => !/\d/.test(t)) ?? (tokens(v).join(" ") || v.trim().toLowerCase());
+/** The vendor a GL charge names: the parser's vendor, else the description's
+ *  lead (a Detailed GL's description is "vendor — memo"). */
+export const vendorOfTx = (t: { vendor?: string; description?: string }) =>
+  (t.vendor ?? "").trim() || String(t.description ?? "").split(" — ")[0].trim();
 
 /** Each vendor's billing over the twelve months ending `throughYm`. */
 export function vendorPricing(bills: ContractBill[], throughYm: number): VendorPricing[] {
@@ -62,7 +70,7 @@ export function vendorPricing(bills: ContractBill[], throughYm: number): VendorP
   for (const b of bills) {
     if (b.ym < from || b.ym > throughYm || !b.vendor?.trim()) continue;
     const k = vendorKey(b.vendor);
-    const v = by.get(k) ?? { name: b.vendor.trim(), months: new Map() };
+    const v = by.get(k) ?? { name: b.vendor.split(/\s+/).filter((w) => !/\d/.test(w)).join(" ").trim() || b.vendor.trim(), months: new Map() };
     v.months.set(b.ym, (v.months.get(b.ym) ?? 0) + b.amount);
     by.set(k, v);
   }

@@ -3,7 +3,7 @@
 // it on actuals lets be able to pull up all the actuals").
 import "server-only";
 import { assembledTransactions, listFullGls } from "@/lib/financials/operating-statements/statementStore";
-import { vendorKey } from "./glContractPricing";
+import { vendorKey, vendorOfTx } from "./glContractPricing";
 
 export type VendorCharge = { year: number; month: number; date: string | null; account: string; description: string; ref: string; amount: number };
 export type VendorHistory = { vendor: string; years: { year: number; months: number[]; total: number }[]; charges: VendorCharge[] };
@@ -19,7 +19,8 @@ export async function vendorHistory(key: string, vendor: string, accounts?: stri
     for (const [account, txs] of Object.entries(byAcct)) {
       if (only && !only.has(account)) continue;
       for (const t of txs) {
-        if (!t.vendor || vendorKey(t.vendor) !== want) continue;
+        const v = vendorOfTx(t);
+        if (!v || vendorKey(v) !== want) continue;
         charges.push({ year, month: t.month, date: t.date, account, description: t.description, ref: t.ref, amount: t.amount });
       }
     }

@@ -68,7 +68,7 @@ import { getEstimateOverrides } from "./estimateOverrideStore";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { isVacancyUtilitiesLine, resolveRate, monthsAt, sharedRateFor, type VacancyUtilities } from "./vacancyUtilities";
 import { assembledGlConsolidated, assembledTransactions } from "@/lib/financials/operating-statements/statementStore";
-import { vendorPricing, ymOf, type ContractBill, type VendorPricing } from "./glContractPricing";
+import { vendorPricing, vendorOfTx, ymOf, type ContractBill, type VendorPricing } from "./glContractPricing";
 import type { GlTransaction } from "@/lib/financials/operating-statements/glParser";
 import { bankCashFor } from "@/lib/financials/bank-balances/lineCashStore";
 import { fundLineOf } from "@/lib/financials/bank-balances/lineCash";
@@ -702,7 +702,8 @@ async function contractVendors(key: string, basisYear: number, sections: BudgetD
     const bills: ContractBill[] = [];
     for (const [year, byAcct] of [[basisYear, cur], [basisYear - 1, prev]] as const) {
       for (const a of accts) for (const t of byAcct[a] ?? []) {
-        if (t.vendor && t.month >= 1) bills.push({ ym: ymOf(year, t.month), vendor: t.vendor, amount: t.amount });
+        const vendor = vendorOfTx(t);
+        if (vendor && t.month >= 1) bills.push({ ym: ymOf(year, t.month), vendor, amount: t.amount });
       }
     }
     const v = vendorPricing(bills, ymOf(basisYear, through));
