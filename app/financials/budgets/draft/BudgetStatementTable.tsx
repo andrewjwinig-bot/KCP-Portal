@@ -34,7 +34,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 
 import { termYearsMonths } from "@/lib/commissions";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Pill, TONE_AMBER, TONE_BLUE, TONE_GREEN, type PillTone } from "@/app/components/Pill";
+import { Pill, TONE_AMBER, TONE_BLUE, TONE_GREEN, TONE_NEUTRAL, type PillTone } from "@/app/components/Pill";
 import { SourceBadge } from "./SourceBadge";
 import { SourceIcon, SourceIconButton } from "./SourceIcon";
 import { CleaningRatesEditor } from "./CleaningRatesEditor";
@@ -229,9 +229,11 @@ const SOURCE_WHERE: Record<string, string> = {
   "#step-rent": "Revenues — the Rent Schedule and leasing calls, below",
 };
 
-function Row({ icon, extra, label, months, total, basis, variant = "line", badge, onLabel, favorableUp, typed, rowKey, edit, setEdit, onCommit, onReset, toggle, onAccept, note, depth = 1, priorYear, labelNote, cellHover, totalHover, cellMark, onCellClick, flagNegative }: {
+function Row({ tag, icon, extra, label, months, total, basis, variant = "line", badge, onLabel, favorableUp, typed, rowKey, edit, setEdit, onCommit, onReset, toggle, onAccept, note, depth = 1, priorYear, labelNote, cellHover, totalHover, cellMark, onCellClick, flagNegative }: {
   /** The line's source marker — an ⓘ (the working, on hover) or a ↗ (worked
    *  out elsewhere). Replaces a text pill, which crowded the line name out. */
+  /** Where the figure comes from, in a word (GL · Calc · +3% · Flat · Typed). */
+  tag?: SourceTag;
   icon?: React.ReactNode;
   /** Rendered after the pill — the vacant-SF rate editor on utilities. */
   extra?: React.ReactNode;
@@ -337,7 +339,7 @@ function Row({ icon, extra, label, months, total, basis, variant = "line", badge
           </HoverCard>
         ) : <span title={label} style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{abbrev(label)}</span>}
         {note && <span style={{ flex: "0 0 auto", display: "inline-flex" }}><NoteMark label={label} note={note.note} auto={note.auto} onOpen={note.onOpen} /></span>}
-        {(extra || icon) && <span style={{ marginLeft: badge || onAccept ? undefined : "auto", flex: "0 0 auto", display: "inline-flex", gap: 2 }}>{icon}{extra}</span>}
+        {(extra || icon || tag) && <span style={{ marginLeft: badge || onAccept ? undefined : "auto", flex: "0 0 auto", display: "inline-flex", alignItems: "center", gap: 4 }}>{tag && <SourceTagPill tag={tag} />}{icon}{extra}</span>}
         {(badge || onAccept || (onReset && typed?.some(Boolean))) && (
           <span style={{ display: "inline-flex", gap: 6, alignItems: "center", marginLeft: "auto", flex: "0 0 auto" }}>
             {onAccept && (
@@ -489,6 +491,39 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     });
     if (!hits.length) return undefined;
     return hits.map((c) => "Not in this line: " + c.label + ", $" + Math.round(capexAmountIn(c, draft.budgetYear)).toLocaleString("en-US") + " a year" + (c.lastYear ? " through " + c.lastYear : "") + ", billed to tenants as its own CAM line. Its December entry books here against the contra, so NOI is unchanged.").join(" ");
+  };
+  // WHERE A FIGURE COMES FROM, IN A WORD (owner, 12/2026: "instead of just
+  // being a comment … a GL pill or something … same if its calculated …
+  // otherwise every line has a comment that i have to read"). The working is
+  // the tag's hover; the comment mark is left for people's notes.
+  const CALC: Partial<Record<string, string>> = {
+    fee: "Management fee: last year's rate times this budget's revenue", "fee-rollup": "The buildings' budgeted management fees",
+    condo: "Set by the condo budget", vacancy: "Vacant SF at the vacant-space rate", "office-lease": "Suite 4080-400's lease",
+    leases: "From the leases and leasing calls", "cam-estimate": "The tenants' recoveries off this budget",
+    loans: "The loans' schedules", pool: "The payroll budget", "electric-occ": "The Electric bill at occupancy",
+    bpt: "Business Privilege Tax on revenue", schedule: "Each filing in the month it is paid",
+  };
+  const lineTag = (l: Line): SourceTag | undefined => {
+    const why = basisComment(l);
+    if (l.lineOverride || l.source === "entered" || (l.typed?.some(Boolean) && !l.subLines?.length)) return { kind: "typed", why: "Typed in the grid — Reset hands it back" };
+    if (l.source === "items") {
+      const items = (l.subLines ?? []).flatMap((x) => (x.items?.length ? x.items : [x])).filter((x) => !x.typed?.some(Boolean) && Math.abs(x.total) > 0.5);
+      const gl = items.filter((x) => /^From the GL/.test(x.note ?? "")).length;
+      if (gl && gl === items.length) return { kind: "gl", why: "Every item priced from its vendor's GL bills" };
+      if (gl) return { kind: "gl", why: `${gl} of ${items.length} items priced from the GL — open the line for each` };
+      return why ? { kind: "calc", why } : undefined;
+    }
+    if (l.cleaning || l.businessTax || l.snowAverage || l.inputSource) return { kind: "calc", why: why ?? "Calculated — hover the info icon for the working" };
+    if (CALC[l.source]) return { kind: "calc", why: why ?? CALC[l.source]! };
+    if (l.source === "reproj-growth" || l.source === "prior-budget" || l.source === "ret-default") return growthOnNothing(l.source, l.months) ? undefined : { kind: "growth", why: why ?? "+3% over this year" };
+    if (l.source === "reproj-flat") return { kind: "flat", why: why ?? "Carried flat from this year" };
+    return undefined;
+  };
+  const itemTag = (y: { note?: string; typed?: boolean[]; total: number }, untyped: boolean, seededWhy?: string): SourceTag | undefined => {
+    if (!untyped) return { kind: "typed", why: "Typed in the grid — Reset hands it back" };
+    if (/^From the GL/.test(y.note ?? "")) return { kind: "gl", why: y.note! };
+    if (seededWhy) return { kind: "growth", why: /^No GL vendor/.test(y.note ?? "") ? y.note! : seededWhy };
+    return undefined;
   };
   const basisComment = (l: Line): string | undefined => {
     // A reassessment is why a tax line jumps — said whatever computed it.
@@ -906,12 +941,13 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                   <Fragment key={l.label + l.mask}>
                     <Row label={l.label} months={l.months} total={l.total} basis={l.basisTotal} flagNegative={sec.role !== "debt-service"}
                       icon={draft.consolidated ? undefined : sourceIcon(l)}
+                      tag={draft.consolidated ? undefined : lineTag(l)}
                       // NO growth pills (owner): "+3%", "Flat", "Tax +3%" only restated
                       // the Change column beside them. The icon names any OTHER source.
                       onLabel={() => onLine(sec, l)} favorableUp={favorableUp}
                       typed={viaSubs ? (l.lineOverride ? l.typed : undefined) : entered ? new Array(12).fill(true) : l.typed}
                       onAccept={typeable && keyed && !entered && !subs.length ? () => onEdit!(sec, l, "accept", null) : undefined}
-                      note={onNote ? { note: notes?.[key], auto: [l.lineOverride ? "Typed over as a whole — the rows under it no longer add to it (↺ to hand it back)" : basisComment(l), capexCallout(l)].filter(Boolean).join(" ") || undefined, onOpen: () => onNote(sec, l.label) } : undefined}
+                      note={onNote ? { note: notes?.[key], auto: [l.lineOverride ? "Typed over as a whole — the rows under it no longer add to it (↺ to hand it back)" : (l as unknown as { reassessment?: string }).reassessment ? basisComment(l) : undefined, capexCallout(l)].filter(Boolean).join(" ") || undefined, onOpen: () => onNote(sec, l.label) } : undefined}
                       rowKey={typeable || overridable ? key : undefined} edit={edit} setEdit={typeable || overridable ? setEdit : undefined}
                       onCommit={typeable ? (m, v) => onEdit!(sec, l, m, v) : overridable ? (m, v) => onEdit!(sec, l, m, v, ovAcct) : undefined}
                       onReset={typeable && (!subs.length || l.lineOverride) ? () => onEdit!(sec, l, "all", null) : overridable && l.lineOverride ? () => onEdit!(sec, l, "all", null, ovAcct) : undefined}
@@ -994,12 +1030,13 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                               rows={[{ label: "Jan–Oct", value: `last year's Nov/Dec rate (already bound)` }, { label: "Nov–Dec", value: "+3% for the next renewal" }]}
                               footer={{ label: "Year", value: money0(y.total), color: COLOR_BRAND }} />}
                             favorableUp={favorableUp}
+                            tag={draft.consolidated ? undefined : itemTag(y, untyped, seeded ? seededComment(y, ref, untyped) : undefined)}
                             typed={y.bucket === "base" && entered ? new Array(12).fill(true) : y.typed}
                             onAccept={typeableY && y.bucket === "base" && keyed && !entered ? () => onEdit!(sec, l, "accept", null, y.account) : undefined}
                             rowKey={typeableY ? k : undefined} edit={edit} setEdit={typeableY ? setEdit : undefined}
                             onCommit={typeableY ? (m, v) => onEdit!(sec, l, m, v, y.account) : undefined}
                             onReset={typeableY ? () => onEdit!(sec, l, "all", null, y.account) : undefined}
-                            note={onNote && seeded ? { note: notes?.[`${sec.name}::${noteLabel}`], auto: untyped && /^(From the GL|No GL vendor)/.test(y.note ?? "") ? y.note : seededComment(y, ref, untyped), onOpen: () => onNote(sec, noteLabel) } : undefined}
+                            note={onNote && seeded ? { note: notes?.[`${sec.name}::${noteLabel}`], auto: undefined, onOpen: () => onNote(sec, noteLabel) } : undefined}
                             {...(y.account === "6620-8501" && draft.deals?.length ? { cellHover: (m: number) => dealTip("commission", m), totalHover: () => dealTip("commission", null) } : {})} />
                         );
                       };
@@ -1238,5 +1275,18 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
         <span>How to read the grid</span>
       </div>
     </div>
+  );
+}
+
+type SourceTag = { kind: "gl" | "calc" | "growth" | "flat" | "typed"; why: string };
+const TAG_TEXT: Record<SourceTag["kind"], string> = { gl: "GL", calc: "Calc", growth: "+3%", flat: "Flat", typed: "Typed" };
+const TAG_TITLE: Record<SourceTag["kind"], string> = { gl: "From the GL", calc: "Calculated", growth: "Grown 3%", flat: "Carried flat", typed: "Typed" };
+/** GL brand, a +3% amber (a stand-in, not a real input), the rest quiet. */
+function SourceTagPill({ tag }: { tag: SourceTag }) {
+  const tone = tag.kind === "gl" ? TONE_BLUE : tag.kind === "growth" ? TONE_AMBER : TONE_NEUTRAL;
+  return (
+    <HoverCard title={TAG_TITLE[tag.kind]} width={300} rows={[]} footer={{ label: "Basis", value: tag.why }}>
+      <span style={{ cursor: "default", display: "inline-flex" }}><Pill tone={tone}>{TAG_TEXT[tag.kind]}</Pill></span>
+    </HoverCard>
   );
 }
