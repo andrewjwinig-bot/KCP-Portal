@@ -117,6 +117,9 @@ export type PayrollBudgetDoc = {
   raisePlan?: RaisePlan;
   /** Where the doc came from, when it was seeded. */
   seededFrom?: string;
+  /** The statutory corrections (`withStatutoryRates`) were applied once —
+   *  a rate typed after that is the owner's and is never moved again. */
+  statutoryRates?: boolean;
   updatedBy?: string;
   updatedAt?: string;
 };
@@ -138,7 +141,9 @@ export function employeeCost(e: PayrollEmployee, r: Rates): EmployeeCost {
   const auto = (e.autoMonthly || 0) * 12;
   const wages = salary + bonus + auto;
   const fica = Math.min(wages, r.ficaBase) * r.ficaPct / 100;
-  const medi = Math.min(wages, r.mediBase) * r.mediPct / 100;
+  // Medicare has NO wage cap (a base of 0 = none); the 2026 workbook capped
+  // it at $200,000, which under-budgeted anyone paid over that.
+  const medi = (r.mediBase > 0 ? Math.min(wages, r.mediBase) : wages) * r.mediPct / 100;
   const futa = e.futa ? Math.min(wages, r.futaBase) * r.futaPct / 100 : 0;
   const fringe = sum(FRINGE.map((k) => e.fringe?.[k] || 0));
   const medicalAnnual = (e.medicalMonthly || 0) * 12;
@@ -390,7 +395,26 @@ export function poolDollars(doc: PayrollBudgetDoc, pool: RaisePool): number {
 export const monthly10 = (annual: number) => Math.round(annual / 12 / 10) * 10;
 
 // ─── The seed: the owner's 2026 Payroll Budget workbook ────────────────────
-export const DEFAULT_RATES: Rates = { pays: 26, ficaPct: 6.2, ficaBase: 184_500, mediPct: 1.45, mediBase: 200_000, futaPct: 6, futaBase: 7_000 };
+/** The 2026 workbook's rates, as keyed: Medicare capped at $200,000 and FUTA
+ *  at the gross 6%. Kept for 2026 only — see `withStatutoryRates`. */
+export const WORKBOOK_RATES_2026: Rates = { pays: 26, ficaPct: 6.2, ficaBase: 184_500, mediPct: 1.45, mediBase: 200_000, futaPct: 6, futaBase: 7_000 };
+
+/** The law, from 2027 (owner, 12/2026: "fix the payroll tax rates"):
+ *  employer Medicare 1.45% with NO wage cap (0 = none), FUTA 0.6% — the 6%
+ *  less the 5.4% Pennsylvania credit — on the first $7,000. The Social
+ *  Security wage base is SSA's for the year; type it on the page each year. */
+export const DEFAULT_RATES: Rates = { pays: 26, ficaPct: 6.2, ficaBase: 184_500, mediPct: 1.45, mediBase: 0, futaPct: 0.6, futaBase: 7_000 };
+
+/** A 2027-or-later document still carrying the workbook's Medicare cap or
+ *  gross FUTA gets the law's, ONCE (marked `statutoryRates`), so a figure the
+ *  owner types afterwards stands. 2026 is left as the workbook keyed it. */
+export function withStatutoryRates(doc: PayrollBudgetDoc): PayrollBudgetDoc {
+  if (doc.year < 2027 || doc.statutoryRates) return doc;
+  const r = { ...doc.rates };
+  if (r.mediBase === WORKBOOK_RATES_2026.mediBase) r.mediBase = DEFAULT_RATES.mediBase;
+  if (r.futaPct === WORKBOOK_RATES_2026.futaPct) r.futaPct = DEFAULT_RATES.futaPct;
+  return { ...doc, rates: r, statutoryRates: true };
+}
 
 const f = (life = 0, dental = 0, ltd = 0, std = 0, vision = 0): Record<FringeKey, number> => ({ life, dental, ltd, std, vision });
 const E = (id: string, name: string, group: PayGroup, salary: number, uc: number, futa: boolean, workComp: number,
@@ -413,7 +437,7 @@ export function withAutoAllowances(doc: PayrollBudgetDoc): PayrollBudgetDoc {
 
 /** The 2026 workbook, as the owner keyed it — the starting point for 2027. */
 export const SEED_2026: Omit<PayrollBudgetDoc, "year"> = {
-  rates: DEFAULT_RATES,
+  rates: WORKBOOK_RATES_2026,
   seededFrom: "2026 Payroll Budget workbook",
   employees: [
     E("winig-drew", "Winig, Drew", "office", 165_000, 656.03, true, 363, f(115.35, 48.03, 32.17, 15.68, 6.43), 422.71, 5_775,
@@ -536,6 +560,7 @@ export function sanitizePayrollDoc(raw: any, year: number): PayrollBudgetDoc | n
     year, rates, employees, funds, raisePlan,
     marketingSplit: { sc: n(ms.sc), niLlc: n(ms.niLlc), jv3: n(ms.jv3) },
     seededFrom: typeof raw.seededFrom === "string" ? raw.seededFrom.slice(0, 120) : undefined,
+    ...(raw.statutoryRates === true ? { statutoryRates: true } : {}),
   };
 }
 

@@ -196,7 +196,9 @@ export function reconOnlyParts(r: Pick<TenantRevenueRow, "method" | "overridden"
   // is the bill.
   if (r.unitRef && isBilledQuarterly(r.unitRef)) return ESTIMATE_PARTS.filter((p) => !r.overridden?.[p]);
   const m = r.method;
-  const onRecon = m?.kind === "retail" || m?.kind === "office";
+  // A new office lease priced from its lease terms was on no reconciliation:
+  // nothing of it is "collected at recon".
+  const onRecon = m?.kind === "retail" || (m?.kind === "office" && !m.newLease);
   const billedToday = !!now && now.cam + now.ins + now.ret > 0;
   if (!onRecon && !billedToday) return [];
   return ESTIMATE_PARTS.filter((p) => (now?.[p] ?? 0) === 0 && !r.overridden?.[p]);
@@ -251,7 +253,7 @@ export function estimateRows(rows: TenantRevenueRow[], est?: ReimbursementEstima
     // The recon year's actual, a month — scaled to a full year where the
     // tenant was there only part of it, as the engine does.
     const m = r.method;
-    const reconDue = m && (m.kind === "retail" || m.kind === "office") ? m.recon : null;
+    const reconDue = m && (m.kind === "retail" || (m.kind === "office" && !m.newLease)) ? m.recon : null;
     const occ = m?.kind === "retail" && m.reconOcc && m.reconOcc > 0 ? m.reconOcc : 1;
     const recon: Estimates | null = reconDue ? {
       cam: r0(reconDue.cam / occ / 12), ins: r0(reconDue.ins / occ / 12), ret: r0(reconDue.ret / occ / 12), total: 0,

@@ -122,6 +122,12 @@ function leaseShares(m: { camPrs?: number; insPrs?: number; retPrs?: number; adm
  *  window; `tenant` is the neutral line the tenant's PDF may carry. */
 export function reconStanding(e: EstimateRow, ry: number | null): { kind: "new"; label: string; staff: string; tenant: string } | null {
   const m = e.method;
+  // A new office lease priced from its lease terms (Salem, CIMPLIFI).
+  if (ry != null && m?.kind === "office" && m.newLease && !e.recon) {
+    return { kind: "new", label: "New",
+      staff: `New tenant — ${m.proRataPct}% over its ${m.baseYear} base per lease`,
+      tenant: `Your ${ry + 2} estimate is your ${m.proRataPct}% share of the increase over your ${m.baseYear} base year, per your lease.` };
+  }
   if (ry == null || m?.kind !== "new" || e.recon) return null;
   const how = m.assumption === "gross" ? "gross lease, no recoveries"
     : m.assumption === "base-year" ? `${ry + 2} is its base year, nothing recovered until ${ry + 3}`

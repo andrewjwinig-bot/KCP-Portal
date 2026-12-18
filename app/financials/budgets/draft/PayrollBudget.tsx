@@ -196,7 +196,7 @@ export function PayrollBudget({ year }: { year: number }) {
             <PctCell value={r.ficaPct} decimals={2} onSave={(v) => setRate("ficaPct", v)} />
             <Cell value={r.ficaBase} show={money0(r.ficaBase)} onSave={(v) => setRate("ficaBase", v)} />
             <PctCell value={r.mediPct} decimals={2} onSave={(v) => setRate("mediPct", v)} />
-            <Cell value={r.mediBase} show={money0(r.mediBase)} onSave={(v) => setRate("mediBase", v)} />
+            <Cell value={r.mediBase} show={r.mediBase > 0 ? money0(r.mediBase) : "No cap"} onSave={(v) => setRate("mediBase", v)} />
             <PctCell value={r.futaPct} decimals={2} onSave={(v) => setRate("futaPct", v)} />
             <Cell value={r.futaBase} show={money0(r.futaBase)} onSave={(v) => setRate("futaBase", v)} />
           </tr></tbody>

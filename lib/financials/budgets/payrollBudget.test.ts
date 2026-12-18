@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SEED_2026, raiseImpact as _ri, raisePlanImpact, poolDollars, employeeCost, allocatePayroll, allocTotal, seedPayrollBudget, sanitizePayrollDoc, monthly10, fundShares, employeesForBuilding, withAutoAllowances } from "./payrollBudget";
+import { SEED_2026, raiseImpact as _ri, raisePlanImpact, poolDollars, employeeCost, allocatePayroll, allocTotal, seedPayrollBudget, sanitizePayrollDoc, monthly10, fundShares, employeesForBuilding, withAutoAllowances, withStatutoryRates } from "./payrollBudget";
 
 const doc = { ...SEED_2026, year: 2026 };
 const cost = (id: string) => employeeCost(doc.employees.find((e) => e.id === id)!, doc.rates);
@@ -195,5 +195,29 @@ describe("auto allowances are paid with payroll", () => {
     doc.employees = doc.employees.map((e) => e.id === "winig-drew" ? { ...e, autoMonthly: 0 } : e);
     const clean = sanitizePayrollDoc(doc, 2027)!;
     expect(withAutoAllowances(clean).employees.find((e) => e.id === "winig-drew")!.autoMonthly).toBe(0);
+  });
+});
+
+describe("statutory rates from 2027 — Medicare uncapped, FUTA net of the PA credit", () => {
+  const y27 = withStatutoryRates(seedPayrollBudget(2027, doc));
+  const c27 = (id: string) => employeeCost(y27.employees.find((e) => e.id === id)!, y27.rates);
+
+  it("2027 drops the $200,000 Medicare cap and takes FUTA at 0.6% ($42, not $420)", () => {
+    expect(y27.rates.mediBase).toBe(0);
+    expect(y27.rates.futaPct).toBe(0.6);
+    expect(c27("winig-drew").futa).toBe(42);
+    const alison = y27.employees.find((e) => (e.salary || 0) > 200_000)!;
+    expect(employeeCost(alison, y27.rates).medi).toBeCloseTo(alison.salary * 0.0145, 2);   // no cap
+  });
+
+  it("2026 stays exactly as the workbook keyed it", () => {
+    expect(withStatutoryRates(doc).rates).toEqual(doc.rates);
+    expect(cost("winig-drew").futa).toBe(420);
+  });
+
+  it("corrects once — a rate typed afterwards stands", () => {
+    const typed = { ...y27, rates: { ...y27.rates, futaPct: 6 } };
+    expect(withStatutoryRates(typed).rates.futaPct).toBe(6);
+    expect(sanitizePayrollDoc(y27, 2027)!.statutoryRates).toBe(true);
   });
 });

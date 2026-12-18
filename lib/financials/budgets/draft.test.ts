@@ -13,6 +13,12 @@ vi.mock("./lineOverrideStore", () => ({ getLineOverrides: async () => typedDoc }
 // No prior budget of record, so bucketed lines keep the base-bucket rule
 // (itemizing from last year's budget is tested in lineItems.test.ts).
 vi.mock("./storage", () => ({ listBudgets: async () => [] }));
+// Every building's fee kept as $0, so 2010's fee roll-up builds nothing (and
+// no test writes into the repo's data folder).
+vi.mock("./feeRollupStore", () => ({
+  getFeeRows: async () => ({ get: (code: string) => ({ code, name: code, months: new Array(12).fill(0), total: 0 }) }),
+  upsertFeeRow: async () => {},
+}));
 let t12Result: any = null;
 vi.mock("@/lib/financials/t12/load", () => ({ loadT12: async () => t12Result }));
 // No payroll budget unless a test sets one (payroll flow: payrollFlow.test.ts).

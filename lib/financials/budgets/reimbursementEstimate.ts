@@ -29,6 +29,7 @@ import { resolveCurrentRentroll } from "@/lib/rentroll/current";
 import { currentUnitRef } from "@/lib/cam/unitRenames";
 import { getCategoryDenominator, isTenantExcluded } from "@/lib/cam/propertyRules";
 import { withLeaseArea } from "@/lib/cam/leaseArea";
+import { OFFICE_LEASE_TERMS } from "@/lib/cam/office/leaseTermsSeed";
 import { capexFor, capexAmountIn, capexByLabel, sharesCapex, excludedByLease } from "@/lib/cam/retail/capex";
 import type { LeaseAssumption } from "./leasingAssumptions";
 import {
@@ -86,6 +87,10 @@ export type ReimbMethod =
       /** The base year the reconciliation used, when a base-year RESET since
        *  moved it (`baseYear` is then the new one the budget is figured on). */
       reset?: { date: string; from: number | null };
+      /** A lease NEWER than the reconciliation whose terms are read from the
+       *  lease itself (`OFFICE_LEASE_TERMS`) — no recon year of its own, so
+       *  `recon` is zero and means nothing. */
+      newLease?: { source: string };
     }
   | { kind: "leaseup"; sqft: number; startMonth: number }
   /** In place on the roll but on no reconciliation — a lease newer than it. */
@@ -184,6 +189,10 @@ export type SuiteTenancy = {
  * paying recoveries when it stops paying rent, a renewal or hold carries on.
  * A month is ASSUMED where its rent is.
  */
+/** A mixed centre's office suites by number — Parkwood's second floor
+ *  (201–218), as the NNN Quote reads it (`lib/leasing/nnnQuoteLoad.ts`). */
+export const MIXED_OFFICE_SUITES: Record<string, RegExp> = { "7010": /^2\d\d[A-Z]?$/ };
+
 export function tenancyMonths(t: SuiteTenancy): { months: boolean[]; assumed: boolean[] } {
   const on = t.months.map((v) => Math.abs(v) > 0.005);
   const first = on.indexOf(true);
@@ -313,6 +322,15 @@ export async function estimateReimbursements(
     const oYear = latestYear(RETAIL_RECON_FIXTURES[officeCode].byYear as Record<number, unknown>);
     const oLoaded = oYear != null ? await loadRetailRecon(officeCode, oYear).catch(() => null) : null;
     officeUnits = new Set((oLoaded?.result.tenants ?? []).map((t) => canon(t.unitRef)));
+    // An office suite NOT on the office recon (a newer office lease, an office
+    // lease-up) is still office: by its floor — Parkwood's second-floor suites
+    // 201–218, the NNN Quote's own rule. Kept to the recon roster alone, such
+    // a suite was priced as a RETAIL NNN share of the retail pool.
+    const floor = MIXED_OFFICE_SUITES[code];
+    if (floor) {
+      for (const t of opts.tenancy ?? []) if (floor.test(canon(t.unitRef).slice(code.length + 1))) officeUnits.add(canon(t.unitRef));
+      for (const a of Object.values(opts.assumptions ?? {})) if (floor.test(canon(a.unitRef).slice(code.length + 1))) officeUnits.add(canon(a.unitRef));
+    }
     officeEst = await estimateReimbursements(officeCode, budgetYear, growthPct, {
       ...opts, poolRatios: opts.officePoolRatios ?? opts.poolRatios, onlyUnits: officeUnits,
       retBudgetPool: opts.officeRetBudgetPool ?? null,
@@ -529,7 +547,9 @@ export async function estimateReimbursements(
       const onRecon = new Set(ts.filter((t) => !(t.vacatedISO && Number(String(t.vacatedISO).slice(0, 4)) <= reconYear)).map((t) => canon(t.unitRef)));
       for (const row of rows.values()) {
         if (row.status === "vacant" || row.status === "lease-up" || onRecon.has(canon(row.unitRef)) || excluded(row.unitRef)) continue;
-        const { months, assumed } = tenancyMonths(row);
+        // `tenancy`, not the raw rent months: a back-out WINDOW (Jun–Aug) stops
+        // recoveries too — the raw months fill the gap as "free rent".
+        const { months, assumed } = tenancy(row.unitRef);
         if (!months.some(Boolean) || !(row.sqft > 0)) continue;
         // The UNIT PAGE is the source of truth for a tenant's methodology,
         // on a recon or not: a lease marked gross there pays no recoveries.
@@ -635,7 +655,32 @@ export async function estimateReimbursements(
     const poolVals = loaded.pool?.values ?? {};
     const retAccount = loaded.pool?.retAccount;
     const plainOf = (acct: string) => OFFICE_RECON_FIXTURES[code]?.pool?.values?.[acct]?.[String(reconYear)];
-    for (const t of loaded.result.tenants) {
+    // A lease NEWER than the reconciliation whose terms we read from the lease
+    // (Salem Financial 4060-500, CIMPLIFI 4080-221 — base year 2026): priced
+    // exactly as a reconciled tenant, on the building's own expense lines, at
+    // the lease's share and base year. It was listed at $0 as "base year
+    // 2027", while each owes 2027 over 2026.
+    const onRecon0 = new Set(loaded.result.tenants.filter((t) => !t.isVacant).map((t) => canon(t.unitRef)));
+    const leaseTenants: typeof loaded.result.tenants = [];
+    if (pr) {
+      for (const row of rows.values()) {
+        const lease = OFFICE_LEASE_TERMS[row.unitRef] ?? OFFICE_LEASE_TERMS[canon(row.unitRef)];
+        if (!lease || row.status === "vacant" || row.status === "lease-up" || onRecon0.has(canon(row.unitRef))) continue;
+        const live = loaded.result.tenants.filter((t) => !t.isVacant && !t.noBaseStop && (t.opexLines?.length ?? 0) > 0);
+        const tpl = [...live].sort((a, b) => Number(b.grossUp === lease.grossUp) - Number(a.grossUp === lease.grossUp)
+          || (b.opexLines?.length ?? 0) - (a.opexLines?.length ?? 0))[0];
+        if (!tpl) continue;
+        leaseTenants.push({
+          ...tpl, unitRef: row.unitRef, name: row.tenant || tpl.name, sqft: row.sqft,
+          proRataPct: lease.proRataPct, baseYear: lease.baseYear, grossUp: lease.grossUp,
+          aggregateBaseYear: lease.aggregateBaseYear || undefined, noBaseStop: undefined,
+          baseYearResetISO: null, snowBaseExcluded: undefined,
+          opexAmountDue: 0, retAmountDue: 0, opexEscrow: 0, retEscrow: 0,
+        });
+      }
+    }
+    const leaseSourced = new Set(leaseTenants.map((t) => canon(t.unitRef)));
+    for (const t of [...loaded.result.tenants, ...leaseTenants]) {
       if (t.isVacant) continue;
       const { months, assumed, note } = tenancy(t.unitRef);
       const base = effectiveBase(t.baseYear ?? null, resets[t.unitRef], budgetYear);
@@ -643,6 +688,7 @@ export async function estimateReimbursements(
         kind: "office", proRataPct: t.proRataPct, baseYear: base.year ?? t.baseYear ?? null, noBaseStop: !!t.noBaseStop,
         recon: { cam: r0(t.opexAmountDue), ins: 0, ret: r0(t.retAmountDue) },
         ...(base.reset ? { reset: base.reset } : {}),
+        ...(leaseSourced.has(canon(t.unitRef)) ? { newLease: { source: (OFFICE_LEASE_TERMS[t.unitRef] ?? OFFICE_LEASE_TERMS[canon(t.unitRef)]).source } } : {}),
       };
       if (!pr) {
         // No budget pools to recompute the increase on: last bill × growth.
@@ -720,8 +766,8 @@ export async function estimateReimbursements(
     if (pr) {
       const onRecon = new Set(loaded.result.tenants.filter((t) => !t.isVacant).map((t) => canon(t.unitRef)));
       for (const row of rows.values()) {
-        if (row.status === "vacant" || onRecon.has(canon(row.unitRef))) continue;
-        const { months } = tenancyMonths(row);
+        if (row.status === "vacant" || onRecon.has(canon(row.unitRef)) || leaseSourced.has(canon(row.unitRef))) continue;
+        const { months } = tenancy(row.unitRef);
         if (!months.some(Boolean)) continue;
         const zero = new Array(12).fill(0);
         const rec: TenantRecovery = {

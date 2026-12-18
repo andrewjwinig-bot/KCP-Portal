@@ -182,6 +182,25 @@ describe("projectLeaseRevenue", () => {
     for (let m = 0; m < 12; m++) expect(p.rows.reduce((a, r) => a + r.months[m], 0)).toBe(p.rentalMonthly[m]);
   });
 
+  it("a FREE-RENT month or a mid-year START is not an expiry — rent through December is contracted", async () => {
+    resolveCurrentRentroll.mockResolvedValue(roll([
+      u("1100-1", { occupantName: "Free March", baseRent: 1000, sqft: 1000, leaseTo: "12/31/2030" }),
+      u("1100-2", { occupantName: "Starts April", baseRent: 1000, sqft: 500, leaseTo: "3/31/2032" }),
+    ]));
+    const ch = (unitRef: string, month: number, amount: number) =>
+      ({ propertyCode: "1100", unitRef, tenant: "", month, chargeCode: "RNT", glAccount: "4230", amount, chargeDate: null });
+    const schedule = [
+      ...[1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => ch("1100-1", m, 1000)),
+      ...[4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => ch("1100-2", m, 1000)),
+    ];
+    const p = await projectLeaseRevenue(["1100"], 2027, {}, schedule as any);
+    expect(p.expiring).toHaveLength(0);
+    expect(p.rows.find((r) => r.unitRef === "1100-1")!.status).toBe("contracted");
+    expect(p.rows.find((r) => r.unitRef === "1100-1")!.months[2]).toBe(0);   // the free month stays free
+    expect(p.rentalMonthly[2]).toBe(0);
+    expect(p.rentalMonthly[3]).toBe(2000);
+  });
+
   it("a suite NAMED 'Vacant' on the roll is a vacancy, not an expiring tenant", async () => {
     resolveCurrentRentroll.mockResolvedValue(roll([
       u("1100-30", { occupantName: "Vacant", isVacant: false, baseRent: 0, sqft: 3025 }),

@@ -17,7 +17,7 @@ import { loadT12 } from "@/lib/financials/t12/load";
 import { t12Window } from "@/lib/financials/t12/window";
 import { payrollDocForBudgets } from "./payrollFlowLoad";
 import { AUTO_ALLOWANCE_LABEL, payrollBudgetBlocks, payrollTargetsOf } from "./payrollFlow";
-import { getFeeRollup, saveFeeRollup, upsertFeeRow } from "./feeRollupStore";
+import { getFeeRows, upsertFeeRow } from "./feeRollupStore";
 import { feeGroups } from "./feeGroups";
 import type { ReprojLine, Reprojection } from "@/lib/financials/reprojections/compute";
 import { listLoans } from "@/lib/debt/storage";
@@ -49,7 +49,7 @@ import { BPT_GL, BPT_MONTH, budgetRevenue, businessTax, type BusinessTax } from 
 import { insuranceRenewalFor } from "./insuranceRenewal";
 import { payrollBlocks, poolAnnual, allocatePool, type PoolBlock, type PoolEntries } from "./payrollPools";
 import { getPoolEntries } from "./payrollPoolStore";
-import { bookForProperty } from "./books";
+import { bookForProperty, bookCodeOf } from "./books";
 import { accountMatchesMask } from "@/lib/financials/operating-statements/mask";
 import { applyManagementFee, priorFeeRates } from "./managementFee";
 import { CONDO_KEY, computeCondoFees, condoUnitOf, isCondoAssociation, isCondoFeeLine, mgmtFeeMonths, quarterMonths, snowInFee, type CondoFees } from "./condoFees";
@@ -866,29 +866,39 @@ export type FeeRollupRow = { code: string; name: string; months: number[]; total
  *  building whose draft cannot be built is left out rather than failing 2010. */
 async function managementFeeRollup(budgetYear: number, growthPct: number): Promise<FeeRollupRow[]> {
   // Kept rows first (feeRollupStore.ts) — rebuilding every building's draft on
-  // each open of 2010 took minutes. Only a year with nothing kept builds them.
-  const kept = await getFeeRollup(budgetYear).catch(() => null);
-  if (kept) return kept;
+  // each open of 2010 took minutes. Only a building with NO row is built: it
+  // used to build none once any row existed, so a building never opened
+  // before 2010 was simply missing from 4510 (12/2026 audit).
   const list = (await availableStatements()).filter((m) => paysFee(m.key, m.propertyCode));
+  const kept = await getFeeRows(budgetYear).catch(() => new Map<string, FeeRollupRow>());
   const out: FeeRollupRow[] = [];
-  const queue = [...list];
+  const queue: typeof list = [];
+  for (const m of list) {
+    const row = kept.get(m.propertyCode.toUpperCase());
+    if (row) { if (row.total) out.push(row); } else queue.push(m);
+  }
   const worker = async () => {
     for (let m = queue.shift(); m; m = queue.shift()) {
       const d = await buildDraftCore(m.key, budgetYear, growthPct).catch(() => null);
-      if (!d) continue;
+      // A building that will not build is kept at $0, so 2010 does not try it
+      // again on every open; its own draft writes its real row once it builds.
+      if (!d) { await upsertFeeRow(budgetYear, { code: m.propertyCode, name: m.propertyCode, months: new Array(12).fill(0), total: 0 }).catch(() => {}); continue; }
       const row = feeRowOf(d);
+      await upsertFeeRow(budgetYear, row).catch(() => {});
       if (row.total) out.push(row);
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
-  await saveFeeRollup(budgetYear, out).catch(() => {});
   return out.sort((a, b) => b.total - a.total);
 }
 
 /** A building that pays LIK a fee: not LIK itself, and not a fund (a fund's
  *  draft consolidates buildings already counted). */
 function paysFee(key: string, propertyCode: string): boolean {
-  return groupOf(propertyCode) !== "lik" && glKeysFor(key).length === 1;
+  // A BUDGETED building only — the Korman Homes roll-up (PHOMES) and the
+  // unbudgeted land (0800) have no draft of their own to bill a fee from, and
+  // PHOMES would count the homes' fees a second time.
+  return groupOf(propertyCode) !== "lik" && glKeysFor(key).length === 1 && !!bookForProperty(bookCodeOf(propertyCode));
 }
 
 /** A draft's budgeted management fee (its 6610 expense lines). */
