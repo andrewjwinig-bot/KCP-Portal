@@ -521,3 +521,17 @@ describe("a vendor posted to the wrong line (Wrightstown → Parking Lot Cleanin
     expect(maint.total).toBe(12000);
   });
 });
+
+describe("a GL-priced line drops months typed before the GL pricing", () => {
+  it("ignores a stand-in typed earlier, keeps one typed after", async () => {
+    const { typedLine, GL_LINES_PRICED_SINCE } = await import("./draft");
+    const sec: any = { name: "Reimbursable Expenses", role: "reimbursable-expense", lines: [] };
+    const l: any = { label: "Parking Lot Cleaning", months: new Array(12).fill(600), total: 7200, glPriced: "From the GL: Wrightstown", source: "reproj-growth" };
+    const key = "Reimbursable Expenses::Parking Lot Cleaning";
+    const old = typedLine(sec, l, { [key]: { months: new Array(12).fill(100), at: "2026-12-01T00:00:00Z" } } as any);
+    expect(old.months[0]).toBe(600);
+    const later = new Date(Date.parse(GL_LINES_PRICED_SINCE) + 60000).toISOString();
+    const kept = typedLine(sec, l, { [key]: { months: new Array(12).fill(100), at: later } } as any);
+    expect(kept.months[0]).toBe(100);
+  });
+});
