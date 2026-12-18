@@ -45,6 +45,7 @@ import { cleaningBudget, isCleaningLine, isCleaningProperty, type CleaningBudget
 import { getCleaningRateInputs } from "./cleaningRateStore";
 import { electricRecoveryMonths, isElectricLine, occupancyByMonth } from "./electricRecovery";
 import { PRIOR_BUDGET_ACCOUNTS, grownPrior, priorMonthsForGl } from "./priorBudgetBasis";
+import { BPT_GL, BPT_MONTH, budgetRevenue, businessTax, type BusinessTax } from "./businessTax";
 import { insuranceRenewalFor } from "./insuranceRenewal";
 import { payrollBlocks, poolAnnual, allocatePool, type PoolBlock, type PoolEntries } from "./payrollPools";
 import { getPoolEntries } from "./payrollPoolStore";
@@ -114,7 +115,9 @@ export type DraftSource = "reproj-growth" | "reproj-flat" | "leases" | "cam-esti
   | "electric-occ"
   /** Last year's BUDGETED months +3% — the office lines the 2026 workbooks set
    *  at "2025 Business Plan grown 3%" (`priorBudgetBasis.ts`). */
-  | "prior-budget";
+  | "prior-budget"
+  /** Bensalem Business Privilege Tax, calculated on revenue (`businessTax.ts`). */
+  | "bpt";
 
 export type BudgetDraftLine = {
   label: string;
@@ -135,6 +138,8 @@ export type BudgetDraftLine = {
   cleaning?: CleaningBudget;
   /** Office Electric reimbursement's working: occupancy and the bill, by month. */
   electricRecovery?: { occupancy: number[]; expense: number[] };
+  /** The Bensalem Business Privilege Tax working, where calculated. */
+  businessTax?: BusinessTax;
   /** The GL accounts the reprojection found on this line — what Publish to
    *  Budgets codes a single-account line to (`publish.ts`). */
   glAccounts?: string[];
@@ -1772,6 +1777,43 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         const subtotal = new Array(12).fill(0);
         for (const l of sec.lines) addInto(subtotal, l.months);
         sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
+      }
+    }
+  }
+
+  // BENSALEM BUSINESS PRIVILEGE TAX (businessTax.ts): calculated on revenue
+  // and paid in April — last year's tax less the estimate paid, plus this
+  // year's estimate — at every NI LLC / JV III building, as the 2026
+  // workbooks did. A month typed on the account still wins.
+  if (isCleaningProperty(meta.propertyCode)) {
+    const revSecs = sections.filter((s) => s.role === "revenue" || s.role === "reimbursement");
+    const revenue = revSecs.reduce((a, s) => a + s.lines.reduce((b, l) => b + (l.total || 0), 0), 0);
+    const priorRevenue = revSecs.reduce((a, s) => a + s.lines.reduce((b, l) => b + (l.basisTotal || 0), 0), 0);
+    const priorBudget = budgetRevenue(priorProperty);
+    if (revenue > 0 && priorBudget != null) {
+      const bpt = businessTax(priorRevenue, priorBudget, revenue);
+      const months = new Array(12).fill(0);
+      months[BPT_MONTH] = bpt.payment;
+      for (const sec of sections) {
+        if (!EXPENSE_ROLE_SET.has(sec.role) || sec.role === "capital") continue;
+        const idx = sec.lines.findIndex((l) => l.mask && accountMatchesMask(l.mask, BPT_GL));
+        if (idx < 0) continue;
+        const l = sec.lines[idx];
+        if (l.lineOverride) break;
+        const sub = l.subLines?.find((x) => x.account === BPT_GL);
+        if (sub?.typed?.some(Boolean)) break;
+        if (!l.subLines?.length && l.typed?.some(Boolean)) break;
+        const row = { account: BPT_GL, months, total: r0(sum(months)), basisTotal: sub?.basisTotal ?? l.basisTotal, typeable: true, note: "Bensalem BPT, 2.25 mills on revenue, paid in April" };
+        const subLines = l.subLines?.length
+          ? (sub ? l.subLines.map((x) => (x === sub ? { ...x, ...row, basisTotal: x.basisTotal } : x)) : [...l.subLines, { ...row, basisTotal: 0 }])
+          : undefined;
+        const lm = new Array(12).fill(0);
+        if (subLines) for (const x of subLines) addInto(lm, x.months); else addInto(lm, months);
+        sec.lines[idx] = { ...l, subLines, months: lm.map(r0), total: r0(sum(lm)), businessTax: bpt, ...(subLines ? {} : { source: "bpt" as DraftSource }) };
+        const subtotal = new Array(12).fill(0);
+        for (const x of sec.lines) addInto(subtotal, x.months);
+        sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
+        break;
       }
     }
   }
