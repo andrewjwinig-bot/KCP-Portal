@@ -302,7 +302,11 @@ export async function projectLeaseRevenue(
       const row: RentRow = { unitRef: ref, tenant, sqft: r0(sqft), months: scheduled.slice(), assumed: no(), status: "contracted", billing: billingOf(u), leaseTo: u?.leaseTo ?? null };
       rows.push(row);
       for (let m = 0; m < 12; m++) rentalMonthly[m] += scheduled[m];
-      if (nCovered === 12) continue; // contracted all year — nothing to decide
+      // Contracted through December — nothing to decide. A $0 month BEFORE
+      // that (free rent, a lease starting mid-year) is not an expiry: read as
+      // one, the suite took a false DECIDE and any call on it began in "month
+      // 13", so its TI / LC / commission never reached the budget.
+      if (nCovered === 12 || covered[11]) continue;
 
       // Where the contracted rent stops (0 = none this year: a holdover).
       const lastMonth = nCovered ? Math.max(...covered.map((c, i) => (c ? i + 1 : 0))) : 0;

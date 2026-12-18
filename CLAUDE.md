@@ -4918,8 +4918,16 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   GET/PUT; `PayrollBudget.tsx`, shown when the Budget Draft's book is "2010 LIK
   Payroll"). The owner's payroll workbook rebuilt as its four sheets, in order:
   **pay & taxes** (salary or per pay × 26, FICA 6.2% to the wage base,
-  Medicare 1.45% capped at $200,000 AS THE WORKBOOK CAPS IT, UC flat, FUTA 6%
-  on the first $7,000 OF WAGES, work comp, 401(k) % of salary → gross),
+  Medicare 1.45%, UC flat, FUTA on the first $7,000 OF WAGES, work comp,
+  401(k) % of salary → gross). **From 2027 the rates are the LAW's** (owner,
+  12/2026: "fix the payroll tax rates"; `DEFAULT_RATES` / `withStatutoryRates`):
+  Medicare has NO wage cap (a base of 0 = none, "No cap" on the page) and
+  FUTA is 0.6% (6% less the 5.4% PA credit — $42 a person, not $420); a
+  2027+ document still on the workbook's $200,000 cap / 6% is corrected ONCE
+  on read (`statutoryRates`), so a rate typed later stands. 2026 stays as the
+  workbook keyed it (`WORKBOOK_RATES_2026`). The FICA wage base is SSA's for
+  the year — type it on the page each year (2027 still carries 2026's $184,500
+  until someone does),
   **health** (Life/Dental/LTD/STD/Vision annual + monthly medical × 12 = the
   medical column — a POPUP opened from that column, not its own card, since it
   only feeds it), **allocation %** (LIK Operating/Other, JV III, NI LLC, SC,
@@ -5119,10 +5127,15 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   entry therefore tie in the budget by construction. Hover a month for the
   buildings. It was slow by nature (every building's draft, minutes per open —
   owner: "taking a very very very very long time to load"), so the buildings'
-  fees are KEPT (`feeRollupStore.ts`, `budget-fee-rollup`, a row per building
-  per budget year): `buildBudgetDraft` writes the building's row each time
-  its draft is built (opened, or built by a book roll-up), and 2010 reads the
-  rows. Only a year with no rows builds every building, once. The draft route
+  fees are KEPT (`feeRollupStore.ts`, ONE DOCUMENT PER BUILDING —
+  `budget-fee-rollup-rows/<year>-<code>`, the old shared `budget-fee-rollup`
+  doc read beneath; one shared doc lost a building's row when two drafts were
+  built at once): `buildBudgetDraft` writes the building's row each time its
+  draft is built, and 2010 reads the rows and builds ONLY the buildings with
+  none (it used to build none once any row existed, so a building never opened
+  was missing from 4510). A building that will not build is kept at $0. Only
+  BUDGETED buildings pay (`paysFee` + `bookForProperty`) — never PHOMES or the
+  unbudgeted land. The draft route
   keeps `maxDuration = 300` for that first build.
   **The line opens BY BOOK, as the LIK workbook lays its revenue out**
   (`feeGroups.ts`; owner: "break down the LIK management revenue into JV III,
@@ -5751,7 +5764,10 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   (`projectLeaseRevenue`'s `schedule` argument, read by the draft AND the
   progress route so the rail counts exactly the card's rows). Each suite's
   contracted months are taken as scheduled — steps included; a suite whose
-  charges STOP inside the year is an expiring lease; a tenant with NO charges
+  charges STOP inside the year is an expiring lease (one billed in DECEMBER is
+  contracted, whatever $0 months come before — free rent, a mid-year start;
+  read as expiring, it took a false DECIDE and dropped its call's TI / LC /
+  commission into "month 13"); a tenant with NO charges
   is a holdover; a suite with no tenant is a vacancy. Months after a lease ends
   carry NOTHING until someone decides (the schedule has no rent for them); a
   renew/hold then fills from the month after the term. Before an import it
@@ -5846,7 +5862,16 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     in May. Pinned by `reconOnly.test.ts`. (The McDonald's
     $0 RET seed that preceded this removed the revenue too — retired.)
   - An office tenant on no reconciliation takes the BUDGET YEAR as its base
-    year (owner's call), so it is listed at zero with that reason.
+    year (owner's call), so it is listed at zero with that reason — UNLESS its
+    lease terms are on file (`OFFICE_LEASE_TERMS`: Salem Financial 4060-500,
+    CIMPLIFI 4080-221, base 2026): it is then priced exactly as a reconciled
+    office tenant, on the building's own expense lines, at the lease's share
+    and base year (method `office` with `newLease`; its "2025 actual" is
+    blank, it is never "collected at recon", and it reads "New tenant —
+    18.02% over its 2026 base per lease"). Both had been budgeted $0.
+  - **A back-out WINDOW stops recoveries on every path** — the new-lease
+    loops read `tenancy()` (the back-out-aware one), not the raw rent months,
+    which filled a Jun–Aug back-out back in as "free rent".
   - **OFFICE: A TENANT PAYS ONLY WHAT IS OVER ITS BASE YEAR, AND NEVER LESS
     THAN $0** (`officeRecovery`). Op Ex is stopped LINE BY LINE, as the recon
     does — a line under its base contributes $0 and never offsets one over it
@@ -5969,7 +5994,11 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   9/15/2026 at $3,757 — the 2027 renewal ($3,870, +3%) in SEPTEMBER on the
   Insurance line's **Other** bucket, seeded by `SEEDED_LINE_OVERRIDES`
   (`lineOverrideStore.ts`) — laid UNDER the typed months, so a typed figure
-  wins and ↺ hands it back to the seed; an edit never writes the seed in.
+  wins; an edit never writes the seed in. **↺ RELEASES a seed** (stored as a
+  blank entry, `releaseSeed`) and a seeded WHOLE-LINE figure (`#@line`) steps
+  aside once a bucket / item / account of that line is typed (`withSeeds`) —
+  it used to beat them, so a Big Project typed into the condo's Landscaping
+  moved nothing, and ↺ could never let go of a seed.
   **EXCESS FLOOD** too (Lloyd's DNF002326 via Howden, 9/9/2026–9/9/2027,
   $2,771.78 with tax and fees — invoice 13581): its +3% renewal ($2,855) is in
   the same September cell ($6,725 flood in all). The 9/3/2026 Property / GL
@@ -6013,6 +6042,9 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   if every account is -8503 (water & sewer, office cleaning); else the split
   the CAM recon keeps (`MIXED_7010`, the ONE allocation source); else the
   workbook's 86 / 14. Each suite recovers in exactly ONE pot — an office suite
+  is one on the 7010O recon OR on the second floor (201–218,
+  `MIXED_OFFICE_SUITES`, the NNN Quote's rule), so a newer office lease or an
+  office lease-up is priced in the OFFICE pot (it was a retail NNN share) — an office suite
   used to be listed again as a retail tenant "on no recon" at a pro-rata NNN
   share of the whole building. Office suites carry the shared `PortionPill`
   (moved into `Pill.tsx` from the CAM recon page) in Revenue by tenant; retail
@@ -6256,6 +6288,11 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     summary, search KPIs, cash-sheet fee rates, reserves, the Budgets page's
     default tab, the crosswalk's fallback) now take the year IN FORCE
     (`inForce.ts` — `pickBudgetYear`: that year, else the latest before it).
+  - **A book is built by its STATEMENT codes and published WHOLE**
+    (`buildBookDraftsChecked`): the condo (3610A in the books, PIIICO in the
+    GL) had no drafts and could not be published; and a property whose draft
+    fails now stops the publish (422, naming it) — it used to delete the old
+    workbook and save one without that property.
   - **ONE workbook per property per year** (`preferredWorkbooks`: published,
     then final, then newest) — the crosswalk used to SUM every workbook of a
     year carrying the property, so a published draft beside a staff workbook

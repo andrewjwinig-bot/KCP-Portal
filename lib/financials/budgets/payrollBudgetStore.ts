@@ -4,7 +4,7 @@
 
 import "server-only";
 import { getJSON, storeJSON } from "@/lib/storage";
-import { seedPayrollBudget, withAutoAllowances, type PayrollBudgetDoc } from "./payrollBudget";
+import { seedPayrollBudget, withAutoAllowances, withStatutoryRates, type PayrollBudgetDoc } from "./payrollBudget";
 
 const PREFIX = "budget-payroll";
 
@@ -15,9 +15,9 @@ export async function getPayrollBudget(year: number): Promise<{ doc: PayrollBudg
   // saved", it handed the page a seeded document, and saving that would have
   // written the seed over the real year's payroll budget.
   const saved = (await getJSON(PREFIX, String(year), { retryOnMiss: true })) as PayrollBudgetDoc | null;
-  if (saved?.employees) return { doc: withAutoAllowances(saved), seeded: false };
+  if (saved?.employees) return { doc: withStatutoryRates(withAutoAllowances(saved)), seeded: false };
   const prior = (await getJSON(PREFIX, String(year - 1)).catch(() => null)) as PayrollBudgetDoc | null;
-  return { doc: withAutoAllowances(seedPayrollBudget(year, prior?.employees ? prior : null)), seeded: true };
+  return { doc: withStatutoryRates(withAutoAllowances(seedPayrollBudget(year, prior?.employees ? prior : null))), seeded: true };
 }
 
 export async function savePayrollBudget(doc: PayrollBudgetDoc): Promise<void> {

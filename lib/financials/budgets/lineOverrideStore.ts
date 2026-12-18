@@ -57,7 +57,32 @@ export const SEEDED_LINE_OVERRIDES: Record<string, LineOverrides> = {
 
 export async function getLineOverrides(budgetYear: number, propertyCode: string): Promise<LineOverrides> {
   const stored = withCurrentLineKeys(propertyCode, ((await getJSON(PREFIX, idFor(budgetYear, propertyCode))) as LineOverrides | null) ?? {});
-  return { ...(SEEDED_LINE_OVERRIDES[idFor(budgetYear, propertyCode)] ?? {}), ...stored };
+  return withSeeds(SEEDED_LINE_OVERRIDES[idFor(budgetYear, propertyCode)] ?? {}, stored);
+}
+
+/** The seeds laid UNDER the stored typed months (12/2026 audit). A seeded
+ *  WHOLE-LINE figure (`<line>#@line`) steps aside once anything is typed into
+ *  one of that line's buckets, items or accounts — it used to beat them, so a
+ *  $20,000 Big Project typed into the condo's Landscaping moved nothing (and
+ *  with it Buildings 1–4's condo fees). A key cleared with ↺ is stored as a
+ *  blank entry (`releaseSeed`), which reads as "not typed" and hides its seed. */
+export function withSeeds(seeds: LineOverrides, stored: LineOverrides): LineOverrides {
+  const out: LineOverrides = {};
+  for (const [k, v] of Object.entries(seeds)) {
+    if (k.endsWith("#@line")) {
+      const line = k.slice(0, -"@line".length);
+      if (Object.entries(stored).some(([sk, sv]) => sk.startsWith(line) && sk !== k && sv?.months?.some((m) => m != null))) continue;
+    }
+    out[k] = v;
+  }
+  return { ...out, ...stored };
+}
+
+/** ↺ on a SEEDED key: deleting the stored entry would hand the line straight
+ *  back to its seed, so the release is kept as a blank entry instead. */
+export function releaseSeed(doc: LineOverrides, seeds: LineOverrides, key: string, month: number | "all", value: unknown, by: string): LineOverrides {
+  if (month !== "all" || value != null || !seeds[key]) return doc;
+  return { ...doc, [key]: { months: new Array(12).fill(null), by, at: new Date().toISOString() } };
 }
 
 export async function editLineOverride(
@@ -65,7 +90,7 @@ export async function editLineOverride(
 ): Promise<LineOverrides> {
   // Edits the STORED doc only — a seed is never written in, so ↺ hands a seeded key back to its seed.
   const stored = withCurrentLineKeys(propertyCode, ((await getJSON(PREFIX, idFor(budgetYear, propertyCode))) as LineOverrides | null) ?? {});
-  const doc = applyEdit(stored, key, month, value, by);
+  const doc = releaseSeed(applyEdit(stored, key, month, value, by), SEEDED_LINE_OVERRIDES[idFor(budgetYear, propertyCode)] ?? {}, key, month, value, by);
   await storeJSON(PREFIX, idFor(budgetYear, propertyCode), doc);
   return doc;
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { bookById } from "@/lib/financials/budgets/books";
-import { buildBookDrafts } from "@/lib/financials/budgets/bookDrafts";
+import { buildBookDraftsChecked } from "@/lib/financials/budgets/bookDrafts";
 import { consolidateDrafts } from "@/lib/financials/budgets/consolidate";
 import { priorBudgetProperties } from "@/lib/financials/budgets/draft";
 import { buildPublishedWorkbook, publishedWorkbookId } from "@/lib/financials/budgets/publish";
@@ -77,8 +77,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Another budget for this year covers these properties.", conflicts }, { status: 409 });
   }
 
-  const drafts = await buildBookDrafts(book, year, 3);
+  const { drafts, failed } = await buildBookDraftsChecked(book, year, 3);
   if (!drafts.length) return NextResponse.json({ error: `No ${year} draft could be built for ${book.name}.` }, { status: 422 });
+  // A property that would not build is never published around: the old
+  // workbook would be deleted and the new one saved without it.
+  if (failed.length) return NextResponse.json({ error: `Couldn't build the ${year} draft for ${failed.join(", ")} — nothing was published. Try again.`, failed }, { status: 422 });
   // Each property's notes ride along onto its lines.
   await Promise.all(drafts.map(async (d) => { d.notes = await getLineNotes(year, d.propertyCode).catch(() => ({})); }));
   const consolidated = book.rollsUp ? consolidateDrafts(`All ${book.name}`, drafts) : null;
