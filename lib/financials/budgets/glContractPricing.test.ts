@@ -1,0 +1,105 @@
+import { describe, it, expect } from "vitest";
+import { vendorPricing, matchVendor, pricedItem, ymOf, type ContractBill } from "./glContractPricing";
+import { seedBuckets } from "./lineItems";
+import type { BudgetLine } from "./types";
+
+const through = ymOf(2026, 10); // Nov 25 – Oct 26
+const monthly = (vendor: string, amt: (ym: number) => number): ContractBill[] =>
+  Array.from({ length: 14 }, (_, i) => ymOf(2025, 9) + i).map((ym) => ({ ym, vendor, amount: amt(ym) }));
+const bills: ContractBill[] = [
+  // Verizon: $220 until a rate change in Aug 26, then $232.70 — the latest, held flat
+  ...monthly("Verizon", (ym) => (ym >= ymOf(2026, 8) ? 232.7 : 220)),
+  // Kastle: $677 every month, $695 one March
+  ...monthly("Kastle Security Systems", (ym) => (ym === ymOf(2026, 3) ? 695 : 658.72)),
+  // Elevator: quarterly, $1,800
+  ...[ymOf(2026, 1), ymOf(2026, 4), ymOf(2026, 7), ymOf(2026, 10)].map((ym) => ({ ym, vendor: "Elevator Construction & Repair", amount: 1800 })),
+  // HVAC: quarterly, amounts vary — $20,000 actually billed
+  ...[[ymOf(2025, 12), 4000], [ymOf(2026, 3), 6500], [ymOf(2026, 6), 3500], [ymOf(2026, 9), 6000]].map(([ym, amount]) => ({ ym, vendor: "Comfort HVAC Mechanical", amount })),
+  // Cintas: five small charges a month
+  ...monthly("Cintas Corporation", () => 30).flatMap((b) => [b, b, b, b, b]),
+  // a one-off
+  { ym: ymOf(2026, 10), vendor: "Blom Demolition LLC", amount: 1245 },
+];
+
+describe("contractual items priced from the GL", () => {
+  const v = vendorPricing(bills, through);
+  it("prices a monthly vendor at its latest bill when the last three agree", () => {
+    const vz = v.find((x) => x.vendor === "Verizon")!;
+    expect(vz.monthly).toBe(true);
+    expect(vz.flat).toBe(true);
+    expect(vz.rate).toBe(232.7);
+    expect(pricedItem(new Array(12).fill(206), vz).seed).toEqual(new Array(12).fill(233));
+  });
+  it("sums a vendor's charges in a month (Cintas, five a month = $150)", () => {
+    expect(v.find((x) => x.vendor.startsWith("Cintas"))!.rate).toBe(150);
+  });
+  it("a one-off is not a contract", () => {
+    expect(v.find((x) => x.vendor.startsWith("Blom"))).toBeUndefined();
+  });
+  it("matches the budget item by name (Kastle Security, Elevator Service, Rug Rental → Cintas)", () => {
+    expect(matchVendor("Kastle Security", v)?.vendor).toBe("Kastle Security Systems");
+    expect(matchVendor("Elevator Service", v)?.vendor).toBe("Elevator Construction & Repair");
+    expect(matchVendor("Rug Rental", v)?.vendor).toBe("Cintas Corporation");
+    expect(matchVendor("Window Cleaning", v)).toBeNull();
+  });
+  it("a vendor whose bills VARY is budgeted at what it actually billed, on the item's schedule", () => {
+    const hv = matchVendor("HVAC Contracts", v)!;
+    expect(hv.flat).toBe(false);
+    const r = pricedItem([0, 0, 5616, 0, 0, 5616, 0, 0, 5616, 0, 0, 5616], hv);
+    expect(r.seed).toEqual([0, 0, 5000, 0, 0, 5000, 0, 0, 5000, 0, 0, 5000]);
+    expect(r.note).toMatch(/\$20,000 billed over the last 12 months \(4 bills, amounts vary\)/);
+  });
+  it("a quarterly vendor keeps the budget item's own months at the actual bill", () => {
+    const el = matchVendor("Elevator Service", v)!;
+    const prior = [1700, 0, 0, 1700, 0, 0, 1700, 0, 0, 1700, 0, 0];
+    expect(pricedItem(prior, el).seed).toEqual([1800, 0, 0, 1800, 0, 0, 1800, 0, 0, 1800, 0, 0]);
+  });
+  it("seedBuckets keeps EVERY budgeted item — matched ones priced from the GL, the rest +3%", () => {
+    const item = (label: string, m: number[]): BudgetLine => ({ label, months: m, total: m.reduce((a, b) => a + b, 0) } as BudgetLine);
+    const prior = { label: "Building Maintenance", months: [], subLines: [
+      { label: "Building Maint.-Contractual", months: [], subLines: [
+        item("Verizon", new Array(12).fill(210)),
+        item("HVAC Contracts", [0, 0, 5616, 0, 0, 5616, 0, 0, 5616, 0, 0, 5616]),
+        item("Window Cleaning", [0, 0, 0, 1646, 0, 0, 0, 0, 0, 1646, 0, 0]),
+      ] },
+    ] } as unknown as BudgetLine;
+    const seeds = seedBuckets({ base: "Recurring", buckets: ["Contractual", "Recurring", "Big Projects"] }, prior, v)!;
+    const c = seeds.find((b) => b.name === "Contractual")!;
+    expect(c.items.map((i) => i.name)).toEqual(["Verizon", "HVAC Contracts", "Window Cleaning"]);
+    expect(c.items[0].seed[0]).toBe(233);
+    expect(c.items[0].note).toMatch(/From the GL: Verizon/);
+    expect(c.items[1].seed[2]).toBe(5000); // the GL's actual
+    expect(c.items[2].seed[3]).toBe(Math.round(1646 * 1.03)); // no vendor in the GL: +3%, kept
+  });
+});
+
+describe("recurring items and the move to Contractual", () => {
+  const v = vendorPricing([
+    ...Array.from({ length: 12 }, (_, i) => ({ ym: ymOf(2025, 11) + i, vendor: "Orkin Pest Control", amount: 133.8 })),
+    ...Array.from({ length: 12 }, (_, i) => ({ ym: ymOf(2025, 11) + i, vendor: "Elevator Construction & Repair", amount: 265 })),
+  ], ymOf(2026, 10));
+  const item = (label: string, m: number[]): BudgetLine => ({ label, months: m, total: 0 } as BudgetLine);
+  const prior = { label: "Building Maintenance", months: [], subLines: [
+    { label: "Building Maint.-Contractual", months: [], subLines: [item("Elevator Service", new Array(12).fill(250)), item("Elevator Phone", new Array(12).fill(40))] },
+    { label: "Building Maint.-Recurring", months: [], subLines: [item("Pest Control", new Array(12).fill(125)), item("Misc Expenses", new Array(12).fill(500))] },
+  ] } as unknown as BudgetLine;
+  const set = { base: "Recurring", buckets: ["Contractual", "Recurring", "Big Projects"] };
+
+  it("a Recurring item billed a flat amount monthly moves to Contractual, priced from the GL", () => {
+    const seeds = seedBuckets(set, prior, v)!;
+    const c = seeds.find((b) => b.name === "Contractual")!, r = seeds.find((b) => b.name === "Recurring")!;
+    expect(c.items.map((i) => i.name)).toContain("Pest Control");
+    expect(c.items.find((i) => i.name === "Pest Control")!.seed[0]).toBe(134);
+    expect(r.items.map((i) => i.name)).toEqual(["Misc Expenses"]);
+    expect(r.items[0].seed[0]).toBe(515); // Misc names no vendor: +3%
+  });
+  it("one vendor never prices two items", () => {
+    const c = seedBuckets(set, prior, v)!.find((b) => b.name === "Contractual")!;
+    expect(c.items.find((i) => i.name === "Elevator Service")!.seed[0]).toBe(265);
+    expect(c.items.find((i) => i.name === "Elevator Phone")!.seed[0]).toBe(41);
+  });
+  it("an item someone typed on stays where it is", () => {
+    const seeds = seedBuckets(set, prior, v, (b, it) => b === "Recurring" && it === "Pest Control")!;
+    expect(seeds.find((b) => b.name === "Recurring")!.items.map((i) => i.name)).toContain("Pest Control");
+  });
+});

@@ -451,12 +451,14 @@ function RollupCard({ label, months, total, basis, favorableUp, tip }: {
   );
 }
 
-export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, onNote, canType, onOpenPayroll, onRefresh }: {
+export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, onNote, canType, onOpenPayroll, onRefresh, onVendor }: {
   draft: BudgetDraft;
   /** Re-reads the draft — after a shared input (the cleaning rates) changes. */
   onRefresh?: () => void;
   /** Opens the 2010 LIK Payroll budget — only for a viewer who may see it. */
   onOpenPayroll?: () => void;
+  /** Opens a GL-priced item's vendor charges. */
+  onVendor?: (v: { vendor: string; item: string; accounts: string[]; months: number[] }) => void;
   /** Which lines this viewer may type (Greg: the expense lines). Absent = all. */
   canType?: (section: string, label: string) => boolean;
   /** Notes on the lines, keyed `section::label`. */
@@ -983,7 +985,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                             months={y.months} total={y.total}
                             // A book's share of 2010's fees has no reprojection of its own,
                             // and opens its buildings (owner: "click into each").
-                            onLabel={y.feeGroup ? () => setFeeGroupOpen(y.feeGroup!) : undefined}
+                            onLabel={y.feeGroup ? () => setFeeGroupOpen(y.feeGroup!) : y.vendor && onVendor ? () => onVendor({ vendor: y.vendor!, item: y.label ?? y.account, accounts: l.glAccounts ?? [], months: y.months }) : undefined}
                             basis={y.feeGroup || y.partOf || l.source === "schedule" ? null : seeded ? (y.prior ?? 0) : y.bucket === "extra" ? null : y.basisTotal} priorYear={seeded ? draft.basisYear : undefined}
                             labelNote={y.note}
                             // "+3% Nov" was a pill; the Change column reads the

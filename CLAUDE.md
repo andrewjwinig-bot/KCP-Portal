@@ -4781,6 +4781,24 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   year; last year's figure shows in italics in the prior-year column — items
   have no reprojection), a bucket with no items is budgeted at the bucket, and
   the line is the sum (source `items`; NO pill — the ▸ already says the line opens into items, owner). Typed months key
+  **CONTRACTUAL ITEMS ARE PRICED FROM THE GL** (owner, 12/2026: "verizon …
+  we get a bill every month and its in the GL so we should seed the
+  contractual items with the actual expense amounts … utilize our data";
+  `glContractPricing.ts`, pinned by its test). On a line with a Contractual
+  bucket, each Contractual / Recurring item is matched BY NAME to the vendor
+  billing the line's own accounts (a distinctive shared word, or a service
+  alias — Rug Rental → Cintas, Pest Control → Orkin; one vendor prices one
+  item) and priced off its last twelve posted months: a FIXED bill (the last
+  three within 5% — Verizon, Comcast, Kastle) is the latest bill, held flat,
+  every month when billed 9+ months, else × the bills it sent; a vendor whose
+  bills VARY (HVAC, elevator) is what it actually billed over the twelve
+  months. A non-monthly year keeps the item's own schedule. NO ITEM IS EVER
+  REMOVED (owner): one no vendor matches keeps last year +3%. A Recurring item
+  billed a flat amount monthly MOVES to Contractual ("Orkin … a better fit"),
+  unless something is typed on it. Typed months still win. The item's note
+  says how it was priced, and clicking it opens `VendorHistoryModal` — every
+  charge from that vendor, every GL year, by month and charge by charge
+  (`/api/financials/budgets/vendor-history`).
   `section::label#<bucket>` or `…#<bucket>/<item>` in the ONE typed-month
   store. With no prior workbook the line keeps the base-bucket rule below.
 - **INSURANCE RENEWS IN NOVEMBER** (owner; `renewalMonths` in

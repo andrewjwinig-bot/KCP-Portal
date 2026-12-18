@@ -24,6 +24,7 @@ import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { CondoFeesCard, canEditCondoReserve } from "./CondoFeesCard";
 import { bookById, bookForProperty, budgetBooks, bookProperties, statementCodeOf, bookCodeOf } from "@/lib/financials/budgets/books";
 import { LineHistoryModal } from "./LineHistoryModal";
+import { VendorHistoryModal } from "./VendorHistoryModal";
 import { SourceDetail } from "./SourceBadge";
 import { DebtDetail } from "./DebtDetail";
 import { scopeAllowsLine, canSeePayroll } from "@/lib/financials/budgets/contributors";
@@ -102,6 +103,7 @@ export default function BudgetDraftPage() {
   // The line whose history is open. Clicking a line is how you argue its
   // number from its own five years rather than from last year plus a percent.
   const [histLine, setHistLine] = useState<{ label: string; mask: string; sign: 1 | -1; section: string; locked?: boolean; forecast?: number; budget?: number; months?: number[]; poolKeys?: string[] } | null>(null);
+  const [vendorOpen, setVendorOpen] = useState<{ vendor: string; item: string; accounts: string[]; months: number[] } | null>(null);
   // Which BOOK is open. A property's budget is a sheet inside its book, so the
   // book leads and the property follows — picking a property inside a book
   // never changes which book you are in.
@@ -495,6 +497,7 @@ export default function BudgetDraftPage() {
             badgeFor={(src, feePct) => sourceBadge(src, GROWTH, feePct)}
             onRefresh={() => setRefreshTick((t) => t + 1)}
             onOpenPayroll={payrollOk ? () => { setBookId("lik-payroll"); window.scrollTo({ top: 0, behavior: "smooth" }); } : undefined}
+            onVendor={draft.consolidated ? undefined : setVendorOpen}
             onLine={draft.consolidated
               ? (sec, l) => setBreakdown({ label: l.label, section: sec.name, rows: (l.byProperty ?? []).map((b) => ({ code: b.code, name: b.name, total: b.total, months: b.months })) })
               : (sec, l) => setHistLine({ label: l.label, mask: l.mask, section: sec.name, sign: sec.role === "revenue" || sec.role === "reimbursement" ? -1 : 1, locked: !!l.inputKind || l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "items" || l.source === "pool" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "electric-occ" || l.source === "loans" || l.source === "condo", forecast: l.basisTotal, budget: l.total, months: l.months, poolKeys: l.pool?.filter((p) => !p.payrollBudget).map((p) => p.key) })}
@@ -566,6 +569,10 @@ export default function BudgetDraftPage() {
           note={draft.notes?.[`${noteLine.section}::${noteLine.label}`]}
           onSave={(t) => saveNote(noteLine.section, noteLine.label, t)}
           onClose={() => setNoteLine(null)} />
+      )}
+      {vendorOpen && draft && (
+        <VendorHistoryModal viewKey={key} vendor={vendorOpen.vendor} item={vendorOpen.item} accounts={vendorOpen.accounts}
+          budgetMonths={vendorOpen.months} budgetYear={draft.budgetYear} onClose={() => setVendorOpen(null)} />
       )}
       {histLine && label && (() => {
         // The line as it stands NOW — the popup edits it, and the draft
