@@ -207,6 +207,29 @@ async function buildBatchLocked(opts: { by: string | null; origin: string; notif
   return batch;
 }
 
+/**
+ * The notices follow the data (owner, 12/18/26: "we should just refresh and it
+ * should be updated"). When a Credit Balance Report or Laser Statement has been
+ * imported since this month's batch was built, rebuild the notices not yet
+ * sent — Greg's unticks kept, nobody emailed. Read by the page, the preview and
+ * the send. Never throws: on any failure the batch as stored is returned.
+ */
+export async function refreshIfStale(month: string): Promise<ReminderBatch | null> {
+  const b = await getBatch(month);
+  const today = etToday();
+  if (!b || b.month !== today.slice(0, 7) || !b.items.some((i) => i.status !== "sent")) return b;
+  try {
+    const [snaps, runs] = await Promise.all([allAgingSnapshots().catch(() => []), allRuns().catch(() => [])]);
+    const stamps = [...snaps.map((s) => s?.importedAt), ...runs.map((r) => r?.updatedAt)].filter((x): x is string => !!x);
+    const newest = stamps.reduce((m, x) => (Date.parse(x) > Date.parse(m) ? x : m), b.builtAt);
+    if (Date.parse(newest) <= Date.parse(b.builtAt)) return b;
+    return await buildBatch({ by: "Auto-refresh", origin: b.origin, notify: false, today });
+  } catch (e) {
+    console.error("[tenant-notices] auto-refresh failed", e);
+    return b;
+  }
+}
+
 /** The Credit Balance Report import's hook: on or after the 20th, build the
  *  month's notices and tell Greg. Never throws — the import must not fail. */
 export async function buildOnImport(by: string | null, origin: string): Promise<{ built: boolean; month?: string; toSend?: number }> {
@@ -362,7 +385,8 @@ async function sendBatchLocked(month: string, by: string | null, deadlineMs: num
 export async function autoSendTick(opts: { today?: string; now?: Date } = {}): Promise<{ action: "none" | "reminded" | "sent"; detail?: string }> {
   const now = opts.now ?? new Date();
   const today = opts.today ?? etToday();
-  const b = await getBatch(today.slice(0, 7));
+  // The automatic send goes on the newest data too.
+  const b = opts.today ? await getBatch(today.slice(0, 7)) : await refreshIfStale(today.slice(0, 7));
   if (!b || b.approvedAt && !b.items.some((i) => willSend(i) && i.status !== "failed")) return { action: "none" };
   // A batch from before the 48-hour clock carries dates only.
   const autoDue = b.autoSendAt ? now.getTime() >= Date.parse(b.autoSendAt) : !!(b.autoSendOn && today >= b.autoSendOn);
