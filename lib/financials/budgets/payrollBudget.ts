@@ -408,7 +408,13 @@ export const DEFAULT_RATES: Rates = { pays: 26, ficaPct: 6.2, ficaBase: 184_500,
 /** A 2027-or-later document still carrying the workbook's Medicare cap or
  *  gross FUTA gets the law's, ONCE (marked `statutoryRates`), so a figure the
  *  owner types afterwards stands. 2026 is left as the workbook keyed it. */
+/** SSA's Social Security wage base by year (2027: $192,300, announced
+ *  10/2026). A year's doc still on the year BEFORE's base takes the new one. */
+export const FICA_WAGE_BASE: Record<number, number> = { 2026: 184_500, 2027: 192_300 };
+
 export function withStatutoryRates(doc: PayrollBudgetDoc): PayrollBudgetDoc {
+  const base = FICA_WAGE_BASE[doc.year], prior = FICA_WAGE_BASE[doc.year - 1];
+  if (base && prior && doc.rates.ficaBase === prior) doc = { ...doc, rates: { ...doc.rates, ficaBase: base } };
   if (doc.year < 2027 || doc.statutoryRates) return doc;
   const r = { ...doc.rates };
   if (r.mediBase === WORKBOOK_RATES_2026.mediBase) r.mediBase = DEFAULT_RATES.mediBase;

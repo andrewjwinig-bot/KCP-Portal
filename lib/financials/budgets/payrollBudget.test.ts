@@ -221,3 +221,13 @@ describe("statutory rates from 2027 — Medicare uncapped, FUTA net of the PA cr
     expect(sanitizePayrollDoc(y27, 2027)!.statutoryRates).toBe(true);
   });
 });
+
+describe("Social Security wage base", () => {
+  it("a 2027 doc still on 2026's $184,500 takes SSA's $192,300; a typed figure stands", async () => {
+    const d = seedPayrollBudget(2027);
+    expect(withStatutoryRates({ ...d, rates: { ...d.rates, ficaBase: 184_500 } }).rates.ficaBase).toBe(192_300);
+    expect(withStatutoryRates({ ...d, rates: { ...d.rates, ficaBase: 195_000 } }).rates.ficaBase).toBe(195_000);
+    const d26 = seedPayrollBudget(2026);
+    expect(withStatutoryRates(d26).rates.ficaBase).toBe(184_500);
+  });
+});
