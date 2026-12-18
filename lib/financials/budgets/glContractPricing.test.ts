@@ -103,3 +103,16 @@ describe("recurring items and the move to Contractual", () => {
     expect(seeds.find((b) => b.name === "Recurring")!.items.map((i) => i.name)).toContain("Pest Control");
   });
 });
+
+describe("vendor text carrying invoice numbers (live GL shape)", () => {
+  it("groups VERIZON 1234 SEP and VERIZON 5678 OCT as one monthly vendor", async () => {
+    const { vendorPricing, ymOf, vendorOfTx } = await import("./glContractPricing");
+    const bills = Array.from({ length: 12 }, (_, i) => ({ ym: ymOf(2026, i + 1), vendor: `VERIZON ${100000 + i * 7} ${i + 1}/26`, amount: 232.7 }));
+    const v = vendorPricing(bills, ymOf(2026, 12));
+    expect(v).toHaveLength(1);
+    expect(v[0].monthly && v[0].flat).toBe(true);
+    expect(v[0].vendor).toBe("VERIZON");
+    expect(vendorOfTx({ description: "Kastle Systems — Inv 4471" })).toBe("Kastle Systems");
+    expect(vendorOfTx({ vendor: "Comcast", description: "x" })).toBe("Comcast");
+  });
+});
