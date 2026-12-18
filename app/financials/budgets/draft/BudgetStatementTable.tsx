@@ -339,20 +339,24 @@ function Row({ tag, icon, extra, label, months, total, basis, variant = "line", 
           </HoverCard>
         ) : <span title={label} style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{abbrev(label)}</span>}
         {note && <span style={{ flex: "0 0 auto", display: "inline-flex" }}><NoteMark label={label} note={note.note} auto={note.auto} onOpen={note.onOpen} /></span>}
-        {(extra || icon || tag) && <span style={{ marginLeft: badge || onAccept ? undefined : "auto", flex: "0 0 auto", display: "inline-flex", alignItems: "center", gap: 4 }}>{tag && <SourceTagPill tag={tag} />}{icon}{extra}</span>}
-        {(badge || onAccept || (onReset && typed?.some(Boolean))) && (
-          <span style={{ display: "inline-flex", gap: 6, alignItems: "center", marginLeft: "auto", flex: "0 0 auto" }}>
-            {onAccept && (
-              <button type="button" onClick={onAccept} className="btn" aria-label={`Accept ${label} as shown`}
-                style={{ fontSize: "var(--fs-11)", fontWeight: 700, padding: "1px 8px" }}>Accept</button>
-            )}
-            {badge && <Pill tone={badge.tone}>{badge.text}</Pill>}
+        {/* The right side in FIXED SLOTS, so every row's tag, icon and reset sit
+            in the same column down the table (owner: "align the pills … its
+            all over the place"): [accept / badge] [tag] [icon] [reset]. */}
+        <span style={{ marginLeft: "auto", flex: "0 0 auto", display: "inline-flex", alignItems: "center", gap: 6 }}>
+          {onAccept && (
+            <button type="button" onClick={onAccept} className="btn" aria-label={`Accept ${label} as shown`}
+              style={{ fontSize: "var(--fs-11)", fontWeight: 700, padding: "1px 8px" }}>Accept</button>
+          )}
+          {badge && <Pill tone={badge.tone}>{badge.text}</Pill>}
+          <span style={{ width: 46, display: "inline-flex", justifyContent: "center" }}>{tag && <SourceTagPill tag={tag} />}</span>
+          <span style={{ width: 16, display: "inline-flex", justifyContent: "center" }}>{icon}{extra}</span>
+          <span style={{ width: 14, display: "inline-flex", justifyContent: "center" }}>
             {onReset && typed?.some(Boolean) && (
               <button type="button" onClick={onReset} title="Reset typed months" aria-label="Reset typed months"
                 style={{ border: "none", background: "transparent", color: "var(--muted)", cursor: "pointer", fontSize: "var(--fs-13)", padding: 0, lineHeight: 1 }}>↺</button>
             )}
           </span>
-        )}
+        </span>
         </div>
       </td>
       {months.map((m, i) => cell(m, i, undefined, i))}

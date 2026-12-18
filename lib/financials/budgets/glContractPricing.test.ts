@@ -179,7 +179,7 @@ describe("plain lines with a steady vendor (stablePricing)", () => {
     const p = stablePricing([...flat("Waste Management 4471", 412), { ym: ymOf(2026, 6), vendor: "Joe's Hauling", amount: 100 }], T)!;
     expect(p.months[0]).toBe(412);
     expect(p.months[5]).toBe(412 + 103);
-    expect(p.note).toMatch(/Waste Management \$412\/mo — the latest bill, held flat · other charges \(\$100/);
+    expect(p.note).toMatch(/Waste Management \$412\/mo \(latest bill\), held flat · other charges \(\$100/);
   });
   it("leaves a line alone where no contract carries most of it", () => {
     expect(stablePricing([...flat("Sharp Sweeping", 100), { ym: ymOf(2026, 4), vendor: "Paving Co", amount: 20_000 }], T)).toBeNull();
@@ -187,5 +187,48 @@ describe("plain lines with a steady vendor (stablePricing)", () => {
   it("leaves a vendor whose bills vary alone", () => {
     const vary = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((m, i) => ({ ym: m === 12 ? ymOf(2025, 12) : ymOf(2026, m), vendor: "Otis", amount: 300 + i * 40 }));
     expect(stablePricing(vary, T)).toBeNull();
+  });
+});
+
+describe("a vendor's regular bill beside extra charges", () => {
+  const ym = (y: number, m: number) => y * 12 + (m - 1);
+  it("prices Sharp's at its $668 regular bill, extras left out", async () => {
+    const { vendorPricing, pricedItem } = await import("./glContractPricing");
+    const bills = [];
+    for (let m = 1; m <= 12; m++) bills.push({ ym: ym(2026, m), vendor: "Sharp's Landscaping", amount: 668 });
+    bills.push({ ym: ym(2026, 10), vendor: "Sharp's Landscaping", amount: 1450 }); // a fall cleanup
+    bills.push({ ym: ym(2026, 11), vendor: "Sharp's Landscaping", amount: 900 });
+    const v = vendorPricing(bills, ym(2026, 12))[0];
+    expect(v.flat).toBe(false);
+    expect(v.base?.rate).toBe(668);
+    const p = pricedItem(new Array(12).fill(700), v);
+    expect(p.seed).toEqual(new Array(12).fill(668));
+    expect(p.note).toMatch(/regular bill/);
+    expect(p.note).toMatch(/2,350/);
+  });
+
+  it("prices a weekly patrol (Allied) at its usual month", async () => {
+    const { vendorPricing, pricedItem, stablePricing } = await import("./glContractPricing");
+    const bills = [];
+    // 52 weekly charges of $528 over twelve months: 4 or 5 a month.
+    for (let w = 0; w < 52; w++) {
+      const m = Math.min(12, 1 + Math.floor((w * 7) / 30.4));
+      bills.push({ ym: ym(2026, m), vendor: "Allied Universal Security", amount: 528 });
+    }
+    const v = vendorPricing(bills, ym(2026, 12))[0];
+    expect(v.base?.count).toBe(12);
+    const seed = pricedItem(new Array(12).fill(0), v).seed;
+    expect(seed[0]).toBe(Math.round(528 * 52 / 12));
+    const p = stablePricing(bills, ym(2026, 12));
+    expect(p).not.toBeNull();
+    expect(p!.months.every((x) => x === Math.round(528 * 52 / 12))).toBe(true);
+  });
+
+  it("a one-off vendor has no regular bill", async () => {
+    const { vendorPricing } = await import("./glContractPricing");
+    const v = vendorPricing([
+      { ym: ym(2026, 3), vendor: "ABC Paving", amount: 5000 }, { ym: ym(2026, 7), vendor: "ABC Paving", amount: 9000 },
+    ], ym(2026, 12))[0];
+    expect(v.base).toBeUndefined();
   });
 });
