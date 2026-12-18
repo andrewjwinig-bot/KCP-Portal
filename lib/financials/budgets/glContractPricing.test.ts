@@ -146,3 +146,27 @@ describe("a figure typed before GL pricing gives way to the GL", () => {
     expect(kept[0].items[0].months[0]).toBe(250);
   });
 });
+
+describe("landscaping contracts", () => {
+  const land = (months: number[], amt: number): ContractBill[] => months.map((m) => ({ ym: ymOf(2026, m), vendor: "Sharp's Landscaping", amount: amt }));
+  it("a contract billed April–November is budgeted in season only, at the latest bill", () => {
+    const [v] = vendorPricing(land([4, 5, 6, 7, 8, 9, 10, 11], 1500), ymOf(2026, 11));
+    const p = pricedItem(new Array(12).fill(1000), v);
+    expect(p.seed).toEqual([0, 0, 0, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 0]);
+    expect(p.note).toMatch(/Apr–Nov \(8 bills, in season\)/);
+  });
+  it("a nine-month season is not spread over twelve months", () => {
+    const [v] = vendorPricing(land([3, 4, 5, 6, 7, 8, 9, 10, 11], 1200), ymOf(2026, 11));
+    expect(pricedItem(new Array(12).fill(1000), v).seed.filter(Boolean)).toHaveLength(9);
+  });
+  it("a monthly bill skipped once mid-year still runs all year", () => {
+    const bills = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11].map((m) => ({ ym: ymOf(2026, m), vendor: "VERIZON", amount: 233 }));
+    const [v] = vendorPricing(bills, ymOf(2026, 11));
+    expect(pricedItem(new Array(12).fill(200), v).seed).toEqual(new Array(12).fill(233));
+  });
+  it("an item named for the work finds the landscaper", () => {
+    const vendors = vendorPricing(land([4, 5, 6, 7, 8, 9, 10, 11], 1500), ymOf(2026, 11));
+    expect(matchVendor("Landscape Contract", vendors)?.vendor).toMatch(/Sharp/);
+    expect(matchVendor("Grounds Maintenance", vendors)?.vendor).toMatch(/Sharp/);
+  });
+});
