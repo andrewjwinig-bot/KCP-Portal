@@ -68,7 +68,7 @@ describe("shopping centres share one rate", () => {
     expect(resolveRate({}, "Non-Reimbursable Expenses", "Utilities", 5000, leased, { bookDoc: {}, always: true, fixedDefault: 1 })!.rate).toBe(1);
   });
   it("the business parks share their own rate, at the same $1.00 default; other properties share none", () => {
-    expect(sharedRateFor("SC")).toMatchObject({ scope: "book:shopping-centers", fixedDefault: 1 });
+    expect(sharedRateFor("SC")).toMatchObject({ scope: "book:shopping-centers", fixedDefault: 1, fromActuals: true });
     expect(sharedRateFor("BP")).toMatchObject({ scope: "book:business-parks", fixedDefault: 1 });
     expect(sharedRateFor(undefined)).toBeNull();
   });
