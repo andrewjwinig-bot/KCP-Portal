@@ -984,17 +984,19 @@ export function applySharedOfficeBudget(sections: BudgetDraftSection[], code: st
   const billed = sharedOfficeMonths(c, inputs.billedRental, inputs.officeSqft).map((v, i) => (i < actualThrough ? v : 0));
   const perMonth = Math.round(sum(share) / 12);
   // THE OLD "OFFICE RENT" LINE (8110-8501) at a property was LIK's office
-  // billed the old way (owner, 12/18/26: "that whole line seems like it should
-  // be removed … the portion of the LIK office thats calculated in the G&A
-  // subline"). Budgeted at $0: the shared office is on Other G&A above.
-  // Typed months are laid on later and still win; 2026 stays in its column.
+  // billed the old way, once a year (owner, 12/18/26: "if nothing then lets
+  // delete it"). The same space is billed monthly on Other G&A now (below), so
+  // the line is REMOVED from the draft and its 2026 figure moves onto Other
+  // G&A, where that cost now sits — the 26 Reproj totals still tie.
+  let oldRentBasis = 0;
   for (const sec of sections) {
     if (!EXPENSE_ROLE_SET.has(sec.role)) continue;
-    sec.lines.forEach((l, i) => {
-      if (l.mask !== OLD_OFFICE_RENT_GL) return;
-      sec.lines[i] = { ...l, months: new Array(12).fill(0), total: 0, subLines: undefined, source: "replaced", note: "Now billed monthly on Other G&A as the Shared Leasing & Maintenance Office" } as typeof l;
+    const kept = sec.lines.filter((l) => {
+      if (l.mask !== OLD_OFFICE_RENT_GL) return true;
+      oldRentBasis += l.basisTotal ?? 0;
+      return false;
     });
-    resum(sec);
+    if (kept.length !== sec.lines.length) { sec.lines = kept; resum(sec); }
   }
   const label = `Shared Leasing & Maintenance Office ~$${perMonth.toLocaleString("en-US")}/mo (2010's budgeted 4080-400 rent, its 602 shared SF, this property's allocation %)`;
   for (const sec of sections) {
@@ -1025,6 +1027,11 @@ export function applySharedOfficeBudget(sections: BudgetDraftSection[], code: st
       const row = { account: SHARED_OFFICE_GL, months: share.map(r0), total: r0(sum(share)), basisTotal: 0, typeable: true, note: label };
       const lm = l.months.map((v, i) => r0(v + share[i]));
       sec.lines[idx] = { ...l, subLines: [rest, row], months: lm, total: r0(sum(lm)) };
+    }
+    if (oldRentBasis) {
+      const g = sec.lines[idx];
+      const subLines = g.subLines?.map((x) => (x.account === SHARED_OFFICE_GL ? { ...x, basisTotal: (x.basisTotal ?? 0) + oldRentBasis } : x));
+      sec.lines[idx] = { ...g, subLines, basisTotal: (g.basisTotal ?? 0) + oldRentBasis };
     }
     resum(sec);
     return;
