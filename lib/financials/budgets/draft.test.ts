@@ -409,3 +409,34 @@ describe("2010 budgets no capital and no debt", () => {
     expect(d.sections[0].lines.map((l) => l.label)).toEqual(["Bank Fees"]);
   });
 });
+
+describe("water & sewer off the GL", () => {
+  it("is the last twelve months of bills by month, +3%, account by account", async () => {
+    const { applyWaterT12 } = await import("./draft");
+    const bills = [0, 0, 900, 0, 0, 1200, 0, 0, 1500, 0, 0, 1000];
+    const sections: any[] = [{ name: "Reimbursable Expenses", role: "reimbursable-expense", lines: [
+      { label: "Water & Sewer", mask: "6130-*", months: new Array(12).fill(400), total: 4800,
+        subLines: [{ account: "6130-8502", months: new Array(12).fill(400), total: 4800, basisTotal: 4600, typeable: true }] },
+    ] }];
+    const t12: any = {
+      lines: new Map([["Reimbursable Expenses::Water & Sewer", bills]]),
+      accounts: new Map([["Reimbursable Expenses::Water & Sewer", new Map([["6130-8502", bills]])]]),
+      covered: new Array(12).fill(true), span: "Dec 25 – Nov 26",
+    };
+    applyWaterT12(sections, t12, 1.03);
+    const l = sections[0].lines[0];
+    expect(l.months[2]).toBe(927);
+    expect(l.months[0]).toBe(0);
+    expect(l.total).toBe(Math.round(4600 * 1.03));
+    expect(l.glPriced).toMatch(/Last 12 months of GL water bills/);
+    expect(sections[0].total).toBe(l.total);
+  });
+
+  it("leaves the line alone when the GL is missing a month", async () => {
+    const { applyWaterT12 } = await import("./draft");
+    const sections: any[] = [{ name: "X", role: "reimbursable-expense", lines: [{ label: "Water & Sewer", months: new Array(12).fill(400), total: 4800 }] }];
+    const covered = new Array(12).fill(true); covered[11] = false;
+    applyWaterT12(sections, { lines: new Map([["X::Water & Sewer", new Array(12).fill(500)]]), accounts: new Map(), covered, span: "" } as any, 1.03);
+    expect(sections[0].lines[0].total).toBe(4800);
+  });
+});
