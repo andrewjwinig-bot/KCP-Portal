@@ -308,6 +308,10 @@ export function pricedItem(prior: number[], v: VendorPricing): { seed: number[];
 export function isContractVendor(v: VendorPricing): boolean {
   if (!(v.rate > 0)) return false;
   if (v.flat && v.bills >= 3 && (v.monthly || seasonal(v))) return true;
+  // THE GL'S TREND SAYS IT IS A CONTRACT (owner, 12/18/26: "GL trends tell
+  // you whats a contract"): billing the line in 6+ of the last twelve months,
+  // whatever the amounts — priced at what it actually billed.
+  if (v.bills >= 6) return true;
   if (!useRegular(v)) return false;
   const b = v.base!;
   if (b.count >= 9) return true;

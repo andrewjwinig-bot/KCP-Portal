@@ -713,7 +713,15 @@ function withBuckets(sec: BudgetDraftSection, l: BudgetDraftLine, doc: LineOverr
  *  the twelve posted months ending at the basis year's last (glContractPricing.ts). */
 /** Every GL charge on a property's accounts over this year and last, as
  *  vendor bills — read ONCE for the contract items and the plain lines. */
-export type ContractBills = { billsFor: (accts: Iterable<string>) => ContractBill[]; throughYm: number } | null;
+export type ContractBills = { billsFor: (accts: Iterable<string>) => ContractBill[]; throughYm: number; anyAccount?: (vendor: RegExp) => ContractBill[] } | null;
+
+/** THE PROPERTY'S KNOWN CONTRACTS (owner, 12/18/26: "i specifically told you
+ *  sharps is our landscaping contract"): wherever its bills post on the
+ *  property's GL, the vendor is that line's contract — found on ANY account,
+ *  not only the line's own. */
+export const KNOWN_CONTRACTS: { vendor: RegExp; line: RegExp }[] = [
+  { vendor: /\bsharp'?s?\b/i, line: /^landscap/i },
+];
 async function loadContractBills(key: string, basisYear: number): Promise<ContractBills> {
   const [cur, prev] = await Promise.all([
     assembledTransactions(key, basisYear).catch(() => ({} as Record<string, GlTransaction[]>)),
@@ -732,7 +740,17 @@ async function loadContractBills(key: string, basisYear: number): Promise<Contra
     }
     return bills;
   };
-  return { billsFor, throughYm: ymOf(basisYear, through) };
+  const anyAccount = (re: RegExp) => {
+    const bills: ContractBill[] = [];
+    for (const [year, byAcct] of [[basisYear, cur], [basisYear - 1, prev]] as const) {
+      for (const txs of Object.values(byAcct)) for (const t of txs) {
+        const vendor = vendorOfTx(t);
+        if (vendor && re.test(vendor) && t.month >= 1) bills.push({ ym: ymOf(year, t.month), vendor, amount: t.amount });
+      }
+    }
+    return bills;
+  };
+  return { billsFor, throughYm: ymOf(basisYear, through), anyAccount };
 }
 
 /** A VENDOR POSTED TO THE WRONG LINE is budgeted on the line it belongs to
@@ -806,6 +824,7 @@ export function applyVendorMoves(sections: BudgetDraftSection[], data: ContractB
   // The line it came off never prices it as one of ITS vendors.
   return {
     throughYm: data.throughYm,
+    anyAccount: data.anyAccount,
     billsFor: (a: Iterable<string>) => {
       const list = [...a];
       return list.flatMap((acct) => data.billsFor([acct]).filter((b) => !hidden.some((h) => h.accts.has(acct) && h.vendor.test(b.vendor))));
@@ -819,7 +838,12 @@ function contractVendors(sections: BudgetDraftSection[], data: ContractBills): M
   if (!data) return out;
   for (const sec of sections) for (const l of sec.lines) {
     if (!bucketsFor(sec.role, l.label)?.buckets.includes("Contractual") || !(l.glAccounts ?? []).length) continue;
-    const v = vendorPricing(data.billsFor(new Set(l.glAccounts)), data.throughYm);
+    let bills = data.billsFor(new Set(l.glAccounts));
+    for (const k of KNOWN_CONTRACTS) {
+      if (!k.line.test(l.label) || !data.anyAccount || bills.some((b) => k.vendor.test(b.vendor))) continue;
+      bills = [...bills, ...data.anyAccount(k.vendor)];
+    }
+    const v = vendorPricing(bills, data.throughYm);
     if (v.length) out.set(lineKey(sec.name, l.label), v);
   }
   return out;
