@@ -6039,6 +6039,16 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   G&A (8990-8501) and Other G&A allocated from LIK (8990-9800) are the budget
   of record's months +3% (source `prior-budget`, or a G&A sub-line's note) —
   never the reprojection. Typed months still win.
+- **BUSINESS TAXES ARE CALCULATED, NOT GROWN** (owner, 12/2026: "Calculate
+  Business Taxes"; `businessTax.ts`, pinned by its test — it reproduces the
+  2026 NI LLC workbook's 4050 April payment, $1,619). At every NI LLC and JV
+  III building, 8210-8501 is ONE April payment of Bensalem's Business
+  Privilege Tax, 2.25 mills on gross receipts (TOTAL REVENUES): last year's
+  tax on last year's revenue (the reprojection) − last April's estimate
+  (2.25 mills × last year's budgeted revenue) + this year's estimate (2.25
+  mills × this budget's revenue). Set after the recoveries, so it reads the
+  final revenue; a month typed on the account wins. The working is the G&A
+  line's comment.
 - **MARKETING PAYROLL IS CAPPED AT $75K** (owner, 12/2026; `MARKETING_CAP` in
   `payrollFlow.ts`): the funds' share of Alison's Marketing-All lands on each
   building's Marketing line (7110-8501) only up to $75,000 in all, split as
