@@ -33,6 +33,14 @@ export type VendorPricing = {
   total: number;
   /** Calendar months (0–11) the vendor billed in the window. */
   months: boolean[];
+  /** Its REGULAR bill, where one amount recurs most months beside extra
+   *  charges (Sharp's Landscaping $668 a month plus the odd extra — owner,
+   *  12/2026: "at least as a baseline … that to me would be contractual").
+   *  `extras` is what it billed over the twelve months beyond the regular bill. */
+  base?: { rate: number; months: boolean[]; count: number; extras: number;
+    /** The regular bill a MONTH: the rate × how many such charges a month it
+     *  averages (a weekly patrol — Allied — bills 4–5 a month). */
+    perMonth: number };
 };
 
 /** year × 12 + (month − 1). */
@@ -85,14 +93,36 @@ export const vendorOfTx = (t: { vendor?: string; description?: string }) =>
   (t.vendor ?? "").trim() || String(t.description ?? "").split(" — ")[0].trim();
 
 /** Each vendor's billing over the twelve months ending `throughYm`. */
+/** A vendor's REGULAR bill: the one amount (charges within 2% of each other)
+ *  that recurs in the most months — at least four, and three of every four
+ *  months it billed. Its rate is the latest such charge. */
+export function regularBill(charges: { ym: number; amount: number }[], billedMonths: number, total: number): VendorPricing["base"] {
+  const pos = charges.filter((c) => c.amount > 0.005).sort((a, b) => a.ym - b.ym);
+  let best: { ym: number; amount: number }[] = [];
+  let bestMonths = 0;
+  for (const c of pos) {
+    const group = pos.filter((x) => Math.abs(x.amount - c.amount) <= c.amount * 0.02);
+    const n = new Set(group.map((x) => x.ym)).size;
+    if (n > bestMonths) { best = group; bestMonths = n; }
+  }
+  if (bestMonths < 4 || bestMonths < billedMonths * 0.75) return undefined;
+  const rate = Math.round(best[best.length - 1].amount * 100) / 100;
+  const months = new Array(12).fill(false) as boolean[];
+  for (const x of best) months[x.ym % 12] = true;
+  const baseTotal = best.reduce((t, x) => t + x.amount, 0);
+  const perMonth = Math.round(rate * (best.length / bestMonths) * 100) / 100;
+  return { rate, months, count: bestMonths, perMonth, extras: Math.max(0, Math.round((total - baseTotal) * 100) / 100) };
+}
+
 export function vendorPricing(bills: ContractBill[], throughYm: number): VendorPricing[] {
   const from = throughYm - 11;
-  const by = new Map<string, { name: string; months: Map<number, number> }>();
+  const by = new Map<string, { name: string; months: Map<number, number>; charges: { ym: number; amount: number }[] }>();
   for (const b of bills) {
     if (b.ym < from || b.ym > throughYm || !b.vendor?.trim()) continue;
     const k = vendorKey(b.vendor);
-    const v = by.get(k) ?? { name: b.vendor.split(/\s+/).filter((w) => !/\d/.test(w)).join(" ").trim() || b.vendor.trim(), months: new Map() };
+    const v = by.get(k) ?? { name: b.vendor.split(/\s+/).filter((w) => !/\d/.test(w)).join(" ").trim() || b.vendor.trim(), months: new Map(), charges: [] };
     v.months.set(b.ym, (v.months.get(b.ym) ?? 0) + b.amount);
+    v.charges.push({ ym: b.ym, amount: b.amount });
     by.set(k, v);
   }
   const out: VendorPricing[] = [];
@@ -111,6 +141,7 @@ export function vendorPricing(bills: ContractBill[], throughYm: number): VendorP
       rate: Math.round((flat ? amts[amts.length - 1] : median) * 100) / 100,
       flat, latestYm: billed[billed.length - 1][0], months,
       total: Math.round(amts.reduce((a, b) => a + b, 0) * 100) / 100,
+      base: regularBill(v.charges, billed.length, amts.reduce((a, b) => a + b, 0)),
     });
   }
   return out;
@@ -151,11 +182,16 @@ export function stablePricing(bills: ContractBill[], throughYm: number, growth =
   const inWin = bills.filter((b) => b.ym >= from && b.ym <= throughYm);
   const all = inWin.reduce((a, b) => a + b.amount, 0);
   if (all <= 0) return null;
+  const regularIn = (v: VendorPricing) => !!v.base && (v.base.count >= 9 || (() => {
+    const skipped = v.base!.months.map((on, i) => (on ? -1 : i)).filter((i) => i >= 0);
+    return skipped.length > 0 && skipped.every((i) => i === 11 || i <= 2) && v.base!.count >= 4;
+  })());
   const contracts = vendorPricing(inWin, throughYm)
-    .filter((v) => v.flat && v.bills >= 3 && (v.monthly || seasonal(v)) && v.rate > 0);
+    .filter((v) => ((v.flat && v.bills >= 3 && (v.monthly || seasonal(v))) || (useRegular(v) && regularIn(v))) && v.rate > 0);
   if (!contracts.length) return null;
   const keys = new Set(contracts.map((v) => vendorKey(v.vendor)));
-  const contractTotal = contracts.reduce((a, v) => a + v.total, 0);
+  const contractTotal = contracts.reduce((a, v) => a + (useRegular(v) ? v.total - v.base!.extras : v.total), 0);
+  const baseOf = new Map(contracts.filter(useRegular).map((v) => [vendorKey(v.vendor), v.base!.rate]));
   if (contractTotal < all * STABLE_SHARE) return null;
   const months = new Array(12).fill(0) as number[];
   for (const v of contracts) {
@@ -164,12 +200,18 @@ export function stablePricing(bills: ContractBill[], throughYm: number, growth =
   }
   let other = 0;
   for (const b of inWin) {
-    if (keys.has(vendorKey(b.vendor))) continue;
+    const k = vendorKey(b.vendor);
+    const r = baseOf.get(k);
+    // A regular-bill vendor's regular charges are the contract; its extras
+    // are other charges like anyone else's.
+    if (keys.has(k) && (r == null || Math.abs(b.amount - r) <= r * 0.02)) continue;
     months[b.ym % 12] += b.amount * growth;
     other += b.amount;
   }
-  const parts = contracts.map((v) => `${v.vendor} ${usd(v.rate)}/mo${seasonal(v) && !(v.bills >= 11) ? " in season" : ""}`);
-  const note = `From the GL: ${parts.join(" · ")} — the latest bill, held flat${Math.abs(other) >= 1 ? ` · other charges (${usd(Math.round(other))} over the last 12 months) +3%` : ""}`;
+  const parts = contracts.map((v) => (useRegular(v)
+    ? `${v.vendor} ${usd(v.base!.perMonth)}/mo (its regular bill)`
+    : `${v.vendor} ${usd(v.rate)}/mo${seasonal(v) && !(v.bills >= 11) ? " in season" : ""} (latest bill)`));
+  const note = `From the GL: ${parts.join(" · ")}, held flat${Math.abs(other) >= 1 ? ` · other charges (${usd(Math.round(other))} over the last 12 months) +3%` : ""}`;
   return { months: months.map((x) => Math.round(x)), note, vendors: contracts.map((v) => v.vendor) };
 }
 
@@ -194,7 +236,23 @@ export function matchByAmount(prior: number[], vendors: VendorPricing[]): Vendor
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** An item's months priced from its vendor, and the note that says how. */
+/** Priced at its regular bill: extra charges beside it, or several regular
+ *  charges a month (weekly), where the month's total is no steady figure. */
+export const useRegular = (v: VendorPricing) => !!v.base && (!v.flat || v.base.perMonth > v.base.rate * 1.2);
+
 export function pricedItem(prior: number[], v: VendorPricing): { seed: number[]; note: string } {
+  if (useRegular(v)) {
+    const b = v.base!;
+    // A regular bill beside extra charges: the contract is the regular bill,
+    // every month (or in season), the extras left out of it.
+    const skipped = b.months.map((on, i) => (on ? -1 : i)).filter((i) => i >= 0);
+    const inSeason = skipped.length > 0 && skipped.every((i) => i === 11 || i <= 2);
+    const on = b.count >= 9 ? new Array(12).fill(true) : inSeason ? b.months : b.months;
+    const extras = b.extras >= 1 ? ` · extra charges (${usd(Math.round(b.extras))} over the last 12 months) not included` : "";
+    const when = b.count >= 9 ? "a month" : inSeason ? `a month ${MON[b.months.indexOf(true)]}–${MON[11 - [...b.months].reverse().indexOf(true)]} (in season)` : `in the ${b.count} months it billed`;
+    const per = b.perMonth > b.rate * 1.2 ? ` (${usd(b.rate)} a bill, about ${(b.perMonth / b.rate).toFixed(1)} bills a month)` : "";
+    return { seed: on.map((x) => (x ? Math.round(b.perMonth) : 0)), note: `From the GL: ${v.vendor} — ${usd(b.perMonth)} ${when}${per}, its regular bill${extras}` };
+  }
   const latest = `latest bill (${ymLabel(v.latestYm)}), held flat`;
   if (v.flat && seasonal(v) && v.bills >= 3) {
     // In season only: the latest bill in each month it billed, nothing in the off months.
