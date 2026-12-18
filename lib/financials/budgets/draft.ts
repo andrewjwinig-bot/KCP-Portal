@@ -704,7 +704,7 @@ function withBuckets(sec: BudgetDraftSection, l: BudgetDraftLine, doc: LineOverr
  *  the twelve posted months ending at the basis year's last (glContractPricing.ts). */
 /** Every GL charge on a property's accounts over this year and last, as
  *  vendor bills — read ONCE for the contract items and the plain lines. */
-type ContractBills = { billsFor: (accts: Iterable<string>) => ContractBill[]; throughYm: number } | null;
+export type ContractBills = { billsFor: (accts: Iterable<string>) => ContractBill[]; throughYm: number } | null;
 async function loadContractBills(key: string, basisYear: number): Promise<ContractBills> {
   const [cur, prev] = await Promise.all([
     assembledTransactions(key, basisYear).catch(() => ({} as Record<string, GlTransaction[]>)),
@@ -725,6 +725,85 @@ async function loadContractBills(key: string, basisYear: number): Promise<Contra
   };
   return { billsFor, throughYm: ymOf(basisYear, through) };
 }
+
+/** A VENDOR POSTED TO THE WRONG LINE is budgeted on the line it belongs to
+ *  (owner, 12/18/26: "Wrightstown General Contractor … its really the parking
+ *  lot cleaning but its been miscoded to parking lot maintenance … GL pull the
+ *  parking lot cleaning from this vendor and pull it out of the parking lot
+ *  maintenance line"). Until the GLs are reclassed, its bills on the `from`
+ *  line's accounts price the `to` line and come OFF the `from` line (its
+ *  figure and its vendor pricing), so nothing is counted twice. After the
+ *  reclass the bills sit on `to` already and this finds nothing to move. */
+export const MISCODED_VENDORS: { vendor: RegExp; name: string; from: RegExp; to: RegExp; why: string }[] = [
+  { vendor: /wrightstown/i, name: "Wrightstown General Contractor", from: /parking lot maint/i, to: /parking lot clean/i, why: "parking lot sweeping posted to Parking Lot Maintenance" },
+];
+
+export function applyVendorMoves(sections: BudgetDraftSection[], data: ContractBills): ContractBills {
+  if (!data) return data;
+  const expense = sections.filter((s) => EXPENSE_ROLE_SET.has(s.role) && s.role !== "capital");
+  const hidden: { vendor: RegExp; accts: Set<string> }[] = [];
+  const accts = (l: BudgetDraftLine) => (l.glAccounts ?? []).filter((a) => /^\d{4}-\d{4}$/.test(a));
+  for (const rule of MISCODED_VENDORS) {
+    const from = expense.flatMap((sec) => sec.lines.map((l) => ({ sec, l }))).find((x) => rule.from.test(x.l.label));
+    const to = expense.flatMap((sec) => sec.lines.map((l) => ({ sec, l }))).find((x) => rule.to.test(x.l.label));
+    if (!from || !to || !accts(from.l).length) continue;
+    const moved = data.billsFor(accts(from.l)).filter((b) => rule.vendor.test(b.vendor));
+    const win = moved.filter((b) => b.ym >= data.throughYm - 11 && b.ym <= data.throughYm);
+    if (!win.length || win.reduce((a, b) => a + b.amount, 0) <= 0) continue;
+    hidden.push({ vendor: rule.vendor, accts: new Set(accts(from.l)) });
+    // OFF the line it was posted to: its last twelve months, by calendar
+    // month, grown 3% — what the line's grown figure carries of it.
+    const out = new Array(12).fill(0) as number[];
+    for (const b of win) out[b.ym % 12] += b.amount * 1.03;
+    const take = (months: number[]) => months.map((v, i) => Math.max(0, Math.round((v || 0) - out[i])));
+    from.l.months = take(from.l.months);
+    from.l.total = r0(sum(from.l.months));
+    if (from.l.subLines?.length) {
+      // Take it off the sub-line(s) carrying the most, so the rows still add up.
+      const rows = from.l.subLines.filter((x) => /^\d{4}-\d{4}$/.test(x.account));
+      let left = out.slice();
+      for (const x of [...rows].sort((a, b) => (b.total || 0) - (a.total || 0))) {
+        x.months = x.months.map((v, i) => { const t = Math.min(Math.max(0, v || 0), left[i]); left[i] -= t; return Math.round((v || 0) - t); });
+        x.total = r0(sum(x.months));
+      }
+    }
+    from.l.glPriced = undefined;
+    // ON the line it belongs to: that line's own bills plus these, priced as
+    // any plain line (a steady vendor held flat, the rest +3%).
+    const own = data.billsFor(accts(to.l));
+    const all = [...own, ...moved];
+    const p = stablePricing(all, data.throughYm);
+    const months = p ? p.months : (() => {
+      const m = new Array(12).fill(0) as number[];
+      for (const b of all) if (b.ym >= data.throughYm - 11 && b.ym <= data.throughYm) m[b.ym % 12] += b.amount * 1.03;
+      return m.map((x) => Math.round(x));
+    })();
+    const note = `${p ? p.note : "From the GL: the last 12 months of bills, +3%"} · includes ${MISCODED_LABEL(rule)}`;
+    if (to.l.subLines?.length) {
+      const rows = to.l.subLines.filter((x) => /^\d{4}-\d{4}$/.test(x.account));
+      const main = [...rows].sort((a, b) => (b.total || 0) - (a.total || 0))[0];
+      for (const x of rows) { x.months = x === main ? months.slice() : new Array(12).fill(0); x.total = r0(sum(x.months)); x.note = x === main ? note : x.note; }
+    }
+    to.l.months = months;
+    to.l.total = r0(sum(months));
+    to.l.glPriced = note;
+    for (const x of [from.sec, to.sec]) {
+      const subtotal = new Array(12).fill(0);
+      for (const l of x.lines) addInto(subtotal, l.months);
+      x.subtotal = subtotal.map(r0); x.total = r0(sum(subtotal));
+    }
+  }
+  if (!hidden.length) return data;
+  // The line it came off never prices it as one of ITS vendors.
+  return {
+    throughYm: data.throughYm,
+    billsFor: (a: Iterable<string>) => {
+      const list = [...a];
+      return list.flatMap((acct) => data.billsFor([acct]).filter((b) => !hidden.some((h) => h.accts.has(acct) && h.vendor.test(b.vendor))));
+    },
+  };
+}
+const MISCODED_LABEL = (rule: { name: string; why: string }) => `${rule.name}'s bills (${rule.why})`;
 
 function contractVendors(sections: BudgetDraftSection[], data: ContractBills): Map<string, VendorPricing[]> {
   const out = new Map<string, VendorPricing[]>();
@@ -751,7 +830,7 @@ function applyStablePricing(sections: BudgetDraftSection[], data: ContractBills)
     if (!EXPENSE_ROLE_SET.has(sec.role) || sec.role === "capital") continue;
     let moved = false;
     sec.lines = sec.lines.map((l) => {
-      if (!STABLE_SOURCES.has(l.source) || bucketsFor(sec.role, l.label) || expenseInputKindOf(sec.role, l.label) || NOT_STABLE.test(l.label)) return l;
+      if (!STABLE_SOURCES.has(l.source) || l.glPriced || bucketsFor(sec.role, l.label) || expenseInputKindOf(sec.role, l.label) || NOT_STABLE.test(l.label)) return l;
       if (l.subLines?.length) {
         let hit = false;
         const subLines = l.subLines.map((x) => {
@@ -1818,7 +1897,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   if (sections.some((sec) => sec.lines.some((l) => isWaterLine(l.label)))) {
     applyWaterT12(sections, await t12Basis(key, basisYear, r.actualThroughMonth).catch(() => null), factor);
   }
-  const contractBills = await loadContractBills(key, basisYear).catch(() => null);
+  const contractBills = applyVendorMoves(sections, await loadContractBills(key, basisYear).catch(() => null));
   applyStablePricing(sections, contractBills);
   // THE SHARED LEASING & MAINTENANCE OFFICE (sharedOfficeBudget.ts): billed to
   // every property's Other G&A by the Allocated Expenses each month, so it is

@@ -494,3 +494,30 @@ describe("a real estate tax line compares with the year's tax bills", () => {
     expect(sections[0].lines[0].priorBills).toBeUndefined();
   });
 });
+
+describe("a vendor posted to the wrong line (Wrightstown → Parking Lot Cleaning)", () => {
+  it("prices cleaning from its bills and takes them off maintenance", async () => {
+    const { applyVendorMoves } = await import("./draft");
+    const { ymOf } = await import("./glContractPricing");
+    const z = () => new Array(12).fill(0);
+    const maint = { label: "Parking Lot Maintenance", months: new Array(12).fill(1000), total: 12000, glAccounts: ["6360-8502"], source: "reproj-growth" };
+    const clean = { label: "Parking Lot Cleaning", months: new Array(12).fill(100), total: 1200, glAccounts: ["6340-8502"], source: "reproj-growth" };
+    const sections: any[] = [{ name: "Reimbursable Expenses", role: "reimbursable-expense", lines: [maint, clean], subtotal: z(), total: 0 }];
+    // Wrightstown $600 every month on the MAINTENANCE account, Dec 25 – Nov 26.
+    const bills = Array.from({ length: 12 }, (_, i) => ({ ym: ymOf(2025, 12) + i, vendor: "Wrightstown General Contractor", amount: 600 }));
+    const data = { throughYm: ymOf(2026, 11), billsFor: (a: Iterable<string>) => [...a].includes("6360-8502") ? bills : [] };
+    const filtered = applyVendorMoves(sections, data)!;
+    expect(clean.months.every((m: number) => m === 600)).toBe(true);    // the contract, held flat
+    expect((clean as any).glPriced).toMatch(/Wrightstown/);
+    expect(maint.months[0]).toBe(1000 - 618);                            // its 600 × 1.03 off
+    expect(filtered.billsFor(["6360-8502"])).toHaveLength(0);             // maintenance never prices it
+  });
+  it("does nothing once the bills are reclassed", async () => {
+    const { applyVendorMoves } = await import("./draft");
+    const maint = { label: "Parking Lot Maintenance", months: new Array(12).fill(1000), total: 12000, glAccounts: ["6360-8502"] };
+    const sections: any[] = [{ name: "R", role: "reimbursable-expense", lines: [maint, { label: "Parking Lot Cleaning", months: [], total: 0, glAccounts: ["6340-8502"] }] }];
+    const data = { throughYm: 24323, billsFor: () => [] as any[] };
+    expect(applyVendorMoves(sections, data)).toBe(data);
+    expect(maint.total).toBe(12000);
+  });
+});
