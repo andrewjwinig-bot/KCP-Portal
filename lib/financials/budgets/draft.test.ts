@@ -455,3 +455,21 @@ describe("the old Office Rent line", () => {
     expect(ga.basisTotal).toBe(377);   // the old line's 2026 figure moves here
   });
 });
+
+describe("capital is typed, never grown", () => {
+  it("starts Capital Improvements and Extraordinary Expense at $0", async () => {
+    const r = fakeReproj();
+    r.reprojection.sections.push(section("Capital", "capital", [
+      line("Capital Improvements", "1430-0000", 4000), line("Tenant improvements", "1440-0000", 2000), line("Extraordinary Expense", "6990-8599", 500),
+    ]));
+    loadReprojection.mockResolvedValue(r);
+    projectLeaseRevenue.mockResolvedValue(noLeases);
+    const d = (await buildBudgetDraft("1100", 2027, 3))!;
+    const cap = d.sections.find((s) => s.role === "capital")!;
+    const by = (label: string) => cap.lines.find((l) => l.label === label)!;
+    expect(by("Capital Improvements").total).toBe(0);
+    expect(by("Capital Improvements").source).toBe("manual");
+    expect(by("Extraordinary Expense").total).toBe(0);
+    expect(by("Tenant improvements").source).not.toBe("manual");   // the deals' own rule
+  });
+});
