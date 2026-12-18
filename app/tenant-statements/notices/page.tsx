@@ -3,7 +3,7 @@
 // Tenant Notices — the month's account notices, approved and sent by Greg
 // (owner, 11/2026: "set all to SEND as default and allow him to UNSELECT
 // tenants to withhold sending but make it easier and give him access to that
-// page"). Built by the Credit Balance Report import on or after the 15th;
+// page"). Built by the Credit Balance Report import on or after the 20th;
 // every tenant is ticked; untick to hold one back; Send. Below, the credits
 // tenants asked us to apply — Tami marks each posted before statements go out
 // on the 25th.
@@ -123,7 +123,7 @@ export default function TenantNoticesPage() {
   return (
     <main style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <PageHeader title="Tenant Notices"
-        info={<>Each month, once the Credit Balance Report is imported on or after the 15th, every tenant with open charges or a credit gets an account notice — a courtesy reminder, a past-due notice, or a credit to apply. Every tenant is set to send; untick anyone to hold back, then Send. Tenants with a credit can click to have it applied before statements go out on the 25th.</>}
+        info={<>Each month, once the Credit Balance Report is imported on or after the 20th, every tenant with open charges or a credit gets an account notice — a courtesy reminder, a past-due notice, or a credit to apply. Every tenant is set to send; untick anyone to hold back, then Send. Tenants with a credit can click to have it applied before statements go out on the 25th.</>}
         actions={<>
           {!b && <button className="btn" disabled={!!busy} onClick={async () => { const j = await post({ action: "build" }, "build"); if (j) load(); }}>{busy === "build" ? "Building…" : "Build Notices Now"}</button>}
           {b && !sentAll && c && <button className="btn primary" disabled={!!busy || !c.toSend || stale} onClick={() => setConfirm(true)}><Send {...ICON} /> Send {c.toSend} Notice{c.toSend === 1 ? "" : "s"}</button>}
@@ -153,7 +153,7 @@ export default function TenantNoticesPage() {
 
       {data && !b && (
         <StatusBanner tone="warning" icon="clock" title={`${monthName(data.month)} notices are not built yet`}>
-          They build themselves when the Credit Balance Report is imported on or after the 15th — whoever imports it. Greg is emailed when they are ready.
+          They build themselves when the Credit Balance Report is imported on or after the 20th — whoever imports it. Greg is emailed when they are ready.
         </StatusBanner>
       )}
       {b && sentAll && c && c.failed > 0 && c.toSend > 0 && (

@@ -437,7 +437,7 @@ const NAV = [
     ),
   },
   {
-    // The month's tenant account notices — built on the 15th's Credit Balance
+    // The month's tenant account notices — built on the 20th's Credit Balance
     // Report import, approved and sent by Greg.
     label: "Tenant Notices",
     href: "/tenant-statements/notices",

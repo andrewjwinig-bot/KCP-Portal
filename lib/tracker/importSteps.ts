@@ -73,7 +73,7 @@ export const IMPORT_STEPS: Record<string, ImportSteps> = {
     ],
     importAt: { label: "Open Credits", href: "/tenant-statements/credits" },
     path: { label: "Save to", value: "Data\\Shared\\Monthly Reports\\Credits" },
-    note: "Anyone can import it. On or after the 15th the import builds the month's tenant notices and emails Greg to approve them.",
+    note: "Anyone can import it. On or after the 20th the import builds the month's tenant notices and emails Greg to approve them.",
   },
   "imp-bank": {
     title: "Bank Balances",

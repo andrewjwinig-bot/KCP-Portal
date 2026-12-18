@@ -1,7 +1,7 @@
 // The monthly tenant notices, end to end (owner, 11/2026). See
 // reminderBatch.ts for the shape and monthlyReminder.ts for the emails.
 //
-//   build      — ANY Credit Balance Report import on or after the 15th builds
+//   build      — ANY Credit Balance Report import on or after the 20th builds
 //                (or rebuilds, keeping Greg's unticks) the month's batch and,
 //                the first time, emails Greg to review it ("if anyone has
 //                imported the credit balance report then trigger it to send
@@ -207,7 +207,7 @@ async function buildBatchLocked(opts: { by: string | null; origin: string; notif
   return batch;
 }
 
-/** The Credit Balance Report import's hook: on or after the 15th, build the
+/** The Credit Balance Report import's hook: on or after the 20th, build the
  *  month's notices and tell Greg. Never throws — the import must not fail. */
 export async function buildOnImport(by: string | null, origin: string): Promise<{ built: boolean; month?: string; toSend?: number }> {
   try {
