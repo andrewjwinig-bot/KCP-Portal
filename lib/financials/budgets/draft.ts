@@ -45,7 +45,7 @@ import { cleaningBudget, isCleaningLine, isCleaningProperty, type CleaningBudget
 import { getCleaningRateInputs } from "./cleaningRateStore";
 import { electricRecoveryMonths, isElectricLine, occupancyByMonth } from "./electricRecovery";
 import { PRIOR_BUDGET_ACCOUNTS, grownPrior, priorMonthsForGl } from "./priorBudgetBasis";
-import { BPT_GL, BPT_MONTH, budgetRevenue, businessTax, type BusinessTax } from "./businessTax";
+import { BPT_EXTRA_PROPERTIES, BPT_GL, BPT_MONTH, budgetRevenue, businessTax, type BusinessTax } from "./businessTax";
 import { insuranceRenewalFor } from "./insuranceRenewal";
 import { payrollBlocks, poolAnnual, allocatePool, type PoolBlock, type PoolEntries } from "./payrollPools";
 import { getPoolEntries } from "./payrollPoolStore";
@@ -67,7 +67,12 @@ import { applyEstimateOverrides } from "./estimateOverrides";
 import { getEstimateOverrides } from "./estimateOverrideStore";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { isVacancyUtilitiesLine, resolveRate, monthsAt, sharedRateFor, type VacancyUtilities } from "./vacancyUtilities";
-import { assembledGlConsolidated, assembledTransactions } from "@/lib/financials/operating-statements/statementStore";
+import { assembledGl, assembledGlConsolidated, assembledTransactions } from "@/lib/financials/operating-statements/statementStore";
+import { getJSON } from "@/lib/storage";
+import { ALLOC_PCT } from "@/lib/properties/data";
+import { officeRentalFor } from "@/lib/allocated-invoicer/sharedOfficeLoad";
+import { SHARED_OFFICE_FROM, TRUEUP_INTO } from "@/lib/allocated-invoicer/sharedOffice";
+import { SHARED_OFFICE_GL, sharedOfficeMonths, withSharedOffice } from "./sharedOfficeBudget";
 import { stablePricing, vendorPricing, vendorOfTx, ymOf, type ContractBill, type VendorPricing } from "./glContractPricing";
 import type { GlTransaction } from "@/lib/financials/operating-statements/glParser";
 import { bankCashFor } from "@/lib/financials/bank-balances/lineCashStore";
@@ -913,6 +918,93 @@ function snowAccounts(l: ReprojLine, avg: SnowAverage | undefined): ReprojLine["
   } as NonNullable<ReprojLine["accounts"]>[number] & { reprojTotal: number }));
 }
 
+/** What the shared office in every property's Other G&A is priced from
+ *  (sharedOfficeBudget.ts): 2010's budgeted Office Rental for the budget year
+ *  (the 4080-400 lease + the May adjustment + electric, as 2010's draft lays
+ *  it) and the Office Rental the basis year actually billed, by the calendar
+ *  month it was billed in (the true-up's months all in its month). Kept a few
+ *  minutes; every building's draft asks. */
+type SharedOfficeInputs = { rental: number[]; officeSqft: number; billedRental: number[] };
+const sharedOfficeMemo = new Map<number, { at: number; v: Promise<SharedOfficeInputs | null> }>();
+function sharedOfficeInputs(budgetYear: number): Promise<SharedOfficeInputs | null> {
+  const hit = sharedOfficeMemo.get(budgetYear);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.v;
+  const v = (async () => {
+    const office = await likOfficeRent(budgetYear).catch(() => null);
+    const officeSqft = Number(office?.lease.sqft) || 0;
+    if (!office || !(officeSqft > 0)) return null;
+    const rental = office.months.map((x, i) => x + LIK_OFFICE_ELECTRIC + (i === LIK_OFFICE_MAY.month - 1 ? LIK_OFFICE_MAY.amount : 0));
+    const basisYear = budgetYear - 1;
+    const billedRental = new Array(12).fill(0) as number[];
+    const gl = await assembledGl("2010", basisYear).catch(() => null);
+    const startYear = Number(SHARED_OFFICE_FROM.slice(0, 4));
+    if (gl && basisYear >= startYear) {
+      const plan = basisYear === startYear
+        ? ((await getJSON("alloc-repairs", "shared-office-trueup-2026").catch(() => null)) as { intoMonth?: string; months?: string[] } | null)
+        : null;
+      const inPlan = new Set(plan?.months ?? []);
+      for (let m = 1; m <= 12; m++) {
+        const ym = `${basisYear}-${String(m).padStart(2, "0")}`;
+        if (ym < SHARED_OFFICE_FROM || inPlan.has(ym)) continue;
+        billedRental[m - 1] += officeRentalFor(gl, m) ?? 0;
+      }
+      if (plan?.months?.length) {
+        const into = Number((plan.intoMonth ?? TRUEUP_INTO).slice(5, 7)) - 1;
+        for (const ym of plan.months) billedRental[into] += officeRentalFor(gl, Number(ym.slice(5, 7))) ?? 0;
+      }
+    }
+    return { rental, officeSqft, billedRental };
+  })();
+  sharedOfficeMemo.set(budgetYear, { at: Date.now(), v });
+  return v;
+}
+
+/** Lay the shared office into the property's Other G&A (8990-8501) row. A row
+ *  grown off the basis year's actuals has the basis year's billed shared
+ *  office (grown) taken out of the months it posted in; a row on last year's
+ *  budget never carried it. A typed figure still wins (laid on later). */
+function applySharedOfficeBudget(sections: BudgetDraftSection[], code: string, inputs: SharedOfficeInputs | null, factor: number, actualThrough: number) {
+  const c = String(code).toUpperCase();
+  if (!inputs || !ALLOC_PCT[c]) return;
+  const share = sharedOfficeMonths(c, inputs.rental, inputs.officeSqft);
+  if (!share.some((v) => v > 0.5)) return;
+  const billed = sharedOfficeMonths(c, inputs.billedRental, inputs.officeSqft).map((v, i) => (i < actualThrough ? v : 0));
+  const perMonth = Math.round(sum(share) / 12);
+  const label = `Shared Leasing & Maintenance Office ~$${perMonth.toLocaleString("en-US")}/mo (2010's budgeted 4080-400 rent, its 602 shared SF, this property's allocation %)`;
+  for (const sec of sections) {
+    if (!EXPENSE_ROLE_SET.has(sec.role) || sec.role === "capital") continue;
+    const idx = sec.lines.findIndex((l) => l.mask && accountMatchesMask(l.mask, SHARED_OFFICE_GL));
+    if (idx < 0) continue;
+    const l = sec.lines[idx];
+    if (l.lineOverride) return;
+    if (l.subLines?.length) {
+      const sub = l.subLines.find((x) => x.account === SHARED_OFFICE_GL);
+      const grown = !!sub && !sub.note;
+      const months = withSharedOffice(sub?.months ?? new Array(12).fill(0), grown ? billed : null, factor, share);
+      const note = grown && billed.some((v) => v > 0.5)
+        ? `${label}. Last year's shared office (incl. the year-to-date catch-up) is taken out of the +3% growth`
+        : sub?.note ? `${sub.note} + ${label}` : label;
+      const row = { account: SHARED_OFFICE_GL, months, total: r0(sum(months)), basisTotal: sub?.basisTotal ?? 0, typeable: true, note };
+      const subLines = sub ? l.subLines.map((x) => (x === sub ? { ...x, ...row } : x)) : [...l.subLines, row];
+      const lm = new Array(12).fill(0);
+      for (const x of subLines) addInto(lm, x.months);
+      sec.lines[idx] = { ...l, subLines, months: lm.map(r0), total: r0(sum(lm)) };
+    } else if (l.mask === SHARED_OFFICE_GL) {
+      const grown = l.source === "reproj-growth";
+      const months = withSharedOffice(l.months, grown ? billed : null, factor, share);
+      sec.lines[idx] = { ...l, months, total: r0(sum(months)) };
+    } else {
+      // A line spanning several accounts with no split: the shared office is its own row.
+      const rest = { account: "Other accounts", months: l.months, total: l.total, basisTotal: l.basisTotal ?? 0, typeable: false };
+      const row = { account: SHARED_OFFICE_GL, months: share.map(r0), total: r0(sum(share)), basisTotal: 0, typeable: true, note: label };
+      const lm = l.months.map((v, i) => r0(v + share[i]));
+      sec.lines[idx] = { ...l, subLines: [rest, row], months: lm, total: r0(sum(lm)) };
+    }
+    resum(sec);
+    return;
+  }
+}
+
 /** Properties whose growth basis is the trailing twelve months of actuals. */
 export const T12_BASIS = new Set(["2010"]);
 
@@ -1612,6 +1704,13 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   // line where the broker's allocation carries the property.
   const contractBills = await loadContractBills(key, basisYear).catch(() => null);
   applyStablePricing(sections, contractBills);
+  // THE SHARED LEASING & MAINTENANCE OFFICE (sharedOfficeBudget.ts): billed to
+  // every property's Other G&A by the Allocated Expenses each month, so it is
+  // budgeted that way, off 2010's budgeted office lease, never last year's
+  // catch-up grown 3%.
+  if (meta.propertyCode !== LIK_MANAGEMENT && String(meta.propertyCode) !== "2000") {
+    applySharedOfficeBudget(sections, meta.propertyCode, await sharedOfficeInputs(budgetYear).catch(() => null), factor, r.actualThroughMonth ?? 0);
+  }
   const itemized = itemizedLines(priorProperty, sections, typedDoc, insuranceRenewalFor(budgetYear, meta.propertyCode),
     contractVendors(sections, contractBills));
   // OFFICE CLEANING is a formula on occupancy (cleaningRates.ts): occupied SF
@@ -1886,8 +1985,9 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   // BENSALEM BUSINESS PRIVILEGE TAX (businessTax.ts): calculated on revenue
   // and paid in April — last year's tax less the estimate paid, plus this
   // year's estimate — at every NI LLC / JV III building, as the 2026
-  // workbooks did. A month typed on the account still wins.
-  if (isCleaningProperty(meta.propertyCode)) {
+  // workbooks did, and at Brookwood (also in Bensalem). A month typed on the
+  // account still wins.
+  if (isCleaningProperty(meta.propertyCode) || BPT_EXTRA_PROPERTIES.has(String(meta.propertyCode))) {
     const revSecs = sections.filter((s) => s.role === "revenue" || s.role === "reimbursement");
     const revenue = revSecs.reduce((a, s) => a + s.lines.reduce((b, l) => b + (l.total || 0), 0), 0);
     const priorRevenue = revSecs.reduce((a, s) => a + s.lines.reduce((b, l) => b + (l.basisTotal || 0), 0), 0);

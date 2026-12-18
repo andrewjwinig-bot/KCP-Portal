@@ -13,6 +13,10 @@
 import type { PropertyBudget } from "./types";
 
 export const BPT_RATE = 0.00225;
+/** Bensalem properties outside the business parks that pay it too: Brookwood
+ *  Shopping Center (owner, 12/2026: "fix the calculation it should be more
+ *  accurate"). The parks are every NI LLC / JV III building. */
+export const BPT_EXTRA_PROPERTIES = new Set(["2300"]);
 export const BPT_GL = "8210-8501";
 /** April. */
 export const BPT_MONTH = 3;

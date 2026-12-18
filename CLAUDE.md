@@ -6114,13 +6114,14 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
 - **BUSINESS TAXES ARE CALCULATED, NOT GROWN** (owner, 12/2026: "Calculate
   Business Taxes"; `businessTax.ts`, pinned by its test — it reproduces the
   2026 NI LLC workbook's 4050 April payment, $1,619). At every NI LLC and JV
-  III building, 8210-8501 is ONE April payment of Bensalem's Business
+  III building, and at Brookwood (2300, also Bensalem — `BPT_EXTRA_PROPERTIES`; owner, 12/2026), 8210-8501 is ONE April payment of Bensalem's Business
   Privilege Tax, 2.25 mills on gross receipts (TOTAL REVENUES): last year's
   tax on last year's revenue (the reprojection) − last April's estimate
   (2.25 mills × last year's budgeted revenue) + this year's estimate (2.25
   mills × this budget's revenue). Set after the recoveries, so it reads the
   final revenue; a month typed on the account wins. The working is the G&A
   line's comment.
+- **THE SHARED LEASING OFFICE IS BUDGETED IN EACH PROPERTY'S OTHER G&A, OFF 2010'S LEASE** (owner, 12/2026: "doesnt this get billed back in the 2000 allocation invoices so it could be part of the other G&A non recoverable?"; `sharedOfficeBudget.ts`, pinned by its test; `applySharedOfficeBudget` in `draft.ts`). The Allocated Expenses bill it to 8990-8501 each month, so the draft prices that row the same way: 2010's budgeted Office Rental (4080-400 rent + May adjustment + electric, as 2010's draft lays it — typed changes on 2010's draft are NOT read) × each shared space's SF ÷ the office's SF × the property's `ALLOC_PCT` for the space's group, month by month — the same 602 SF 2010 books as Rent Reimbursement. A row grown off this year's actuals has this year's billed shared office (grown 3%) taken OUT of the months it posted in, so November's January–September catch-up is never budgeted again; a row on last year's budget (the office buildings' 8990-8501) never carried it, so only the share is added. Typed months still win.
 - **MARKETING PAYROLL IS CAPPED AT $75K** (owner, 12/2026; `MARKETING_CAP` in
   `payrollFlow.ts`): the funds' share of Alison's Marketing-All lands on each
   building's Marketing line (7110-8501) only up to $75,000 in all, split as
