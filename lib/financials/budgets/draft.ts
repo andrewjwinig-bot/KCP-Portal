@@ -606,12 +606,21 @@ export function withLineOverride(sec: BudgetDraftSection, l: BudgetDraftLine, do
   if (!l.subLines?.length) return l;
   if (l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "electric-occ" || l.source === "loans" || l.source === "condo") return l;
   const ov = doc[`${lineKey(sec.name, l.label)}#${LINE_OVERRIDE}`];
-  if (!ov?.months?.some((v) => v != null)) return l;
+  if (!ov?.months?.some((v) => v != null) || staleOnGl(l, ov)) return l;
   const { months, typed } = mergeMonths(l.months, ov);
   return { ...l, months, total: r0(sum(months)), typed, lineOverride: true };
 }
 
 /** One line with its typed months laid over. */
+/** A LINE PRICED OFF THE GL drops what was typed on it BEFORE the GL pricing
+ *  reached it (owner, 12/18/26: Parking Lot Cleaning still read "Typed" after
+ *  the Wrightstown move — the figure was typed as a stand-in while the line
+ *  was +3%; "i only typed it because it was wrong before"). Typed after this
+ *  still wins. Seeds (a cited source) are never dropped. */
+export const GL_LINES_PRICED_SINCE = "2026-12-18T20:30:00Z";
+const staleOnGl = (l: BudgetDraftLine, ov: LineOverrides[string] | undefined | null) =>
+  !!l.glPriced && !!ov && !ov.source && (!ov.at || ov.at < GL_LINES_PRICED_SINCE);
+
 export function typedLine(sec: BudgetDraftSection, l: BudgetDraftLine, doc: LineOverrides): BudgetDraftLine {
   const inputKind = expenseInputKindOf(sec.role, l.label) ?? undefined;
   if (inputKind) {
@@ -649,7 +658,7 @@ export function typedLine(sec: BudgetDraftSection, l: BudgetDraftLine, doc: Line
     const subLines = l.subLines.map((s) => {
       const ov = doc[`${lineKey(sec.name, l.label)}#${s.account}`];
       // A derived sub-line (commissions, a payroll share) takes no typed month.
-      if (!ov || !s.typeable) return s;
+      if (!ov || !s.typeable || staleOnGl(l, ov)) return s;
       const { months, typed } = mergeMonths(s.months, ov);
       return { ...s, months, typed, total: r0(sum(months)) };
     });
@@ -659,7 +668,7 @@ export function typedLine(sec: BudgetDraftSection, l: BudgetDraftLine, doc: Line
     return { ...l, subLines, months: months.map(r0), total: r0(sum(months)), typed: typed.some(Boolean) ? typed : undefined };
   }
   const ov = doc[lineKey(sec.name, l.label)];
-  if (!ov) return l;
+  if (!ov || staleOnGl(l, ov)) return l;
   const { months, typed } = mergeMonths(l.months, ov);
   return { ...l, months, total: r0(sum(months)), typed, source: typed.every(Boolean) ? "entered" : l.source };
 }
