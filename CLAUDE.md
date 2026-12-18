@@ -6126,6 +6126,9 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   building's Marketing line (7110-8501) only up to $75,000 in all, split as
   the marketing is (SC 46% / NI LLC 34% / JV III 20%); anything over the cap
   is LIK's, on 2010's Payroll & Benefits as "Marketing over the $75K cap".
+- **THE BUSINESS PARKS' NON-RECOVERABLE INSURANCE LINE IS HIDDEN WHILE EMPTY** (owner, 12/2026): the premium sits whole on the reimbursable Insurance line, so the non-reimbursable one is dropped at every park building while budget and this year are both $0.
+- **A FLAT CONTRACT BILLED IN SEASON IS BUDGETED IN SEASON** (owner, 12/2026, landscaping): a GL-priced vendor whose skipped months all fall in December–March (`seasonal` in `glContractPricing.ts`) is its latest bill in the months it billed and $0 off season — never spread to twelve months; a month skipped any other time is a missed posting and the contract runs all year. Landscaping items named for the work (Landscape, Lawn, Grounds, Mowing, Tree) find their vendor by alias.
+- **A COMPUTED TAX OR A BOUND INSURANCE RENEWAL TAGS "Calc", NOT "Typed"** — both are stored as Budget Inputs (source "entered"); only the amber "Entered" pill (typed over the computed figure) reads Typed.
 - **ONLY JV III HAS CONDO LINES** (owner, 12/2026: "nothing but JVIII should
   have condo related lines on the budget … hide these from any other
   properties not in JV III"): every draft outside JV III (3610 / 3620 / 3640,

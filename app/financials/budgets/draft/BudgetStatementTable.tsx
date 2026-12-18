@@ -505,6 +505,13 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
   };
   const lineTag = (l: Line): SourceTag | undefined => {
     const why = basisComment(l);
+    // A computed tax (assessed value times millage) or a bound insurance renewal is
+    // stored as a Budget Input, so its source reads "entered" — but nobody typed
+    // it. Only the amber "Entered" pill (typed over the computed figure) is typed.
+    const src = l.inputSource;
+    if (src && src.pill !== "Entered" && !l.lineOverride && !(l.typed?.some(Boolean) && !l.subLines?.length)) {
+      return { kind: "calc", why: why ?? src.method ?? src.title };
+    }
     if (l.lineOverride || l.source === "entered" || (l.typed?.some(Boolean) && !l.subLines?.length)) return { kind: "typed", why: "Typed in the grid — Reset hands it back" };
     if (l.source === "items") {
       const items = (l.subLines ?? []).flatMap((x) => (x.items?.length ? x.items : [x])).filter((x) => !x.typed?.some(Boolean) && Math.abs(x.total) > 0.5);

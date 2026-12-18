@@ -62,6 +62,15 @@ const ALIASES: Record<string, string[]> = {
   internet: ["verizon", "comcast"],
   telephone: ["verizon", "comcast"],
   uniform: ["cintas", "unifirst", "aramark"],
+  // Landscaping: the item names the work, the GL the company (owner, 12/2026:
+  // "what about contractual/recurring landscaping?").
+  landscape: ["landscaping", "landscapes", "lawn", "brightview", "yellowstone", "davey"],
+  landscaping: ["landscape", "landscapes", "lawn", "brightview", "yellowstone", "davey"],
+  lawn: ["landscape", "landscaping", "landscapes", "brightview", "yellowstone"],
+  grounds: ["landscape", "landscaping", "landscapes", "lawn", "brightview", "yellowstone"],
+  mowing: ["landscape", "landscaping", "landscapes", "lawn", "brightview", "yellowstone"],
+  tree: ["davey", "bartlett", "arborist"],
+  trees: ["davey", "bartlett", "arborist"],
 };
 
 const tokens = (s: string) => s.toLowerCase().replace(/&/g, " ").split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !GENERIC.has(t));
@@ -118,6 +127,14 @@ export function matchVendor(item: string, vendors: VendorPricing[]): VendorPrici
   return hits.sort((a, b) => b.bills * b.rate - a.bills * a.rate)[0];
 }
 
+/** A flat contract billed in season only — every month it skipped falls in
+ *  December–March (a landscaping contract billing April–November). A month
+ *  skipped any other time is a missed posting, and the contract runs all year. */
+export const seasonal = (v: VendorPricing) => {
+  const gaps = v.months.map((b, i) => (b ? -1 : i)).filter((i) => i >= 0);
+  return gaps.length > 0 && gaps.every((i) => i === 11 || i <= 2);
+};
+
 /** A vendor's usual monthly bill. */
 const monthlyOf = (v: VendorPricing) => (v.flat ? v.rate : v.total / Math.max(1, v.bills));
 
@@ -141,6 +158,15 @@ const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits
 /** An item's months priced from its vendor, and the note that says how. */
 export function pricedItem(prior: number[], v: VendorPricing): { seed: number[]; note: string } {
   const latest = `latest bill (${ymLabel(v.latestYm)}), held flat`;
+  if (v.flat && seasonal(v) && v.bills >= 3) {
+    // In season only: the latest bill in each month it billed, nothing in the off months.
+    const on = v.months.filter(Boolean).length;
+    const first = MON[v.months.indexOf(true)], last = MON[11 - [...v.months].reverse().indexOf(true)];
+    return {
+      seed: v.months.map((b) => (b ? Math.round(v.rate) : 0)),
+      note: `From the GL: ${v.vendor} — ${usd(v.rate)} a month ${first}–${last} (${on} bills, in season), the ${latest}`,
+    };
+  }
   if (v.monthly && v.flat) {
     return { seed: new Array(12).fill(Math.round(v.rate)), note: `From the GL: ${v.vendor} — ${usd(v.rate)} a month, the ${latest}` };
   }

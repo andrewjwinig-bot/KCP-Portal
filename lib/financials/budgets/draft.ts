@@ -1881,6 +1881,24 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     }
   }
 
+  // THE BUSINESS PARKS' NON-RECOVERABLE INSURANCE LINE (owner, 12/2026: "do
+  // we need the non-recoverable insurance lines? … if so i think we can
+  // hide"). A park carries two Insurance lines and the premium sits WHOLE on
+  // the reimbursable one, so the non-reimbursable one is an empty row — dropped
+  // while empty (budget AND this year $0); money that ever posts there shows.
+  if (isCleaningProperty(meta.propertyCode)) {
+    for (const sec of sections) {
+      if (sec.role !== "non-reimbursable-expense") continue;
+      const before = sec.lines.length;
+      sec.lines = sec.lines.filter((l) => !(/^\s*insurance\s*$/i.test(l.label) && l.total === 0 && l.basisTotal === 0));
+      if (sec.lines.length !== before) {
+        const subtotal = new Array(12).fill(0);
+        for (const l of sec.lines) addInto(subtotal, l.months);
+        sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
+      }
+    }
+  }
+
   // LIK MANAGEMENT (2010) EARNS EVERY BUILDING'S FEE. Its 4510 revenue and the
   // buildings' 6610 expense are one intercompany entry and must tie, so 2010's
   // budget does not grow its own figure — it is the sum of the buildings'
