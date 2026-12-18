@@ -18,6 +18,8 @@ const loadOfficeRecon = vi.fn();
 vi.mock("@/lib/cam/retail/loadResult", () => ({ loadRetailRecon: (...a: any[]) => loadRetailRecon(...a) }));
 vi.mock("@/lib/cam/office/loadResult", () => ({ loadOfficeRecon: (...a: any[]) => loadOfficeRecon(...a), loadBaseYearResets: async () => ({}), loadSnowExclusions: async () => ({}) }));
 vi.mock("@/lib/rentroll/current", () => ({ resolveCurrentRentroll: async () => null }));
+const unitConfigs: Record<string, any> = {};
+vi.mock("@/lib/cam/office/unitConfig", () => ({ getUnitConfig: async (u: string) => unitConfigs[u] ?? {} }));
 
 const configs: Record<string, Partial<import("@/lib/cam/config").CamConfig>> = {};
 vi.mock("@/lib/cam/configStorage", async () => {
@@ -80,7 +82,30 @@ describe("recoveries — the 12/2026 audit", () => {
     const t = e.tenants.filter((x) => x.unitRef === "7010-206");
     expect(t).toHaveLength(1);
     expect(t[0].portion).toBe("office");
-    // 1,200 SF of the 12,000 office GLA × the 100,000 office pool, not the retail pool
-    expect(t[0].camAnnual).toBeCloseTo(10000, -1);
+    // Parkwood's office suites are usually GROSS: nothing unless the unit page sets a share
+    expect(t[0].camAnnual).toBe(0);
+    expect(t[0].retAnnual).toBe(0);
+    // …and with a share on its unit page, it pays from the OFFICE pot
+    configs["7010-206"] = { cam: { stipulatedPrs: 10, adminFeePct: null }, ins: { stipulatedPrs: 10, adminFeePct: null }, ret: { stipulatedPrs: 10, adminFeePct: null } } as any;
+    const e2 = (await estimateReimbursements("7010", 2027, 0, {
+      poolRatios: { cam: 1, ins: 1, ret: 1 }, officePoolRatios: { cam: 1, ins: 1, ret: 1 },
+      tenancy: [suite("7010-12301", flat(5000)), suite("7010-203", flat(3000)), suite("7010-206", flat(1500), { tenant: "New Office Co", sqft: 1200 })],
+    }))!;
+    const t2 = e2.tenants.find((x) => x.unitRef === "7010-206")!;
+    expect(t2.portion).toBe("office");
+    expect(t2.camAnnual).toBeCloseTo(10000, -1); // 10% × the 100,000 office pool
+  });
+
+  it("a NEW office lease's share on its UNIT PAGE wins over the lease file", async () => {
+    unitConfigs["4080-221"] = { proRataPct: 5 };
+    const e = (await estimateReimbursements("4080", 2027, 0, {
+      poolRatios: { cam: 1.1, ins: 1, ret: 1 },
+      accountBudgets: new Map([["6120-8502", 110000]]),
+      accountBasis: new Map([["6120-8502", 105000]]),
+      retBudgetPool: 50000, retBasisPool: 50000,
+      tenancy: [suite("4080-1", flat(500)), suite("4080-221", flat(900), { tenant: "CIMPLIFI" })],
+    } as any))!;
+    expect(e.tenants.find((x) => x.unitRef === "4080-221")!.camAnnual).toBeCloseTo(250, 0); // 5,000 × 5%
+    delete unitConfigs["4080-221"];
   });
 });

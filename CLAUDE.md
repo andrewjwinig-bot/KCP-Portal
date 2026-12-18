@@ -5868,7 +5868,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     office tenant, on the building's own expense lines, at the lease's share
     and base year (method `office` with `newLease`; its "2025 actual" is
     blank, it is never "collected at recon", and it reads "New tenant —
-    18.02% over its 2026 base per lease"). Both had been budgeted $0.
+    18.02% over its 2026 base per lease"). Both had been budgeted $0. The unit page's share / gross-up / total stop still wins over the lease file (`getUnitConfig`). A back-out or a hand-set estimate wins as for any tenant.
   - **A back-out WINDOW stops recoveries on every path** — the new-lease
     loops read `tenancy()` (the back-out-aware one), not the raw rent months,
     which filled a Jun–Aug back-out back in as "free rent".
@@ -6041,7 +6041,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   line's office share is read, in order: its -8503 GL sub-lines; wholly office
   if every account is -8503 (water & sewer, office cleaning); else the split
   the CAM recon keeps (`MIXED_7010`, the ONE allocation source); else the
-  workbook's 86 / 14. Each suite recovers in exactly ONE pot — an office suite
+  workbook's 86 / 14. **A Parkwood office suite NOT on the 7010O recon is GROSS** (owner, 12/2026: "these are usually gross leases") — no recoveries unless its unit page sets a share (gross is the default for an office lease-up there too; 201 and 218 are gross on the recon). Each suite recovers in exactly ONE pot — an office suite
   is one on the 7010O recon OR on the second floor (201–218,
   `MIXED_OFFICE_SUITES`, the NNN Quote's rule), so a newer office lease or an
   office lease-up is priced in the OFFICE pot (it was a retail NNN share) — an office suite

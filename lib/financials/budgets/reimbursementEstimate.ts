@@ -30,6 +30,7 @@ import { currentUnitRef } from "@/lib/cam/unitRenames";
 import { getCategoryDenominator, isTenantExcluded } from "@/lib/cam/propertyRules";
 import { withLeaseArea } from "@/lib/cam/leaseArea";
 import { OFFICE_LEASE_TERMS } from "@/lib/cam/office/leaseTermsSeed";
+import { getUnitConfig } from "@/lib/cam/office/unitConfig";
 import { capexFor, capexAmountIn, capexByLabel, sharesCapex, excludedByLease } from "@/lib/cam/retail/capex";
 import type { LeaseAssumption } from "./leasingAssumptions";
 import {
@@ -316,6 +317,10 @@ export async function estimateReimbursements(
   // suites) and keep their suites out of the retail estimate below — or an
   // office suite would ALSO be listed as a retail tenant "on no recon".
   const officeCode = !opts.onlyUnits ? retail?.mixedOfficeCode : undefined;
+  // A mixed centre's OFFICE pot (Parkwood's second floor, 7010O): an office
+  // suite there is a GROSS lease unless its unit page stipulates a share
+  // (owner, 12/2026: "these are usually gross leases").
+  const officePot = Object.values(RETAIL_RECON_FIXTURES).some((f) => f?.mixedOfficeCode === code);
   let officeEst: ReimbursementEstimate | null = null;
   let officeUnits: Set<string> | undefined;
   if (officeCode && RETAIL_RECON_FIXTURES[officeCode]) {
@@ -539,6 +544,15 @@ export async function estimateReimbursements(
         const sqft = rollUnits.get(canon(a.unitRef))?.sqft || row?.sqft || 0;
         if (!sqft) continue;
         const start = a.startMonth ?? 1;
+        if (officePot) {
+          // An office lease-up at a mixed centre is assumed gross, like the floor's leases.
+          const on = Array.from({ length: 12 }, (_, i) => i + 1 >= start);
+          const rec = retailRecovery({ unitRef: a.unitRef, name: "SPEC Tenant", sqft, camDue: 0, insDue: 0, retDue: 0 }, ratios, on,
+            "Office suite — assumed gross, no recoveries");
+          recs.push(rec);
+          extra.set(rec, { assumed: rec.months.slice(), method: { kind: "new", sqft, assumption: "gross", leaseFrom: null } });
+          continue;
+        }
         const rec = retailLeaseUp(a.unitRef, sqft, start, pools, denoms);
         recs.push(rec);
         extra.set(rec, { assumed: rec.months.slice(), method: { kind: "leaseup", sqft, startMonth: start } });
@@ -556,9 +570,10 @@ export async function estimateReimbursements(
         // (PLCB at 4500 was billed $4,800/mo as "NNN" while its unit page
         // said gross — this path never read it.)
         const cfg = await getOrEmptyCamConfig(row.unitRef).catch(() => null);
-        if (cfg?.grossLease) {
+        const stipulated = [cfg?.cam.stipulatedPrs, cfg?.ins.stipulatedPrs, cfg?.ret.stipulatedPrs].some((x) => x != null);
+        if (cfg?.grossLease || (officePot && !stipulated)) {
           const rec = retailRecovery({ unitRef: row.unitRef, name: row.tenant || "Tenant", sqft: row.sqft, camDue: 0, insDue: 0, retDue: 0 }, ratios, months,
-            "Gross lease (unit page) — no recoveries");
+            cfg?.grossLease ? "Gross lease (unit page) — no recoveries" : "Office suite — gross unless its unit page sets a share");
           recs.push(rec);
           extra.set(rec, { assumed, method: { kind: "new", sqft: row.sqft, assumption: "gross", leaseFrom: rollUnits.get(canon(row.unitRef))?.leaseFrom ?? null } });
           continue;
@@ -670,10 +685,12 @@ export async function estimateReimbursements(
         const tpl = [...live].sort((a, b) => Number(b.grossUp === lease.grossUp) - Number(a.grossUp === lease.grossUp)
           || (b.opexLines?.length ?? 0) - (a.opexLines?.length ?? 0))[0];
         if (!tpl) continue;
+        // The UNIT PAGE wins over the lease file (share, gross-up, total stop).
+        const unit = await getUnitConfig(row.unitRef).catch(() => ({} as Awaited<ReturnType<typeof getUnitConfig>>));
         leaseTenants.push({
           ...tpl, unitRef: row.unitRef, name: row.tenant || tpl.name, sqft: row.sqft,
-          proRataPct: lease.proRataPct, baseYear: lease.baseYear, grossUp: lease.grossUp,
-          aggregateBaseYear: lease.aggregateBaseYear || undefined, noBaseStop: undefined,
+          proRataPct: unit.proRataPct ?? lease.proRataPct, baseYear: lease.baseYear, grossUp: unit.grossUp ?? lease.grossUp,
+          aggregateBaseYear: (unit.aggregateBaseYear ?? lease.aggregateBaseYear) || undefined, noBaseStop: undefined,
           baseYearResetISO: null, snowBaseExcluded: undefined,
           opexAmountDue: 0, retAmountDue: 0, opexEscrow: 0, retEscrow: 0,
         });
