@@ -73,3 +73,27 @@ describe("shopping centres share one rate", () => {
     expect(sharedRateFor(undefined)).toBeNull();
   });
 });
+
+describe("the business parks' rate is the building's actual $/SF of vacant space", () => {
+  const rows: any[] = [
+    { unitRef: "4080-100", sqft: 2000, months: new Array(12).fill(0), status: "vacant" },
+    { unitRef: "4080-200", sqft: 3000, months: new Array(12).fill(1000), status: "leased" },
+  ];
+  it("divides 2026's line by the year's average vacant SF", () => {
+    const v = resolveRate({}, "Non-Reimbursable Expenses", "Utilities", 1200, rows,
+      { bookDoc: {}, always: true, fixedDefault: 1, fromActuals: true, avgVacantSf: 4000 })!;
+    expect(v.rate).toBe(0.3);              // $1,200 ÷ 4,000 SF
+    expect(v.fixedDefault).toBe(false);
+    expect(monthsAt(v.rate, v.sf)[0]).toBe(50); // 2,000 SF vacant in 2027 × $0.30 ÷ 12
+  });
+  it("falls back to the fixed rate with no charges", () => {
+    const v = resolveRate({}, "Non-Reimbursable Expenses", "Utilities", 0, rows,
+      { bookDoc: {}, always: true, fixedDefault: 1, fromActuals: true, avgVacantSf: 4000 })!;
+    expect(v.rate).toBe(1);
+  });
+  it("averages the monthly rolls, never back-filling a month before the first", async () => {
+    const { averageVacantSf } = await import("./vacancyUtilities");
+    const snap = (m: string, vac: number) => ({ reportTo: `${m}-28`, properties: [{ propertyCode: "4080", units: [{ sqft: vac, isVacant: true }, { sqft: 500, isVacant: true, amenity: true }] }] });
+    expect(averageVacantSf([snap("2026-03", 3000), snap("2026-07", 1000)], "4080", 2026, 8)).toBe((3000 * 4 + 1000 * 2) / 6);
+  });
+});

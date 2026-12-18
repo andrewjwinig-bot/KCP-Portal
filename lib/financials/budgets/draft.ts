@@ -66,9 +66,9 @@ import { preferredWorkbooks } from "./inForce";
 import { applyEstimateOverrides } from "./estimateOverrides";
 import { getEstimateOverrides } from "./estimateOverrideStore";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
-import { isVacancyUtilitiesLine, resolveRate, monthsAt, sharedRateFor, type VacancyUtilities } from "./vacancyUtilities";
+import { isVacancyUtilitiesLine, resolveRate, monthsAt, sharedRateFor, averageVacantSf, type VacancyUtilities } from "./vacancyUtilities";
 import { assembledGl, assembledGlConsolidated, assembledTransactions } from "@/lib/financials/operating-statements/statementStore";
-import { getJSON } from "@/lib/storage";
+import { getJSON, listJSON } from "@/lib/storage";
 import { ALLOC_PCT } from "@/lib/properties/data";
 import { officeRentalFor } from "@/lib/allocated-invoicer/sharedOfficeLoad";
 import { SHARED_OFFICE_FROM, TRUEUP_INTO } from "@/lib/allocated-invoicer/sharedOffice";
@@ -1869,10 +1869,16 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     // key) with a $1.00/SF default; anything else keeps its own.
     const shared = sharedRateFor(PROPERTY_DEFS.find((d) => d.id === String(meta.propertyCode).toUpperCase())?.allocGroup);
     const bookDoc = shared ? await getLineOverrides(budgetYear, shared.scope).catch(() => ({} as LineOverrides)) : null;
+    // The actual $/SF divides by the year's AVERAGE vacant SF off the monthly rolls.
+    const avgVacantSf = shared?.fromActuals
+      ? await listJSON("rentroll-history", { fresh: true })
+          .then((snaps) => averageVacantSf(snaps as any[], meta.propertyCode, basisYear, r.actualThroughMonth || 12))
+          .catch(() => null)
+      : null;
     for (const sec of sections) {
       sec.lines = sec.lines.map((l) => {
         if (!isVacancyUtilitiesLine(sec.role, l.label)) return l;
-        const v = resolveRate(typedDoc, sec.name, l.label, l.basisTotal, lease.rows ?? [], shared ? { bookDoc, scope: shared.scope, always: true, fixedDefault: shared.fixedDefault, groupLabel: shared.label } : undefined);
+        const v = resolveRate(typedDoc, sec.name, l.label, l.basisTotal, lease.rows ?? [], shared ? { bookDoc, scope: shared.scope, always: true, fixedDefault: shared.fixedDefault, groupLabel: shared.label, fromActuals: shared.fromActuals, avgVacantSf } : undefined);
         if (!v) return l;
         const months = monthsAt(v.rate, v.sf);
         return { ...l, months, total: r0(sum(months)), source: "vacancy" as DraftSource, subLines: undefined, typed: undefined, vacancy: v };

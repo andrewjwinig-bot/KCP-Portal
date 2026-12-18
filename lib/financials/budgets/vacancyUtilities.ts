@@ -15,6 +15,7 @@
 // directly.
 
 import type { RentRow } from "./leaseRevenue";
+import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
 import { lineKey, type LineOverrides } from "./lineOverrides";
 
 /** The sub-key the rate is stored under, beside the line's own typed months. */
@@ -51,6 +52,36 @@ export function vacantSfToday(rows: RentRow[]): number {
   return suites(rows).reduce((a, r) => a + (r.status === "vacant" || r.status === "lease-up" ? r.sqft : 0), 0);
 }
 
+/** The property's AVERAGE vacant SF over a year's months, read off the
+ *  monthly rent-roll snapshots (each month the newest roll at or before it;
+ *  a month before any roll is left out, never back-filled). The denominator
+ *  of the actual $/SF (owner, 12/18/26: "figure out the actual $psf of vacant
+ *  space"). Common area and amenities are never vacant. Null with no roll. */
+export function averageVacantSf(
+  snapshots: { properties?: any[]; reportTo?: string | null; uploadedAt?: string | null }[],
+  code: string, year: number, throughMonth = 12,
+): number | null {
+  const want = String(code).toUpperCase();
+  const keyed = snapshots
+    .filter((s) => s && Array.isArray(s.properties))
+    .map((s) => ({ key: snapshotMonthKey(s as any), props: s.properties as any[] }))
+    .sort((a, b) => a.key.localeCompare(b.key));
+  const vals: number[] = [];
+  for (let m = 1; m <= Math.min(12, Math.max(1, throughMonth)); m++) {
+    const month = `${year}-${String(m).padStart(2, "0")}`;
+    let prop: any = null;
+    for (const s of keyed) {
+      if (s.key > month) break;
+      const hit = s.props.find((p) => String(p?.propertyCode ?? "").toUpperCase() === want);
+      if (hit) prop = hit;
+    }
+    if (!prop) continue;
+    vals.push((prop.units ?? []).reduce((a: number, u: any) =>
+      a + (u.isVacant && !u.amenity && !u.commonArea ? Number(u.sqft) || 0 : 0), 0));
+  }
+  return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+}
+
 /** This year's line over today's vacant SF, to the cent — null with no vacancy. */
 export function defaultRate(basisAnnual: number, sfToday: number): number | null {
   if (!(sfToday > 0)) return null;
@@ -79,12 +110,15 @@ export const SC_DEFAULT_RATE_PSF = 1.0;
  *  charge and little else. */
 export const BP_RATE_SCOPE = "book:business-parks";
 export const BP_DEFAULT_RATE_PSF = 1.0;
+/** The parks' untyped rate is each building's OWN 2026 actual ÷ its vacant SF
+ *  (owner, 12/18/26), the $1.00 only as the fallback. The centres keep $1.00. */
+export const BP_RATE_FROM_ACTUALS = true;
 
 /** The shared scope and default for a property's group, or null (a property
  *  outside both keeps its own rate and this year ÷ vacant SF). */
-export function sharedRateFor(group: "SC" | "BP" | undefined): { scope: string; fixedDefault: number; label: string } | null {
+export function sharedRateFor(group: "SC" | "BP" | undefined): { scope: string; fixedDefault: number; label: string; fromActuals?: boolean } | null {
   if (group === "SC") return { scope: SC_RATE_SCOPE, fixedDefault: SC_DEFAULT_RATE_PSF, label: "shopping centres" };
-  if (group === "BP") return { scope: BP_RATE_SCOPE, fixedDefault: BP_DEFAULT_RATE_PSF, label: "business parks" };
+  if (group === "BP") return { scope: BP_RATE_SCOPE, fixedDefault: BP_DEFAULT_RATE_PSF, label: "business parks", fromActuals: BP_RATE_FROM_ACTUALS };
   return null;
 }
 
@@ -99,6 +133,8 @@ export type VacancyUtilities = {
   fixedDefault?: boolean;
   /** The group sharing the rate ("shopping centres" / "business parks"). */
   groupLabel?: string;
+  /** The vacant SF the actual $/SF was taken over (the year's average). */
+  actualSf?: number;
   /** This year's line (the reprojection) — the default's numerator. */
   basisAnnual: number;
   /** Vacant SF by month. */
@@ -115,14 +151,19 @@ export type VacancyUtilities = {
  *  the line is on the rate and ready to be typed. */
 export function resolveRate(
   doc: LineOverrides, section: string, label: string, basisAnnual: number, rows: RentRow[],
-  opts?: { bookDoc?: LineOverrides | null; scope?: string; always?: boolean; fixedDefault?: number; groupLabel?: string },
+  opts?: { bookDoc?: LineOverrides | null; scope?: string; always?: boolean; fixedDefault?: number; groupLabel?: string; fromActuals?: boolean; avgVacantSf?: number | null },
 ): VacancyUtilities | null {
   const key = rateKey(section, label);
   const typed = opts?.bookDoc?.[key]?.months?.[0] ?? (opts?.bookDoc ? null : doc[key]?.months?.[0]);
   const sfToday = vacantSfToday(rows);
-  const def = opts?.fixedDefault ?? defaultRate(basisAnnual, sfToday);
+  // FROM ACTUALS (the business parks; owner, 12/18/26: the fixed $1.00 read
+  // "way higher than 2026"): this building's own year ÷ its vacant SF, the
+  // fixed rate only where it had no vacancy or no charges.
+  const actualSf = opts?.avgVacantSf != null && opts.avgVacantSf > 0 ? opts.avgVacantSf : sfToday;
+  const actual = opts?.fromActuals && basisAnnual > 0 ? defaultRate(basisAnnual, actualSf) : null;
+  const def = actual ?? opts?.fixedDefault ?? defaultRate(basisAnnual, sfToday);
   let rate = typed != null ? Number(typed) / 100 : def;
   if ((rate == null || !Number.isFinite(rate)) && opts?.always) rate = 0;
   if (rate == null || !Number.isFinite(rate)) return null;
-  return { rate, rateTyped: typed != null, defaultRate: def, fixedDefault: opts?.fixedDefault != null, groupLabel: opts?.groupLabel, basisAnnual, sf: vacantSfByMonth(rows), sfToday, scope: opts?.scope };
+  return { rate, rateTyped: typed != null, defaultRate: def, actualSf: actual != null ? Math.round(actualSf) : undefined, fixedDefault: actual == null && opts?.fixedDefault != null, groupLabel: opts?.groupLabel, basisAnnual, sf: vacantSfByMonth(rows), sfToday, scope: opts?.scope };
 }

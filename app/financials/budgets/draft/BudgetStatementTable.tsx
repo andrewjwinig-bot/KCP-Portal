@@ -197,7 +197,7 @@ function VacancyRate({ v, canEdit, onSave }: { v: VacancyUtilities; canEdit: boo
     rows: [
       v.fixedDefault
         ? { label: `Default (${v.groupLabel ?? "shared"})`, value: `$${(v.defaultRate ?? 0).toFixed(2)}/SF` }
-        : { label: `Utilities ÷ ${Math.round(v.sfToday).toLocaleString("en-US")} vacant SF`, value: v.defaultRate != null ? `$${v.defaultRate.toFixed(2)}/SF` : "no vacancy" },
+        : { label: `${v.actualSf != null ? "2026 actual" : "Utilities"} ÷ ${Math.round(v.actualSf ?? v.sfToday).toLocaleString("en-US")} ${v.actualSf != null ? "avg " : ""}vacant SF`, value: v.defaultRate != null ? `$${v.defaultRate.toFixed(2)}/SF` : "no vacancy" },
       { label: v.rateTyped ? (v.scope ? `In use · typed for all ${v.groupLabel ?? "the group"}` : "In use · typed") : "In use · default", value: `$${v.rate.toFixed(2)}/SF`, color: "var(--brand)" },
       { label: "Avg vacant SF", value: Math.round(v.sf.reduce((a, n) => a + n, 0) / 12).toLocaleString("en-US") },
     ],
