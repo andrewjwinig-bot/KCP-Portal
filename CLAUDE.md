@@ -4551,6 +4551,21 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   (`reimbursable-expense`), as the 2026 Office Works workbook lays them out.
   NOI is unchanged — the expenses were netted against the reimbursements
   before; now they read as expenses.
+- **OFFICE CLEANING IS A FORMULA ON OCCUPANCY, NEVER +3%** (owner, 12/2026:
+  "all cleaning for the office buildings is a formula tied to our rates not
+  just +3% thats wrong and never shouldve happened"; `cleaningRates.ts`,
+  pinned by its test). The 2026 JV III / NI LLC workbooks' Allocated Expenses
+  method, month by month off the draft's own occupancy (a suite is occupied
+  in a month it pays rent, leasing calls included): **Cleaning & Supplies** =
+  occupied SF × (cleaning $0.11845 + supply $0.019776 /SF/mo) + the building's
+  share of the PBS **porter** ($5,499.17/mo across both parks, by the
+  workbooks' Alternate %: JV III 27.41%, NI LLC 72.59%, 40C0 none);
+  **Vacancies** = vacant SF × $0.007725/SF/mo. Those are 2026's budgeted rates;
+  each later year +3%. A suite that cleans its own space (ISD Renal 3620-110,
+  `SELF_CLEANING_UNITS`) is in neither. The buckets stay typeable; the line's
+  comment and each month's hover give the working. Security is NOT on it: a
+  flat patrol contract ($515/week + $13 tour system × 4 = $2,112/mo for NI
+  LLC, split by share; JV III none).
 - **SNOW IS BUDGETED AT ITS TRAILING THREE-YEAR AVERAGE, NO GROWTH** (owner,
   11/2026: "lets do snow on a trailing 3 year average and make it very clear
   thats how its calculated"; `snowAverage.ts`, pinned by its test, source
