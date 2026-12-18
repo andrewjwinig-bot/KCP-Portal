@@ -10,7 +10,7 @@
 // next Phase-1 increments.
 
 import { SHARED_SQFT, LIK_OFFICE_UNIT } from "@/lib/allocated-invoicer/sharedOffice";
-import { assessedTaxInput, reassessmentNote } from "./assessedTaxes";
+import { assessedTaxInput, reassessmentNote, taxBillsFor } from "./assessedTaxes";
 import "server-only";
 import { loadReprojection } from "@/lib/financials/reprojections/load";
 import { loadT12 } from "@/lib/financials/t12/load";
@@ -171,6 +171,12 @@ export type BudgetDraftLine = {
   subLines?: BudgetSubLine[];
   /** Priced off its vendors' GL bills (`applyStablePricing`) — how, in words. */
   glPriced?: string;
+  /** A real-estate-tax line's comparison year read as that year's TAX BILLS
+   *  (the assessed values × the adopted rates, less the discount), not the GL:
+   *  Liberty pays the Bensalem bills from escrow and the books catch up only in
+   *  December, so the reprojection under-reads the year (owner, 12/18/26:
+   *  4080 read +225% on a tax that went DOWN). Set by `withPriorTaxBills`. */
+  priorBills?: number;
   /** Set on a line the Budget Inputs page owns (taxes, insurance, building
    *  maintenance) — keyed there, by its owner, never typed into the grid. */
   inputKind?: ExpenseInputKind;
@@ -1049,6 +1055,21 @@ export function applySharedOfficeBudget(sections: BudgetDraftSection[], code: st
  *  win (laid on later). */
 export const isWaterLine = (label: string) => /water|sewer/i.test(label);
 type T12Data = NonNullable<Awaited<ReturnType<typeof t12Basis>>>;
+/** Lays the comparison year's tax bills on the property's real-estate-tax
+ *  line(s) — split as the budget year splits them — for the grid's change %.
+ *  Only where the bill calendar knows the property; otherwise the line keeps
+ *  its reprojection. Exported for the test. */
+export function withPriorTaxBills(sections: BudgetDraftSection[], code: string, basisYear: number) {
+  const bills = taxBillsFor(code, basisYear).reduce((s, b) => s + b.amount, 0);
+  if (bills <= 0) return;
+  const lines = sections.flatMap((s) => s.lines.filter((l) => l.inputKind === "ret"));
+  if (!lines.length) return;
+  const total = lines.reduce((s, l) => s + Math.max(0, l.total || 0), 0);
+  lines.forEach((l, i) => {
+    l.priorBills = r0(total > 0 ? bills * Math.max(0, l.total || 0) / total : i === 0 ? bills : 0);
+  });
+}
+
 export function applyWaterT12(sections: BudgetDraftSection[], t12: T12Data | null, factor: number) {
   if (!t12 || !t12.covered.every(Boolean)) return;
   const grow = (m: (number | null)[]) => m.map((v) => r0((v || 0) * factor));
@@ -2261,6 +2282,8 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     };
   })();
 
+
+  withPriorTaxBills(sections, meta.propertyCode, basisYear);
 
   const tenantRevenue0 = lease.hasData ? withStatementBilling(combineTenantRevenue(lease.rows ?? [], reimbursementEstimate), stmtBilling) : undefined;
   // ALL-GROSS: no tenant is billed — or estimated — any recovery, so CAM

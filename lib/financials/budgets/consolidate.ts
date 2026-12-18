@@ -48,6 +48,7 @@ export function consolidateDrafts(name: string, drafts: BudgetDraft[], opts?: { 
         line.months = add(line.months, l.months);
         line.total += l.total || 0;
         line.basisTotal += l.basisTotal || 0;
+        if (l.priorBills != null) line.priorBills = (line.priorBills ?? 0) + l.priorBills;
         // A property's whole-line override stands whatever its parts say —
         // its stale parts must not reach the book's split.
         if (l.subLines?.length && !l.lineOverride) line.subLines = mergeSubs(line.subLines ?? [], l.subLines);
