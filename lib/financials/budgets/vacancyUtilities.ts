@@ -111,13 +111,14 @@ export const SC_DEFAULT_RATE_PSF = 1.0;
 export const BP_RATE_SCOPE = "book:business-parks";
 export const BP_DEFAULT_RATE_PSF = 1.0;
 /** The parks' untyped rate is each building's OWN 2026 actual ÷ its vacant SF
- *  (owner, 12/18/26), the $1.00 only as the fallback. The centres keep $1.00. */
+ *  (owner, 12/18/26), the $1.00 only as the fallback. The centres likewise. */
 export const BP_RATE_FROM_ACTUALS = true;
 
 /** The shared scope and default for a property's group, or null (a property
  *  outside both keeps its own rate and this year ÷ vacant SF). */
 export function sharedRateFor(group: "SC" | "BP" | undefined): { scope: string; fixedDefault: number; label: string; fromActuals?: boolean } | null {
-  if (group === "SC") return { scope: SC_RATE_SCOPE, fixedDefault: SC_DEFAULT_RATE_PSF, label: "shopping centres" };
+  // The centres too (owner, 12/18/26): each centre's own actual $/SF.
+  if (group === "SC") return { scope: SC_RATE_SCOPE, fixedDefault: SC_DEFAULT_RATE_PSF, label: "shopping centres", fromActuals: true };
   if (group === "BP") return { scope: BP_RATE_SCOPE, fixedDefault: BP_DEFAULT_RATE_PSF, label: "business parks", fromActuals: BP_RATE_FROM_ACTUALS };
   return null;
 }
