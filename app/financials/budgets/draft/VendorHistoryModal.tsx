@@ -78,7 +78,7 @@ export function VendorHistoryModal({ viewKey, vendor, item, accounts, budgetMont
                   {data.years.map((y) => (
                     <tr key={y.year}>
                       <td style={{ ...tdL, fontWeight: 600 }}>{y.year} actual</td>
-                      {y.months.map((v, i) => <td key={i} style={td}>{money(v)}</td>)}
+                      {y.months.map((v, i) => <td key={i} style={td}>{i < y.postedThrough ? money(v) : ""}</td>)}
                       <td style={{ ...td, fontWeight: 700 }}>{money0(y.total)}</td>
                     </tr>
                   ))}
@@ -141,10 +141,10 @@ function YearChart({ years, budget, budgetYear }: { years: VendorHistory["years"
   const W = 1180, H = 240, L = 56, R = 16, T = 14, B = 28;
   const shown = years.slice(-4); // the newest four years keep the chart readable
   const series = [
-    ...shown.map((y, i) => ({ label: `${y.year}`, months: y.months, color: `var(--series-${((shown.length - 1 - i) % 6) + 1})`, dash: undefined as string | undefined, width: i === shown.length - 1 ? 2.5 : 1.75 })),
-    { label: `${budgetYear} budget`, months: budget, color: "var(--brand)", dash: "6 4", width: 2.25 },
+    ...shown.map((y, i) => ({ label: `${y.year}`, months: y.months, upTo: y.postedThrough, color: `var(--series-${((shown.length - 1 - i) % 6) + 1})`, dash: undefined as string | undefined, width: i === shown.length - 1 ? 2.5 : 1.75 })),
+    { label: `${budgetYear} budget`, months: budget, upTo: 12, color: "var(--brand)", dash: "6 4", width: 2.25 },
   ];
-  const all = series.flatMap((s) => s.months);
+  const all = series.flatMap((s) => s.months.slice(0, s.upTo));
   const sc = tightScale(Math.min(0, ...all), Math.max(1, ...all));
   const xAt = (i: number) => L + (i * (W - L - R)) / 11;
   const yAt = (v: number) => T + (H - T - B) * (1 - (v - sc.min) / (sc.max - sc.min || 1));
@@ -170,8 +170,8 @@ function YearChart({ years, budget, budgetYear }: { years: VendorHistory["years"
         {series.map((s) => (
           <g key={s.label}>
             <polyline fill="none" stroke={s.color} strokeWidth={s.width} strokeDasharray={s.dash} strokeLinejoin="round"
-              points={s.months.map((v, i) => `${xAt(i)},${yAt(v)}`).join(" ")} />
-            {s.months.map((v, i) => (Math.abs(v) > 0.005 || hover === i) && (
+              points={s.months.slice(0, s.upTo).map((v, i) => `${xAt(i)},${yAt(v)}`).join(" ")} />
+            {s.months.map((v, i) => i < s.upTo && (Math.abs(v) > 0.005 || hover === i) && (
               <circle key={i} cx={xAt(i)} cy={yAt(v)} r={hover === i ? 4.5 : 2.5} fill={s.dash ? "var(--card)" : s.color} stroke={s.color} strokeWidth={1.5} />
             ))}
           </g>
@@ -179,7 +179,7 @@ function YearChart({ years, budget, budgetYear }: { years: VendorHistory["years"
         <HoverBands n={12} xAt={xAt} x0={L} x1={W - R} top={T} height={H - T - B} active={hover} onHover={setHover} />
         {hover != null && (
           <ChartTooltip x={xAt(hover)} y={T} chartW={W} title={MONTHS[hover]}
-            rows={series.map((s) => ({ label: s.label, value: Math.abs(s.months[hover]) < 0.005 ? "—" : `$${s.months[hover].toLocaleString("en-US", { maximumFractionDigits: 2 })}`, color: s.color }))} />
+            rows={series.filter((s) => hover < s.upTo).map((s) => ({ label: s.label, value: Math.abs(s.months[hover]) < 0.005 ? "—" : `$${s.months[hover].toLocaleString("en-US", { maximumFractionDigits: 2 })}`, color: s.color }))} />
         )}
       </svg>
     </div>
