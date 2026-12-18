@@ -132,3 +132,17 @@ describe("items named for the service, not the vendor", () => {
     expect(matchByAmount(new Array(12).fill(400), two)).toBeNull();
   });
 });
+
+describe("a figure typed before GL pricing gives way to the GL", () => {
+  it("an old typed Verizon month is replaced; one typed after stands", async () => {
+    const { resolveBuckets, GL_PRICED_SINCE } = await import("./lineItems");
+    const seeds = [{ name: "Contractual", prior: new Array(12).fill(210), items: [{ name: "Verizon", prior: new Array(12).fill(210), seed: new Array(12).fill(233), vendor: "VERIZON" }] }];
+    const key = "Reimbursable Expenses::Building Maintenance#Contractual/Verizon";
+    const old = resolveBuckets("Reimbursable Expenses", "Building Maintenance", seeds as never, { [key]: { months: new Array(12).fill(250), at: "2026-12-17T10:00:00Z" } });
+    expect(old[0].items[0].months[0]).toBe(233);
+    expect(old[0].items[0].typed).toBeUndefined();
+    const later = new Date(Date.parse(GL_PRICED_SINCE) + 60_000).toISOString();
+    const kept = resolveBuckets("Reimbursable Expenses", "Building Maintenance", seeds as never, { [key]: { months: new Array(12).fill(250), at: later } });
+    expect(kept[0].items[0].months[0]).toBe(250);
+  });
+});
