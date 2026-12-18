@@ -121,6 +121,6 @@ describe("the last GL contract prices the last unpriced Contractual item", () =>
     const item = seeds.find((b) => b.name === "Contractual")!.items[0];
     expect(item.vendor).toMatch(/sharp/i);
     expect(item.seed[5]).toBe(668);
-    expect(item.note).toMatch(/one GL contract left/);
+    expect(item.note).toMatch(/GL's contract for this item/);
   });
 });

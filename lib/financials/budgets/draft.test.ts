@@ -535,3 +535,13 @@ describe("a GL-priced line drops months typed before the GL pricing", () => {
     expect(kept.months[0]).toBe(100);
   });
 });
+
+describe("Sharp's is the landscaping contract wherever it posts", () => {
+  it("is found on any account of the property", async () => {
+    const { KNOWN_CONTRACTS } = await import("./draft");
+    const k = KNOWN_CONTRACTS.find((x) => x.line.test("Landscaping"))!;
+    expect(k.vendor.test("SHARP'S LANDSCAPING, INC.")).toBe(true);
+    expect(k.vendor.test("Sharps Landscaping")).toBe(true);
+    expect(k.vendor.test("Sharpe Electric")).toBe(false);
+  });
+});

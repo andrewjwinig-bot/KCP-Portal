@@ -84,6 +84,8 @@ function bucketOf(set: BucketSet, label: string): string | null {
  * base-bucket behaviour).
  */
 const sumOf = (m: number[]) => m.reduce((a, b) => a + (b || 0), 0);
+const avgOn = (m: number[]) => { const on = m.filter((x) => x > 0); return on.length ? sumOf(on) / on.length : 0; };
+const monthlyRate = (v: VendorPricing) => (v.base ? v.base.perMonth : v.flat ? v.rate : v.total / Math.max(1, v.bills));
 
 export function seedBuckets(
   set: BucketSet, prior: BudgetLine | null | undefined, vendors?: VendorPricing[] | null,
@@ -116,18 +118,26 @@ export function seedBuckets(
       const v = matchByAmount(e.prior, vendors.filter((y) => !used.has(y.vendor)));
       if (v) { used.add(v.vendor); assigned.set(e.key, { v, byAmount: true }); }
     }
-    // THE LAST ONE LEFT (owner, 12/18/26: Sharp's "doesnt seem to carry through
-    // all the buildings"): ONE Contractual item no vendor priced and ONE GL
-    // contract vendor nothing took — that contract is that item, whatever it
-    // is called or what it was budgeted at.
+    // THE GL SAYS WHAT IS A CONTRACT (owner, 12/18/26: "GL trends tell you
+    // whats a contract. applied to all the respective buildings"). Every GL
+    // contract vendor nothing has taken prices an open Contractual item —
+    // nearest in size, one to one, largest first — whatever it is called.
     const openItems = eligible.filter((e) => !assigned.has(e.key) && e.key.startsWith("Contractual/"));
-    const openContracts = vendors.filter((y) => !used.has(y.vendor) && isContractVendor(y));
-    // With several open items, the ONE contract left prices the largest of
-    // them — the main contract; the others keep last year +3%.
-    if (openItems.length >= 1 && openContracts.length === 1) {
-      const main = [...openItems].sort((x, y) => sumOf(y.prior) - sumOf(x.prior))[0];
-      used.add(openContracts[0].vendor);
-      assigned.set(main.key, { v: openContracts[0], byAmount: true, only: true });
+    const openContracts = vendors.filter((y) => !used.has(y.vendor) && isContractVendor(y))
+      .sort((x, y) => monthlyRate(y) - monthlyRate(x));
+    for (const v of openContracts) {
+      const left = openItems.filter((e) => !assigned.has(e.key));
+      if (!left.length) break;
+      const want = monthlyRate(v);
+      const e = [...left].sort((x, y) => Math.abs(avgOn(x.prior) - want) - Math.abs(avgOn(y.prior) - want))[0];
+      // Never an item twice or half the size — that is a different service.
+      // Same rhythm (monthly ↔ monthly) and within 3× — else a different service.
+      const size = avgOn(e.prior);
+      const onCount = e.prior.filter((x) => x > 0).length;
+      const rhythm = (v.bills >= 9 && onCount >= 9) || Math.abs(v.bills - onCount) <= 2;
+      if (size > 0 && (!rhythm || want > size * 3 || want < size / 3)) continue;
+      used.add(v.vendor);
+      assigned.set(e.key, { v, byAmount: true, only: true });
     }
   }
   // Insurance lists its policies directly under the line; the other lines put
@@ -148,7 +158,7 @@ export function seedBuckets(
       const hit = assigned.get(`${b}/${x.label.trim()}`);
       const v = hit?.v ?? null;
       const p0 = v ? pricedItem(prior, v) : null;
-      const priced = p0 && hit!.byAmount ? { ...p0, note: `${p0.note} · ${hit!.only ? "the one GL contract left for this item" : "matched to this item by amount"}` } : p0;
+      const priced = p0 && hit!.byAmount ? { ...p0, note: `${p0.note} · ${hit!.only ? "the GL's contract for this item" : "matched to this item by amount"}` } : p0;
       // A Recurring item whose vendor bills a FLAT amount every month is a
       // contract (Orkin — owner: "maybe we move them to contractual") — moved
       // there, unless someone has typed on it where it sits.
@@ -180,13 +190,14 @@ export function seedBuckets(
   // replace that figure. A Contractual bucket that has items is left alone —
   // adding beside them could count the contract twice.
   const contractual = out.get("Contractual");
-  if (contractual && !contractual.items.length && vendors?.length) {
+  if (contractual && vendors?.length) {
     const used = new Set([...assigned.values()].map((x) => x.v.vendor));
     const extra = vendors.filter((v) => !used.has(v.vendor) && isContractVendor(v));
     if (extra.length) {
-      contractual.items = extra.map((v) => contractItem(v));
-      contractual.seed = undefined;
-      if (contractual.note) contractual.note = undefined;
+      // No items: the contracts replace last year's single figure. With items
+      // (every one already priced), each contract left is a row of its own.
+      if (!contractual.items.length) { contractual.seed = undefined; if (contractual.note) contractual.note = undefined; }
+      contractual.items = [...contractual.items, ...extra.map((v) => contractItem(v))];
     }
   }
   return set.buckets.map((b) => {

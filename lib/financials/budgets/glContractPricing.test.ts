@@ -65,7 +65,8 @@ describe("contractual items priced from the GL", () => {
     ] } as unknown as BudgetLine;
     const seeds = seedBuckets({ base: "Recurring", buckets: ["Contractual", "Recurring", "Big Projects"] }, prior, v)!;
     const c = seeds.find((b) => b.name === "Contractual")!;
-    expect(c.items.map((i) => i.name)).toEqual(["Verizon", "HVAC Contracts", "Window Cleaning"]);
+    // A GL contract no item names gets its own row (owner: "GL trends tell you whats a contract").
+    expect(c.items.map((i) => i.name)).toEqual(["Verizon", "HVAC Contracts", "Window Cleaning", "Kastle Security Systems", "Cintas Corporation"]);
     expect(c.items[0].seed[0]).toBe(233);
     expect(c.items[0].note).toMatch(/From the GL: Verizon/);
     expect(c.items[1].seed[2]).toBe(5000); // the GL's actual
