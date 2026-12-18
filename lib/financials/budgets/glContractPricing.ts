@@ -85,7 +85,9 @@ const ALIASES: Record<string, string[]> = {
   trees: ["davey", "bartlett", "arborist"],
 };
 
-const tokens = (s: string) => s.toLowerCase().replace(/&/g, " ").split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !GENERIC.has(t));
+/** "Sharp's" (the GL) and "Sharps" (an item) are one word — the apostrophe
+ *  used to split the GL's into "sharp". */
+const tokens = (s: string) => s.toLowerCase().replace(/&/g, " ").replace(/['’]s\b/g, "s").split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !GENERIC.has(t));
 /** A vendor's KEY is its first distinctive word with no digits — a GL charge's
  *  vendor text often carries an invoice #, account # or month ("VERIZON
  *  123456789 SEP"), and keyed on every word the same vendor read as a new one
@@ -123,7 +125,12 @@ export function regularBill(charges: { ym: number; amount: number }[], billedMon
  *  billed by the week, so a month is 4 or 5 weeks and no one amount recurs). */
 export function steadyMonthly(billed: [number, number][], throughYm: number): VendorPricing["base"] {
   const inWin = billed.filter(([ym]) => ym > throughYm - 12 && ym <= throughYm);
-  if (inWin.length < 10) return undefined;
+  // In season too (owner, 12/18/26: Sharp's "doesnt seem to carry through all
+  // the buildings"): a landscaper billing every month April–November at a
+  // steady level, no one amount repeating, is its average month in season.
+  const off = new Set(inWin.map(([ym]) => ym % 12));
+  const inSeason = inWin.length >= 6 && Array.from({ length: 12 }, (_, i) => i).every((i) => off.has(i) || i === 11 || i <= 2);
+  if (inWin.length < 10 && !inSeason) return undefined;
   const amts = inWin.map(([, a]) => a).sort((a, b) => a - b);
   const median = amts[Math.floor(amts.length / 2)];
   if (!(median > 0) || amts.some((a) => Math.abs(a - median) > median * 0.3)) return undefined;

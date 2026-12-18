@@ -105,3 +105,22 @@ describe("GL contract vendors become Contractual items", () => {
     expect(seedBuckets(bucketsFor("reimbursable-expense", "Landscaping")!, null, [], undefined, new Array(12).fill(1000))).toBeNull();
   });
 });
+
+describe("the last GL contract prices the last unpriced Contractual item", () => {
+  it("pairs Sharp's with a landscaping item it shares no word or amount with", async () => {
+    const { seedBuckets } = await import("./lineItems");
+    const { bucketsFor } = await import("./lineBuckets");
+    const { vendorPricing, ymOf } = await import("./glContractPricing");
+    const set = bucketsFor("reimbursable-expense", "Landscaping")!;
+    const m = (v: number) => new Array(12).fill(v);
+    const prior: any = { label: "Landscaping", months: m(300), subLines: [
+      { label: "Landscaping-Contractual", months: m(300), subLines: [{ label: "Grass Cutting", months: m(300) }] },
+    ] };
+    const bills = Array.from({ length: 12 }, (_, i) => ({ ym: ymOf(2025, 12) + i, vendor: "SHARP'S LANDSCAPING", amount: 668 }));
+    const seeds = seedBuckets(set, prior, vendorPricing(bills, ymOf(2026, 11)))!;
+    const item = seeds.find((b) => b.name === "Contractual")!.items[0];
+    expect(item.vendor).toMatch(/sharp/i);
+    expect(item.seed[5]).toBe(668);
+    expect(item.note).toMatch(/one GL contract left/);
+  });
+});
