@@ -253,3 +253,16 @@ describe("a vendor billed every month at a steady level", () => {
     expect(vendorPricing(bills, ym(12))[0].base).toBeUndefined();
   });
 });
+
+describe("a landscaper billing a steady but varying amount in season", () => {
+  it("is a contract at its average month, April–November", async () => {
+    const { vendorPricing, isContractVendor, pricedItem, ymOf } = await import("./glContractPricing");
+    const amts = [900, 1010, 950, 980, 1040, 920, 1000, 960]; // Apr–Nov 2026
+    const bills = amts.map((a, i) => ({ ym: ymOf(2026, 4) + i, vendor: "SHARP'S LANDSCAPING", amount: a }));
+    const v = vendorPricing(bills, ymOf(2026, 11))[0];
+    expect(isContractVendor(v)).toBe(true);
+    const seed = pricedItem(new Array(12).fill(0), v).seed;
+    expect(seed[0]).toBe(0);
+    expect(seed[5]).toBeGreaterThan(900);
+  });
+});

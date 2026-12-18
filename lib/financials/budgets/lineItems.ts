@@ -96,7 +96,7 @@ export function seedBuckets(
   // WHICH VENDOR PRICES WHICH ITEM, decided before any item is laid: by name
   // first (each vendor once), then — for an item named for the service
   // ("Exterminator") — the one remaining vendor whose usual bill is its amount.
-  const assigned = new Map<string, { v: VendorPricing; byAmount: boolean }>();
+  const assigned = new Map<string, { v: VendorPricing; byAmount: boolean; only?: boolean }>();
   if (vendors?.length && set.buckets.includes("Contractual")) {
     const eligible: { key: string; label: string; prior: number[] }[] = [];
     for (const s of subs) {
@@ -113,6 +113,16 @@ export function seedBuckets(
       if (assigned.has(e.key)) continue;
       const v = matchByAmount(e.prior, vendors.filter((y) => !used.has(y.vendor)));
       if (v) { used.add(v.vendor); assigned.set(e.key, { v, byAmount: true }); }
+    }
+    // THE LAST ONE LEFT (owner, 12/18/26: Sharp's "doesnt seem to carry through
+    // all the buildings"): ONE Contractual item no vendor priced and ONE GL
+    // contract vendor nothing took — that contract is that item, whatever it
+    // is called or what it was budgeted at.
+    const openItems = eligible.filter((e) => !assigned.has(e.key) && e.key.startsWith("Contractual/"));
+    const openContracts = vendors.filter((y) => !used.has(y.vendor) && isContractVendor(y));
+    if (openItems.length === 1 && openContracts.length === 1) {
+      used.add(openContracts[0].vendor);
+      assigned.set(openItems[0].key, { v: openContracts[0], byAmount: true, only: true });
     }
   }
   // Insurance lists its policies directly under the line; the other lines put
@@ -133,7 +143,7 @@ export function seedBuckets(
       const hit = assigned.get(`${b}/${x.label.trim()}`);
       const v = hit?.v ?? null;
       const p0 = v ? pricedItem(prior, v) : null;
-      const priced = p0 && hit!.byAmount ? { ...p0, note: `${p0.note} · matched to this item by amount` } : p0;
+      const priced = p0 && hit!.byAmount ? { ...p0, note: `${p0.note} · ${hit!.only ? "the one GL contract left for this item" : "matched to this item by amount"}` } : p0;
       // A Recurring item whose vendor bills a FLAT amount every month is a
       // contract (Orkin — owner: "maybe we move them to contractual") — moved
       // there, unless someone has typed on it where it sits.
