@@ -6,7 +6,10 @@ import { assembledTransactions, listFullGls } from "@/lib/financials/operating-s
 import { vendorKey, vendorOfTx } from "./glContractPricing";
 
 export type VendorCharge = { year: number; month: number; date: string | null; account: string; description: string; ref: string; amount: number };
-export type VendorHistory = { vendor: string; years: { year: number; months: number[]; total: number }[]; charges: VendorCharge[] };
+/** `postedThrough`: the last month the property's GL has posted that year —
+ *  a month after it is not posted yet, not $0 (owner: "only show posted
+ *  months … no need to show them as 0"). */
+export type VendorHistory = { vendor: string; years: { year: number; months: number[]; total: number; postedThrough: number }[]; charges: VendorCharge[] };
 
 export async function vendorHistory(key: string, vendor: string, accounts?: string[] | null): Promise<VendorHistory> {
   const all = await listFullGls();
@@ -14,8 +17,12 @@ export async function vendorHistory(key: string, vendor: string, accounts?: stri
   const only = accounts?.length ? new Set(accounts) : null;
   const years = [...new Set(all.map((g) => g.year))].sort((a, b) => a - b);
   const charges: VendorCharge[] = [];
+  const posted = new Map<number, number>();
   for (const year of years) {
     const byAcct = await assembledTransactions(key, year, all).catch(() => ({} as Awaited<ReturnType<typeof assembledTransactions>>));
+    let through = 0;
+    for (const txs of Object.values(byAcct)) for (const t of txs) if (t.month > through && t.month <= 12) through = t.month;
+    posted.set(year, through);
     for (const [account, txs] of Object.entries(byAcct)) {
       if (only && !only.has(account)) continue;
       for (const t of txs) {
@@ -36,6 +43,7 @@ export async function vendorHistory(key: string, vendor: string, accounts?: stri
     vendor,
     years: [...byYear.entries()].sort((a, b) => a[0] - b[0]).map(([year, months]) => ({
       year, months: months.map((v) => Math.round(v * 100) / 100), total: Math.round(months.reduce((a, v) => a + v, 0) * 100) / 100,
+      postedThrough: posted.get(year) || 12,
     })),
     charges,
   };
