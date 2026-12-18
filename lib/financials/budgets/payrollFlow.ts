@@ -7,7 +7,7 @@
 // building (`allocatePayroll`). This turns that into what each property's draft
 // carries, by GL account:
 //   - a fund building (SC / NI LLC / JV III): its office share → Salaries &
-//     Wages 6010-8501, its marketing share → 6010-8501 too, its maintenance
+//     Wages 6010-8501, its marketing share → Marketing 7110-8501, its maintenance
 //     share → Maintenance Salaries 6030-8502 — the accounts the workbook's
 //     payroll blocks always used;
 //   - LIK Management (2010): everything allocated to LIK Operating + Other →
@@ -47,6 +47,7 @@ export const AUTO_ALLOWANCE_LABEL = "Auto Allowance";
 export const LIK_PAYROLL_GL = "8000-9900";
 const OFFICE_GL = "6010-8501";
 const MAINT_GL = "6030-8502";
+export const MARKETING_GL = "7110-8501";
 
 const MISC_KEYS: Record<string, ("likOperating" | "likOther" | "interstate" | "middletown" | "owDirect" | "owIndirect" | "eastwick" | "butlerMain")[]> = {
   "2010": ["likOperating", "likOther"],
@@ -62,7 +63,11 @@ export function payrollTargets(a: PayrollAllocation): PayrollTarget[] {
   for (const f of a.funds) {
     for (const r of f.rows) {
       if (r.office) out.push({ code: r.code, name: f.label, gl: OFFICE_GL, label: "Salaries & Wages", annual: r.office });
-      if (r.marketing) out.push({ code: r.code, name: f.label, gl: OFFICE_GL, label: "Marketing Salaries", annual: r.marketing });
+      // MARKETING lands on the property's Marketing line (7110-8501), as the
+      // 2026 workbooks budget it ("From 2026 Payroll Budget") — the actuals
+      // arrive there too, billed on the Allocated Expenses. On 6010 it was
+      // counted twice: once as salary, once in Marketing grown off actuals.
+      if (r.marketing) out.push({ code: r.code, name: f.label, gl: MARKETING_GL, label: "Marketing", annual: r.marketing });
       if (r.maintenance) out.push({ code: r.code, name: f.label, gl: MAINT_GL, label: "Maintenance Salaries", annual: r.maintenance });
     }
   }

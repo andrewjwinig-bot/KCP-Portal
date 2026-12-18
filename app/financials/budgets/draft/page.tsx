@@ -493,6 +493,7 @@ export default function BudgetDraftPage() {
             notes={draft.notes}
             onNote={draft.consolidated ? undefined : (sec, label) => setNoteLine({ section: sec.name, label })}
             badgeFor={(src, feePct) => sourceBadge(src, GROWTH, feePct)}
+            onRefresh={() => setRefreshTick((t) => t + 1)}
             onOpenPayroll={payrollOk ? () => { setBookId("lik-payroll"); window.scrollTo({ top: 0, behavior: "smooth" }); } : undefined}
             onLine={draft.consolidated
               ? (sec, l) => setBreakdown({ label: l.label, section: sec.name, rows: (l.byProperty ?? []).map((b) => ({ code: b.code, name: b.name, total: b.total, months: b.months })) })

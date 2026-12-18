@@ -55,3 +55,19 @@ describe("office cleaning — a formula on occupancy", () => {
     expect(isCleaningLine("Parking Lot Cleaning")).toBe(false);
   });
 });
+
+describe("typed cleaning rates", () => {
+  it("a typed rate replaces its default; the rest stay 2026 +3%", () => {
+    const r = cleaningRatesFor(2027, { cleaning: 0.13, porter: 6000 });
+    expect(r.cleaning).toBe(0.13);
+    expect(r.porter).toBe(6000);
+    expect(r.supply).toBeCloseTo(0.019776 * 1.03, 6);
+    expect(r.occupied).toBeCloseTo(0.13 + 0.019776 * 1.03, 6);
+    expect(r.typed.sort()).toEqual(["cleaning", "porter"]);
+  });
+  it("the typed rates drive every building's months", () => {
+    const c = cleaningBudget("4050", 2027, [row("4050-1", 10000), row("4050-2", 1000, 99)], { cleaning: 0.1, supply: 0, vacant: 0.01, porter: 1000 })!;
+    expect(c.cleaning[0]).toBe(Math.round(10000 * 0.1 + 1000 * 0.106));
+    expect(c.vacancies[0]).toBe(10);
+  });
+});

@@ -14,6 +14,8 @@
 //
 // 2026's rates were "2025 amt grown 3%" — each later year grows 3% again.
 // A suite that cleans its own space (ISD Renal, 3620-110) is in neither.
+// The four input rates can be typed for a budget year (`cleaningRateStore.ts`,
+// the Cleaning & Supplies ⓘ) and then apply to every office building.
 // Pure; pinned by `cleaningRates.test.ts`.
 
 import type { RentRow } from "./leaseRevenue";
@@ -49,14 +51,35 @@ export const isCleaningProperty = (code: string) => String(code).toUpperCase() i
 /** The line this applies to: the business parks' Cleaning & Supplies. */
 export const isCleaningLine = (label: string) => /^\s*cleaning\s*(&|and)\s*supplies\s*$/i.test(label);
 
-export type CleaningRates = { cleaning: number; supply: number; occupied: number; vacant: number; porter: number; years: number };
+/** Which rates were typed (the rest are 2026's +3% a year). */
+export type CleaningRateKey = "cleaning" | "supply" | "vacant" | "porter";
+export const CLEANING_RATE_KEYS: CleaningRateKey[] = ["cleaning", "supply", "vacant", "porter"];
+/** Rates typed for a budget year, shared by every office building. */
+export type CleaningRateInputs = Partial<Record<CleaningRateKey, number>> & { by?: string; at?: string };
 
-/** The year's rates: 2026's grown 3% a year (a year before 2026 takes 2026's). */
-export function cleaningRatesFor(year: number): CleaningRates {
+export type CleaningRates = {
+  cleaning: number; supply: number; occupied: number; vacant: number; porter: number; years: number;
+  /** Each rate's default (2026's budgeted rate grown 3% a year). */
+  defaults: Record<CleaningRateKey, number>;
+  /** The rates someone typed. */
+  typed: CleaningRateKey[];
+  by?: string; at?: string;
+};
+
+/** The year's rates: what was typed, else 2026's grown 3% a year (a year
+ *  before 2026 takes 2026's). */
+export function cleaningRatesFor(year: number, inputs?: CleaningRateInputs | null): CleaningRates {
   const years = Math.max(0, year - CLEANING_BASE_YEAR);
   const g = Math.pow(CLEANING_GROWTH, years);
-  const cleaning = CLEANING_2026.cleaning * g, supply = CLEANING_2026.supply * g;
-  return { cleaning, supply, occupied: cleaning + supply, vacant: CLEANING_2026.vacant * g, porter: CLEANING_2026.porter * g, years };
+  const defaults: Record<CleaningRateKey, number> = {
+    cleaning: CLEANING_2026.cleaning * g, supply: CLEANING_2026.supply * g, vacant: CLEANING_2026.vacant * g, porter: CLEANING_2026.porter * g,
+  };
+  const typed = CLEANING_RATE_KEYS.filter((k) => Number.isFinite(inputs?.[k]) && (inputs![k] as number) >= 0);
+  const v = (k: CleaningRateKey) => (typed.includes(k) ? (inputs![k] as number) : defaults[k]);
+  return {
+    cleaning: v("cleaning"), supply: v("supply"), occupied: v("cleaning") + v("supply"), vacant: v("vacant"), porter: v("porter"),
+    years, defaults, typed, by: inputs?.by, at: inputs?.at,
+  };
 }
 
 export type CleaningBudget = {
@@ -77,10 +100,10 @@ export type CleaningBudget = {
 const norm = (u: string) => String(u).trim().toUpperCase();
 
 /** One building's cleaning, month by month, off the draft's rent rows. */
-export function cleaningBudget(code: string, year: number, rows: RentRow[]): CleaningBudget | null {
+export function cleaningBudget(code: string, year: number, rows: RentRow[], inputs?: CleaningRateInputs | null): CleaningBudget | null {
   const share = PORTER_SHARE[String(code).toUpperCase()];
   if (share == null) return null;
-  const rates = cleaningRatesFor(year);
+  const rates = cleaningRatesFor(year, inputs);
   // Each suite once (a suite can carry more than one rent row).
   const suites = new Map<string, { sqft: number; months: number[] }>();
   let selfCleaningSf = 0;
