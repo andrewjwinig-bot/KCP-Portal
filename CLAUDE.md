@@ -4926,8 +4926,9 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   2027+ document still on the workbook's $200,000 cap / 6% is corrected ONCE
   on read (`statutoryRates`), so a rate typed later stands. 2026 stays as the
   workbook keyed it (`WORKBOOK_RATES_2026`). The FICA wage base is SSA's for
-  the year — type it on the page each year (2027 still carries 2026's $184,500
-  until someone does),
+  the year (`FICA_WAGE_BASE`: 2026 $184,500, 2027 $192,300 — add each year's
+  when SSA announces it in October); a year still on the prior year's base
+  takes the new one, a figure typed otherwise stands,
   **health** (Life/Dental/LTD/STD/Vision annual + monthly medical × 12 = the
   medical column — a POPUP opened from that column, not its own card, since it
   only feeds it), **allocation %** (LIK Operating/Other, JV III, NI LLC, SC,
