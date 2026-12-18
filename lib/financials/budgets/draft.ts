@@ -40,7 +40,8 @@ import { lineKey, mergeMonths, type LineOverrides } from "./lineOverrides";
 import { ownerFor } from "./contributors";
 import { reviewGroupOf } from "./reviewGroups";
 import { bucketsFor } from "./lineBuckets";
-import { itemizedLines, type ResolvedBucket } from "./lineItems";
+import { itemizedLines, priorLineFor, resolveBuckets, seedBuckets, type ResolvedBucket, type SeedBucket } from "./lineItems";
+import { cleaningBudget, isCleaningLine, type CleaningBudget } from "./cleaningRates";
 import { insuranceRenewalFor } from "./insuranceRenewal";
 import { payrollBlocks, poolAnnual, allocatePool, type PoolBlock, type PoolEntries } from "./payrollPools";
 import { getPoolEntries } from "./payrollPoolStore";
@@ -122,6 +123,8 @@ export type BudgetDraftLine = {
   reassessment?: string;
   /** Non-reimbursable utilities on vacant space: the rate and the SF by month. */
   vacancy?: VacancyUtilities;
+  /** Business-park cleaning: occupied / vacant SF × the PBS rates + porter. */
+  cleaning?: CleaningBudget;
   /** The GL accounts the reprojection found on this line — what Publish to
    *  Budgets codes a single-account line to (`publish.ts`). */
   glAccounts?: string[];
@@ -1449,7 +1452,30 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   // INSURANCE: the bound renewal (insuranceRenewal.ts) seeds the Insurance
   // line where the broker's allocation carries the property.
   const itemized = itemizedLines(priorProperty, sections, typedDoc, insuranceRenewalFor(budgetYear, meta.propertyCode));
+  // OFFICE CLEANING is a formula on occupancy (cleaningRates.ts): occupied SF
+  // × the PBS rate + the porter share, vacant SF × the vacant rate — month by
+  // month off the leasing calls, never last year's budget +3%.
+  const cleaning = lease.hasData ? cleaningBudget(meta.propertyCode, budgetYear, lease.rows ?? []) : null;
+  if (cleaning) {
+    const rate = (n: number) => "$" + n.toFixed(4);
+    for (const sec of sections) for (const l of sec.lines) {
+      const set = bucketsFor(sec.role, l.label);
+      if (!set || !isCleaningLine(l.label)) continue;
+      const prior = seedBuckets(set, priorLineFor(priorProperty, sec.name, l.label));
+      const seeds: SeedBucket[] = set.buckets.map((b) => ({
+        name: b,
+        prior: prior?.find((x) => x.name === b)?.prior ?? new Array(12).fill(0),
+        items: [],
+        seed: b === "Vacancies" ? cleaning.vacancies : cleaning.cleaning,
+        note: b === "Vacancies"
+          ? `Vacant SF × ${rate(cleaning.rates.vacant)}/SF/mo`
+          : `Occupied SF × ${rate(cleaning.rates.occupied)}/SF/mo + porter $${Math.round(cleaning.porterMonthly).toLocaleString("en-US")}/mo`,
+      }));
+      itemized.set(lineKey(sec.name, l.label), resolveBuckets(sec.name, l.label, seeds, typedDoc));
+    }
+  }
   applyTyped(sections, typedDoc, itemized);
+  if (cleaning) for (const sec of sections) sec.lines = sec.lines.map((l) => (isCleaningLine(l.label) && bucketsFor(sec.role, l.label) ? { ...l, cleaning } : l));
   syncRentReimbursement(sections, likOfficeSqft);
   // THE JV III CONDO (condoFees.ts). The association's expenses — Greg's, typed
   // on its own draft — set the year's assessments; each building's quarterly

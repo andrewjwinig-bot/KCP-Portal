@@ -489,6 +489,10 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     // A reassessment is why a tax line jumps — said whatever computed it.
     const re = (l as unknown as { reassessment?: string }).reassessment;
     if (re) return re[0].toUpperCase() + re.slice(1);
+    if (l.cleaning && !l.typed?.some(Boolean)) {
+      const c = l.cleaning;
+      return `Tied to occupancy: occupied SF × $${c.rates.occupied.toFixed(4)}/SF/mo + porter $${Math.round(c.porterMonthly).toLocaleString("en-US")}/mo (${(c.porterShare * 100).toFixed(2)}% of $${Math.round(c.rates.porter).toLocaleString("en-US")}); vacant SF × $${c.rates.vacant.toFixed(4)} — PBS rates, ${draft.basisYear} +3%`;
+    }
     if (l.inputSource || growthOnNothing(l.source, l.months) || growthOverTyped(l.source, l.typed)) return undefined;
     if (l.source === "reproj-growth") return draft.growthBasis?.kind === "t12" ? `+3% over the last 12 months' actuals (${draft.growthBasis.span})` : `+3% over the ${yy(draft.basisYear)} reprojection`;
     if (l.source === "ret-default") return `${yy(draft.basisYear)} taxes +3%`;
@@ -922,6 +926,20 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                             extra: <VacancyRate v={v} canEdit={mayType && !draft.consolidated}
                               onSave={(cents) => onEdit!(sec, l, cents == null ? "all" : 0, cents, RATE_ACCOUNT, v.scope)} />,
                           };
+                        }
+                        if (l.cleaning) {
+                          const c = l.cleaning;
+                          const sf = (n: number) => Math.round(n).toLocaleString("en-US");
+                          const tip = (m: number) => ({
+                            title: `Cleaning · ${MONTHS[m]}`,
+                            rows: [
+                              { label: `Occupied ${sf(c.occupiedSf[m])} SF × $${c.rates.occupied.toFixed(4)}`, value: money0(c.occupiedSf[m] * c.rates.occupied) },
+                              { label: `Porter (${(c.porterShare * 100).toFixed(2)}%)`, value: money0(c.porterMonthly) },
+                              { label: `Vacant ${sf(c.vacantSf[m])} SF × $${c.rates.vacant.toFixed(4)}`, value: money0(c.vacancies[m]) },
+                            ],
+                            footer: { label: "Month", value: money0(l.months[m]), color: COLOR_BRAND },
+                          });
+                          return { cellHover: tip };
                         }
                         if (l.source === "leases" && draft.rentLineLabel && l.label === draft.rentLineLabel && recTenants.length) {
                           return { cellHover: (m: number) => rentHover(m), totalHover: () => rentHover(null) };
