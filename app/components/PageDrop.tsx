@@ -13,7 +13,7 @@ import { feedInput } from "./pickFiles";
 // (`feedInput`), so the page's own import runs unchanged. A drop target that
 // handles the drop itself (a receipt box, a header drop zone) wins: the drop
 // arrives here already handled and is left alone. Where a page has two imports
-// that take the file (Receivables: Laser Statement and Credit Balance Report
+// that take the file (Receivables: Laser Statement and Aging Report
 // both read .xls), it asks which.
 
 type Candidate = { input: HTMLInputElement; label: string };

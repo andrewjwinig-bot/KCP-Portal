@@ -40,7 +40,7 @@ export default function DataHealthPage() {
   const header = (
     <PageHeader
       title="Data Health"
-      info={<>The portal checks its own data: GLs in and tying to their balances, management fees tying between the buildings and 2010, every processed invoice batch reaching AvidXchange, the bank balances, Laser Statement and Credit Balance Report current, the quarterly CAM sent and advances repaid. Anything off is listed first with what to do.</>}
+      info={<>The portal checks its own data: GLs in and tying to their balances, management fees tying between the buildings and 2010, every processed invoice batch reaching AvidXchange, the bank balances, Laser Statement and Aging Report current, the quarterly CAM sent and advances repaid. Anything off is listed first with what to do.</>}
       actions={<button className="btn" onClick={load} disabled={loading}><RefreshCw size={16} strokeWidth={1.75} aria-hidden /> {loading ? "Checking…" : "Check Again"}</button>}
       meta={data && <MetaLine><span>Checked {new Date(data.generatedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span><span>· {data.checks.length} checks</span></MetaLine>}
     />

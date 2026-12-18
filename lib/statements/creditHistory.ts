@@ -2,7 +2,7 @@
 // months to see if we are getting things resolved or not"). Pure.
 //
 // Each month is read by the SAME rule the Open Credits page reads today
-// (`openCreditTenants`): the Credit Balance Report where it covers a property,
+// (`openCreditTenants`): the Aging Report where it covers a property,
 // else the Laser Statement — only as of that month's end: the newest Credit
 // Balance snapshot on or before the last day of the month, and the newest
 // Laser Statement for that month or earlier. Credits under $5 are left off,

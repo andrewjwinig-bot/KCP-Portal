@@ -90,7 +90,7 @@ export async function loadWorkpapers(key: string, year: number, asOfMonth: numbe
   }
 
   // Skyline's tenant aging at the quarter end (a fund sums its buildings).
-  // Its own import first; else a Credit Balance report already imported on
+  // Its own import first; else a Aging Report already imported on
   // Receivables / Open Credits for the same date, if it was run for every
   // balance (a credits-only run cannot prove what tenants owe).
   const arRec = await getArAging(asOfDate).catch(() => null);
@@ -169,7 +169,7 @@ export async function loadWorkpapers(key: string, year: number, asOfMonth: numbe
       id: "ar", label: "Credit Balance",
       status: !has(/^042\d-/) ? "na" : arAging ? "done" : "missing",
       detail: !has(/^042\d-/) ? "No tenant receivables on this ledger"
-        : arLaser ? `Approximate — the Laser Statement run ${arLaser.runOn.slice(5, 7)}/${arLaser.runOn.slice(8)}/${arLaser.runOn.slice(0, 4)}; for an exact tie, the Credit Balance report as of ${asOfShort}`
+        : arLaser ? `Approximate — the Laser Statement run ${arLaser.runOn.slice(5, 7)}/${arLaser.runOn.slice(8)}/${arLaser.runOn.slice(0, 4)}; for an exact tie, the Aging Report as of ${asOfShort}`
         : arAging ? `As of ${asOfShort} · ${arAging.tenants} tenant${arAging.tenants === 1 ? "" : "s"}${arFrom === "receivables" ? " · from the Receivables import" : ""}`
         : arCreditsOnly ? `The ${asOfShort} report imported lists only tenants holding a credit — re-run it for every tenant with a balance`
         : `Not imported as of ${asOfShort} — every tenant with a balance`,

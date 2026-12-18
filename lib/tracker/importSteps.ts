@@ -63,13 +63,13 @@ export const IMPORT_STEPS: Record<string, ImportSteps> = {
     note: "Upload the files as saved — every tenant is checked against the Total Amount Due Skyline printed.",
   },
   "imp-aging": {
-    title: "Credit Balance Report",
+    title: "Aging Report",
     where: ["Skyline", "Property Management", "Reports", "Financial Reports", "Delinquency / Aging"],
     steps: [
       "Occupant Type: Current. Occupants to Include: All. Form of History: Detail. Report Date: today. Preview.",
       "Export as Microsoft Excel (97-2003) (.xls).",
       "Save it in the Credits folder below (any name).",
-      "In the portal: Open Credits (or Receivables), the folder icon beside Import Credit Balance Report pulls the newest one.",
+      "In the portal: Open Credits (or Receivables), the folder icon beside Import Aging Report pulls the newest one.",
     ],
     importAt: { label: "Open Credits", href: "/tenant-statements/credits" },
     path: { label: "Save to", value: "Data\\Shared\\Monthly Reports\\Credits" },

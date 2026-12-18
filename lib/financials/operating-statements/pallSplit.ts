@@ -5,7 +5,7 @@
 // The export is one property after another, each running its accounts from
 // 0110-0000 up, but Crystal prints the "Property/Company : …" header ONCE, on
 // the first page: every later property is just the next run of accounts. The
-// same quirk as the Credit Balance report (`resolveAgingProperties`). So:
+// same quirk as the Aging Report (`resolveAgingProperties`). So:
 //
 //   1. SPLIT where the account number goes back down (a new property starts).
 //   2. IDENTIFY each section by EVIDENCE, never by position:

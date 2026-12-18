@@ -3,7 +3,7 @@
 // Open Credits — Tami's page for getting tenant credits resolved (owner,
 // 11/2026: "email tenants with open credits to make them aware and ask them
 // how they want to be applied for the next months rent … getting our
-// credits/charges cleaned up"). Every tenant on Skyline's Credit Balance report,
+// credits/charges cleaned up"). Every tenant on Skyline's Aging Report,
 // each credit itemized with its description, date and how long it has been
 // open, the last time we asked, and a one-click email that asks.
 
@@ -122,8 +122,8 @@ export function OpenCreditsView({ embedded = false }: { embedded?: boolean } = {
   const oldTotal = old.reduce((a, t) => a + t.credit, 0);
 
   const actions = canWork ? <>
-          <input ref={fileRef} type="file" data-import="Credit Balance Report" accept=".pdf,.xls,.xlsx" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; importFiles(f); }} />
-          <button className="btn import" onClick={() => pickInto(fileRef.current, "credit-balance")}><Upload {...ICON} /> Import Credit Balance Report</button>
+          <input ref={fileRef} type="file" data-import="Aging Report" accept=".pdf,.xls,.xlsx" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; importFiles(f); }} />
+          <button className="btn import" onClick={() => pickInto(fileRef.current, "credit-balance")}><Upload {...ICON} /> Import Aging Report</button>
           <SharePullButton input={fileRef} spec={CREDIT_BALANCE_PULL} />
           <InfoPopover><ImportInstructions variant="credit-balance" /></InfoPopover>
         </> : undefined;
@@ -143,7 +143,7 @@ export function OpenCreditsView({ embedded = false }: { embedded?: boolean } = {
           {/* The same account Receipt Reconciliation reads: the Credit Balance
               report where it covers a property, else the laser statement. */}
           {/* One line (owner: "trim this to just 'As of …'"): the newest source's date. */}
-          {asOf ? <>As of {longDate(asOf)}</> : data.laser ? <>As of {longDate(data.laser.asOf)}</> : <>No Laser Statement or Credit Balance Report imported yet.</>}
+          {asOf ? <>As of {longDate(asOf)}</> : data.laser ? <>As of {longDate(data.laser.asOf)}</> : <>No Laser Statement or Aging Report imported yet.</>}
         </div>
       )}
 
@@ -425,7 +425,7 @@ function CreditTrendCard({ trend, change }: { trend: TrendMonth[]; change: NonNu
         )}
       </div>
       {trend.length < 2 ? (
-        <div className="muted small">This is the first month on record — the change shows once next month&apos;s Credit Balance Report or Laser Statement is imported.</div>
+        <div className="muted small">This is the first month on record — the change shows once next month&apos;s Aging Report or Laser Statement is imported.</div>
       ) : (
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr><th style={thL}>Month</th><th style={th}>Tenants</th><th style={th}>Credits</th><th style={th}>Change</th><th style={th}>Net</th></tr></thead>

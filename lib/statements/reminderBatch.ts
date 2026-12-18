@@ -47,9 +47,9 @@ export type ReminderBatch = {
   nextYM: string;
   builtAt: string;
   builtBy: string | null;
-  /** The Credit Balance Report / laser statement the accounts were read from. */
+  /** The Aging Report / laser statement the accounts were read from. */
   dataAsOf: string | null;
-  /** When the newest Credit Balance Report behind it was RUN in Skyline (else
+  /** When the newest Aging Report behind it was RUN in Skyline (else
    *  imported) — the clock the 24-hour send gate reads (`dataFreshness`). */
   dataRunAt?: string | null;
   /** The approver was told the data went stale before the automatic send. */
@@ -91,7 +91,7 @@ export const isFormerOccupant = (unitRef: string) => /-FO$/i.test(unitRef);
 /** NOTHING GOES TO A TENANT ON DATA MORE THAN 24 HOURS OLD (owner, 11/2026:
  *  "dont let anyone send or resend the tenant notices email if the data is
  *  more than 24 hours old … makes sure current data is being blasted to
- *  tenants"). The clock is the newest Credit Balance Report behind the batch;
+ *  tenants"). The clock is the newest Aging Report behind the batch;
  *  a fresh import rebuilds every notice not yet sent. */
 export const NOTICE_MAX_DATA_AGE_HOURS = 24;
 
@@ -117,7 +117,7 @@ export function autoSendFreshness(b: { dataRunAt?: string | null; approverNotifi
 /** What the page and the refusal say. */
 export function staleMessage(f: DataFreshness): string {
   const age = f.ageHours == null ? "of unknown age" : f.ageHours < 48 ? `${Math.round(f.ageHours)} hours old` : `${Math.round(f.ageHours / 24)} days old`;
-  return `The account data is ${age} — notices only go on data from the last ${NOTICE_MAX_DATA_AGE_HOURS} hours. Import a fresh Credit Balance Report and the notices rebuild.`;
+  return `The account data is ${age} — notices only go on data from the last ${NOTICE_MAX_DATA_AGE_HOURS} hours. Import a fresh Aging Report and the notices rebuild.`;
 }
 
 export function buildItems(accounts: AccountIn[], previous: BatchItem[] = []): BatchItem[] {

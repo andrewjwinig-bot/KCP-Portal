@@ -67,10 +67,10 @@ export function newestSaved(files: ShareFile[], keep: (name: string) => boolean)
   return kept.length ? [kept[0].name] : [];
 }
 
-/** Skyline's Credit Balance report, run on the 15th: the newest saved in
+/** Skyline's Aging Report, run on the 15th: the newest saved in
  *  Monthly Reports\Credits (one folder, every year). */
 export const CREDIT_BALANCE_PULL: PullSpec = {
-  what: "the Credit Balance Report",
+  what: "the Aging Report",
   segments: () => ["Data", "Shared", "Monthly Reports", "Credits"],
   pick: (files) => newestSaved(files, (n) => XLS.test(n) && !n.startsWith("~$")),
 };

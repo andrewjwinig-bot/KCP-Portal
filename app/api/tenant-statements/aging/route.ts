@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
   if (q.get("draft")) {
     const t = await tenantOf(q.get("unit") ?? "");
-    if (!t) return NextResponse.json({ error: "That tenant is not on the latest Credit Balance report." }, { status: 404 });
+    if (!t) return NextResponse.json({ error: "That tenant is not on the latest Aging Report." }, { status: 404 });
     return NextResponse.json({ ok: true, draft: await draftFor(t), recipients: await suiteRecipients(t.unitRef), totals: creditTotals(t.lines) });
   }
   const [aging, corr, notes, snaps, runs] = await Promise.all([
@@ -102,7 +102,7 @@ export async function GET(req: NextRequest) {
   const asOf = Object.values(aging.coverage).sort().pop() ?? null;
   return NextResponse.json({
     ok: true, asOf, runAt: aging.tenants.find((t) => t.asOf === asOf && !(t as OpenCreditTenant).fromLaser)?.runAt ?? null, properties: Object.keys(aging.coverage).length, tenants,
-    // Tenants read off the laser statement (properties the Credit Balance report doesn't cover).
+    // Tenants read off the laser statement (properties the Aging Report doesn't cover).
     small, minCredit: MIN_OPEN_CREDIT,
     trend: history.map(({ byUnit: _u, ...m }) => m),
     change: change ? {
@@ -125,7 +125,7 @@ export async function POST(req: NextRequest) {
       const result = await importAging(Buffer.from(await file.arrayBuffer()), file.name, by);
       await logAudit({ event: "tenant-statements.aging-import", user: by, ip: auditIp(req), detail: `${file.name} · as of ${result.asOf} · ${result.tenants} tenants` });
       await recordImport("imp-aging", { at: new Date().toISOString(), by }).catch(() => {});
-      // Ticks Drew's monthly "Credit Balance Report" task — from the 20th on.
+      // Ticks Drew's monthly "Aging Report" task — from the 20th on.
       const [ty, tm, td] = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }).split("-").map(Number);
       if (td >= NOTICE_DAY) await markTaskComplete(ty, tm - 1, "m-aging", { at: new Date().toISOString(), by: by ?? undefined, source: "credit-balance" }).catch(() => {});
       // Whoever imports it, on or after the 20th: build the month's tenant
@@ -141,7 +141,7 @@ export async function POST(req: NextRequest) {
   if (b?.action !== "notice") return NextResponse.json({ error: "Unknown action" }, { status: 400 });
   if (!isMailConfigured()) return NextResponse.json({ error: "Email is not configured." }, { status: 503 });
   const t = await tenantOf(String(b?.unitRef ?? ""));
-  if (!t) return NextResponse.json({ error: "That tenant is not on the latest Credit Balance report." }, { status: 404 });
+  if (!t) return NextResponse.json({ error: "That tenant is not on the latest Aging Report." }, { status: 404 });
   const pickedOut = new Set(Array.isArray(b?.exclude) ? b.exclude.map((x: unknown) => String(x).toLowerCase()) : []);
   const to = (await suiteRecipients(t.unitRef)).filter((e) => !pickedOut.has(e.toLowerCase()));
   if (!to.length) return NextResponse.json({ error: "No email on file for this suite — add a contact on the unit page first." }, { status: 400 });

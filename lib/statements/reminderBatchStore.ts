@@ -1,7 +1,7 @@
 // The monthly tenant notices, end to end (owner, 11/2026). See
 // reminderBatch.ts for the shape and monthlyReminder.ts for the emails.
 //
-//   build      — ANY Credit Balance Report import on or after the 20th builds
+//   build      — ANY Aging Report import on or after the 20th builds
 //                (or rebuilds, keeping Greg's unticks) the month's batch and,
 //                the first time, emails Greg to review it ("if anyone has
 //                imported the credit balance report then trigger it to send
@@ -48,7 +48,7 @@ export const NOTICE_FROM = (process.env.TENANT_NOTICE_FROM ?? "ar@kormancommerci
 /** Greg approves the month's notices (owner: "let Greg approve instead of Tami"). */
 export const NOTICE_APPROVER_TO = (process.env.TENANT_NOTICE_APPROVER_TO ?? "gmasciantonio@kormancommercial.com").trim();
 /** Who gets the credit summary before statements. */
-/** Copied when the notices wait on a fresh Credit Balance Report. */
+/** Copied when the notices wait on a fresh Aging Report. */
 const STALE_COPY_TO = (process.env.TENANT_NOTICE_STALE_CC ?? "dwinig@kormancommercial.com").trim();
 export const CREDIT_SUMMARY_TO = (process.env.CREDIT_SUMMARY_TO ?? `dwinig@kormancommercial.com, ${AR_CONTACT_EMAIL}`).trim();
 
@@ -118,9 +118,9 @@ async function sendNotice(msg: Omit<MailMessage, "from">): Promise<{ result: Mai
 // ─── Build ───────────────────────────────────────────────────────────────────
 
 /** Every tenant's account as it stands: the newest laser statement's roster
- *  (plus anyone only on the Credit Balance Report), each read through
+ *  (plus anyone only on the Aging Report), each read through
  *  `statementOf` — the same reader Receipt Reconciliation and Open Credits use. */
-/** When the newest Credit Balance Report was run in Skyline (else imported). */
+/** When the newest Aging Report was run in Skyline (else imported). */
 async function newestReportRun(): Promise<string | null> {
   const snaps = await allAgingSnapshots().catch(() => []);
   let best: string | null = null, bestT = -Infinity;
@@ -213,7 +213,7 @@ async function buildBatchLocked(opts: { by: string | null; origin: string; notif
 
 /**
  * The notices follow the data (owner, 12/18/26: "we should just refresh and it
- * should be updated"). When a Credit Balance Report or Laser Statement has been
+ * should be updated"). When a Aging Report or Laser Statement has been
  * imported since this month's batch was built, rebuild the notices not yet
  * sent — Greg's unticks kept, nobody emailed. Read by the page, the preview and
  * the send. Never throws: on any failure the batch as stored is returned.
@@ -234,7 +234,7 @@ export async function refreshIfStale(month: string): Promise<ReminderBatch | nul
   }
 }
 
-/** The Credit Balance Report import's hook: on or after the 20th, build the
+/** The Aging Report import's hook: on or after the 20th, build the
  *  month's notices and tell Greg. Never throws — the import must not fail. */
 export async function buildOnImport(by: string | null, origin: string): Promise<{ built: boolean; month?: string; toSend?: number }> {
   try {

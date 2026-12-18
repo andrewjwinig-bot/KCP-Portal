@@ -1,7 +1,7 @@
 // Trade receivables against Skyline's tenant aging (the accountants' A/R tab).
 //
 // The source is Skyline's Aging Report (Detailed) — the same report Open
-// Credits imports as the "Credit Balance report", run instead for EVERY tenant
+// Credits imports as the "Aging Report", run instead for EVERY tenant
 // with a balance and AS OF the quarter end. The Laser Statement cannot prove a
 // quarter: it lists what is open on the day it is run, not at a date.
 //

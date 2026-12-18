@@ -137,7 +137,7 @@ export function creditLinesOf(t: Pick<AgingTenant, "lines">): AgingLine[] {
   return t.lines.filter((l) => l.amount < -0.005).sort((a, b) => (a.dateISO ?? "").localeCompare(b.dateISO ?? ""));
 }
 
-/** A property the Credit Balance report does not cover still has credits —
+/** A property the Aging Report does not cover still has credits —
  *  on the laser statement, as one undated "Open Credits" total (plus any dated
  *  negative line). The Open Credits page lists those tenants from it, the same
  *  account Receipt Reconciliation reads, so the page never says "no credits"
@@ -152,7 +152,7 @@ export type OpenCreditTenant = CurrentAgingTenant & { fromLaser?: boolean };
 export function laserCreditTenants(statements: TenantStatement[], coverage: Record<string, string>, asOfFor: (st: TenantStatement) => string): OpenCreditTenant[] {
   const out: OpenCreditTenant[] = [];
   for (const st of statements) {
-    if (coverage[st.propertyCode]) continue; // the Credit Balance report is the newer, itemized truth there
+    if (coverage[st.propertyCode]) continue; // the Aging Report is the newer, itemized truth there
     if (!st.charges.some((c) => c.amount < -0.005)) continue;
     const lines: AgingLine[] = st.charges
       .filter((c) => Math.abs(c.amount) > 0.005)

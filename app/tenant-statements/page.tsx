@@ -149,7 +149,7 @@ export default function ReceiptReconciliationPage() {
     if (!j?.ok) { setError(j?.error ?? "Could not load the statements."); return; }
     setPeriod(j.period); setPeriods(j.periods); setMonthDates(j.dates ?? null); setMonthAging(j.aging ?? null); setTenants(j.tenants); setReceipts(j.receipts); setSentEmails(j.sentEmails ?? []);
   }, []);
-  // The Credit Balance report, imported right here (owner: "tami should be
+  // The Aging Report, imported right here (owner: "tami should be
   // able to import that file on Receipt Reconciliation page as well").
   const creditFileRef = useRef<HTMLInputElement>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -235,13 +235,13 @@ export default function ReceiptReconciliationPage() {
   }, [detail, chSort, orderSeq]);
   /** The tenant's own data dates once one is picked, else the month's. */
   const dataDates: DataDates | null = detail?.dates ?? monthDates;
-  /** The newer of the laser statement and the Credit Balance report. */
+  /** The newer of the laser statement and the Aging Report. */
   const freshness = useMemo(() => {
     const opts: { label: string; at: string; exact: boolean }[] = [];
     const laserAt = dataDates?.dataThrough ?? dataDates?.importedOn;
-    if (laserAt) opts.push({ label: dataDates?.source === "aging" ? "Credit Balance Report" : "Laser Statement", at: laserAt, exact: !!dataDates?.dataThrough });
+    if (laserAt) opts.push({ label: dataDates?.source === "aging" ? "Aging Report" : "Laser Statement", at: laserAt, exact: !!dataDates?.dataThrough });
     const ag = detail ? detail.aging : monthAging;
-    if (ag) opts.push({ label: "Credit Balance Report", at: ag.runAt ?? `${ag.asOf}T12:00:00`, exact: !!ag.runAt });
+    if (ag) opts.push({ label: "Aging Report", at: ag.runAt ?? `${ag.asOf}T12:00:00`, exact: !!ag.runAt });
     if (!opts.length) return null;
     const best = opts.sort((x, y) => new Date(y.at).getTime() - new Date(x.at).getTime())[0];
     const dayOf = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
@@ -325,13 +325,13 @@ export default function ReceiptReconciliationPage() {
           <button className="btn import" onClick={() => pickInto(laserFileRef.current, "laser-statement")}><Upload size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0 }} /> Import Laser Statement</button>
           <SharePullButton input={laserFileRef} spec={LASER_STATEMENT_PULL} />
           <InfoPopover><ImportInstructions variant="statements" /></InfoPopover>
-          <input ref={creditFileRef} type="file" data-import="Credit Balance Report" accept=".pdf,.xls,.xlsx" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; importCredits(f); }} />
-          <button className="btn import" onClick={() => pickInto(creditFileRef.current, "credit-balance")}><Upload size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0 }} /> Import Credit Balance Report</button>
+          <input ref={creditFileRef} type="file" data-import="Aging Report" accept=".pdf,.xls,.xlsx" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; importCredits(f); }} />
+          <button className="btn import" onClick={() => pickInto(creditFileRef.current, "credit-balance")}><Upload size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0 }} /> Import Aging Report</button>
           <SharePullButton input={creditFileRef} spec={CREDIT_BALANCE_PULL} />
           <InfoPopover><ImportInstructions variant="credit-balance" /></InfoPopover>
           <DownloadMenu label="Open" items={[
             { label: "Statements & Tenant Portal", description: "Every tenant's statement, A/R aging, portal links, payment instructions", href: "/tenant-statements/statements" },
-            { label: "Open Credits", description: "Itemized credits from the Credit Balance Report", href: "/tenant-statements/credits" },
+            { label: "Open Credits", description: "Itemized credits from the Aging Report", href: "/tenant-statements/credits" },
           ]} />
         </>}
         meta={laserLast ? (() => {
@@ -355,12 +355,12 @@ export default function ReceiptReconciliationPage() {
       {error && <StatusBanner tone="danger" title="Something went wrong">{error}</StatusBanner>}
 
       {/* How current the page is: the NEWER of the laser statement and the
-          Credit Balance Report (owner: "whichever was imported last should
+          Aging Report (owner: "whichever was imported last should
           be the most recent data"). Tight on purpose — one line, one action. */}
       {freshness && (
         <StatusBanner tone="warning" icon="clock"
           title={<>Most recent data: the {freshness.label}, {freshness.exact ? "run" : "imported"} {etStamp(freshness.at, freshness.exact)} · {freshness.days === 0 ? "today" : `${freshness.days} day${freshness.days === 1 ? "" : "s"} old`}</>}>
-          To get current, import a fresh Credit Balance Report. Every tenant with a credit: <a className="text-link" href="/tenant-statements/credits">Open Credits</a>.
+          To get current, import a fresh Aging Report. Every tenant with a credit: <a className="text-link" href="/tenant-statements/credits">Open Credits</a>.
         </StatusBanner>
       )}
 

@@ -141,7 +141,7 @@ export async function GET(req: NextRequest) {
     });
     draft = { ...parts, tableHtml: receiptTableHtml({ acct, plan, asOfISO: asOf }), signature: (await signer(st.propertyCode)).signature };
   }
-  // The Credit Balance report covering this tenant's property — when it is
+  // The Aging Report covering this tenant's property — when it is
   // newer than the laser statement, it is the most recent data on the page.
   const ag = await currentAging();
   const agAsOf = ag.coverage[st.propertyCode] ?? null;

@@ -1,6 +1,6 @@
 // The monthly tenant notice calendar (owner, 11/2026):
 //
-//   the 20th        — Drew re-imports the Credit Balance Report; the import
+//   the 20th        — Drew re-imports the Aging Report; the import
 //                     builds the month's notices and emails Greg to approve
 //                     them ("allow enough time for tenants to apply their
 //                     credits/pay their charges before the next months

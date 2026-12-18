@@ -437,12 +437,12 @@ export const TASK_DEFS: TaskDef[] = [
       ],
     },
   },
-  // The Credit Balance Report on the 20th (or the next work day — `effDay`):
+  // The Aging Report on the 20th (or the next work day — `effDay`):
   // the import, by anyone, builds the month's tenant account notices and emails
   // Greg to approve them. The import ticks this task itself.
   {
     id: "m-aging",
-    label: "Credit Balance Report",
+    label: "Aging Report",
     category: "routine",
     dueDay: 20,
     link: "/tenant-statements/credits",
