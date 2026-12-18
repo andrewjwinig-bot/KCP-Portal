@@ -2,9 +2,12 @@ import { NextResponse } from "next/server";
 import { readFile } from "fs/promises";
 import path from "path";
 
-import { parseAllocationWorkbook } from "../../../lib/allocation/parseAllocationWorkbook";
+import { invoicerAllocation } from "../../../lib/allocation/invoicerAllocation";
 import { parsePayrollRegisterExcel } from "../../../lib/payroll/parsePayrollRegisterExcel";
 import { buildInvoices } from "../../../lib/invoicing/buildInvoices";
+import { reconcilePayroll } from "../../../lib/payroll/tieOut";
+import { buildAndStoreSkylineEntry } from "../../../lib/payroll/skylineEntrySend";
+import { runFundingCheck } from "../../../lib/payroll/fundingCheckSend";
 import type { AllocationEmployee } from "../../../lib/types";
 
 /** Strip "Default - #N" suffix, normalize whitespace, convert to Title Case. */
@@ -46,13 +49,29 @@ export async function POST(req: Request) {
     console.log(`[parse1] taxesEr=${payroll.totals.taxesErAmt} other=${payroll.totals.otherAmt} er401k=${payroll.totals.er401kAmt} salary=${payroll.totals.salaryAmt} emp=${payroll.employees.length}`);
     console.log(`[parse2] ${payroll.employees.map(e=>`${e.name}:tEr=${e.taxesErAmt}`).join(' | ')}`);
 
-    // Load allocation workbook from the fixed location on disk
-    const allocPath = path.join(process.cwd(), "data", "allocation.xlsx");
-    const allocBuf = await readFile(allocPath);
-    const allocation = parseAllocationWorkbook(allocBuf);
+    // The allocation for this pay date: the workbook (anyone it is missing
+    // filled from the payroll budget), or from 2027 the payroll budget itself.
+    const { table: allocation, source: allocationSource } = await invoicerAllocation(payroll.payDate, payroll.employees);
 
     // Build invoices: matching is done internally by buildInvoices
     const invoices = buildInvoices(payroll, allocation);
+
+    // Tie-out: does the allocation add back up to the register?
+    const tieOut = reconcilePayroll(payroll, allocation, invoices);
+
+    // The payroll entry for Skyline, from the same register — kept, and
+    // emailed to Marie and Randy once the invoices reach AvidXchange.
+    const skyline = await buildAndStoreSkylineEntry(payrollBuf).catch((e) => {
+      console.warn("[parse-payroll] Skyline entry not built:", e?.message ?? e);
+      return null;
+    });
+
+    // Does the payroll account's last imported balance cover this payroll?
+    // Short → Drew and Harry are emailed (once per pay date).
+    const funding = skyline ? await runFundingCheck(skyline).catch((e) => {
+      console.warn("[parse-payroll] funding check failed:", e?.message ?? e);
+      return null;
+    }) : null;
 
     // Also build a merged employee list for the UI (shows match status + amounts per employee)
     const payrollEmployees = payroll.employees;
@@ -117,6 +136,10 @@ export async function POST(req: Request) {
       employees: mergedEmployees,
       invoices,
       properties,
+      tieOut,
+      allocationSource,
+      skylineEntry: skyline ? { periodCode: skyline.periodCode, ties: skyline.ties, total: skyline.debits, notes: skyline.notes } : null,
+      funding,
     });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message ?? String(err) }, { status: 500 });
