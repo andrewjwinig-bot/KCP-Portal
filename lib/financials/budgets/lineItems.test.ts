@@ -77,3 +77,31 @@ describe("priorLineFor", () => {
     expect(priorLineFor(prior, "Reimbursable Expenses", "Building Maintenance")).toBe(bm);
   });
 });
+
+describe("GL contract vendors become Contractual items", () => {
+  const ym = (m: number) => 2026 * 12 + (m - 1);
+  const sharps = () => {
+    const bills = [];
+    for (let m = 1; m <= 12; m++) bills.push({ ym: ym(m), vendor: "Sharp's Landscaping", amount: 668 });
+    bills.push({ ym: ym(10), vendor: "Sharp's Landscaping", amount: 1450 });
+    return bills;
+  };
+  it("a line last year never split: Sharp's is Contractual, Recurring the rest", async () => {
+    const { seedBuckets } = await import("./lineItems");
+    const { vendorPricing } = await import("./glContractPricing");
+    const { bucketsFor } = await import("./lineBuckets");
+    const set = bucketsFor("reimbursable-expense", "Landscaping")!;
+    const line = new Array(12).fill(1000);
+    const seeds = seedBuckets(set, { label: "Landscaping", months: new Array(12).fill(900), total: 10800 } as any, vendorPricing(sharps(), ym(12)), undefined, line)!;
+    const c = seeds.find((b) => b.name === "Contractual")!;
+    expect(c.items[0].name).toMatch(/Sharp/);
+    expect(c.items[0].seed).toEqual(new Array(12).fill(668));
+    expect(seeds.find((b) => b.name === "Recurring")!.seed).toEqual(new Array(12).fill(332));
+    expect(seeds.find((b) => b.name === "Big Projects")!.seed).toEqual(new Array(12).fill(0));
+  });
+  it("no contract in the GL: the line stays as it was", async () => {
+    const { seedBuckets } = await import("./lineItems");
+    const { bucketsFor } = await import("./lineBuckets");
+    expect(seedBuckets(bucketsFor("reimbursable-expense", "Landscaping")!, null, [], undefined, new Array(12).fill(1000))).toBeNull();
+  });
+});
