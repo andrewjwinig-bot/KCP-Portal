@@ -4869,6 +4869,16 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   note leads and the basis sits under it. There is NO "Entered" pill — a keyed figure
   already reads bold blue — and no "Items" pill (the ▸ says it). Don't add a
   new text pill to a line; add an icon.
+  **EXCEPT ONE SOURCE TAG PER ROW** (owner, 12/18/26: "instead of just being a
+  comment … a GL pill or something … same if its calculated … otherwise every
+  line has a comment that i have to read"; `lineTag` / `itemTag` /
+  `SourceTagPill` in `BudgetStatementTable.tsx`): one short word — **GL** (brand;
+  priced from vendor bills; an items line when its items are), **Calc** (a
+  formula: fee, cleaning, BPT, taxes, leases, recoveries, loans, payroll, snow
+  average…), **+3%** (amber — a stand-in, not a real input), **Flat**, **Typed**
+  — the basis on its hover. The basis is no longer the row's auto comment: the
+  note mark is left for people's notes (and the reassessment / capex / typed-
+  over-as-a-whole callouts).
 - **NO PARAGRAPH OF KEY UNDER THE GRID** (owner: "way too much text … nobody
   is going to read this"). The legend is ONE quiet ⓘ "How to read the grid"
   with a short hover; each line's own icon explains the line. Don't grow it
