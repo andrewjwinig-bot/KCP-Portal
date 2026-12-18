@@ -125,7 +125,7 @@ export default function TenantNoticesPage() {
       <PageHeader title="Tenant Notices"
         info={<>Each month, once the Aging Report is imported on or after the 20th, every tenant with open charges or a credit gets an account notice — a courtesy reminder, a past-due notice, or a credit to apply. Every tenant is set to send; untick anyone to hold back, then Send. Tenants with a credit can click to have it applied before statements go out on the 25th.</>}
         actions={<>
-          {(!b || !sentAll) && <button className="btn" disabled={!!busy} onClick={async () => { const j = await post({ action: "build" }, "build"); if (j) load(); }}>{busy === "build" ? (b ? "Rebuilding…" : "Building…") : (b ? "Rebuild Notices" : "Build Notices Now")}</button>}
+          {!b && <button className="btn" disabled={!!busy} onClick={async () => { const j = await post({ action: "build" }, "build"); if (j) load(); }}>{busy === "build" ? "Building…" : "Build Notices Now"}</button>}
           {b && !sentAll && c && <button className="btn primary" disabled={!!busy || !c.toSend || stale} onClick={() => setConfirm(true)}><Send {...ICON} /> Send {c.toSend} Notice{c.toSend === 1 ? "" : "s"}</button>}
         </>}
         meta={b ? <span className="muted">{monthName(b.month)} · built {when(b.builtAt)}{b.builtBy ? ` by ${b.builtBy}` : ""}{b.dataAsOf ? ` · data through ${dayName(b.dataAsOf)}` : ""}</span> : undefined} />
