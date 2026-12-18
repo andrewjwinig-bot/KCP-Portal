@@ -40,7 +40,11 @@ export type VendorPricing = {
   base?: { rate: number; months: boolean[]; count: number; extras: number;
     /** The regular bill a MONTH: the rate × how many such charges a month it
      *  averages (a weekly patrol — Allied — bills 4–5 a month). */
-    perMonth: number };
+    perMonth: number;
+    /** No one recurring amount, but billed every month at a steady level (a
+     *  weekly patrol billed monthly — 4 or 5 weeks a month): priced at its
+     *  average month, every charge part of the contract. */
+    steady?: boolean };
 };
 
 /** year × 12 + (month − 1). */
@@ -114,6 +118,21 @@ export function regularBill(charges: { ym: number; amount: number }[], billedMon
   return { rate, months, count: bestMonths, perMonth, extras: Math.max(0, Math.round((total - baseTotal) * 100) / 100) };
 }
 
+/** A vendor billed in 10+ of the twelve months with every month within 30% of
+ *  its usual month (owner, 12/2026: Allied Universal's patrol still read +3% —
+ *  billed by the week, so a month is 4 or 5 weeks and no one amount recurs). */
+export function steadyMonthly(billed: [number, number][], throughYm: number): VendorPricing["base"] {
+  const inWin = billed.filter(([ym]) => ym > throughYm - 12 && ym <= throughYm);
+  if (inWin.length < 10) return undefined;
+  const amts = inWin.map(([, a]) => a).sort((a, b) => a - b);
+  const median = amts[Math.floor(amts.length / 2)];
+  if (!(median > 0) || amts.some((a) => Math.abs(a - median) > median * 0.3)) return undefined;
+  const avg = Math.round((amts.reduce((a, b) => a + b, 0) / amts.length) * 100) / 100;
+  const months = new Array(12).fill(false) as boolean[];
+  for (const [ym] of inWin) months[ym % 12] = true;
+  return { rate: avg, months, count: inWin.length, perMonth: avg, extras: 0, steady: true };
+}
+
 export function vendorPricing(bills: ContractBill[], throughYm: number): VendorPricing[] {
   const from = throughYm - 11;
   const by = new Map<string, { name: string; months: Map<number, number>; charges: { ym: number; amount: number }[] }>();
@@ -141,7 +160,7 @@ export function vendorPricing(bills: ContractBill[], throughYm: number): VendorP
       rate: Math.round((flat ? amts[amts.length - 1] : median) * 100) / 100,
       flat, latestYm: billed[billed.length - 1][0], months,
       total: Math.round(amts.reduce((a, b) => a + b, 0) * 100) / 100,
-      base: regularBill(v.charges, billed.length, amts.reduce((a, b) => a + b, 0)),
+      base: regularBill(v.charges, billed.length, amts.reduce((a, b) => a + b, 0)) ?? steadyMonthly(billed, throughYm),
     });
   }
   return out;
@@ -191,7 +210,7 @@ export function stablePricing(bills: ContractBill[], throughYm: number, growth =
   if (!contracts.length) return null;
   const keys = new Set(contracts.map((v) => vendorKey(v.vendor)));
   const contractTotal = contracts.reduce((a, v) => a + (useRegular(v) ? v.total - v.base!.extras : v.total), 0);
-  const baseOf = new Map(contracts.filter(useRegular).map((v) => [vendorKey(v.vendor), v.base!.rate]));
+  const baseOf = new Map(contracts.filter((v) => useRegular(v) && !v.base!.steady).map((v) => [vendorKey(v.vendor), v.base!.rate]));
   if (contractTotal < all * STABLE_SHARE) return null;
   const months = new Array(12).fill(0) as number[];
   for (const v of contracts) {
@@ -209,7 +228,7 @@ export function stablePricing(bills: ContractBill[], throughYm: number, growth =
     other += b.amount;
   }
   const parts = contracts.map((v) => (useRegular(v)
-    ? `${v.vendor} ${usd(v.base!.perMonth)}/mo (its regular bill)`
+    ? `${v.vendor} ${usd(v.base!.perMonth)}/mo (${v.base!.steady ? "its average month, billed every month" : "its regular bill"})`
     : `${v.vendor} ${usd(v.rate)}/mo${seasonal(v) && !(v.bills >= 11) ? " in season" : ""} (latest bill)`));
   const note = `From the GL: ${parts.join(" · ")}, held flat${Math.abs(other) >= 1 ? ` · other charges (${usd(Math.round(other))} over the last 12 months) +3%` : ""}`;
   return { months: months.map((x) => Math.round(x)), note, vendors: contracts.map((v) => v.vendor) };
@@ -238,7 +257,7 @@ const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits
 /** An item's months priced from its vendor, and the note that says how. */
 /** Priced at its regular bill: extra charges beside it, or several regular
  *  charges a month (weekly), where the month's total is no steady figure. */
-export const useRegular = (v: VendorPricing) => !!v.base && (!v.flat || v.base.perMonth > v.base.rate * 1.2);
+export const useRegular = (v: VendorPricing) => !!v.base && (!v.flat || v.base.perMonth > v.base.rate * 1.2) && (!v.base.steady || !v.flat);
 
 export function pricedItem(prior: number[], v: VendorPricing): { seed: number[]; note: string } {
   if (useRegular(v)) {
@@ -251,7 +270,7 @@ export function pricedItem(prior: number[], v: VendorPricing): { seed: number[];
     const extras = b.extras >= 1 ? ` · extra charges (${usd(Math.round(b.extras))} over the last 12 months) not included` : "";
     const when = b.count >= 9 ? "a month" : inSeason ? `a month ${MON[b.months.indexOf(true)]}–${MON[11 - [...b.months].reverse().indexOf(true)]} (in season)` : `in the ${b.count} months it billed`;
     const per = b.perMonth > b.rate * 1.2 ? ` (${usd(b.rate)} a bill, about ${(b.perMonth / b.rate).toFixed(1)} bills a month)` : "";
-    return { seed: on.map((x) => (x ? Math.round(b.perMonth) : 0)), note: `From the GL: ${v.vendor} — ${usd(b.perMonth)} ${when}${per}, its regular bill${extras}` };
+    return { seed: on.map((x) => (x ? Math.round(b.perMonth) : 0)), note: `From the GL: ${v.vendor} — ${usd(b.perMonth)} ${when}${per}, ${b.steady ? "its average month (billed every month)" : "its regular bill"}${extras}` };
   }
   const latest = `latest bill (${ymLabel(v.latestYm)}), held flat`;
   if (v.flat && seasonal(v) && v.bills >= 3) {

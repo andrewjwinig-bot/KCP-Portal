@@ -232,3 +232,24 @@ describe("a vendor's regular bill beside extra charges", () => {
     expect(v.base).toBeUndefined();
   });
 });
+
+describe("a vendor billed every month at a steady level", () => {
+  const ym = (m: number) => 2026 * 12 + (m - 1);
+  it("prices a weekly patrol billed monthly (4 or 5 weeks) at its average month", async () => {
+    const { vendorPricing, stablePricing } = await import("./glContractPricing");
+    const weeks = [4, 4, 5, 4, 4, 5, 4, 5, 4, 4, 5, 4];
+    const bills = weeks.map((w, i) => ({ ym: ym(i + 1), vendor: "Allied Universal", amount: w * 528 * 0.2380 }));
+    const v = vendorPricing(bills, ym(12))[0];
+    expect(v.base?.steady).toBe(true);
+    const avg = bills.reduce((a, b) => a + b.amount, 0) / 12;
+    const p = stablePricing(bills, ym(12));
+    expect(p).not.toBeNull();
+    expect(Math.abs(p!.months[0] - avg)).toBeLessThan(1);
+    expect(p!.note).toMatch(/average month/);
+  });
+  it("a vendor that swings is not steady", async () => {
+    const { vendorPricing } = await import("./glContractPricing");
+    const bills = [100, 900, 150, 800, 120, 700, 90, 600, 300, 1000, 50, 400].map((a, i) => ({ ym: ym(i + 1), vendor: "Acme HVAC", amount: a }));
+    expect(vendorPricing(bills, ym(12))[0].base).toBeUndefined();
+  });
+});
