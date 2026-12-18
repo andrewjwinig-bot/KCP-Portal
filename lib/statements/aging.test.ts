@@ -91,11 +91,17 @@ describe("Skyline Aging Report (Credit Balance) import", () => {
     const acct = accountOf(statementFromAging(hit.tenant));
     expect(acct.creditLines).toEqual([{ dateISO: "2026-04-30", description: "2025 Year End CAM Adjustment", amount: 1580.47 }]);
     expect(acct.net).toBe(-1580.47);
-    // A newer report for one property replaces only that property.
+    // The newest report is the whole truth: nobody at 4050 is on the 11/20
+    // run, so nobody there has a credit — never the 11/10 figures (owner,
+    // 12/18/26: "base it on the most recent file import … not old data").
     const later: AgingSnapshot = { ...snap, asOf: "2026-11-20", propertyCodes: ["1100"], tenants: snap.tenants.filter((t) => t.propertyCode === "1100") };
-    expect(composeAging([snap, later]).coverage).toEqual({ "1100": "2026-11-20", "4050": "2026-11-10" });
-    // …and a receipt sent on the 11/10 figures re-derives on them.
+    const now = composeAging([snap, later]);
+    expect(now.coverage).toEqual({ "1100": "2026-11-20", "4050": "2026-11-20" });
+    expect(agingLookup(now, "4050-113")).toEqual({ kind: "clear", asOf: "2026-11-20" });
+    expect(now.tenants.every((t) => t.asOf === "2026-11-20")).toBe(true);
+    // …and a receipt sent on the 11/10 figures still re-derives on them.
     expect(composeAging([snap, later], "2026-11-15").coverage).toEqual({ "1100": "2026-11-10", "4050": "2026-11-10" });
+    expect(agingLookup(composeAging([snap, later], "2026-11-15"), "4050-113").kind).toBe("found");
   });
 
   it("drafts the open-credit notice from the report, asking how to apply it", () => {

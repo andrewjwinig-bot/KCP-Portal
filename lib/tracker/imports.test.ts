@@ -197,15 +197,15 @@ describe("owners and the biweekly payroll import", () => {
 });
 
 import { IMPORT_REMINDERS as ALL_REMINDERS, reminderStatus as statusOf } from "./imports";
-describe("the Credit Balance Report — the 15th or the next business day", () => {
+describe("the Credit Balance Report — the 20th or the next business day", () => {
   const r = ALL_REMINDERS.find((x) => x.id === "imp-aging")!;
-  it("Nov 15 2026 is a Sunday: not due until Monday the 16th, late after it", () => {
-    expect(statusOf(r, undefined, new Date(2026, 10, 14, 12))).toBe("not-yet-due");
-    expect(statusOf(r, undefined, new Date(2026, 10, 16, 12))).toBe("due");
-    expect(statusOf(r, undefined, new Date(2026, 10, 17, 12))).toBe("overdue");
+  it("Dec 20 2026 is a Sunday: not due until Monday the 21st, late after it", () => {
+    expect(statusOf(r, undefined, new Date(2026, 11, 18, 12))).toBe("not-yet-due");
+    expect(statusOf(r, undefined, new Date(2026, 11, 21, 12))).toBe("due");
+    expect(statusOf(r, undefined, new Date(2026, 11, 22, 12))).toBe("overdue");
   });
-  it("an import before the 15th does not count; one on the 16th does", () => {
-    expect(statusOf(r, new Date(2026, 10, 3, 12).toISOString(), new Date(2026, 10, 16, 12))).toBe("due");
-    expect(statusOf(r, new Date(2026, 10, 16, 9).toISOString(), new Date(2026, 10, 16, 12))).toBe("done");
+  it("an import before the 20th does not count; one on the 21st does", () => {
+    expect(statusOf(r, new Date(2026, 11, 16, 12).toISOString(), new Date(2026, 11, 21, 12))).toBe("due");
+    expect(statusOf(r, new Date(2026, 11, 21, 9).toISOString(), new Date(2026, 11, 21, 12))).toBe("done");
   });
 });

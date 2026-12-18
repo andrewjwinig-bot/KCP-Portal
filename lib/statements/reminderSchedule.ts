@@ -1,10 +1,12 @@
 // The monthly tenant notice calendar (owner, 11/2026):
 //
-//   the 15th        — Drew re-imports the Credit Balance Report; the import
+//   the 20th        — Drew re-imports the Credit Balance Report; the import
 //                     builds the month's notices and emails Greg to approve
 //                     them ("allow enough time for tenants to apply their
 //                     credits/pay their charges before the next months
-//                     statement goes out")
+//                     statement goes out"). Moved from the 15th to the 20th
+//                     (owner, 12/18/26), so the notices go out closer to the
+//                     statements and on fresher balances.
 //   the 25th        — statements go out
 //   the business day before the 25th
 //                   — Drew and Tami get every credit a tenant asked us to
@@ -12,7 +14,7 @@
 //
 // Pure and client-safe. Dates are Eastern calendar dates, YYYY-MM-DD.
 
-export const NOTICE_DAY = 15;
+export const NOTICE_DAY = 20;
 export const STATEMENT_DAY = 25;
 
 const pad = (n: number) => String(n).padStart(2, "0");

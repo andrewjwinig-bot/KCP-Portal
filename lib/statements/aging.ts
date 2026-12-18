@@ -29,20 +29,26 @@ export type CurrentAging = {
   coverage: Record<string, string>;
 };
 
-/** Each property from the NEWEST snapshot carrying it, optionally no later
- *  than `onOrBefore` (to re-derive a receipt against the figures it was sent on). */
+/**
+ * The NEWEST report is the whole truth (owner, 12/18/26: "base it on the most
+ * recent file import … not old data"). It is run for "Any With Open Credits"
+ * across the portfolio, so a property with no tenant on it has nobody with a
+ * credit — never a reason to keep reading an older report. Every property any
+ * report has covered is covered by the newest, as of its date, and only its
+ * tenants count; a property never on a report stays uncovered (laser
+ * statement). Before this, Building 1 (nobody on the 12/16 report) kept
+ * reading the 11/23 report, and its December notices went out on November's
+ * balances. Same-day imports still merge by property (`importAging`).
+ * `onOrBefore` re-derives a receipt against the report it was sent on.
+ */
 export function composeAging(snaps: AgingSnapshot[], onOrBefore?: string): CurrentAging {
   const eligible = snaps.filter((s) => s && (!onOrBefore || s.asOf <= onOrBefore))
     .sort((a, b) => (b.asOf.localeCompare(a.asOf)) || b.importedAt.localeCompare(a.importedAt));
+  const newest = eligible[0];
+  if (!newest) return { tenants: [], coverage: {} };
   const coverage: Record<string, string> = {};
-  const tenants: CurrentAgingTenant[] = [];
-  for (const s of eligible) {
-    for (const code of s.propertyCodes) {
-      if (coverage[code]) continue;
-      coverage[code] = s.asOf;
-      for (const t of s.tenants) if (t.propertyCode === code) tenants.push({ ...t, asOf: s.asOf, runAt: s.runAt });
-    }
-  }
+  for (const s of eligible) for (const code of s.propertyCodes) coverage[code] = newest.asOf;
+  const tenants: CurrentAgingTenant[] = newest.tenants.map((t) => ({ ...t, asOf: newest.asOf, runAt: newest.runAt }));
   return { tenants, coverage };
 }
 

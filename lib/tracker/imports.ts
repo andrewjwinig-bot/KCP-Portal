@@ -51,7 +51,7 @@ export type ImportReminder = {
    */
   periodIs?: "current-month" | "prior-month" | "this-week";
   /** A monthly import counts as done only if it happened on or after this day
-   *  — the Credit Balance Report is re-run on the 15th for the tenant
+   *  — the Credit Balance Report is re-run on the 20th for the tenant
    *  notices, so a mid-month import from the 3rd does not satisfy it. */
   satisfiedFromDay?: number;
   /** A due day on a weekend moves to the next work day (owner: "on the 15th or
@@ -100,11 +100,11 @@ export const IMPORT_REMINDERS: ImportReminder[] = [
   { id: "imp-stmts", label: "Laser Statements", cadence: "monthly", when: "By the 5th",
     link: "/tenant-statements", feeds: "Tenant portal open A/R + statement PDFs",
     periodIs: "current-month", dueFromDay: 5 },
-  // Skyline's Credit Balance report, re-run on the 15th: the import (by anyone)
+  // Skyline's Credit Balance report, re-run on the 20th: the import (by anyone)
   // builds the month's tenant account notices and emails Greg to approve them.
-  { id: "imp-aging", label: "Credit Balance Report", cadence: "monthly", when: "On the 15th (next business day)",
+  { id: "imp-aging", label: "Credit Balance Report", cadence: "monthly", when: "On the 20th (next business day)",
     link: "/tenant-statements/credits", feeds: "The monthly tenant account notices (Greg approves)",
-    periodIs: "current-month", dueFromDay: 15, satisfiedFromDay: 15, nextWorkday: true },
+    periodIs: "current-month", dueFromDay: 20, satisfiedFromDay: 20, nextWorkday: true },
 ];
 
 /** A recorded import event (client-safe mirror of the server store's value). */
@@ -162,7 +162,7 @@ export function reminderOutstanding(
 }
 
 /** A reminder's due day this month — a weekend moves to the next work day
- *  (the Credit Balance Report due the 15th is due Monday the 16th). */
+ *  (the Credit Balance Report due Sunday the 20th is due Monday the 21st). */
 export function dueDayIn(reminder: ImportReminder, now: Date): number {
   if (reminder.dueFromDay == null) return 1;
   return reminder.nextWorkday ? workday(now.getFullYear(), now.getMonth(), reminder.dueFromDay) : reminder.dueFromDay;
