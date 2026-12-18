@@ -501,6 +501,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
   // otherwise every line has a comment that i have to read"). The working is
   // the tag's hover; the comment mark is left for people's notes.
   const CALC: Partial<Record<string, string>> = {
+    replaced: "Now billed monthly on Other G&A as the Shared Leasing & Maintenance Office",
     fee: "Management fee: last year's rate times this budget's revenue", "fee-rollup": "The buildings' budgeted management fees",
     condo: "Set by the condo budget", vacancy: "Vacant SF at the vacant-space rate", "office-lease": "Suite 4080-400's lease",
     leases: "From the leases and leasing calls", "cam-estimate": "The tenants' recoveries off this budget",

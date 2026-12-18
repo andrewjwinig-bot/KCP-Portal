@@ -108,6 +108,8 @@ export type DraftSource = "reproj-growth" | "reproj-flat" | "leases" | "cam-esti
   | "condo"
   /** LIK Management (2010)'s fee REVENUE: every building's budgeted fee. */
   | "fee-rollup"
+  /** A line whose cost now posts elsewhere (the old Office Rent 8110-8501 → Other G&A). */
+  | "replaced"
   /** Non-reimbursable utilities: vacant SF × a $/SF rate (`vacancyUtilities.ts`). */
   | "vacancy"
   /** 2010's Office Rental: its own lease at Building 8 (suite 4080-400), off
@@ -973,13 +975,27 @@ function sharedOfficeInputs(budgetYear: number): Promise<SharedOfficeInputs | nu
  *  grown off the basis year's actuals has the basis year's billed shared
  *  office (grown) taken out of the months it posted in; a row on last year's
  *  budget never carried it. A typed figure still wins (laid on later). */
-function applySharedOfficeBudget(sections: BudgetDraftSection[], code: string, inputs: SharedOfficeInputs | null, factor: number, actualThrough: number) {
+export const OLD_OFFICE_RENT_GL = "8110-8501";
+export function applySharedOfficeBudget(sections: BudgetDraftSection[], code: string, inputs: SharedOfficeInputs | null, factor: number, actualThrough: number) {
   const c = String(code).toUpperCase();
   if (!inputs || !ALLOC_PCT[c]) return;
   const share = sharedOfficeMonths(c, inputs.rental, inputs.officeSqft);
   if (!share.some((v) => v > 0.5)) return;
   const billed = sharedOfficeMonths(c, inputs.billedRental, inputs.officeSqft).map((v, i) => (i < actualThrough ? v : 0));
   const perMonth = Math.round(sum(share) / 12);
+  // THE OLD "OFFICE RENT" LINE (8110-8501) at a property was LIK's office
+  // billed the old way (owner, 12/18/26: "that whole line seems like it should
+  // be removed … the portion of the LIK office thats calculated in the G&A
+  // subline"). Budgeted at $0: the shared office is on Other G&A above.
+  // Typed months are laid on later and still win; 2026 stays in its column.
+  for (const sec of sections) {
+    if (!EXPENSE_ROLE_SET.has(sec.role)) continue;
+    sec.lines.forEach((l, i) => {
+      if (l.mask !== OLD_OFFICE_RENT_GL) return;
+      sec.lines[i] = { ...l, months: new Array(12).fill(0), total: 0, subLines: undefined, source: "replaced", note: "Now billed monthly on Other G&A as the Shared Leasing & Maintenance Office" } as typeof l;
+    });
+    resum(sec);
+  }
   const label = `Shared Leasing & Maintenance Office ~$${perMonth.toLocaleString("en-US")}/mo (2010's budgeted 4080-400 rent, its 602 shared SF, this property's allocation %)`;
   for (const sec of sections) {
     if (!EXPENSE_ROLE_SET.has(sec.role) || sec.role === "capital") continue;

@@ -440,3 +440,18 @@ describe("water & sewer off the GL", () => {
     expect(sections[0].lines[0].total).toBe(4800);
   });
 });
+
+describe("the old Office Rent line", () => {
+  it("is budgeted at $0 once the shared office is on Other G&A", async () => {
+    const { applySharedOfficeBudget } = await import("./draft");
+    const sections: any[] = [{ name: "Non-Reimbursable Expenses", role: "non-reimbursable-expense", lines: [
+      { label: "Office Rent", mask: "8110-8501", months: new Array(12).fill(31), total: 377, source: "reproj-growth" },
+      { label: "Other G&A", mask: "8990-8501", months: new Array(12).fill(0), total: 0, source: "reproj-growth" },
+    ] }];
+    applySharedOfficeBudget(sections, "4050", { rental: new Array(12).fill(13000), officeSqft: 4900, billedRental: new Array(12).fill(0) }, 1.03, 11);
+    const rent = sections[0].lines[0];
+    expect(rent.total).toBe(0);
+    expect(rent.source).toBe("replaced");
+    expect(sections[0].lines[1].total).toBeGreaterThan(0);
+  });
+});
