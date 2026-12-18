@@ -15,7 +15,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { batchCounts, dataFreshness, staleMessage, willSend } from "@/lib/statements/reminderBatch";
 import {
-  buildBatch, creditRequestsFor, getBatch, listBatches, markPosted, previewNotice, sendBatch, sendCreditSummary, setRecipients, setSend,
+  buildBatch, creditRequestsFor, refreshIfStale, getBatch, listBatches, markPosted, previewNotice, sendBatch, sendCreditSummary, setRecipients, setSend,
 } from "@/lib/statements/reminderBatchStore";
 import { creditSummaryDay, etToday, applyDeadline } from "@/lib/statements/reminderSchedule";
 import { isMailConfigured } from "@/lib/mail";
@@ -37,7 +37,8 @@ async function who(): Promise<string | null> {
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
   const month = q.get("month") || etToday().slice(0, 7);
-  const batch = await getBatch(month);
+  // Newer data imported since the build → the unsent notices rebuild themselves.
+  const batch = await refreshIfStale(month);
   const preview = q.get("preview");
   if (preview) {
     const item = batch?.items.find((i) => i.unitRef.toUpperCase() === preview.toUpperCase());
@@ -79,7 +80,7 @@ export async function POST(req: NextRequest) {
     }
     case "send": {
       if (!isMailConfigured()) return NextResponse.json({ error: "Email is not configured." }, { status: 503 });
-      const before = await getBatch(month);
+      const before = await refreshIfStale(month);
       if (!before) return NextResponse.json({ error: "No notices for that month." }, { status: 404 });
       if (!before.items.some(willSend)) return NextResponse.json({ error: "Nothing is ticked to send." }, { status: 400 });
       const r = await sendBatch(month, by);
