@@ -116,3 +116,19 @@ describe("vendor text carrying invoice numbers (live GL shape)", () => {
     expect(vendorOfTx({ vendor: "Comcast", description: "x" })).toBe("Comcast");
   });
 });
+
+describe("items named for the service, not the vendor", () => {
+  const bills = (vendor: string, amt: number, n = 12) => Array.from({ length: n }, (_, i) => ({ ym: ymOf(2026, i + 1), vendor, amount: amt }));
+  it("Exterminator finds Orkin by the service word", () => {
+    const v = vendorPricing(bills("ORKIN LLC", 134), ymOf(2026, 12));
+    expect(matchVendor("Exterminator", v)?.vendor).toBe("ORKIN LLC");
+  });
+  it("an unnamed item finds the one vendor billing its amount", async () => {
+    const { matchByAmount } = await import("./glContractPricing");
+    const v = vendorPricing([...bills("Acme Shine Co", 410), ...bills("Big Other Co", 1500)], ymOf(2026, 12));
+    expect(matchByAmount(new Array(12).fill(400), v)?.vendor).toBe("Acme Shine Co");
+    // Two vendors near the amount: no guess.
+    const two = vendorPricing([...bills("Acme Shine Co", 410), ...bills("Brite Co", 390)], ymOf(2026, 12));
+    expect(matchByAmount(new Array(12).fill(400), two)).toBeNull();
+  });
+});

@@ -49,7 +49,19 @@ const GENERIC = new Set([
 const ALIASES: Record<string, string[]> = {
   rug: ["cintas", "unifirst", "aramark"],
   mats: ["cintas", "unifirst", "aramark"],
-  pest: ["orkin", "terminix", "rentokil"],
+  pest: ["orkin", "terminix", "rentokil", "ehrlich", "western", "aptive"],
+  exterminator: ["orkin", "terminix", "rentokil", "ehrlich", "western", "aptive"],
+  exterminating: ["orkin", "terminix", "rentokil", "ehrlich", "western", "aptive"],
+  elevator: ["otis", "schindler", "kone", "thyssenkrupp", "fujitec", "nouveau"],
+  elevators: ["otis", "schindler", "kone", "thyssenkrupp", "fujitec", "nouveau"],
+  hvac: ["trane", "carrier", "york", "daikin", "lennox"],
+  fire: ["simplex", "grinnell", "siemens", "vfp"],
+  sprinkler: ["simplex", "grinnell", "vfp"],
+  alarm: ["adt", "kastle", "simplex", "vector"],
+  phone: ["verizon", "comcast"],
+  internet: ["verizon", "comcast"],
+  telephone: ["verizon", "comcast"],
+  uniform: ["cintas", "unifirst", "aramark"],
 };
 
 const tokens = (s: string) => s.toLowerCase().replace(/&/g, " ").split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !GENERIC.has(t));
@@ -104,6 +116,24 @@ export function matchVendor(item: string, vendors: VendorPricing[]): VendorPrici
   const hits = vendors.filter((v) => tokens(v.vendor).some((t) => want.has(t)));
   if (!hits.length) return null;
   return hits.sort((a, b) => b.bills * b.rate - a.bills * a.rate)[0];
+}
+
+/** A vendor's usual monthly bill. */
+const monthlyOf = (v: VendorPricing) => (v.flat ? v.rate : v.total / Math.max(1, v.bills));
+
+/** For an item no vendor's NAME matched: the one vendor (3+ bills) whose
+ *  usual bill is within 20% of the item's budgeted month, on the same rhythm
+ *  (monthly, quarterly …) — the item is named
+ *  for the service, the GL for the company. Two within range → none. */
+export function matchByAmount(prior: number[], vendors: VendorPricing[]): VendorPricing | null {
+  const on = prior.filter((x) => x > 0);
+  if (!on.length) return null;
+  const want = on.reduce((a, b) => a + b, 0) / on.length;
+  // The bills must keep the item's RHYTHM too (monthly ↔ monthly, quarterly ↔
+  // quarterly) — an amount alone could be anyone.
+  const rhythm = (v: VendorPricing) => (v.bills >= 9 && on.length >= 9) || Math.abs(v.bills - on.length) <= 1;
+  const near = vendors.filter((v) => v.bills >= 3 && rhythm(v) && Math.abs(monthlyOf(v) - want) <= want * 0.2);
+  return near.length === 1 ? near[0] : null;
 }
 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;

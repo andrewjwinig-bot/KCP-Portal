@@ -999,7 +999,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                             rowKey={typeableY ? k : undefined} edit={edit} setEdit={typeableY ? setEdit : undefined}
                             onCommit={typeableY ? (m, v) => onEdit!(sec, l, m, v, y.account) : undefined}
                             onReset={typeableY ? () => onEdit!(sec, l, "all", null, y.account) : undefined}
-                            note={onNote && seeded ? { note: notes?.[`${sec.name}::${noteLabel}`], auto: seededComment(y, ref, untyped), onOpen: () => onNote(sec, noteLabel) } : undefined}
+                            note={onNote && seeded ? { note: notes?.[`${sec.name}::${noteLabel}`], auto: untyped && /^(From the GL|No GL vendor)/.test(y.note ?? "") ? y.note : seededComment(y, ref, untyped), onOpen: () => onNote(sec, noteLabel) } : undefined}
                             {...(y.account === "6620-8501" && draft.deals?.length ? { cellHover: (m: number) => dealTip("commission", m), totalHover: () => dealTip("commission", null) } : {})} />
                         );
                       };
