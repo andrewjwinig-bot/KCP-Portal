@@ -30,7 +30,7 @@ import { renewalMonths } from "./expenseInputs";
 import { renewalSpread, type RenewalSeed } from "./insuranceRenewal";
 import { lineKey, mergeMonths, type LineOverrides } from "./lineOverrides";
 import type { SectionRole } from "@/lib/financials/operating-statements/types";
-import { matchVendor, pricedItem, type VendorPricing } from "./glContractPricing";
+import { matchVendor, matchByAmount, pricedItem, type VendorPricing } from "./glContractPricing";
 
 export const ITEM_GROWTH = 1.03;
 
@@ -91,7 +91,28 @@ export function seedBuckets(
   const subs = (prior?.subLines ?? []).filter((s) => !s.isSubtotal);
   if (!subs.length) return null;
   const out = new Map<string, SeedBucket>(set.buckets.map((b) => [b, { name: b, prior: zero(), items: [] }]));
-  const usedVendors = new Set<string>();
+  // WHICH VENDOR PRICES WHICH ITEM, decided before any item is laid: by name
+  // first (each vendor once), then — for an item named for the service
+  // ("Exterminator") — the one remaining vendor whose usual bill is its amount.
+  const assigned = new Map<string, { v: VendorPricing; byAmount: boolean }>();
+  if (vendors?.length && set.buckets.includes("Contractual")) {
+    const eligible: { key: string; label: string; prior: number[] }[] = [];
+    for (const s of subs) {
+      const b = bucketOf(set, s.label);
+      if (b !== "Contractual" && b !== "Recurring") continue;
+      for (const x of (s.subLines ?? []).filter((y) => !y.isSubtotal)) eligible.push({ key: `${b}/${x.label.trim()}`, label: x.label, prior: x.months.map((m) => m || 0) });
+    }
+    const used = new Set<string>();
+    for (const e of eligible) {
+      const v = matchVendor(e.label, vendors.filter((y) => !used.has(y.vendor)));
+      if (v) { used.add(v.vendor); assigned.set(e.key, { v, byAmount: false }); }
+    }
+    for (const e of eligible) {
+      if (assigned.has(e.key)) continue;
+      const v = matchByAmount(e.prior, vendors.filter((y) => !used.has(y.vendor)));
+      if (v) { used.add(v.vendor); assigned.set(e.key, { v, byAmount: true }); }
+    }
+  }
   // Insurance lists its policies directly under the line; the other lines put
   // a bucket row ("Building Maint.-Contractual") with its items beneath.
   for (const s of subs) {
@@ -106,12 +127,11 @@ export function seedBuckets(
       const prior = x.months.map((v) => v || 0);
       // A Contractual item is priced off its vendor's actual GL bills
       // (glContractPricing.ts); no match keeps last year +3%.
-      const glPriced = (b === "Contractual" || b === "Recurring") && set.buckets.includes("Contractual");
       // Each vendor prices ONE item — a second item naming it keeps its +3%.
-      const v0 = glPriced && vendors?.length ? matchVendor(x.label, vendors) : null;
-      const v = v0 && !usedVendors.has(v0.vendor) ? v0 : null;
-      if (v) usedVendors.add(v.vendor);
-      const priced = v ? pricedItem(prior, v) : null;
+      const hit = assigned.get(`${b}/${x.label.trim()}`);
+      const v = hit?.v ?? null;
+      const p0 = v ? pricedItem(prior, v) : null;
+      const priced = p0 && hit!.byAmount ? { ...p0, note: `${p0.note} · matched to this item by amount` } : p0;
       // A Recurring item whose vendor bills a FLAT amount every month is a
       // contract (Orkin — owner: "maybe we move them to contractual") — moved
       // there, unless someone has typed on it where it sits.
@@ -121,7 +141,11 @@ export function seedBuckets(
         target.prior = target.prior.map((p, i) => p + prior[i]);
         return;
       }
-      bucket.items.push({ name: x.label.trim(), prior, seed: priced?.seed ?? seedOf(prior), note: priced?.note ?? x.notes ?? undefined, ...(v ? { vendor: v.vendor } : {}) });
+      // The GL was read for this line and no vendor matched — say so, so a
+      // +3% here reads as "nothing in the GL bills it", not "never looked".
+      const unmatched = !priced && vendors?.length && (b === "Contractual" || b === "Recurring") && set.buckets.includes("Contractual") && !isBig(b)
+        ? `No GL vendor matched — +3% over the prior budget` : undefined;
+      bucket.items.push({ name: x.label.trim(), prior, seed: priced?.seed ?? seedOf(prior), note: priced?.note ?? unmatched ?? x.notes ?? undefined, ...(v ? { vendor: v.vendor } : {}) });
       bucket.prior = bucket.prior.map((v, i) => v + prior[i]);
     };
     if (items.length) items.forEach(add);

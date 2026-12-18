@@ -4803,7 +4803,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   three within 5% — Verizon, Comcast, Kastle) is the latest bill, held flat,
   every month when billed 9+ months, else × the bills it sent; a vendor whose
   bills VARY (HVAC, elevator) is what it actually billed over the twelve
-  months. A non-monthly year keeps the item's own schedule. NO ITEM IS EVER
+  months. A non-monthly year keeps the item's own schedule. ITEMS NAMED FOR THE SERVICE ("Exterminator", "Elevator") match by service word (exterminator → Orkin / Terminix …, elevator → Otis / Schindler …, `ALIASES`), else by AMOUNT: the one remaining vendor (3+ bills, same rhythm — monthly ↔ monthly, quarterly ↔ quarterly) whose usual bill is within 20% of the item's budgeted month (`matchByAmount`; two in range → none); its note says "matched to this item by amount". A vendor's key is its first distinctive word with no digits, so invoice / account numbers in the GL text never split one vendor into many. The item's GL note IS its comment in the grid; an item the GL could not price reads "No GL vendor matched — +3% over the prior budget". NO ITEM IS EVER
   REMOVED (owner): one no vendor matches keeps last year +3%. A Recurring item
   billed a flat amount monthly MOVES to Contractual ("Orkin … a better fit"),
   unless something is typed on it. Typed months still win. The item's note
