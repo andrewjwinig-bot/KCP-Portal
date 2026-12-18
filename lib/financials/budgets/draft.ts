@@ -100,6 +100,8 @@ export type DraftSource = "reproj-growth" | "reproj-flat" | "leases" | "cam-esti
   | "items"
   /** This property's share of a payroll total entered once for the book. */
   | "pool"
+  /** Capital Improvements / Extraordinary Expense: $0 until someone types it. */
+  | "manual"
   /** The management fee: last year's rate × this budget's gross revenue. */
   | "fee"
   /** The JV III condo's assessments (`condoFees.ts`): on the condo, its fee
@@ -1536,6 +1538,22 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   };
   dealLine(/tenant improvement|^1440/i, lease.tiMonthly);
   dealLine(/lease cost|leasing commission|1940-8501/i, lease.lcMonthly);
+  // CAPITAL IMPROVEMENTS AND EXTRAORDINARY EXPENSE ARE TYPED, NEVER GROWN
+  // (owner, 12/18/26: "capital improvements doesnt need to be +3% its manually
+  // typed"). A year's capital is decided project by project, so 2026's spend
+  // grown 3% would budget last year's projects again. They start at $0; the
+  // typed months are laid on after (applyTyped), account rows included.
+  for (const sec of sections) {
+    if (sec.role !== "capital") continue;
+    sec.lines = sec.lines.map((l) => {
+      if (l.source !== "reproj-growth" && l.source !== "reproj-flat" && l.source !== "prior-budget") return l;
+      if (/tenant improvement|^1440|lease cost|leasing commission|1940-8501/i.test(l.label + " " + (l.mask ?? ""))) return l;
+      const zero = new Array(12).fill(0);
+      return { ...l, months: zero, total: 0, source: "manual" as DraftSource,
+        subLines: l.subLines?.map((x) => ({ ...x, months: [...zero], total: 0, note: undefined })) };
+    });
+    resum(sec);
+  }
   // The INTERNAL broker's commissions on those same deals (Harry $1/SF, Nancy
   // by term) → Commissions-Internal Broker (6620-8501). That account rides on
   // the salaries line with 6010-8501, so the commissions become its sub-line.
