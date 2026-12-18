@@ -1015,6 +1015,47 @@ function applySharedOfficeBudget(sections: BudgetDraftSection[], code: string, i
   }
 }
 
+/** WATER & SEWER OFF THE GL (owner, 12/2026: "can water and sewer come from
+ *  GL? … extract some budgets from that"). Water bills move with usage and
+ *  the season, so the line is the last twelve months of what was actually
+ *  billed, laid by calendar month (each budget month off the same month of the
+ *  trailing year), +3% for the rate increase. Account by account where the
+ *  line splits; only when all twelve months are in the GL; typed months still
+ *  win (laid on later). */
+export const isWaterLine = (label: string) => /water|sewer/i.test(label);
+type T12Data = NonNullable<Awaited<ReturnType<typeof t12Basis>>>;
+export function applyWaterT12(sections: BudgetDraftSection[], t12: T12Data | null, factor: number) {
+  if (!t12 || !t12.covered.every(Boolean)) return;
+  const grow = (m: (number | null)[]) => m.map((v) => r0((v || 0) * factor));
+  const note = `Last 12 months of GL water bills (${t12.span}) by month, +${Math.round((factor - 1) * 100)}% for rates`;
+  for (const sec of sections) {
+    if (!EXPENSE_ROLE_SET.has(sec.role) || sec.role === "capital") continue;
+    let hit = false;
+    sec.lines = sec.lines.map((l) => {
+      if (!isWaterLine(l.label) || l.lineOverride) return l;
+      const k = `${sec.name}::${l.label}`;
+      const line = t12.lines.get(k);
+      const accts = t12.accounts.get(k);
+      if (!line || !line.some((v) => Math.abs(v || 0) >= 0.5)) return l;
+      hit = true;
+      if (l.subLines?.length && accts) {
+        const subLines = l.subLines.map((x) => {
+          const a = accts.get(x.account);
+          if (!a) return x;
+          const months = grow(a);
+          return { ...x, months, total: r0(sum(months)), note };
+        });
+        const months = new Array(12).fill(0);
+        for (const x of subLines) addInto(months, x.months);
+        return { ...l, subLines, months: months.map(r0), total: r0(sum(months)), glPriced: note };
+      }
+      const months = grow(line);
+      return { ...l, months, total: r0(sum(months)), glPriced: note };
+    });
+    if (hit) resum(sec);
+  }
+}
+
 /** Properties whose growth basis is the trailing twelve months of actuals. */
 export const T12_BASIS = new Set(["2010"]);
 
@@ -1712,6 +1753,9 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   }
   // INSURANCE: the bound renewal (insuranceRenewal.ts) seeds the Insurance
   // line where the broker's allocation carries the property.
+  if (sections.some((sec) => sec.lines.some((l) => isWaterLine(l.label)))) {
+    applyWaterT12(sections, await t12Basis(key, basisYear, r.actualThroughMonth).catch(() => null), factor);
+  }
   const contractBills = await loadContractBills(key, basisYear).catch(() => null);
   applyStablePricing(sections, contractBills);
   // THE SHARED LEASING & MAINTENANCE OFFICE (sharedOfficeBudget.ts): billed to
