@@ -276,3 +276,15 @@ export function pricedItem(prior: number[], v: VendorPricing): { seed: number[];
   const k = on.filter(Boolean).length || 1;
   return { seed: on.map((x) => (x ? Math.round(annual / k) : 0)), note };
 }
+
+/** A vendor that is plainly a CONTRACT on a line: a flat bill monthly or in
+ *  season, or a regular bill (`regularBill`) every month or in season. */
+export function isContractVendor(v: VendorPricing): boolean {
+  if (!(v.rate > 0)) return false;
+  if (v.flat && v.bills >= 3 && (v.monthly || seasonal(v))) return true;
+  if (!useRegular(v)) return false;
+  const b = v.base!;
+  if (b.count >= 9) return true;
+  const skipped = b.months.map((on, i) => (on ? -1 : i)).filter((i) => i >= 0);
+  return b.count >= 4 && skipped.length > 0 && skipped.every((i) => i === 11 || i <= 2);
+}

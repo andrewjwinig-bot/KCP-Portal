@@ -30,7 +30,7 @@ import { renewalMonths } from "./expenseInputs";
 import { renewalSpread, type RenewalSeed } from "./insuranceRenewal";
 import { lineKey, mergeMonths, type LineOverrides, type LineOverride } from "./lineOverrides";
 import type { SectionRole } from "@/lib/financials/operating-statements/types";
-import { matchVendor, matchByAmount, pricedItem, type VendorPricing } from "./glContractPricing";
+import { isContractVendor, matchVendor, matchByAmount, pricedItem, type VendorPricing } from "./glContractPricing";
 
 export const ITEM_GROWTH = 1.03;
 
@@ -87,9 +87,11 @@ export function seedBuckets(
   set: BucketSet, prior: BudgetLine | null | undefined, vendors?: VendorPricing[] | null,
   /** Whether anything is typed on `bucket/item` — such an item is never moved. */
   typedItem?: (bucket: string, item: string) => boolean,
+  /** The line's own months — for a line last year's budget never split. */
+  lineMonths?: number[],
 ): SeedBucket[] | null {
   const subs = (prior?.subLines ?? []).filter((s) => !s.isSubtotal);
-  if (!subs.length) return null;
+  if (!subs.length) return contractOnlySeeds(set, prior, vendors, lineMonths);
   const out = new Map<string, SeedBucket>(set.buckets.map((b) => [b, { name: b, prior: zero(), items: [] }]));
   // WHICH VENDOR PRICES WHICH ITEM, decided before any item is laid: by name
   // first (each vendor once), then — for an item named for the service
@@ -157,10 +159,51 @@ export function seedBuckets(
       if (s.notes) bucket.note = s.notes;
     }
   }
+  // A CONTRACT VENDOR NO ITEM NAMES (owner, 12/2026: "add sharps as a
+  // contractual item from the GL"): where last year's Contractual was one
+  // figure with no items, the GL's contract vendors become its items and
+  // replace that figure. A Contractual bucket that has items is left alone —
+  // adding beside them could count the contract twice.
+  const contractual = out.get("Contractual");
+  if (contractual && !contractual.items.length && vendors?.length) {
+    const used = new Set([...assigned.values()].map((x) => x.v.vendor));
+    const extra = vendors.filter((v) => !used.has(v.vendor) && isContractVendor(v));
+    if (extra.length) {
+      contractual.items = extra.map((v) => contractItem(v));
+      contractual.seed = undefined;
+      if (contractual.note) contractual.note = undefined;
+    }
+  }
   return set.buckets.map((b) => {
     const x = out.get(b)!;
     if (!x.items.length && !x.seed) x.seed = zero();
     return x;
+  });
+}
+
+/** A Contractual item made from a GL contract vendor. */
+function contractItem(v: VendorPricing): SeedItem {
+  const p = pricedItem(new Array(12).fill(0), v);
+  return { name: v.vendor, prior: zero(), seed: p.seed, note: `${p.note} · added from the GL`, vendor: v.vendor };
+}
+
+/** A line last year's budget never split into items: the GL's contract
+ *  vendors become Contractual items, Recurring is what is left of the line's
+ *  figure month by month (never below zero), Big Projects start at $0. Null
+ *  where the GL shows no contract — the line stays as it was. */
+function contractOnlySeeds(set: BucketSet, prior: BudgetLine | null | undefined, vendors: VendorPricing[] | null | undefined, lineMonths?: number[]): SeedBucket[] | null {
+  if (!lineMonths || !vendors?.length || !set.buckets.includes("Contractual") || !set.buckets.includes("Recurring")) return null;
+  const contracts = vendors.filter(isContractVendor);
+  if (!contracts.length) return null;
+  const items = contracts.map(contractItem);
+  const contract = zero();
+  for (const it of items) it.seed.forEach((x, i) => { contract[i] += x; });
+  const rest = lineMonths.map((v, i) => Math.max(0, Math.round((v || 0) - contract[i])));
+  const priorMonths = (prior?.months ?? zero()).map((v) => v || 0);
+  return set.buckets.map((b) => {
+    if (b === "Contractual") return { name: b, prior: zero(), items };
+    if (b === "Recurring") return { name: b, prior: priorMonths, items: [], seed: rest, note: "The rest of the line, less the GL contracts" };
+    return { name: b, prior: zero(), items: [], seed: zero() };
   });
 }
 
@@ -298,7 +341,9 @@ export function itemizedLines(
     const seeds = renewal && isInsurance(set)
       ? renewalBuckets(set, priorLine, renewal, premiumOn?.sec === sec && premiumOn.l === l)
       : seedBuckets(set, priorLine, vendorsByLine?.get(lineKey(sec.name, l.label)),
-          (b, it) => { const ov = doc[`${lineKey(sec.name, l.label)}#${b}/${it}`]; return !!ov && !typedBeforeGlPricing(ov); });
+          (b, it) => { const ov = doc[`${lineKey(sec.name, l.label)}#${b}/${it}`]; return !!ov && !typedBeforeGlPricing(ov); },
+          // A line someone typed on keeps its own shape (its typed months are the base bucket's).
+          doc[lineKey(sec.name, l.label)] || doc[`${lineKey(sec.name, l.label)}#@line`] ? undefined : (l as { months?: number[] }).months);
     if (!seeds) continue;
     out.set(lineKey(sec.name, l.label), resolveBuckets(sec.name, l.label, seeds, doc));
   }
