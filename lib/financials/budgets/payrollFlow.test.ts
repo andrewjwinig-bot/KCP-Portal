@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { allocatePayroll, seedPayrollBudget } from "./payrollBudget";
-import { payrollBudgetBlocks, payrollTargets, LIK_PAYROLL_GL } from "./payrollFlow";
+import { payrollBudgetBlocks, payrollTargets, LIK_PAYROLL_GL, MARKETING_GL } from "./payrollFlow";
 import { allocatePool } from "./payrollPools";
 
 describe("the payroll budget flows into the property budgets", () => {
@@ -27,6 +27,18 @@ describe("the payroll budget flows into the property budgets", () => {
       expect(sum(mine.map((t) => t.annual))).toBeCloseTo(r.total, 2);
       expect(sum(mine.filter((t) => t.gl === "6030-8502").map((t) => t.annual))).toBeCloseTo(r.maintenance, 2);
     }
+  });
+
+  it("Alison's Marketing-All reaches every fund building's Marketing line (7110-8501), never Salaries & Wages", () => {
+    expect(a.marketing.total).toBeGreaterThan(0);
+    let landed = 0;
+    for (const f of a.funds) for (const r of f.rows) {
+      const mine = targets.filter((t) => t.code === r.code && t.gl === MARKETING_GL);
+      expect(sum(mine.map((t) => t.annual))).toBeCloseTo(r.marketing, 2);
+      expect(sum(targets.filter((t) => t.code === r.code && t.gl === "6010-8501").map((t) => t.annual))).toBeCloseTo(r.office, 2);
+      landed += r.marketing;
+    }
+    expect(landed).toBeCloseTo(a.marketing.total, 2);
   });
 
   it("as pool blocks, each property's share comes back to its dollars", () => {

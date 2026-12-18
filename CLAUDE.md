@@ -4562,7 +4562,12 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   workbooks' Alternate %: JV III 27.41%, NI LLC 72.59%, 40C0 none);
   **Vacancies** = vacant SF × $0.007725/SF/mo. Those are 2026's budgeted rates;
   each later year +3%. A suite that cleans its own space (ISD Renal 3620-110,
-  `SELF_CLEANING_UNITS`) is in neither. The buckets stay typeable; the line's
+  `SELF_CLEANING_UNITS`) is in neither. **The four input rates are
+  editable** (owner: "allow us to edit the input rates"): the line's ⓘ opens
+  Cleaning Rates — cleaning, supply, vacant, porter — one set per budget year
+  for every office building (`cleaningRateStore.ts`, `budget-cleaning-rates/
+  <year>`, `POST /api/financials/budgets/cleaning-rates`, Drew / Alison / admin,
+  audit-logged); blank = the default. The buckets stay typeable; the line's
   comment and each month's hover give the working. Security is NOT on it: a
   flat patrol contract ($515/week + $13 tour system × 4 = $2,112/mo for NI
   LLC, split by share; JV III none).
@@ -5008,8 +5013,12 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     `payrollTargets` / `payrollBudgetBlocks`, laid on by the draft's own
     `applyPools`; owner: "2010 budget need work since theres no salary
     allocation but we do allocate Drew Alison and Randy … that needs to
-    accurately flow through"). A fund building's office + marketing share →
-    Salaries & Wages 6010-8501, maintenance → Maintenance Salaries
+    accurately flow through"). A fund building's office share →
+    Salaries & Wages 6010-8501, its share of Alison's Marketing-All → its
+    **Marketing line 7110-8501** (as the 2026 workbooks budget it, "From 2026
+    Payroll Budget"; owner: "they all need to have their allocations from her
+    payroll" — on 6010 it was counted twice, beside Marketing grown off the
+    Allocated Expenses actuals), maintenance → Maintenance Salaries
     6030-8502; **2010's LIK Operating + Other → 8000-9900 "Payroll &
     Benefits"** (the 2026 LIK budget's account, inside the statement's LIK
     Management Clearing line — 2010's mapping has no salary line); **4900

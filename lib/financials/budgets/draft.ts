@@ -41,7 +41,8 @@ import { ownerFor } from "./contributors";
 import { reviewGroupOf } from "./reviewGroups";
 import { bucketsFor } from "./lineBuckets";
 import { itemizedLines, priorLineFor, resolveBuckets, seedBuckets, type ResolvedBucket, type SeedBucket } from "./lineItems";
-import { cleaningBudget, isCleaningLine, type CleaningBudget } from "./cleaningRates";
+import { cleaningBudget, isCleaningLine, isCleaningProperty, type CleaningBudget } from "./cleaningRates";
+import { getCleaningRateInputs } from "./cleaningRateStore";
 import { insuranceRenewalFor } from "./insuranceRenewal";
 import { payrollBlocks, poolAnnual, allocatePool, type PoolBlock, type PoolEntries } from "./payrollPools";
 import { getPoolEntries } from "./payrollPoolStore";
@@ -1455,7 +1456,9 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   // OFFICE CLEANING is a formula on occupancy (cleaningRates.ts): occupied SF
   // × the PBS rate + the porter share, vacant SF × the vacant rate — month by
   // month off the leasing calls, never last year's budget +3%.
-  const cleaning = lease.hasData ? cleaningBudget(meta.propertyCode, budgetYear, lease.rows ?? []) : null;
+  const cleaning = lease.hasData && isCleaningProperty(meta.propertyCode)
+    ? cleaningBudget(meta.propertyCode, budgetYear, lease.rows ?? [], await getCleaningRateInputs(budgetYear).catch(() => null))
+    : null;
   if (cleaning) {
     const rate = (n: number) => "$" + n.toFixed(4);
     for (const sec of sections) for (const l of sec.lines) {

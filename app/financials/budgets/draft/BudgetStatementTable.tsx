@@ -37,6 +37,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { Pill, TONE_AMBER, TONE_BLUE, TONE_GREEN, type PillTone } from "@/app/components/Pill";
 import { SourceBadge } from "./SourceBadge";
 import { SourceIcon, SourceIconButton } from "./SourceIcon";
+import { CleaningRatesEditor } from "./CleaningRatesEditor";
 import { DebtIcon } from "./DebtDetail";
 import { DISTRIBUTIONS_SECTION, DISTRIBUTIONS_LABEL, OPENING_LABEL } from "@/lib/financials/budgets/cashForecast";
 import type { BudgetDraft, BudgetDraftSection } from "@/lib/financials/budgets/draft";
@@ -450,8 +451,10 @@ function RollupCard({ label, months, total, basis, favorableUp, tip }: {
   );
 }
 
-export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, onNote, canType, onOpenPayroll }: {
+export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, onNote, canType, onOpenPayroll, onRefresh }: {
   draft: BudgetDraft;
+  /** Re-reads the draft — after a shared input (the cleaning rates) changes. */
+  onRefresh?: () => void;
   /** Opens the 2010 LIK Payroll budget — only for a viewer who may see it. */
   onOpenPayroll?: () => void;
   /** Which lines this viewer may type (Greg: the expense lines). Absent = all. */
@@ -939,7 +942,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                             ],
                             footer: { label: "Month", value: money0(l.months[m]), color: COLOR_BRAND },
                           });
-                          return { cellHover: tip };
+                          return { cellHover: tip, extra: <CleaningRatesEditor c={c} year={draft.budgetYear} canEdit={draft.lineEditScope === "all" && !draft.consolidated && !!onRefresh} onSaved={() => onRefresh?.()} /> };
                         }
                         if (l.source === "leases" && draft.rentLineLabel && l.label === draft.rentLineLabel && recTenants.length) {
                           return { cellHover: (m: number) => rentHover(m), totalHover: () => rentHover(null) };
