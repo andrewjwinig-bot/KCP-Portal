@@ -83,6 +83,8 @@ function bucketOf(set: BucketSet, label: string): string | null {
  * when that line carries no breakdown to seed from (the draft then keeps its
  * base-bucket behaviour).
  */
+const sumOf = (m: number[]) => m.reduce((a, b) => a + (b || 0), 0);
+
 export function seedBuckets(
   set: BucketSet, prior: BudgetLine | null | undefined, vendors?: VendorPricing[] | null,
   /** Whether anything is typed on `bucket/item` — such an item is never moved. */
@@ -120,9 +122,12 @@ export function seedBuckets(
     // is called or what it was budgeted at.
     const openItems = eligible.filter((e) => !assigned.has(e.key) && e.key.startsWith("Contractual/"));
     const openContracts = vendors.filter((y) => !used.has(y.vendor) && isContractVendor(y));
-    if (openItems.length === 1 && openContracts.length === 1) {
+    // With several open items, the ONE contract left prices the largest of
+    // them — the main contract; the others keep last year +3%.
+    if (openItems.length >= 1 && openContracts.length === 1) {
+      const main = [...openItems].sort((x, y) => sumOf(y.prior) - sumOf(x.prior))[0];
       used.add(openContracts[0].vendor);
-      assigned.set(openItems[0].key, { v: openContracts[0], byAmount: true, only: true });
+      assigned.set(main.key, { v: openContracts[0], byAmount: true, only: true });
     }
   }
   // Insurance lists its policies directly under the line; the other lines put

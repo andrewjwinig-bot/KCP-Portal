@@ -1,4 +1,5 @@
 "use client";
+import { vendorDisplayName } from "@/lib/checkRequests/vendorName";
 import { capexFor, capexAmountIn } from "@/lib/cam/retail/capex";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { abbrev } from "@/lib/ui/abbrev"; // the grid always uses the short forms
@@ -1079,6 +1080,14 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                         );
                       };
                       const bKey = `${key}#${x.account}`;
+                      // A bucket of ONE item reads as that item (owner, 12/18/26:
+                      // "if sharps is the only contractual landscaping line just
+                      // replace contractual with sharps") — one row, typed as the item.
+                      if (x.items?.length === 1) {
+                        const it = x.items[0];
+                        const name = it.label ?? subName(it, subs);
+                        return [rowFor({ ...it, label: `${x.label ?? subName(x, subs)} · ${it.vendor ? vendorDisplayName(name) : name}` }, 1)];
+                      }
                       const hasItems = !!x.items?.length;
                       const bOpen = openBuckets.has(bKey);
                       const toggleB = hasItems ? { open: bOpen, onToggle: () => setOpenBuckets((o) => { const n = new Set(o); if (n.has(bKey)) n.delete(bKey); else n.add(bKey); return n; }) } : undefined;
