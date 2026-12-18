@@ -2917,8 +2917,10 @@ never list — `isSharedSpace`, the website's own rule. Pinned by
 **The laser statement prints credits as ONE undated "Open Credits" total; the
 Credit Balance report itemizes them** (owner, 11/2026: "we dont know if its
 the credit from or charge or many. we also dont know how long its been open").
-Skyline: Property Management → Reports → Financial Reports → **Credit
-Balance**, Occupants to Include = **Any With Open Credits**, Preview, Export →
+Skyline: the **Delinquency / Aging Report (Detailed)** (the portal now calls it
+the Aging Report everywhere), Occupants to Include = **All** — ONE run covers
+credits AND balances (12/2026, PRs #2755–2757; it used to be run for "Any
+With Open Credits"), Preview, Export →
 **Microsoft Excel (97-2003) (.xls)** — the steps are `ImportInstructions
 variant="credit-balance"`. Its title prints "Aging Report (Detailed)".
 
@@ -2934,12 +2936,17 @@ variant="credit-balance"`. Its title prints "Aging Report (Detailed)".
   rent roll or a laser statement knows `<code>-<suite>` under the same name
   (`sameName`, the report truncates at 30 characters). Never by position; an
   unplaced block is reported on the import, not guessed.
-- **Run for "Any With Open Credits", so a tenant MISSING from it has no
-  credit — NOT no open items.** They keep the laser statement. Never read
-  absence as paid.
+- **Run for ALL occupants, a tenant of a covered property MISSING from it
+  owes nothing** — no notice off an older laser statement. A report that lists
+  someone who owes with no credit is read as a full run (`coversEveryBalance`);
+  an old credits-only run still reads as before (absence ≠ paid). Its detail
+  amounts sit one cell left of the AGED headings, so lines are read off the
+  cells past the date and aged by date.
 - **Store** `tenant-aging`, one doc per as-of date (`agingStore.ts`); a
-  same-day re-import merges by property; `composeAging` takes each property
-  from its newest report.
+  same-day re-import merges by property; `composeAging` reads ONLY THE NEWEST
+  REPORT for every property any report has covered (12/2026: per property, a
+  building with nobody on the newest run kept an older report — December's
+  notices showed 11/23 balances).
 - **ONE reader for a tenant's account: `lib/statements/currentAccount.ts`**
   (`statementOf`) — the aging lines (as a TenantStatement,
   `statementFromAging`) wherever the report is at least as new as the laser
@@ -3151,15 +3158,19 @@ month, before statements go out on the 25th. Pure parts in
 batch), `reminderSchedule.ts` (the calendar), `reminderInternalEmails.ts`
 (the team's emails); the flow in `reminderBatchStore.ts`.
 
-- **THE 15TH**: ANY Credit Balance Report import on or after the 15th
+- **THE 20TH** (moved from the 15th, 12/2026): ANY Aging Report import on or after the 20th
   (`buildOnImport`, from `/api/tenant-statements/aging`; owner: "doesnt have to
   be drew") builds the month's batch — every tenant on the newest laser
-  statement (+ the Credit Balance Report), each read through `statementOf` —
+  statement (+ the Aging Report), each read through `statementOf` —
   and the FIRST build emails Greg (`TENANT_NOTICE_APPROVER_TO`, gmasciantonio@).
-  A re-import before he sends REBUILDS it, keeping his unticks. Drew's monthly
-  task `m-aging` ("Credit Balance Report") is due the 15th or the NEXT WORK DAY
-  (`effDay`; the import reminder `imp-aging` matches via `nextWorkday`), and
-  only an import on/after the 15th satisfies it — the import ticks it.
+  **The notices REFRESH THEMSELVES — there is no Rebuild button** (PRs
+  #2754, #2758): an Aging Report or Laser Statement imported after the batch
+  was built rebuilds every notice not yet sent the next time the page, a
+  preview, the Send or the automatic send reads it, Greg's unticks kept, no
+  email. Drew's monthly task `m-aging` ("Aging Report") is due the 20th or the
+  NEXT WORK DAY (`effDay`; the import reminder `imp-aging` matches via
+  `nextWorkday`), and only an import on/after the 20th satisfies it — the
+  import ticks it.
 - **THIS MONTH'S CHARGES ARE LISTED APART** (owner, 12/2026: December charges were "lumped in" — "separate them"; `splitCurrentMonth`): a balance notice's amount due is only what was open BEFORE this month (net of credits), and judged on that; this month's charges are listed under it as "This month's charges — not part of the amount above; if already paid, please disregard" (the Laser Statement behind most accounts is run ~the 5th). A batch built before the split is split as it is read (`withCurrentSplit` in `getBatch`).
 - **THREE NOTICES** (`tierOf`): COURTESY (oldest open charge 1–2 calendar
   months — NONE when everything open is this month's: the Laser Statement is
