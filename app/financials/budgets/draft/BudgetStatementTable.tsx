@@ -948,6 +948,10 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                 const ovAcct = "@line";
                 const keyed = !!l.inputKind;
                 const entered = keyed && l.source === "entered";
+                // A computed tax / bound renewal is stored "entered" but nobody
+                // typed it: only a figure typed OVER it (the "Entered" pill)
+                // draws in typed blue (owner: "RE Tax is calcd but its blue").
+                const typedInput = entered && (!l.inputSource || l.inputSource.pill === "Entered");
                 const isOpen = isOpenKey(key);
                 return (
                   <Fragment key={l.label + l.mask}>
@@ -957,7 +961,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                       // NO growth pills (owner): "+3%", "Flat", "Tax +3%" only restated
                       // the Change column beside them. The icon names any OTHER source.
                       onLabel={() => onLine(sec, l)} favorableUp={favorableUp}
-                      typed={viaSubs ? (l.lineOverride ? l.typed : undefined) : entered ? new Array(12).fill(true) : l.typed}
+                      typed={viaSubs ? (l.lineOverride ? l.typed : undefined) : typedInput ? new Array(12).fill(true) : l.typed}
                       onAccept={typeable && keyed && !entered && !subs.length ? () => onEdit!(sec, l, "accept", null) : undefined}
                       note={onNote ? { note: notes?.[key], auto: [l.lineOverride ? "Typed over as a whole — the rows under it no longer add to it (↺ to hand it back)" : (l as unknown as { reassessment?: string }).reassessment ? basisComment(l) : undefined, capexCallout(l)].filter(Boolean).join(" ") || undefined, onOpen: () => onNote(sec, l.label) } : undefined}
                       rowKey={typeable || overridable ? key : undefined} edit={edit} setEdit={typeable || overridable ? setEdit : undefined}
@@ -1043,7 +1047,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                               footer={{ label: "Year", value: money0(y.total), color: COLOR_BRAND }} />}
                             favorableUp={favorableUp}
                             tag={draft.consolidated ? undefined : itemTag(y, untyped, seeded ? seededComment(y, ref, untyped) : undefined)}
-                            typed={y.bucket === "base" && entered ? new Array(12).fill(true) : y.typed}
+                            typed={y.bucket === "base" && typedInput ? new Array(12).fill(true) : y.typed}
                             onAccept={typeableY && y.bucket === "base" && keyed && !entered ? () => onEdit!(sec, l, "accept", null, y.account) : undefined}
                             rowKey={typeableY ? k : undefined} edit={edit} setEdit={typeableY ? setEdit : undefined}
                             onCommit={typeableY ? (m, v) => onEdit!(sec, l, m, v, y.account) : undefined}
