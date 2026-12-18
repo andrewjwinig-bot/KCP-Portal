@@ -492,6 +492,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     // A reassessment is why a tax line jumps — said whatever computed it.
     const re = (l as unknown as { reassessment?: string }).reassessment;
     if (re) return re[0].toUpperCase() + re.slice(1);
+    if (l.source === "prior-budget" && !l.typed?.some(Boolean)) return `+3% over the ${yy(draft.basisYear)} budget, month by month — as the ${yy(draft.basisYear)} workbook built it`;
     if (l.source === "electric-occ") return "Tied to occupancy: each month's Electric bill at that month's occupancy % — moves with the bill and the leasing calls";
     if (l.cleaning && !l.typed?.some(Boolean)) {
       const c = l.cleaning;

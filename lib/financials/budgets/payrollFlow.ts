@@ -48,6 +48,9 @@ export const LIK_PAYROLL_GL = "8000-9900";
 const OFFICE_GL = "6010-8501";
 const MAINT_GL = "6030-8502";
 export const MARKETING_GL = "7110-8501";
+/** The most the funds are charged for marketing payroll in a year. */
+export const MARKETING_CAP = 75000;
+export const MARKETING_OVER_CAP_LABEL = "Marketing over the $75K cap";
 
 const MISC_KEYS: Record<string, ("likOperating" | "likOther" | "interstate" | "middletown" | "owDirect" | "owIndirect" | "eastwick" | "butlerMain")[]> = {
   "2010": ["likOperating", "likOther"],
@@ -60,8 +63,17 @@ const MISC_KEYS: Record<string, ("likOperating" | "likOther" | "interstate" | "m
 /** Every dollar of the payroll budget, by the property and GL account it lands on. */
 export function payrollTargets(a: PayrollAllocation): PayrollTarget[] {
   const out: PayrollTarget[] = [];
+  // THE $75K MARKETING PASS-THROUGH CAP (owner, 12/2026): the funds' share of
+  // Alison's Marketing-All is capped at $75,000 in all, split as the marketing
+  // is (SC 46% / NI LLC 34% / JV III 20%). What is over the cap is LIK's own,
+  // on 2010's Payroll & Benefits — so every dollar still lands.
+  let overCap = 0;
   for (const f of a.funds) {
-    for (const r of f.rows) {
+    const cap = a.marketing.total > 0 ? MARKETING_CAP * (a.marketing.byFund[f.fund] || 0) / a.marketing.total : 0;
+    const scale = f.marketing > cap && f.marketing > 0 ? cap / f.marketing : 1;
+    overCap += f.marketing * (1 - scale);
+    for (const r0 of f.rows) {
+      const r = { ...r0, marketing: r0.marketing * scale };
       if (r.office) out.push({ code: r.code, name: f.label, gl: OFFICE_GL, label: "Salaries & Wages", annual: r.office });
       // MARKETING lands on the property's Marketing line (7110-8501), as the
       // 2026 workbooks budget it ("From 2026 Payroll Budget") — the actuals
@@ -84,10 +96,14 @@ export function payrollTargets(a: PayrollAllocation): PayrollTarget[] {
     if (m.code === "2010") {
       // LIK carries its payroll as one Payroll & Benefits figure.
       if (office + maint) out.push({ code: "2010", name: m.label, gl: LIK_PAYROLL_GL, label: "Payroll & Benefits", annual: office + maint });
+      if (overCap > 0.005) out.push({ code: "2010", name: m.label, gl: LIK_PAYROLL_GL, label: MARKETING_OVER_CAP_LABEL, annual: overCap });
       continue;
     }
     if (office) out.push({ code: m.code, name: m.label, gl: OFFICE_GL, label: "Salaries & Wages", annual: office });
     if (maint) out.push({ code: m.code, name: m.label, gl: MAINT_GL, label: "Maintenance Salaries", annual: maint });
+  }
+  if (overCap > 0.005 && !out.some((t) => t.label === MARKETING_OVER_CAP_LABEL)) {
+    out.push({ code: "2010", name: "LIK Management", gl: LIK_PAYROLL_GL, label: MARKETING_OVER_CAP_LABEL, annual: overCap });
   }
   return out;
 }

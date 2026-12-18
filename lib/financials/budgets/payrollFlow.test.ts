@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { allocatePayroll, seedPayrollBudget } from "./payrollBudget";
-import { payrollBudgetBlocks, payrollTargets, LIK_PAYROLL_GL, MARKETING_GL } from "./payrollFlow";
+import { payrollBudgetBlocks, payrollTargets, LIK_PAYROLL_GL, MARKETING_GL, MARKETING_CAP, MARKETING_OVER_CAP_LABEL } from "./payrollFlow";
 import { allocatePool } from "./payrollPools";
 
 describe("the payroll budget flows into the property budgets", () => {
@@ -14,7 +14,7 @@ describe("the payroll budget flows into the property budgets", () => {
   });
 
   it("2010 carries everyone allocated to LIK Operating + Other, on 8000-9900 Payroll & Benefits", () => {
-    const lik = targets.filter((t) => t.code === "2010");
+    const lik = targets.filter((t) => t.code === "2010" && t.label === "Payroll & Benefits");
     expect(lik).toHaveLength(1);
     expect(lik[0].gl).toBe(LIK_PAYROLL_GL);
     expect(lik[0].annual).toBeCloseTo(a.misc.find((m) => m.code === "2010")!.annual, 2);
@@ -29,16 +29,18 @@ describe("the payroll budget flows into the property budgets", () => {
     }
   });
 
-  it("Alison's Marketing-All reaches every fund building's Marketing line (7110-8501), never Salaries & Wages", () => {
+  it("Alison's Marketing-All reaches every fund building's Marketing line (7110-8501), capped at $75K across the funds", () => {
     expect(a.marketing.total).toBeGreaterThan(0);
-    let landed = 0;
-    for (const f of a.funds) for (const r of f.rows) {
-      const mine = targets.filter((t) => t.code === r.code && t.gl === MARKETING_GL);
-      expect(sum(mine.map((t) => t.annual))).toBeCloseTo(r.marketing, 2);
-      expect(sum(targets.filter((t) => t.code === r.code && t.gl === "6010-8501").map((t) => t.annual))).toBeCloseTo(r.office, 2);
-      landed += r.marketing;
+    const onFunds = sum(targets.filter((t) => t.gl === MARKETING_GL).map((t) => t.annual));
+    expect(onFunds).toBeCloseTo(Math.min(a.marketing.total, MARKETING_CAP), 2);
+    for (const f of a.funds) {
+      const cap = MARKETING_CAP * (a.marketing.byFund[f.fund] || 0) / a.marketing.total;
+      const fund = sum(targets.filter((t) => t.gl === MARKETING_GL && f.rows.some((r) => r.code === t.code)).map((t) => t.annual));
+      expect(fund).toBeCloseTo(Math.min(f.marketing, cap), 2);
+      for (const r of f.rows) expect(sum(targets.filter((t) => t.code === r.code && t.gl === "6010-8501").map((t) => t.annual))).toBeCloseTo(r.office, 2);
     }
-    expect(landed).toBeCloseTo(a.marketing.total, 2);
+    const over = sum(targets.filter((t) => t.label === MARKETING_OVER_CAP_LABEL).map((t) => t.annual));
+    expect(onFunds + over).toBeCloseTo(a.marketing.total, 2);
   });
 
   it("as pool blocks, each property's share comes back to its dollars", () => {
