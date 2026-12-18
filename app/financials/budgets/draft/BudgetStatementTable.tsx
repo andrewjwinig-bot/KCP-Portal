@@ -877,10 +877,23 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
   // ends in "Cash Flow" instead of "before / after debt service" over a
   // section of zeros. Only while it is empty (budget AND reprojection $0), so
   // a loan paid off this year still shows the year it stopped.
+  // A LINE WHOSE ROWS ARE ALL SEEDED FROM LAST YEAR'S BUDGET compares with
+  // their sum (owner, 12/18/26, 4080's Insurance: $18,260 booked against rows
+  // adding to $71,120 — "its just the sum of the sublines?"). The rows read
+  // against the 2026 budget (items have no reprojection), so the line, its
+  // section and the totals read the same figure.
+  const seededRows = (l: Line) => {
+    const subs = l.subLines ?? [];
+    return subs.length > 0 && subs.every((x) => x.bucket === "seeded") ? subs : null;
+  };
+  const lineBasis = (l: Line): number => {
+    const rows = seededRows(l);
+    return rows ? rows.reduce((t, x) => t + (x.prior ?? 0), 0) : (l.basisTotal ?? 0);
+  };
   const hasFigures = (sec: BudgetDraftSection) => sec.lines.some((l) => Math.abs(l.total) >= 0.5 || Math.abs(l.basisTotal ?? 0) >= 0.5);
   const debt = byRole(["debt-service"]).filter(hasFigures);
 
-  const basisOf = (secs: BudgetDraftSection[]) => secs.reduce((s, sec) => s + sum(sec.lines.map((l) => l.basisTotal)), 0);
+  const basisOf = (secs: BudgetDraftSection[]) => secs.reduce((s, sec) => s + sum(sec.lines.map(lineBasis)), 0);
   const monthsOf = (secs: BudgetDraftSection[]) => { const m = new Array(12).fill(0); for (const s of secs) addInto(m, s.subtotal); return m; };
   const r = draft.rollups;
   const capM = monthsOf(capital), debtM = monthsOf(debt);
@@ -956,7 +969,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                 const isOpen = isOpenKey(key);
                 return (
                   <Fragment key={l.label + l.mask}>
-                    <Row label={l.label} months={l.months} total={l.total} basis={l.basisTotal} flagNegative={sec.role !== "debt-service"}
+                    <Row label={l.label} months={l.months} total={l.total} basis={lineBasis(l)} priorYear={seededRows(l) ? draft.basisYear : undefined} flagNegative={sec.role !== "debt-service"}
                       icon={draft.consolidated ? undefined : sourceIcon(l)}
                       tag={draft.consolidated ? undefined : lineTag(l)}
                       // NO growth pills (owner): "+3%", "Flat", "Tax +3%" only restated
@@ -1066,7 +1079,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                   </Fragment>
                 );
               })}
-              {subtotal && <Row label={`Total ${sec.name}`} months={sec.subtotal} total={sec.total} basis={sum(sec.lines.map((l) => l.basisTotal))} variant="subtotal" favorableUp={favorableUp}
+              {subtotal && <Row label={`Total ${sec.name}`} months={sec.subtotal} total={sec.total} basis={sum(sec.lines.map(lineBasis))} variant="subtotal" favorableUp={favorableUp}
                 {...(rollupProps ? (() => { const t = splitTip(`Total ${sec.name}`, splitOf([{ sec, sign: 1 }])); return { cellHover: (m: number) => t(m), totalHover: () => t(null) }; })() : {})} />}
             </tbody>
           </table>
