@@ -64,16 +64,16 @@ export const IMPORT_STEPS: Record<string, ImportSteps> = {
   },
   "imp-aging": {
     title: "Credit Balance Report",
-    where: ["Skyline", "Property Management", "Reports", "Financial Reports", "Credit Balance"],
+    where: ["Skyline", "Property Management", "Reports", "Financial Reports", "Delinquency / Aging"],
     steps: [
-      "Occupants to Include: Any With Open Credits. Form of History: Detail. Preview.",
+      "Occupant Type: Current. Occupants to Include: All. Form of History: Detail. Report Date: today. Preview.",
       "Export as Microsoft Excel (97-2003) (.xls).",
       "Save it in the Credits folder below (any name).",
       "In the portal: Open Credits (or Receivables), the folder icon beside Import Credit Balance Report pulls the newest one.",
     ],
     importAt: { label: "Open Credits", href: "/tenant-statements/credits" },
     path: { label: "Save to", value: "Data\\Shared\\Monthly Reports\\Credits" },
-    note: "Anyone can import it. On or after the 20th the import builds the month's tenant notices and emails Greg to approve them.",
+    note: "Run for All occupants, it lists every tenant's open charges AND credits, so every notice reads one current date (owner, 12/18/26). Anyone can import it. On or after the 20th the import builds the month's tenant notices and emails Greg to approve them.",
   },
   "imp-bank": {
     title: "Bank Balances",
