@@ -3,7 +3,7 @@
 // The tenant's ACCOUNT on their unit page (owner, 11/2026: "we should be able
 // to pull the tenant statements from the unit info pages … and the A/R"):
 // what they owe and what we hold from the newest Laser Statement (or a newer
-// Credit Balance Report — the same `statementOf` Receivables reads), their
+// Aging Report — the same `statementOf` Receivables reads), their
 // statement as a PDF, every email we sent them, a balance reminder, and the
 // way into Receivables to work a payment. Open items only, so a tenant who
 // has paid shows less, not wrong. Only for someone who can open Receivables —

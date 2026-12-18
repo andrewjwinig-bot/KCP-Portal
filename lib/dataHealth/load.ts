@@ -177,12 +177,12 @@ export async function loadDataHealth(now = new Date()): Promise<{ checks: Health
       return { status, summary: `Laser Statement ${ageWords(d)}`, todo: status !== "ok" ? "Import this month's Laser Statement" : undefined, items: [] };
     }),
 
-    // 7. The Credit Balance Report.
-    run("aging", "Credit Balance Report current", "/tenant-statements/credits", async () => {
+    // 7. The Aging Report.
+    run("aging", "Aging Report current", "/tenant-statements/credits", async () => {
       const newest = (await allAgingSnapshots()).map((s) => s.importedAt).sort().pop() ?? null;
       const d = daysSince(newest, now);
       const status = freshness(d, 35, 50);
-      return { status, summary: `Credit Balance Report ${ageWords(d)}`, todo: status !== "ok" ? "Import the Credit Balance Report" : undefined, items: [] };
+      return { status, summary: `Aging Report ${ageWords(d)}`, todo: status !== "ok" ? "Import the Aging Report" : undefined, items: [] };
     }),
 
     // 8. Wawa's quarterly CAM.

@@ -1,5 +1,5 @@
 "use client";
-// Importing Skyline's Credit Balance report — ONE flow for Open Credits and
+// Importing Skyline's Aging Report — ONE flow for Open Credits and
 // Receipt Reconciliation, through the shared import modal.
 
 import { useCallback } from "react";
@@ -16,7 +16,7 @@ export function useCreditBalanceImport(onDone: () => void | Promise<void>) {
     if (!files.length) return;
     await startImport({
       kind: "credit-balance",
-      title: (n) => `Reading ${n} Credit Balance report${n === 1 ? "" : "s"}`,
+      title: (n) => `Reading ${n} Aging Report${n === 1 ? "" : "s"}`,
       subtitle: "Skyline · Aging Report (Detailed) · PDF or Excel",
       files, by: user?.label,
       upload: async (file, { signal }) => {

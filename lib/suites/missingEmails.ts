@@ -30,7 +30,7 @@ export function contactGroupOf(propertyCode: string): ContactGroup | null {
 export type MissingEmailRow = {
   unitRef: string; propertyCode: string; propertyName: string; suite: string; tenantName: string;
   group: ContactGroup; sqft: number | null;
-  /** What Skyline's Credit Balance Report prints for the tenant, a hint. */
+  /** What Skyline's Aging Report prints for the tenant, a hint. */
   skylineContact: string | null; skylinePhone: string | null;
 };
 

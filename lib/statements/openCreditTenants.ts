@@ -1,5 +1,5 @@
 // Every tenant carrying a credit, read the way Receipt Reconciliation reads an
-// account: the Credit Balance report where it covers the property, else the
+// account: the Aging Report where it covers the property, else the
 // newest laser statement. ONE read for the Open Credits page and for Bank
 // Balances' tenant-credit reserve, so the two cannot disagree.
 

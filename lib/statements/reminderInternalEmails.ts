@@ -74,7 +74,7 @@ export function approvalReminderEmail(x: { month: string; counts: BatchCounts; a
 export function staleDataEmail(x: { month: string; counts: BatchCounts; message: string }): { subject: string; html: string; text: string } {
   const n = x.counts.toSend;
   return portalEmail({
-    subject: `${monthName(x.month)} tenant notices are waiting on a fresh Credit Balance Report`,
+    subject: `${monthName(x.month)} tenant notices are waiting on a fresh Aging Report`,
     eyebrow: "Tenant Notices",
     title: `${plural(n, "notice")} held — the data is out of date`,
     lead: `${x.message} Once it is imported, review and send from the Tenant Notices page.`,
