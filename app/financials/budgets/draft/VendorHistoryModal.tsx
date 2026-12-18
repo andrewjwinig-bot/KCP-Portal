@@ -12,6 +12,9 @@ import { X } from "lucide-react";
 import type { VendorHistory } from "@/lib/financials/budgets/vendorHistory";
 import LoadingState from "@/app/components/LoadingState";
 import { StatusBanner } from "@/app/components/StatusBanner";
+import { StatPill } from "@/app/components/Pill";
+import { ChartTooltip, HoverBands } from "@/app/components/ChartTooltip";
+import { tightScale } from "@/lib/charts/tightScale";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const money = (n: number) => (Math.abs(n) < 0.005 ? "—" : n < 0 ? `(${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
@@ -40,6 +43,7 @@ export function VendorHistoryModal({ viewKey, vendor, item, accounts, budgetMont
   }, [onClose]);
 
   const budgetTotal = budgetMonths.reduce((a, v) => a + v, 0);
+  const stats = data?.charges.length ? vendorStats(data) : null;
   const body = (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 100, background: "var(--scrim)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "48px 20px", overflow: "auto" }}>
       <div onClick={(e) => e.stopPropagation()} className="card" style={{ maxWidth: 1240, width: "100%", padding: 20, display: "flex", flexDirection: "column", gap: 16 }}>
@@ -57,6 +61,16 @@ export function VendorHistoryModal({ viewKey, vendor, item, accounts, budgetMont
           <StatusBanner tone="info" compact title="No charges from this vendor on the line's accounts">A GL imported as monthly totals only carries no vendor detail.</StatusBanner>
         ) : (
           <>
+            {stats && (
+              <div className="pills">
+                <StatPill label={`Latest bill · ${stats.latestLabel}`} value={money0(stats.latest)} />
+                <StatPill label="Last 12 months" value={money0(stats.last12)} sub={`${stats.bills} bills`} />
+                <StatPill label="Avg / month billed" value={money0(stats.avg)} />
+                <StatPill total label={`${budgetYear} budget`} value={money0(budgetTotal)}
+                  sub={stats.last12 ? `${budgetTotal >= stats.last12 ? "+" : "-"}${money0(Math.abs(budgetTotal - stats.last12))} vs last 12 months` : undefined} />
+              </div>
+            )}
+            <YearChart years={data.years} budget={budgetMonths} budgetYear={budgetYear} />
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead><tr><th style={{ ...th, textAlign: "left" }}>Year</th>{MONTHS.map((m) => <th key={m} style={th}>{m}</th>)}<th style={th}>Total</th></tr></thead>
@@ -104,4 +118,70 @@ export function VendorHistoryModal({ viewKey, vendor, item, accounts, budgetMont
     </div>
   );
   return typeof document === "undefined" ? null : createPortal(body, document.body);
+}
+
+/** The tiles: the latest month billed, the last twelve months, the usual bill. */
+function vendorStats(data: VendorHistory) {
+  const ym = (c: { year: number; month: number }) => c.year * 12 + c.month - 1;
+  const byYm = new Map<number, number>();
+  for (const c of data.charges) byYm.set(ym(c), (byYm.get(ym(c)) ?? 0) + c.amount);
+  const last = Math.max(...Array.from(byYm.keys()));
+  let last12 = 0, bills = 0;
+  byYm.forEach((v, k) => { if (k > last - 12 && v > 0.005) { last12 += v; bills++; } });
+  return {
+    latest: byYm.get(last) ?? 0, latestLabel: `${MONTHS[last % 12]} ${String(Math.floor(last / 12)).slice(2)}`,
+    last12, bills, avg: bills ? last12 / bills : 0,
+  };
+}
+
+/** Each year's bills by month as a line, the budget dashed over them — the
+ *  rhythm (monthly, quarterly, a one-off) and the trend read at a glance. */
+function YearChart({ years, budget, budgetYear }: { years: VendorHistory["years"]; budget: number[]; budgetYear: number }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 1180, H = 240, L = 56, R = 16, T = 14, B = 28;
+  const shown = years.slice(-4); // the newest four years keep the chart readable
+  const series = [
+    ...shown.map((y, i) => ({ label: `${y.year}`, months: y.months, color: `var(--series-${((shown.length - 1 - i) % 6) + 1})`, dash: undefined as string | undefined, width: i === shown.length - 1 ? 2.5 : 1.75 })),
+    { label: `${budgetYear} budget`, months: budget, color: "var(--brand)", dash: "6 4", width: 2.25 },
+  ];
+  const all = series.flatMap((s) => s.months);
+  const sc = tightScale(Math.min(0, ...all), Math.max(1, ...all));
+  const xAt = (i: number) => L + (i * (W - L - R)) / 11;
+  const yAt = (v: number) => T + (H - T - B) * (1 - (v - sc.min) / (sc.max - sc.min || 1));
+  const ticks: number[] = [];
+  for (let v = sc.min; v <= sc.max + 1e-6; v += sc.step) ticks.push(v);
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: "var(--fs-13)", color: "var(--muted)", marginBottom: 4 }}>
+        {series.map((s) => (
+          <span key={s.label} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <svg width={22} height={8}><line x1={1} x2={21} y1={4} y2={4} stroke={s.color} strokeWidth={s.width} strokeDasharray={s.dash} /></svg>{s.label}
+          </span>
+        ))}
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} onMouseLeave={() => setHover(null)}>
+        {ticks.map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={yAt(v)} y2={yAt(v)} stroke="var(--hairline)" />
+            <text x={L - 8} y={yAt(v) + 4} textAnchor="end" fontSize={12} fill="var(--muted)">{v >= 1000 ? `$${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : `$${Math.round(v)}`}</text>
+          </g>
+        ))}
+        {MONTHS.map((m, i) => <text key={m} x={xAt(i)} y={H - 8} textAnchor="middle" fontSize={12} fill="var(--muted)">{m}</text>)}
+        {series.map((s) => (
+          <g key={s.label}>
+            <polyline fill="none" stroke={s.color} strokeWidth={s.width} strokeDasharray={s.dash} strokeLinejoin="round"
+              points={s.months.map((v, i) => `${xAt(i)},${yAt(v)}`).join(" ")} />
+            {s.months.map((v, i) => (Math.abs(v) > 0.005 || hover === i) && (
+              <circle key={i} cx={xAt(i)} cy={yAt(v)} r={hover === i ? 4.5 : 2.5} fill={s.dash ? "var(--card)" : s.color} stroke={s.color} strokeWidth={1.5} />
+            ))}
+          </g>
+        ))}
+        <HoverBands n={12} xAt={xAt} x0={L} x1={W - R} top={T} height={H - T - B} active={hover} onHover={setHover} />
+        {hover != null && (
+          <ChartTooltip x={xAt(hover)} y={T} chartW={W} title={MONTHS[hover]}
+            rows={series.map((s) => ({ label: s.label, value: Math.abs(s.months[hover]) < 0.005 ? "—" : `$${s.months[hover].toLocaleString("en-US", { maximumFractionDigits: 2 })}`, color: s.color }))} />
+        )}
+      </svg>
+    </div>
+  );
 }
