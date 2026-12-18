@@ -106,8 +106,9 @@ export function condoDraftSeeds2027(): Record<string, { months: number[]; by: st
   for (const l of EXPENSES) {
     const at = l.glAccount ? DRAFT_LINE[l.glAccount] : undefined;
     if (!at) continue;
-    const months = l.months.map((v) => Math.round(v * 1.03));
-    const entry = { months, by: `2026 condo budget +3% (${l.label}${l.notes ? ` — 2026: ${l.notes}` : ""})` };
+    // FLAT on 2026 (owner, 12/18/26: "keep the 2027 condo budget flat from 2026").
+    const months = l.months.map((v) => Math.round(v));
+    const entry = { months, by: `2026 condo budget, held flat (${l.label}${l.notes ? ` — 2026: ${l.notes}` : ""})` };
     const key = `${at[0]}::${at[1]}`;
     out[key] = entry;
     out[`${key}#@line`] = entry;

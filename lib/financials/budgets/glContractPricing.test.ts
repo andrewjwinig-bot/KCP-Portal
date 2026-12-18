@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { vendorPricing, matchVendor, pricedItem, ymOf, type ContractBill } from "./glContractPricing";
+import { stablePricing, vendorPricing, matchVendor, pricedItem, ymOf, type ContractBill } from "./glContractPricing";
 import { seedBuckets } from "./lineItems";
 import type { BudgetLine } from "./types";
 
@@ -168,5 +168,24 @@ describe("landscaping contracts", () => {
     const vendors = vendorPricing(land([4, 5, 6, 7, 8, 9, 10, 11], 1500), ymOf(2026, 11));
     expect(matchVendor("Landscape Contract", vendors)?.vendor).toMatch(/Sharp/);
     expect(matchVendor("Grounds Maintenance", vendors)?.vendor).toMatch(/Sharp/);
+  });
+});
+
+describe("plain lines with a steady vendor (stablePricing)", () => {
+  const T = ymOf(2026, 11);
+  const flat = (vendor: string, amt: number, months = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) =>
+    months.map((m) => ({ ym: m === 12 ? ymOf(2025, 12) : ymOf(2026, m), vendor, amount: amt }));
+  it("prices a monthly contract at its latest bill and carries other charges +3% in their month", () => {
+    const p = stablePricing([...flat("Waste Management 4471", 412), { ym: ymOf(2026, 6), vendor: "Joe's Hauling", amount: 100 }], T)!;
+    expect(p.months[0]).toBe(412);
+    expect(p.months[5]).toBe(412 + 103);
+    expect(p.note).toMatch(/Waste Management \$412\/mo — the latest bill, held flat · other charges \(\$100/);
+  });
+  it("leaves a line alone where no contract carries most of it", () => {
+    expect(stablePricing([...flat("Sharp Sweeping", 100), { ym: ymOf(2026, 4), vendor: "Paving Co", amount: 20_000 }], T)).toBeNull();
+  });
+  it("leaves a vendor whose bills vary alone", () => {
+    const vary = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((m, i) => ({ ym: m === 12 ? ymOf(2025, 12) : ymOf(2026, m), vendor: "Otis", amount: 300 + i * 40 }));
+    expect(stablePricing(vary, T)).toBeNull();
   });
 });

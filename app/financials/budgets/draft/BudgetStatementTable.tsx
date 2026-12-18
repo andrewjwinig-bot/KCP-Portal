@@ -520,6 +520,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
       if (gl) return { kind: "gl", why: `${gl} of ${items.length} items priced from the GL — open the line for each` };
       return why ? { kind: "calc", why } : undefined;
     }
+    if ((l as { glPriced?: string }).glPriced && !l.typed?.some(Boolean)) return { kind: "gl", why: (l as { glPriced?: string }).glPriced! };
     if (l.cleaning || l.businessTax || l.snowAverage || l.inputSource) return { kind: "calc", why: why ?? "Calculated — hover the info icon for the working" };
     if (CALC[l.source]) return { kind: "calc", why: why ?? CALC[l.source]! };
     if (l.source === "reproj-growth" || l.source === "prior-budget" || l.source === "ret-default") return growthOnNothing(l.source, l.months) ? undefined : { kind: "growth", why: why ?? "+3% over this year" };

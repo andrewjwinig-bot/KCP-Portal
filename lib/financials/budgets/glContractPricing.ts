@@ -135,6 +135,44 @@ export const seasonal = (v: VendorPricing) => {
   return gaps.length > 0 && gaps.every((i) => i === 11 || i <= 2);
 };
 
+/** A PLAIN line's (or one GL account's) twelve months priced off its GL
+ *  (owner, 12/18/26: "anything thats like stable we should utilize"). The
+ *  vendors billing a FLAT contract (the last three bills within 5%) every
+ *  month or every month in season are priced at their latest bill, as an
+ *  item is; whatever else posted there over the last twelve months (extra
+ *  work, credits) carries +3% in the month it posted. Only where those
+ *  contracts are 60%+ of what the account billed in the twelve months —
+ *  otherwise the line is not a contract and keeps its own basis. Null when
+ *  nothing qualifies. */
+export const STABLE_SHARE = 0.6;
+export function stablePricing(bills: ContractBill[], throughYm: number, growth = 1.03):
+  { months: number[]; note: string; vendors: string[] } | null {
+  const from = throughYm - 11;
+  const inWin = bills.filter((b) => b.ym >= from && b.ym <= throughYm);
+  const all = inWin.reduce((a, b) => a + b.amount, 0);
+  if (all <= 0) return null;
+  const contracts = vendorPricing(inWin, throughYm)
+    .filter((v) => v.flat && v.bills >= 3 && (v.monthly || seasonal(v)) && v.rate > 0);
+  if (!contracts.length) return null;
+  const keys = new Set(contracts.map((v) => vendorKey(v.vendor)));
+  const contractTotal = contracts.reduce((a, v) => a + v.total, 0);
+  if (contractTotal < all * STABLE_SHARE) return null;
+  const months = new Array(12).fill(0) as number[];
+  for (const v of contracts) {
+    const seed = pricedItem(v.months.map((b) => (b ? 1 : 0)), v).seed;
+    seed.forEach((x, i) => { months[i] += x; });
+  }
+  let other = 0;
+  for (const b of inWin) {
+    if (keys.has(vendorKey(b.vendor))) continue;
+    months[b.ym % 12] += b.amount * growth;
+    other += b.amount;
+  }
+  const parts = contracts.map((v) => `${v.vendor} ${usd(v.rate)}/mo${seasonal(v) && !(v.bills >= 11) ? " in season" : ""}`);
+  const note = `From the GL: ${parts.join(" · ")} — the latest bill, held flat${Math.abs(other) >= 1 ? ` · other charges (${usd(Math.round(other))} over the last 12 months) +3%` : ""}`;
+  return { months: months.map((x) => Math.round(x)), note, vendors: contracts.map((v) => v.vendor) };
+}
+
 /** A vendor's usual monthly bill. */
 const monthlyOf = (v: VendorPricing) => (v.flat ? v.rate : v.total / Math.max(1, v.bills));
 
