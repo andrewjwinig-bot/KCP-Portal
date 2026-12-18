@@ -28,7 +28,7 @@ import type { BudgetLine, PropertyBudget } from "./types";
 import { bucketsFor, type BucketSet } from "./lineBuckets";
 import { renewalMonths } from "./expenseInputs";
 import { renewalSpread, type RenewalSeed } from "./insuranceRenewal";
-import { lineKey, mergeMonths, type LineOverrides } from "./lineOverrides";
+import { lineKey, mergeMonths, type LineOverrides, type LineOverride } from "./lineOverrides";
 import type { SectionRole } from "@/lib/financials/operating-statements/types";
 import { matchVendor, matchByAmount, pricedItem, type VendorPricing } from "./glContractPricing";
 
@@ -179,14 +179,24 @@ export type ResolvedItem = { name: string; months: number[]; typed?: boolean[]; 
 export type ResolvedBucket = { name: string; months: number[]; typed?: boolean[]; prior: number[]; note?: string; key: string; items: ResolvedItem[] };
 
 /** The seed with typed months laid over, and the sums rolled up. */
+/** GL vendor pricing went live (PR #2751). A figure typed on an item BEFORE
+ *  it was a stand-in for the GL figure the draft could not see yet (owner,
+ *  12/18/26: "i only typed it because it was wrong before … override it with
+ *  the actual GL stuff"), so on an item the GL now prices it gives way. One
+ *  typed after this still wins. */
+export const GL_PRICED_SINCE = "2026-12-18T14:43:07Z";
+export const typedBeforeGlPricing = (ov: LineOverride | undefined | null) =>
+  !!ov && !ov.source && (!ov.at || ov.at < GL_PRICED_SINCE);
+
 export function resolveBuckets(section: string, label: string, seeds: SeedBucket[], doc: LineOverrides): ResolvedBucket[] {
   const base = lineKey(section, label);
   return seeds.map((b) => {
     const bKey = `${b.name}`;
     const items: ResolvedItem[] = b.items.map((it) => {
       const key = `${b.name}/${it.name}`;
-      const { months, typed } = mergeMonths(it.seed, doc[`${base}#${key}`]);
-      const ov = doc[`${base}#${key}`];
+      const stored = doc[`${base}#${key}`];
+      const ov = it.vendor && typedBeforeGlPricing(stored) ? undefined : stored;
+      const { months, typed } = mergeMonths(it.seed, ov);
       return { name: it.name, months, typed: typed.some(Boolean) ? typed : undefined, prior: it.prior, note: ov?.source ?? it.note, key, vendor: it.vendor };
     });
     if (items.length) {
@@ -288,7 +298,7 @@ export function itemizedLines(
     const seeds = renewal && isInsurance(set)
       ? renewalBuckets(set, priorLine, renewal, premiumOn?.sec === sec && premiumOn.l === l)
       : seedBuckets(set, priorLine, vendorsByLine?.get(lineKey(sec.name, l.label)),
-          (b, it) => !!doc[`${lineKey(sec.name, l.label)}#${b}/${it}`]);
+          (b, it) => { const ov = doc[`${lineKey(sec.name, l.label)}#${b}/${it}`]; return !!ov && !typedBeforeGlPricing(ov); });
     if (!seeds) continue;
     out.set(lineKey(sec.name, l.label), resolveBuckets(sec.name, l.label, seeds, doc));
   }
