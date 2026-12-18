@@ -44,6 +44,7 @@ import { itemizedLines, priorLineFor, resolveBuckets, seedBuckets, type Resolved
 import { cleaningBudget, isCleaningLine, isCleaningProperty, type CleaningBudget } from "./cleaningRates";
 import { getCleaningRateInputs } from "./cleaningRateStore";
 import { electricRecoveryMonths, isElectricLine, occupancyByMonth } from "./electricRecovery";
+import { PRIOR_BUDGET_ACCOUNTS, grownPrior, priorMonthsForGl } from "./priorBudgetBasis";
 import { insuranceRenewalFor } from "./insuranceRenewal";
 import { payrollBlocks, poolAnnual, allocatePool, type PoolBlock, type PoolEntries } from "./payrollPools";
 import { getPoolEntries } from "./payrollPoolStore";
@@ -110,7 +111,10 @@ export type DraftSource = "reproj-growth" | "reproj-flat" | "leases" | "cam-esti
   /** Snow: the trailing three-year average, month by month (`snowAverage.ts`). */
   | "snow-avg"
   /** Office Electric reimbursement: the Electric bill × occupancy (`electricRecovery.ts`). */
-  | "electric-occ";
+  | "electric-occ"
+  /** Last year's BUDGETED months +3% — the office lines the 2026 workbooks set
+   *  at "2025 Business Plan grown 3%" (`priorBudgetBasis.ts`). */
+  | "prior-budget";
 
 export type BudgetDraftLine = {
   label: string;
@@ -1458,6 +1462,48 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     }
   }
   const priorProperty = await priorBudgetProperty(meta.propertyCode, basisYear);
+  // OFFICE LINES ON LAST YEAR'S BUDGET +3% (priorBudgetBasis.ts): Water &
+  // Sewer, Trash, Security and the G&A accounts the 2026 workbooks grew from
+  // the prior business plan — their budgeted months +3%, not the reprojection.
+  if (isCleaningProperty(meta.propertyCode) && priorProperty) {
+    const note = `+3% over the ${basisYear} budget`;
+    for (const sec of sections) {
+      if (!EXPENSE_ROLE_SET.has(sec.role) || sec.role === "capital") continue;
+      sec.lines = sec.lines.map((l) => {
+        if (l.subLines?.length) {
+          let hit = false;
+          const subLines = l.subLines.map((x) => {
+            if (!(x.account in PRIOR_BUDGET_ACCOUNTS)) return x;
+            const pm = priorMonthsForGl(priorProperty, x.account);
+            if (!pm || !pm.some((v) => Math.abs(v) >= 0.5)) return x;
+            hit = true;
+            const months = grownPrior(pm);
+            return { ...x, months, total: r0(sum(months)), note };
+          });
+          // An account last year's budget carried that this year's GL has
+          // not posted to yet still gets its row.
+          if (l.mask) for (const gl of Object.keys(PRIOR_BUDGET_ACCOUNTS)) {
+            if (subLines.some((x) => x.account === gl) || !accountMatchesMask(l.mask, gl)) continue;
+            const pm = priorMonthsForGl(priorProperty, gl);
+            if (!pm || !pm.some((v) => Math.abs(v) >= 0.5)) continue;
+            hit = true;
+            const months = grownPrior(pm);
+            subLines.push({ account: gl, months, total: r0(sum(months)), basisTotal: 0, typeable: true, note });
+          }
+          if (!hit) return l;
+          const months = new Array(12).fill(0);
+          for (const x of subLines) addInto(months, x.months);
+          return { ...l, subLines, months: months.map(r0), total: r0(sum(months)) };
+        }
+        const gl = Object.keys(PRIOR_BUDGET_ACCOUNTS).find((a) => l.mask === a);
+        if (!gl) return l;
+        const pm = priorMonthsForGl(priorProperty, gl);
+        if (!pm || !pm.some((v) => Math.abs(v) >= 0.5)) return l;
+        const months = grownPrior(pm);
+        return { ...l, months, total: r0(sum(months)), source: "prior-budget" as DraftSource };
+      });
+    }
+  }
   // INSURANCE: the bound renewal (insuranceRenewal.ts) seeds the Insurance
   // line where the broker's allocation carries the property.
   const itemized = itemizedLines(priorProperty, sections, typedDoc, insuranceRenewalFor(budgetYear, meta.propertyCode));

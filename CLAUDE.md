@@ -6030,6 +6030,20 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   reprojection +3% — the 2026 figures came from ISG's broker estimate
   (`Business Plans - All Entities\2026\ISG Electric data`), which has no 2027
   edition yet.
+- **OFFICE LINES THE 2026 WORKBOOKS GREW FROM THE PRIOR BUDGET STILL ARE**
+  (owner, 12/2026: "2026 budget +3%" — "i spent a lot of time building
+  accurate budget calculations last year so dont break them";
+  `priorBudgetBasis.ts`, pinned by its test). At every NI LLC and JV III
+  building, Water & Sewer (6130-8502), Trash Removal (6270-8502), Security
+  (6350-8502), Bank Fees (8190-8501), Legal & Accounting (8310-8501), Other
+  G&A (8990-8501) and Other G&A allocated from LIK (8990-9800) are the budget
+  of record's months +3% (source `prior-budget`, or a G&A sub-line's note) —
+  never the reprojection. Typed months still win.
+- **MARKETING PAYROLL IS CAPPED AT $75K** (owner, 12/2026; `MARKETING_CAP` in
+  `payrollFlow.ts`): the funds' share of Alison's Marketing-All lands on each
+  building's Marketing line (7110-8501) only up to $75,000 in all, split as
+  the marketing is (SC 46% / NI LLC 34% / JV III 20%); anything over the cap
+  is LIK's, on 2010's Payroll & Benefits as "Marketing over the $75K cap".
 - **ONLY JV III HAS CONDO LINES** (owner, 12/2026: "nothing but JVIII should
   have condo related lines on the budget … hide these from any other
   properties not in JV III"): every draft outside JV III (3610 / 3620 / 3640,
