@@ -928,12 +928,22 @@ type SharedOfficeInputs = { rental: number[]; officeSqft: number; billedRental: 
 const sharedOfficeMemo = new Map<number, { at: number; v: Promise<SharedOfficeInputs | null> }>();
 function sharedOfficeInputs(budgetYear: number): Promise<SharedOfficeInputs | null> {
   const hit = sharedOfficeMemo.get(budgetYear);
-  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.v;
+  if (hit && Date.now() - hit.at < 60_000) return hit.v; // a minute: a typed change on 2010 shows soon
   const v = (async () => {
     const office = await likOfficeRent(budgetYear).catch(() => null);
     const officeSqft = Number(office?.lease.sqft) || 0;
     if (!office || !(officeSqft > 0)) return null;
-    const rental = office.months.map((x, i) => x + LIK_OFFICE_ELECTRIC + (i === LIK_OFFICE_MAY.month - 1 ? LIK_OFFICE_MAY.amount : 0));
+    // 2010's Office Rental AS 2010's DRAFT HAS IT: a typed May adjustment or
+    // Electric, or the whole line typed over, is read here too, so the
+    // properties' share and 2010's Rent Reimbursement never part.
+    const doc = await getLineOverrides(budgetYear, LIK_MANAGEMENT).catch(() => ({} as LineOverrides));
+    const base = lineKey("Expenses", "Office Rental");
+    const may = new Array(12).fill(0) as number[];
+    may[LIK_OFFICE_MAY.month - 1] = LIK_OFFICE_MAY.amount;
+    const mayM = mergeMonths(may, doc[`${base}#${LIK_OFFICE_MAY.name}`]).months;
+    const elecM = mergeMonths(new Array(12).fill(LIK_OFFICE_ELECTRIC), doc[`${base}#Electric`]).months;
+    const parts = office.months.map((x, i) => x + mayM[i] + elecM[i]);
+    const rental = mergeMonths(parts, doc[`${base}#${LINE_OVERRIDE}`]).months;
     const basisYear = budgetYear - 1;
     const billedRental = new Array(12).fill(0) as number[];
     const gl = await assembledGl("2010", basisYear).catch(() => null);
