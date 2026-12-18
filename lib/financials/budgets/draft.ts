@@ -1915,13 +1915,15 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     const est = reimbursementEstimate;
     // Each recovery income line takes the category the rent roll bills it
     // under (`basisForLine`: CAM, RE tax, and insurance on "other"). Office
-    // recovers insurance inside CAM, so its insurance line is left as it was.
+    // recovers insurance inside CAM, so its insurance line takes the tenants'
+    // INS estimates too, which is $0 unless one bills it (owner, 12/2026:
+    // "i see $0 in the tenant estimates … shouldnt it pull $0 from there").
     const byBasis: Record<string, { sec: BudgetDraftSection; idx: number }[]> = {};
     for (const sec of sections) {
       if (sec.role !== "revenue" && sec.role !== "reimbursement") continue;
       sec.lines.forEach((l, idx) => {
         const b = basisForLine(l.label, l.mask);
-        if (b === "cam" || b === "ret" || (b === "other" && est.kind === "retail")) (byBasis[b] ??= []).push({ sec, idx });
+        if (b === "cam" || b === "ret" || b === "other") (byBasis[b] ??= []).push({ sec, idx });
       });
     }
     const monthsFor: Record<string, number[]> = { cam: est.monthly.cam, ret: est.monthly.ret, other: est.monthly.ins };
