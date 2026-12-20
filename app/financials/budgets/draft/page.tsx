@@ -427,6 +427,14 @@ export default function BudgetDraftPage() {
           // this property, or the whole book (roll-up, then each property).
           const onBookTab = key.startsWith("book:");
           const items = [
+            // THE BUDGET REPORT (budgetReport.ts): the summary — at a glance,
+            // why each property moved, the tenants' estimates — then the detail.
+            ...(book.properties.length ? [{ label: `Budget Report — ${book.rollsUp ? `All ${book.name}` : book.name} (PDF)`,
+              description: "Summary first — changes vs the reprojection, what drove them, tenant estimates to look at — then the full budget",
+              href: `/api/financials/budgets/draft/report?book=${encodeURIComponent(book.id)}&year=${year}` }] : []),
+            ...(!onBookTab && label && book.properties.length > 1 ? [{ label: "Budget Report — this property (PDF)",
+              description: `${label.propertyCode}: why it moved, its tenants' estimates, then its budget`,
+              href: `/api/financials/budgets/draft/report?key=${encodeURIComponent(key)}&year=${year}` }] : []),
             ...(!onBookTab && label ? [{ label: "This property (PDF)", description: `${label.propertyCode} ${year} draft budget, marked DRAFT`,
               href: `/api/financials/budgets/draft/pdf?key=${encodeURIComponent(key)}&year=${year}` }] : []),
             ...(book.properties.length ? [{ label: `${book.rollsUp ? `All ${book.name}` : book.name} (PDF)`,
