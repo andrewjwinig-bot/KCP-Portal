@@ -30,7 +30,7 @@ import { renewalMonths } from "./expenseInputs";
 import { renewalSpread, type RenewalSeed } from "./insuranceRenewal";
 import { lineKey, mergeMonths, type LineOverrides, type LineOverride } from "./lineOverrides";
 import type { SectionRole } from "@/lib/financials/operating-statements/types";
-import { isContractVendor, matchVendor, matchByAmount, pricedItem, type VendorPricing } from "./glContractPricing";
+import { isContractVendor, matchVendor, matchByAmount, pricedItem, tokens, type VendorPricing } from "./glContractPricing";
 
 export const ITEM_GROWTH = 1.03;
 
@@ -140,6 +140,39 @@ export function seedBuckets(
       assigned.set(e.key, { v, byAmount: true, only: true });
     }
   }
+  // ONE VENDOR, ONE ROW (owner, 12/18/26: "Fluidics is all HVAC, budget it on
+  // one line"): a second item naming the SAME vendor (by name or its service —
+  // "HVAC Repairs" beside "HVAC Maintenance", both Fluidics) folds into the
+  // item that vendor prices, which then carries ALL its GL bills. The folded
+  // item's prior rides on that row; a folded item someone typed on stays.
+  const folded = new Map<string, string>(); // folded item key → primary key
+  for (const [key, { v }] of assigned) {
+    // Same SERVICE: every word of the item is the primary item's or the
+    // vendor's — "HVAC Repairs" folds into "HVAC Maintenance", "Elevator
+    // Phone" does not fold into "Elevator Service".
+    const own = new Set([...tokens(key.slice(key.indexOf("/") + 1)), ...tokens(v.vendor)]);
+    for (const s of subs) {
+      const b = bucketOf(set, s.label);
+      if (b !== "Contractual" && b !== "Recurring") continue;
+      for (const x of (s.subLines ?? []).filter((y) => !y.isSubtotal)) {
+        const k = `${b}/${x.label.trim()}`;
+        if (k === key || assigned.has(k) || folded.has(k) || typedItem?.(b, x.label.trim())) continue;
+        const words = tokens(x.label);
+        if (words.length && words.every((t) => own.has(t)) && matchVendor(x.label, [v])) folded.set(k, key);
+      }
+    }
+  }
+  const foldedInto = new Map<string, { labels: string[]; prior: number[] }>();
+  for (const s of subs) for (const x of (s.subLines ?? []).filter((y) => !y.isSubtotal)) {
+    const b = bucketOf(set, s.label);
+    const k = `${b}/${x.label.trim()}`;
+    const into = folded.get(k);
+    if (!into) continue;
+    const f = foldedInto.get(into) ?? { labels: [], prior: zero() };
+    f.labels.push(x.label.trim());
+    f.prior = f.prior.map((p, i) => p + (x.months[i] || 0));
+    foldedInto.set(into, f);
+  }
   // Insurance lists its policies directly under the line; the other lines put
   // a bucket row ("Building Maint.-Contractual") with its items beneath.
   for (const s of subs) {
@@ -151,14 +184,21 @@ export function seedBuckets(
     const direct = insurance && !(b === "Property" && /^property$/i.test(s.label.trim()));
     const seedOf = (prior: number[]) => (isBig(b) ? zero() : insurance ? renewed(prior) : grown(prior));
     const add = (x: BudgetLine) => {
-      const prior = x.months.map((v) => v || 0);
+      if (folded.has(`${b}/${x.label.trim()}`)) {
+        // Its prior counts in the bucket (and on the row it folded into).
+        bucket.prior = bucket.prior.map((p, i) => p + (x.months[i] || 0));
+        return;
+      }
+      const fold = foldedInto.get(`${b}/${x.label.trim()}`);
+      const prior = x.months.map((v, i) => (v || 0) + (fold ? fold.prior[i] : 0));
       // A Contractual item is priced off its vendor's actual GL bills
       // (glContractPricing.ts); no match keeps last year +3%.
       // Each vendor prices ONE item — a second item naming it keeps its +3%.
       const hit = assigned.get(`${b}/${x.label.trim()}`);
       const v = hit?.v ?? null;
       const p0 = v ? pricedItem(prior, v) : null;
-      const priced = p0 && hit!.byAmount ? { ...p0, note: `${p0.note} · ${hit!.only ? "the GL's contract for this item" : "matched to this item by amount"}` } : p0;
+      const p1 = fold && v ? allBills(prior, v, fold.labels) : p0;
+      const priced = p1 && hit!.byAmount ? { ...p1, note: `${p1.note} · ${hit!.only ? "the GL's contract for this item" : "matched to this item by amount"}` } : p1;
       // A Recurring item whose vendor bills a FLAT amount every month is a
       // contract (Orkin — owner: "maybe we move them to contractual") — moved
       // there, unless someone has typed on it where it sits.
@@ -173,7 +213,7 @@ export function seedBuckets(
       const unmatched = !priced && vendors?.length && (b === "Contractual" || b === "Recurring") && set.buckets.includes("Contractual") && !isBig(b)
         ? `No GL vendor matched — +3% over the prior budget` : undefined;
       bucket.items.push({ name: x.label.trim(), prior, seed: priced?.seed ?? seedOf(prior), note: priced?.note ?? unmatched ?? x.notes ?? undefined, ...(v ? { vendor: v.vendor } : {}) });
-      bucket.prior = bucket.prior.map((v, i) => v + prior[i]);
+      bucket.prior = bucket.prior.map((v, i) => v + (x.months[i] || 0));
     };
     if (items.length) items.forEach(add);
     else if (direct) add(s);
@@ -205,6 +245,18 @@ export function seedBuckets(
     if (!x.items.length && !x.seed) x.seed = zero();
     return x;
   });
+}
+
+/** An item carrying ALL of a vendor's GL bills — the items folded into it
+ *  were the same vendor's other work. Its twelve months' actual, by the
+ *  months it billed (every month when it bills most months). */
+function allBills(prior: number[], v: VendorPricing, folded: string[]): { seed: number[]; note: string } {
+  const on = v.months.filter(Boolean).length >= 9 ? new Array(12).fill(true) : v.months.some(Boolean) ? v.months : prior.map((x) => x > 0);
+  const k = on.filter(Boolean).length || 1;
+  return {
+    seed: on.map((x: boolean) => (x ? Math.round(v.total / k) : 0)),
+    note: `From the GL: ${v.vendor} — ${Math.round(v.total).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })} billed over the last 12 months, all its work on this one row (includes ${folded.join(", ")})`,
+  };
 }
 
 /** A Contractual item made from a GL contract vendor. */

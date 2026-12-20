@@ -45,6 +45,8 @@ export type VendorPricing = {
      *  weekly patrol billed monthly — 4 or 5 weeks a month): priced at its
      *  average month, every charge part of the contract. */
     steady?: boolean };
+  /** Every charge in the window (to tell a one-off repair from the item's work). */
+  charges?: { ym: number; amount: number }[];
 };
 
 /** year × 12 + (month − 1). */
@@ -66,7 +68,10 @@ const ALIASES: Record<string, string[]> = {
   exterminating: ["orkin", "terminix", "rentokil", "ehrlich", "western", "aptive"],
   elevator: ["otis", "schindler", "kone", "thyssenkrupp", "fujitec", "nouveau"],
   elevators: ["otis", "schindler", "kone", "thyssenkrupp", "fujitec", "nouveau"],
-  hvac: ["trane", "carrier", "york", "daikin", "lennox"],
+  // Fluidics, Inc. is the Interplex's HVAC contractor (owner, 12/18/26: "Fluidics is all HVAC").
+  hvac: ["fluidics", "trane", "carrier", "york", "daikin", "lennox"],
+  heating: ["fluidics", "trane", "carrier", "york", "daikin", "lennox"],
+  cooling: ["fluidics", "trane", "carrier", "york", "daikin", "lennox"],
   fire: ["simplex", "grinnell", "siemens", "vfp"],
   sprinkler: ["simplex", "grinnell", "vfp"],
   alarm: ["adt", "kastle", "simplex", "vector"],
@@ -87,7 +92,7 @@ const ALIASES: Record<string, string[]> = {
 
 /** "Sharp's" (the GL) and "Sharps" (an item) are one word — the apostrophe
  *  used to split the GL's into "sharp". */
-const tokens = (s: string) => s.toLowerCase().replace(/&/g, " ").replace(/['’]s\b/g, "s").split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !GENERIC.has(t));
+export const tokens = (s: string) => s.toLowerCase().replace(/&/g, " ").replace(/['’]s\b/g, "s").split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !GENERIC.has(t));
 /** A vendor's KEY is its first distinctive word with no digits — a GL charge's
  *  vendor text often carries an invoice #, account # or month ("VERIZON
  *  123456789 SEP"), and keyed on every word the same vendor read as a new one
@@ -168,6 +173,7 @@ export function vendorPricing(bills: ContractBill[], throughYm: number): VendorP
       flat, latestYm: billed[billed.length - 1][0], months,
       total: Math.round(amts.reduce((a, b) => a + b, 0) * 100) / 100,
       base: regularBill(v.charges, billed.length, amts.reduce((a, b) => a + b, 0)) ?? steadyMonthly(billed, throughYm),
+      charges: v.charges.filter((c) => c.ym >= from && c.ym <= throughYm),
     });
   }
   return out;
@@ -266,6 +272,8 @@ const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits
  *  charges a month (weekly), where the month's total is no steady figure. */
 export const useRegular = (v: VendorPricing) => !!v.base && (!v.flat || v.base.perMonth > v.base.rate * 1.2) && (!v.base.steady || !v.flat);
 
+/** A single charge at least this large can be a one-off repair. */
+export const ONE_OFF_MIN = 2500;
 export function pricedItem(prior: number[], v: VendorPricing): { seed: number[]; note: string } {
   if (useRegular(v)) {
     const b = v.base!;
@@ -293,10 +301,21 @@ export function pricedItem(prior: number[], v: VendorPricing): { seed: number[];
     return { seed: new Array(12).fill(Math.round(v.rate)), note: `From the GL: ${v.vendor} — ${usd(v.rate)} a month, the ${latest}` };
   }
   // Varying bills: the twelve months' actual; a flat schedule: rate × bills.
-  const annual = v.flat ? v.rate * v.bills : v.total;
+  // A ONE-OFF (owner, 12/18/26: Mechanical Resource at 4080 — an $850
+  // backflow inspection and one $6,500 backflow repair "so i think you
+  // budgeted too much"): a single charge $2,500+ and over 3× the item's own
+  // usual bill (last year's budget per month it carried) is a repair, not the
+  // item's recurring work — left out of the item, and said so.
+  const priorOn = prior.filter((x) => (x || 0) > 0);
+  const perBill = priorOn.length ? priorOn.reduce((a, b) => a + b, 0) / priorOn.length : 0;
+  const oneOffs = !v.flat && perBill > 0 ? (v.charges ?? []).filter((c) => c.amount >= ONE_OFF_MIN && c.amount > perBill * 3) : [];
+  const offTotal = oneOffs.reduce((a, c) => a + c.amount, 0);
+  const total = Math.max(0, v.total - offTotal);
+  const annual = v.flat ? v.rate * v.bills : total;
+  const off = oneOffs.length ? ` · one-off ${oneOffs.map((c) => `${usd(Math.round(c.amount))} (${ymLabel(c.ym)})`).join(", ")} not included — a repair, not this item's usual work` : "";
   const note = v.flat
     ? `From the GL: ${v.vendor} — ${v.bills} bills in the last 12 months at ${usd(v.rate)} (${latest})`
-    : `From the GL: ${v.vendor} — ${usd(Math.round(v.total))} billed over the last 12 months (${v.bills} bills, amounts vary)`;
+    : `From the GL: ${v.vendor} — ${usd(Math.round(total))} billed over the last 12 months (${v.bills} bills, amounts vary)${off}`;
   const shape = v.monthly ? new Array(12).fill(true) : prior.map((x) => (x || 0) > 0);
   const on = shape.some(Boolean) ? shape : v.months;
   const k = on.filter(Boolean).length || 1;
@@ -305,13 +324,29 @@ export function pricedItem(prior: number[], v: VendorPricing): { seed: number[];
 
 /** A vendor that is plainly a CONTRACT on a line: a flat bill monthly or in
  *  season, or a regular bill (`regularBill`) every month or in season. */
+/** Vendors the owner has named as a property's contract. */
+export const KNOWN_CONTRACT_VENDOR = /\bsharp'?s?\b/i;
+/** Every month's bills within half to double the vendor's usual month. */
+function steadyLevel(v: VendorPricing): boolean {
+  const by = new Map<number, number>();
+  for (const c of v.charges ?? []) by.set(c.ym, (by.get(c.ym) ?? 0) + c.amount);
+  const m = [...by.values()].filter((x) => x > 0.005).sort((a, b) => a - b);
+  if (m.length < 3) return false;
+  const med = m.length % 2 ? m[(m.length - 1) / 2] : (m[m.length / 2 - 1] + m[m.length / 2]) / 2;
+  return m.every((x) => x >= med * 0.5 && x <= med * 2);
+}
 export function isContractVendor(v: VendorPricing): boolean {
   if (!(v.rate > 0)) return false;
   if (v.flat && v.bills >= 3 && (v.monthly || seasonal(v))) return true;
+  // A vendor the owner has named as a contract (Sharp's Landscaping).
+  if (KNOWN_CONTRACT_VENDOR.test(v.vendor) && v.bills >= 3) return true;
   // THE GL'S TREND SAYS IT IS A CONTRACT (owner, 12/18/26: "GL trends tell
-  // you whats a contract"): billing the line in 6+ of the last twelve months,
-  // whatever the amounts — priced at what it actually billed.
-  if (v.bills >= 6) return true;
+  // you whats a contract") — but a TREND, not just frequency: billed 9+ of
+  // the last twelve months at a steady level (every month's bills within
+  // half to double the usual month). A trade billing often for repairs of
+  // every size (owner: "Charles G. Keller, Inc. does electrical repairs but
+  // isnt a contract") is not one.
+  if (v.bills >= 9 && steadyLevel(v)) return true;
   if (!useRegular(v)) return false;
   const b = v.base!;
   if (b.count >= 9) return true;
