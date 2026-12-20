@@ -545,3 +545,25 @@ describe("Sharp's is the landscaping contract wherever it posts", () => {
     expect(k.vendor.test("Sharpe Electric")).toBe(false);
   });
 });
+
+import { contractVendors, NOT_A_CONTRACTOR } from "./draft";
+describe("a law firm is never a maintenance contract", () => {
+  it("leaves Blank Rome LLP out of Building Maintenance's vendors", () => {
+    const bills = [] as { ym: number; vendor: string; amount: number }[];
+    for (let m = 0; m < 12; m++) {
+      bills.push({ ym: 2026 * 12 + m - 3, vendor: "Blank Rome LLP", amount: 1200 });
+      bills.push({ ym: 2026 * 12 + m - 3, vendor: "Kastle Systems", amount: 450 });
+    }
+    const sections = [{ name: "Reimbursable Expenses", role: "reimbursable-expense", lines: [
+      { label: "Building Maintenance", glAccounts: ["6220-8502"], months: Array(12).fill(0) },
+    ] }] as never;
+    const data = { billsFor: () => bills, throughYm: 2026 * 12 + 8 };
+    const v = [...contractVendors(sections, data).values()].flat().map((x) => x.vendor);
+    expect(v.some((n) => /kastle/i.test(n))).toBe(true);
+    expect(v.some((n) => /blank rome/i.test(n))).toBe(false);
+  });
+  it("names the professional firms, not the trades", () => {
+    for (const n of ["Blank Rome LLP", "EisnerAmper LLP", "Smith Law Offices", "Jones CPA", "Liberty Bank"]) expect(NOT_A_CONTRACTOR.test(n)).toBe(true);
+    for (const n of ["Kastle Systems", "Sharp's Landscaping, Inc.", "Orkin", "Otis Elevator", "Wrightstown General Contractor", "Cintas Corporation"]) expect(NOT_A_CONTRACTOR.test(n)).toBe(false);
+  });
+});
