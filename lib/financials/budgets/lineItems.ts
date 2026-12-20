@@ -93,6 +93,8 @@ export function seedBuckets(
   typedItem?: (bucket: string, item: string) => boolean,
   /** The line's own months — for a line last year's budget never split. */
   lineMonths?: number[],
+  /** The line's 2026 reprojection total (its comparison column). */
+  lineBasis?: number,
 ): SeedBucket[] | null {
   const subs = (prior?.subLines ?? []).filter((s) => !s.isSubtotal);
   if (!subs.length) return contractOnlySeeds(set, prior, vendors, lineMonths);
@@ -238,6 +240,31 @@ export function seedBuckets(
       // (every one already priced), each contract left is a row of its own.
       if (!contractual.items.length) { contractual.seed = undefined; if (contractual.note) contractual.note = undefined; }
       contractual.items = [...contractual.items, ...extra.map((v) => contractItem(v))];
+    }
+  }
+  // THE BASE BUCKET IS THE REST OF THE LINE (owner, 12/18/26, 4080's
+  // non-recoverable Building Maint.: Recurring read $16,560 → $17,052 off the
+  // 2026 BUDGET while the line's 2026 reprojection was $9,096 — "shouldnt the
+  // circled numbers be the same"). A base bucket with no items of its own
+  // (Recurring) is the line's reprojection-based figure less the rows beside
+  // it — never last year's budget grown — and compares with the reprojection
+  // less theirs, so the rows add to the line in both columns.
+  const base = !isInsurance(set) ? out.get(set.base) : undefined;
+  if (base && !base.items.length && lineMonths?.length === 12) {
+    const others = zero(), othersPrior = zero();
+    for (const b of set.buckets) {
+      const x = out.get(b);
+      if (!x || x === base) continue;
+      const m = x.items.length ? x.items.reduce((a, it) => a.map((v, i) => v + (it.seed[i] || 0)), zero()) : x.seed ?? zero();
+      if (!isBig(b)) m.forEach((v, i) => { others[i] += v; });
+      x.prior.forEach((v, i) => { othersPrior[i] += v || 0; });
+    }
+    base.seed = lineMonths.map((v, i) => Math.max(0, Math.round((v || 0) - others[i])));
+    base.note = others.some((v) => v) ? "The line's 2026 reprojection +3%, less the rows above" : "The line's 2026 reprojection +3%";
+    if (lineBasis != null) {
+      const lineTot = lineMonths.reduce((a, v) => a + (v || 0), 0);
+      const rest = Math.max(0, lineBasis - othersPrior.reduce((a, v) => a + v, 0));
+      base.prior = lineMonths.map((v) => (lineTot ? Math.round((rest * (v || 0)) / lineTot) : Math.round(rest / 12)));
     }
   }
   return set.buckets.map((b) => {
@@ -421,7 +448,8 @@ export function itemizedLines(
       : seedBuckets(set, priorLine, vendorsByLine?.get(lineKey(sec.name, l.label)),
           (b, it) => { const ov = doc[`${lineKey(sec.name, l.label)}#${b}/${it}`]; return !!ov && !typedBeforeGlPricing(ov); },
           // A line someone typed on keeps its own shape (its typed months are the base bucket's).
-          doc[lineKey(sec.name, l.label)] || doc[`${lineKey(sec.name, l.label)}#@line`] ? undefined : (l as { months?: number[] }).months);
+          doc[lineKey(sec.name, l.label)] || doc[`${lineKey(sec.name, l.label)}#@line`] ? undefined : (l as { months?: number[] }).months,
+          (l as { basisTotal?: number }).basisTotal);
     if (!seeds) continue;
     out.set(lineKey(sec.name, l.label), resolveBuckets(sec.name, l.label, seeds, doc));
   }

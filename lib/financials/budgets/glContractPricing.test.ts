@@ -303,3 +303,18 @@ describe("owner's corrections, 12/18/26", () => {
     expect(p.note).toMatch(/one-off \$6,500 \(Jun 26\) not included/);
   });
 });
+
+describe("the base bucket is the rest of the line (4080 non-recoverable Building Maint.)", () => {
+  it("Recurring follows the 2026 reprojection, not the 2026 budget", () => {
+    const set = { base: "Recurring", buckets: ["Recurring", "Big Projects"] };
+    const prior = { label: "Building Maintenance", months: [], subLines: [
+      { label: "Building Maint.-Recurring", months: new Array(12).fill(1380) },
+      { label: "Building Maint.-Big Projects", months: new Array(12).fill(0) },
+    ] } as unknown as BudgetLine;
+    const line = new Array(12).fill(Math.round((9096 * 1.03) / 12));
+    const r = seedBuckets(set, prior, null, undefined, line, 9096)!.find((b) => b.name === "Recurring")!;
+    expect(r.seed!.reduce((a, b) => a + b, 0)).toBe(line.reduce((a, b) => a + b, 0));
+    expect(Math.abs(r.prior.reduce((a, b) => a + b, 0) - 9096)).toBeLessThanOrEqual(6);
+    expect(r.note).toMatch(/reprojection \+3%/);
+  });
+});
