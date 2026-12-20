@@ -267,3 +267,39 @@ describe("a landscaper billing a steady but varying amount in season", () => {
     expect(seed[5]).toBeGreaterThan(900);
   });
 });
+
+describe("owner's corrections, 12/18/26", () => {
+  const set = { base: "Recurring", buckets: ["Contractual", "Recurring", "Big Projects"] };
+  const item = (label: string, m: number[]): BudgetLine => ({ label, months: m, total: 0 } as BudgetLine);
+  it("Fluidics is all HVAC — one row carrying all its bills", async () => {
+    const { isContractVendor } = await import("./glContractPricing");
+    const v = vendorPricing(Array.from({ length: 12 }, (_, i) => ({ ym: ymOf(2025, 11) + i, vendor: "Fluidics, Inc", amount: i % 3 === 0 ? 3000 : 900 })), ymOf(2026, 10));
+    expect(isContractVendor(v[0])).toBe(false); // amounts vary 900–3,000: not appended as its own contract row
+    const prior = { label: "Building Maintenance", months: [], subLines: [
+      { label: "Building Maint.-Contractual", months: [], subLines: [item("HVAC Maintenance", new Array(12).fill(800))] },
+      { label: "Building Maint.-Recurring", months: [], subLines: [item("HVAC Repairs", new Array(12).fill(300)), item("Misc Expenses", new Array(12).fill(500))] },
+    ] } as unknown as BudgetLine;
+    const seeds = seedBuckets(set, prior, v)!;
+    const all = seeds.flatMap((b) => b.items.map((i) => i.name));
+    expect(all.filter((n) => /hvac|fluidics/i.test(n))).toEqual(["HVAC Maintenance"]);
+    const hvac = seeds.find((b) => b.name === "Contractual")!.items[0];
+    expect(hvac.seed.reduce((a, b) => a + b, 0)).toBeCloseTo(4 * 3000 + 8 * 900, -1);
+    expect(hvac.note).toMatch(/includes HVAC Repairs/);
+  });
+  it("a trade billing often for repairs of every size is not a contract (Keller)", async () => {
+    const { isContractVendor } = await import("./glContractPricing");
+    const amts = [450, 2100, 300, 5200, 800, 1250, 640, 3900, 220, 1800];
+    const v = vendorPricing(amts.map((amount, i) => ({ ym: ymOf(2025, 12) + i, vendor: "Charles G. Keller, Inc.", amount })), ymOf(2026, 10));
+    expect(isContractVendor(v[0])).toBe(false);
+  });
+  it("a one-off repair is left out of the item it is matched to (Mechanical Resource)", () => {
+    const v = vendorPricing([
+      { ym: ymOf(2026, 3), vendor: "Mechanical Resource Contractor", amount: 850 },
+      { ym: ymOf(2026, 6), vendor: "Mechanical Resource Contractor", amount: 6500 },
+    ], ymOf(2026, 10));
+    const prior = [0, 0, 825, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const p = pricedItem(prior, v[0]);
+    expect(p.seed.reduce((a, b) => a + b, 0)).toBe(850);
+    expect(p.note).toMatch(/one-off \$6,500 \(Jun 26\) not included/);
+  });
+});
