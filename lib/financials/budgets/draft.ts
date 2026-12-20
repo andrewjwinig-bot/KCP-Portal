@@ -722,6 +722,13 @@ export type ContractBills = { billsFor: (accts: Iterable<string>) => ContractBil
 export const KNOWN_CONTRACTS: { vendor: RegExp; line: RegExp }[] = [
   { vendor: /\bsharp'?s?\b/i, line: /^landscap/i },
 ];
+/** NOT A CONTRACTOR (owner, 12/18/26: "Blank Rome LLP is a law firm they
+ *  should not be in building maintenance"): a law firm, accountant, bank,
+ *  insurer or appraiser posted to a maintenance / landscaping / parking-lot
+ *  line is a miscode, never a service contract — it is left out of that
+ *  line's Contractual / Recurring items (its dollars stay in the line's
+ *  reprojection; reclass it in Skyline). */
+export const NOT_A_CONTRACTOR = /\b(llp|law|lawyers?|legal|attorneys?|esq(uire)?|cpas?|accountants?|accounting|eisner\w*|insurance|bank|appraisal)\b/i;
 async function loadContractBills(key: string, basisYear: number): Promise<ContractBills> {
   const [cur, prev] = await Promise.all([
     assembledTransactions(key, basisYear).catch(() => ({} as Record<string, GlTransaction[]>)),
@@ -833,12 +840,12 @@ export function applyVendorMoves(sections: BudgetDraftSection[], data: ContractB
 }
 const MISCODED_LABEL = (rule: { name: string; why: string }) => `${rule.name}'s bills (${rule.why})`;
 
-function contractVendors(sections: BudgetDraftSection[], data: ContractBills): Map<string, VendorPricing[]> {
+export function contractVendors(sections: BudgetDraftSection[], data: ContractBills): Map<string, VendorPricing[]> {
   const out = new Map<string, VendorPricing[]>();
   if (!data) return out;
   for (const sec of sections) for (const l of sec.lines) {
     if (!bucketsFor(sec.role, l.label)?.buckets.includes("Contractual") || !(l.glAccounts ?? []).length) continue;
-    let bills = data.billsFor(new Set(l.glAccounts));
+    let bills = data.billsFor(new Set(l.glAccounts)).filter((b) => !NOT_A_CONTRACTOR.test(b.vendor));
     for (const k of KNOWN_CONTRACTS) {
       if (!k.line.test(l.label) || !data.anyAccount || bills.some((b) => k.vendor.test(b.vendor))) continue;
       bills = [...bills, ...data.anyAccount(k.vendor)];
