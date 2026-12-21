@@ -77,6 +77,9 @@ export type CondoFees = {
   units: CondoUnitFee[];
   /** Assessments less everything they fund — a few dollars of rounding. */
   surplus: number;
+  /** The condo's operating-expense lines with a budget (management fee and
+   *  the condo fee aside), by label — what the buildings' dues pay for. */
+  paidLines?: string[];
   /** The association's budgeted SNOW, within `expenses` — the part of each
    *  building's fee the tenant estimates ease in (`snowEstimateShare`). */
   snow?: number;
@@ -110,25 +113,31 @@ export function computeCondoFees(year: number, expenses: number, reserve = 0, mg
   };
 }
 
-/** A quarterly figure laid MONTHLY — a third of it in each month of the
- *  quarter, the quarter's last month taking the rounding (owner, 12/4/26:
- *  Tanya bills all four buildings monthly on their statements, so the GL posts
- *  4970 / 6990 every month and a Jan / Apr / Jul / Oct budget read as a
- *  variance in eight months of twelve). */
+/** A quarterly figure in the month each quarter is PAID — January, April,
+ *  July and October (owner, 12/21/26: "condo budget is paid quarterly not
+ *  monthly"). */
+export const CONDO_PAY_MONTHS = [0, 3, 6, 9];
 export function quarterMonths(quarterly: number): number[] {
-  const per = Math.round(quarterly / 3);
-  const out: number[] = [];
-  for (let q = 0; q < 4; q++) out.push(per, per, quarterly - per * 2);
+  const out = new Array(12).fill(0);
+  for (const m of CONDO_PAY_MONTHS) out[m] = quarterly;
   return out;
 }
 
-/** The management fee by month — a twelfth in each, December taking the
- *  rounding so the months add to the year. */
+/** The management fee by quarter — a quarter of it with each quarter's dues,
+ *  October taking the rounding so the year adds up. */
 export function mgmtFeeMonths(fee: number): number[] {
-  const per = Math.round(fee / 12);
-  const out = new Array(12).fill(per);
-  out[11] = fee - per * 11;
+  const per = Math.round(fee / 4);
+  const out = new Array(12).fill(0);
+  CONDO_PAY_MONTHS.forEach((m, i) => { out[m] = i === 3 ? fee - per * 3 : per; });
   return out;
+}
+
+/** The condo's operating-expense lines a building's dues pay for — a JV III
+ *  building's own line of that name, empty, is drawn under "INCLUDED IN CONDO
+ *  DUES" rather than as a $0 (owner, 12/21/26: "so we know that its not $0 its
+ *  just included in the dues"). Read off the condo's draft (`paidLines`). */
+export function condoPaidLabel(label: string): string {
+  return String(label).trim().toLowerCase();
 }
 
 /** Which condo building a budget property is, if any. */

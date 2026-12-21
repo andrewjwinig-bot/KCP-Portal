@@ -6133,6 +6133,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   building's Marketing line (7110-8501) only up to $75,000 in all, split as
   the marketing is (SC 46% / NI LLC 34% / JV III 20%); anything over the cap
   is LIK's, on 2010's Payroll & Benefits as "Marketing over the $75K cap".
+- **OFFICE CENTER/OTHER (6*-8503) IS HIDDEN WHILE EMPTY EVERYWHERE BUT PARKWOOD** (owner, 12/21/26, JV III: "we can remove if nobody has any values"): the office part of a building is Parkwood's alone; any other property's line goes while budget and 2026 are both $0.
 - **THE BUSINESS PARKS' NON-RECOVERABLE INSURANCE LINE IS HIDDEN WHILE EMPTY** (owner, 12/2026): the premium sits whole on the reimbursable Insurance line, so the non-reimbursable one is dropped at every park building while budget and this year are both $0.
 - **A FLAT CONTRACT BILLED IN SEASON IS BUDGETED IN SEASON** (owner, 12/2026, landscaping): a GL-priced vendor whose skipped months all fall in December–March (`seasonal` in `glContractPricing.ts`) is its latest bill in the months it billed and $0 off season — never spread to twelve months; a month skipped any other time is a missed posting and the contract runs all year. Landscaping items named for the work (Landscape, Lawn, Grounds, Mowing, Tree) find their vendor by alias.
 - **A VENDOR'S REGULAR BILL IS ITS CONTRACT, EXTRAS ASIDE** (owner, 12/2026: Sharp's Landscaping at 4050 — "that 668 amount seems consistent … additional charges certain months … at least as a baseline"; Allied Universal's security patrol — "looks solid enough to pull from GL"; `regularBill` / `useRegular` in `glContractPricing.ts`, pinned by its test). One amount recurring (within 2%) in at least four months and three of every four the vendor billed is its REGULAR bill: the contract is that bill every month (in season where it skips only December–March), and a vendor billing several a month (a weekly patrol) is priced at the charge × its average charges a month. The extras are left out of a budget item (the note names them) and, on a plain line, grown 3% in their month as other charges. **A vendor billed every month at a STEADY level with no one recurring amount** (Allied billed monthly for 4 or 5 weeks; owner: security "still says +3%") — 10+ of the twelve months, each within 30% of its usual month (`steadyMonthly`) — is priced at its AVERAGE month, every charge part of the contract.
@@ -6295,17 +6296,25 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   **SPLIT 6 : 7 : 7 : 7, NOT SF** (owner: "use the 6 7 7 7 i think thats like a
   loosely rounded version of sq feet"; `parts` on `CONDO_UNITS`) — 2026's
   fees were exactly 6/27 and 7/27. **Greg types the reserve contribution**
-  (the card's input). **ALL FOUR BUILDINGS ARE BILLED MONTHLY BY TANYA ON
-  THEIR STATEMENTS — Building 3 (Jefferson's) included** (owner, 12/4/26).
-  So the fee is set as a quarterly figure but laid in the budget a THIRD OF
-  THE QUARTER EACH MONTH (`quarterMonths`; the management fee a twelfth,
-  `mgmtFeeMonths`) — the GL posts 4970 / 6990 monthly, and a Jan / Apr / Jul /
-  Oct budget would read as a variance eight months of twelve. **The portal
+  (the card's input). **THE CONDO BUDGET IS PAID QUARTERLY** (owner,
+  12/21/26, reversing 12/4/26's "billed monthly"): each building's fee and the
+  condo's assessments sit in JANUARY, APRIL, JULY and OCTOBER
+  (`quarterMonths`, `CONDO_PAY_MONTHS`), the management fee a quarter of the
+  year's with each (`mgmtFeeMonths`). **A JV III building's empty expense
+  lines the condo pays for read INCLUDED IN CONDO DUES** (owner: "so we know
+  that its not $0 its just included in the dues … trash is part of that"):
+  the condo's draft keeps the labels of its budgeted opex lines
+  (`paidLines` on `CondoFees`, management fee and condo fee aside); a
+  building line of the same label with $0 budget and $0 reprojection is
+  `condoPaid`, and the grid draws those lines at the foot of the section with
+  their figures one merged band in faint brand letters (`CondoPaidRows`). A
+  line with money on it is never grouped. **The portal
   sends NO condo invoice**: the quarterly Building 3 invoice to Drew
   (`condoInvoice.ts` / `condoInvoiceSend.ts`) is OFF — removed from
   `/api/cron/quarterly-cam` after its first run emailed Q4 2026 (dated 10/1,
   already billed) on 12/4/26 — because beside Tanya's monthly billing it would
-  bill Jefferson twice. If it is ever turned back on it starts at
+  bill Jefferson twice (check this against the quarterly schedule before
+  turning it back on). If it is ever turned back on it starts at
   `CONDO_INVOICE_FROM` (Q1 2027) and a late one says so (`daysLate`).
 - **EVERY PROPERTY'S SKYLINE BUDGET IMPORT IS THE TEAM'S OWN LAYOUT**
   (owner, 12/2026: "the area inside the box is what gets imported to skyline
