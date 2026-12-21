@@ -2,13 +2,15 @@ import { NextResponse } from "next/server";
 import { budgetUser, actingAsUser } from "@/lib/financials/budgets/currentUser";
 import { USERS, accessGroup, isPathAllowed, type UserId } from "@/lib/users";
 import { MAX_CUSTOM_LAYOUTS, cleanLayoutName, cleanStudySpaces, isCustomKey, isLayoutOf, testFitFor } from "@/lib/testfits";
-import { getSavedLayout, getTabOrder, newCustomKey, resetLayout, retakePictures, saveLayout, saveTabOrder, savedLayoutsFor, setStudySpaces } from "@/lib/testfits/store";
+import { combinationsWith, getSavedLayout, getTabOrder, newCustomKey, resetLayout, retakePictures, saveLayout, saveTabOrder, savedLayoutsFor, setStudySpaces } from "@/lib/testfits/store";
 import { cleanOrder } from "@/lib/testfits/tabOrder";
 import { logAudit } from "@/lib/audit";
 import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
 import { SUITE_ROOMS } from "@/lib/testfits/rooms";
 import { getSuiteWalls, saveSuiteWalls } from "@/lib/testfits/wallStore";
 import { getAskingRent, getFitoutRates, saveAskingRent, saveFitoutRates } from "@/lib/testfits/fitoutStore";
+import { combinePartners, combinedSuites } from "@/lib/testfits/combineNames";
+import { newCombinationStudy } from "@/lib/testfits/servedPlan";
 
 // The unit page's test-fit editor (owner, 12/2026: "allow me to rearrange some
 // of the furniture on the plans and then save it"). GET → what is saved per
@@ -51,13 +53,13 @@ export async function GET(_req: Request, { params }: Ctx) {
   const unit = decodeURIComponent(params.unitRef).toUpperCase();
   if (!testFitFor(unit)) return NextResponse.json({ saved: {} });
   try {
-    const [saved, order] = await Promise.all([savedLayoutsFor(unit), getTabOrder(unit).catch(() => null)]);
+    const [saved, order, combinedIn] = await Promise.all([savedLayoutsFor(unit), getTabOrder(unit).catch(() => null), combinationsWith(unit).catch(() => [])]);
     // The subdivide studies' fit-out estimate — for those who make studies only.
     const me = await budgetUser();
     const fitout = me && canSubdivide(me)
       ? await Promise.all([getFitoutRates(), getAskingRent(unit)]).then(([r, rent]) => ({ rates: r.rates, ratesSavedBy: r.savedBy ?? null, ratesSavedAt: r.savedAt ?? null, rentPsf: rent?.rentPsf ?? null }))
       : null;
-    return NextResponse.json({ saved, order, fitout });
+    return NextResponse.json({ saved, order, fitout, combinedIn });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not read the layouts." }, { status: 503 });
   }
@@ -82,6 +84,8 @@ export async function POST(req: Request, { params }: Ctx) {
   const b = (await req.json().catch(() => null)) as {
     layout?: string; plan?: Record<string, unknown>; desks?: number; summary?: string; images?: { "2d"?: string; "3d"?: string };
     name?: string; from?: string; walls?: boolean; study?: boolean; retake?: boolean;
+    /** A COMBINATION study: the neighbouring suite to lay beside this one. */
+    combineWith?: string; combines?: unknown;
     spaces?: unknown; spacesOnly?: boolean; order?: unknown;
     fitoutRates?: unknown; askingRent?: unknown;
   } | null;
@@ -108,7 +112,10 @@ export async function POST(req: Request, { params }: Ctx) {
     return NextResponse.json({ ok: true, order });
   }
   let layout = String(b?.layout ?? "");
-  let custom: { name?: string; copiedFrom?: string | null; study?: boolean } | undefined;
+  let custom: { name?: string; copiedFrom?: string | null; study?: boolean; combines?: string[] } | undefined;
+  // A COMBINATION study is built HERE, off the two suites' served walls
+  // (combine.ts) — the page sends only which neighbour.
+  let combinedPlan: Record<string, unknown> | null = null;
   let study = false;
   if (layout === "new") {
     if (!testFitFor(unit)) return NextResponse.json({ error: "No such layout." }, { status: 404 });
@@ -122,7 +129,20 @@ export async function POST(req: Request, { params }: Ctx) {
     layout = newCustomKey([...customs, ...testFitFor(unit)!.layouts.map((l) => l.key)]);
     study = !!b?.study;
     if (study && !canSubdivide(me)) return NextResponse.json({ error: "Only Drew or Alison can make a subdivide study." }, { status: 403 });
-    custom = { name, copiedFrom: cleanLayoutName(b?.from) || null, ...(study ? { study: true } : {}) };
+    // The neighbour: one of this suite's combine partners (same building,
+    // floor and grid), sent to build a new one or carried by a copied study.
+    const partnerOf = (v: unknown) => {
+      const u = String(v ?? "").toUpperCase();
+      return combinePartners(unit).includes(u) ? u : null;
+    };
+    const partner = study ? partnerOf(b?.combineWith) ?? (Array.isArray(b?.combines) ? partnerOf(b?.combines[0]) : null) : null;
+    if (study && b?.combineWith && !partner) return NextResponse.json({ error: "That suite is not on this floor." }, { status: 400 });
+    if (partner && b?.combineWith) {
+      const built = await newCombinationStudy(unit, partner, req.url).catch(() => null);
+      if (!built) return NextResponse.json({ error: `${combinedSuites([unit, partner])} do not share a wall in their plans.` }, { status: 400 });
+      combinedPlan = built as Record<string, unknown>;
+    }
+    custom = { name, copiedFrom: cleanLayoutName(b?.from) || null, ...(study ? { study: true } : {}), ...(partner ? { combines: [partner] } : {}) };
   } else {
     const kind = await kindOf(unit, layout);
     if (!kind) return NextResponse.json({ error: "No such layout." }, { status: 404 });
@@ -150,7 +170,7 @@ export async function POST(req: Request, { params }: Ctx) {
     if (!meta) return NextResponse.json({ error: "That layout has not been saved." }, { status: 404 });
     return NextResponse.json({ ok: true, layout, saved: meta });
   }
-  const plan = b?.plan;
+  const plan = combinedPlan ?? b?.plan;
   if (!plan || typeof plan !== "object" || !Array.isArray((plan as { floors?: unknown }).floors)) {
     return NextResponse.json({ error: "That isn't a plan." }, { status: 400 });
   }

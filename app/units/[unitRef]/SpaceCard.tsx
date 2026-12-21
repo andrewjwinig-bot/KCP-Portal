@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CircleCheck, CopyPlus, Map as MapIcon, SquareSplitHorizontal, LayoutGrid, Link2, Maximize2, Pencil, Plus, Redo2, RotateCcw, Save, Undo2, Shuffle, Trash2, Users, X } from "lucide-react";
+import { ChevronRight, CircleCheck, Combine, CopyPlus, Map as MapIcon, SquareSplitHorizontal, LayoutGrid, Link2, Maximize2, Pencil, Plus, Redo2, RotateCcw, Save, Undo2, Shuffle, Trash2, Users, X } from "lucide-react";
 import { SectionLabel } from "@/app/properties/PropertyDetail";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
@@ -21,6 +21,7 @@ import FitoutEstimateCard, { useFitoutEstimate, type FitoutSettings } from "./Fi
 import type { FitoutRates } from "@/lib/testfits/fitoutCost";
 import { useUser } from "@/app/components/UserProvider";
 import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
+import { combinePartners, combinedLabel, combinedRsf, combinedSuites, suiteNo } from "@/lib/testfits/combineNames";
 import { fromSpaces, isFixedFixture, nearestStockLayout, sfPerEmployee, subdivision, type PlannerSpace, type Subdivision } from "@/lib/testfits/subdivide";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 
@@ -139,6 +140,8 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   useEffect(() => { const k = new URLSearchParams(window.location.search).get("layout"); if (k) setTab(k); }, []);
   useEffect(() => { setBefore(false); }, [tab]);
   const [saved, setSaved] = useState<Record<string, SavedLayoutMeta>>({});
+  // Combination studies made on a NEIGHBOURING suite that take this one in.
+  const [combinedIn, setCombinedIn] = useState<{ unit: string; layout: string; name: string }[]>([]);
   // The tabs' order, dragged like browser tabs (lib/testfits/tabOrder.ts).
   const [order, setOrder] = useState<string[] | null>(null);
   const [dragKey, setDragKey] = useState<string | null>(null);
@@ -168,7 +171,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     if (!tf) return;
     try {
       const r = await fetch(`/api/suites/${encodeURIComponent(unitRef)}/testfit`, { cache: "no-store" });
-      if (r.ok) { const j = await r.json(); setSaved(j.saved ?? {}); if (Array.isArray(j.order)) setOrder(j.order); if (j.fitout) setFitout(j.fitout); }
+      if (r.ok) { const j = await r.json(); setSaved(j.saved ?? {}); if (Array.isArray(j.order)) setOrder(j.order); if (j.fitout) setFitout(j.fitout); setCombinedIn(Array.isArray(j.combinedIn) ? j.combinedIn : []); }
     } catch { /* the originals still show */ }
   }, [tf, unitRef]);
   useEffect(() => { void loadSaved(); }, [loadSaved]);
@@ -227,6 +230,16 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   };
   const isStudy = !!layout && studies.some((s) => s.key === layout.key);
   studyRef.current = isStudy;
+  // A COMBINATION study (lib/testfits/combine.ts) is this suite and its
+  // neighbour: the card reads both suites' SF and names, never this one's.
+  const combo = isStudy && layout ? saved[layout.key]?.combines : undefined;
+  const comboUnits = combo?.length ? [unitRef.toUpperCase(), ...combo] : null;
+  const shownFit = fit && comboUnits ? { ...fit, rsf: combinedRsf(comboUnits), label: combinedLabel(comboUnits) } : fit;
+  const rsfRef = useRef(0);
+  rsfRef.current = shownFit?.rsf ?? 0;
+  // The suites this one could be combined with (same building, floor and grid).
+  const partners = useMemo(() => combinePartners(unitRef), [unitRef]);
+  const [comboMenu, setComboMenu] = useState(false);
   // The last tenant's rent ($/SF/yr) starts the estimate's asking rent.
   useEffect(() => {
     if (!isStudy || !fitout || lastRent != null) return;
@@ -237,7 +250,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   }, [isStudy, fitout, lastRent, unitRef]);
   const fitoutSuites = useMemo(() => (parts?.pieces ?? []).map((p) => ({ usable: p.sf, rsf: p.rsf })), [parts]);
   const rentInUse = fitout?.rentPsf ?? (lastRent || null);
-  const estimate = useFitoutEstimate(changes, fitoutSuites, fitout, rentInUse, parts?.suite.rsf ?? fit?.rsf ?? null);
+  const estimate = useFitoutEstimate(changes, fitoutSuites, fitout, rentInUse, parts?.suite.rsf ?? shownFit?.rsf ?? null);
   const saveRent = async (v: number) => {
     setFitout((f) => (f ? { ...f, rentPsf: v } : f));
     try { await post({ askingRent: v }); } catch (e) { setError(e instanceof Error ? e.message : "The asking rent did not save."); }
@@ -278,7 +291,8 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
       if (studyRef.current && tf) {
         try {
           const sp = k.spaces?.();
-          setParts(sp ? fromSpaces(sp, tf.rsf, k.dead?.() ?? 0) : subdivision(JSON.parse(k.json()).floors[0].rooms, tf.rsf));
+          const rsfNow = rsfRef.current || tf.rsf;
+          setParts(sp ? fromSpaces(sp, rsfNow, k.dead?.() ?? 0) : subdivision(JSON.parse(k.json()).floors[0].rooms, rsfNow));
           setChanges(k.changes?.() ?? null);
         } catch { /* keep the last */ }
       }
@@ -432,7 +446,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     setBusy("copy"); setError(null);
     try {
       const shot = await capture(k, clean);
-      const j = await post({ layout: "new", name: clean, from: layout.name, ...shot, summary: draft?.summary ?? null, walls: archEditor, ...(isStudy ? { study: true, spaces: studySpaces(parts) } : {}) });
+      const j = await post({ layout: "new", name: clean, from: layout.name, ...shot, summary: draft?.summary ?? null, walls: archEditor, ...(isStudy ? { study: true, spaces: studySpaces(parts), ...(combo?.length ? { combines: combo } : {}) } : {}) });
       clearDraft();
       setDirty(false);
       await loadSaved();
@@ -507,6 +521,29 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     }
   };
 
+  /** COMBINE: a study of this suite AND a neighbour (owner, 12/21/26: "a
+   *  subdivide study for 2 contiguous spaces … as a possible combination of
+   *  spaces") — the server lays the two plans side by side off their outlines
+   *  (lib/testfits/combine.ts), keeps their kitchens, restrooms and columns,
+   *  and the demising wall is an ordinary wall to remove or put a door in. */
+  const createCombination = async (partner: string) => {
+    if (!layout || !tf) return;
+    setComboMenu(false);
+    setBusy("study"); setError(null);
+    try {
+      const n = studies.filter((s) => saved[s.key]?.combines?.includes(partner)).length + 1;
+      const name = `Combined with Suite ${suiteNo(partner)}${n > 1 ? ` ${n}` : ""}`;
+      const j = await post({ layout: "new", study: true, combineWith: partner, name, from: layout.name, desks: 0, images: {} });
+      await loadSaved();
+      if (j.layout) setTab(j.layout);
+      setFrameKey((x) => x + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The combination study could not be made.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const discard = () => {
     if (!window.confirm(draft ? "Discard the new layout?" : "Discard your changes to this layout?")) return;
     clearDraft();
@@ -557,7 +594,8 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
    *  layout that has similar enough # employees"), and its furniture laid on
    *  the study's floor — today's walls with today's furniture, never the
    *  study's furniture where its walls are not. */
-  const todayOf = (k: Kcp) => nearestStockLayout(stockFit?.layouts ?? [], k.desks());
+  // A combination study's Today is the two suites' walls alone — no one suite's stock furniture.
+  const todayOf = (k: Kcp) => (comboUnits ? null : nearestStockLayout(stockFit?.layouts ?? [], k.desks()));
   const loadToday = async (k: Kcp, key: string) => {
     if (!fit) return;
     const r = await fetch(`/api/website/testfit?${new URLSearchParams({ unit: fit.unit, layout: key })}`, { cache: "no-store" });
@@ -575,18 +613,18 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     if (on) {
       const t = todayOf(k);
       setTodayName(t ? `${t.name} · ${t.desks}` : null);
-      try { if (t) await loadToday(k, t.key); } catch { k.todayItems?.(null); }
+      try { if (t) await loadToday(k, t.key); else k.todayItems?.(null); } catch { k.todayItems?.(null); }
     }
     k.before?.(on);
   };
 
   const studyPdf = async () => {
     const k = kcp();
-    if (!k || !fit || !layout) return;
+    if (!k || !fit || !shownFit || !layout) return;
     setBusy("pdf"); setError(null);
     const wasToday = before;
     const block = (frame.current?.contentWindow as unknown as { __kcpTitleBlock?: TitleBlock } | null)?.__kcpTitleBlock;
-    const [building, suite] = fit.label.split(" · ");
+    const [building, suite] = shownFit.label.split(" · ");
     const sheetNow = async (name: string) => {
       k.clear();
       k.stamp?.(false);
@@ -595,7 +633,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
       const c = k.snap();
       k.stamp?.(true);
       if (!c) throw new Error("The planner did not draw the plan.");
-      const out = block ? await block(c, { unit: fit.unit, building, suite, rsf: fit.rsf, layout: name, people: 0, north: fit.north ?? null }) : c;
+      const out = block ? await block(c, { unit: fit.unit, building, suite, rsf: shownFit.rsf, layout: name, people: 0, north: fit.north ?? null }) : c;
       return dataBytes(jpeg(out));
     };
     try {
@@ -621,7 +659,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
         for (const r of p.rooms ?? []) rows.push({ name: r.name, usable: r.sf, sf: r.rsf, fits: r.codeMax, desks: r.desks, room: true });
       }
       if (parts?.dead) rows.push({ name: "Dead space", usable: parts.dead.sf, sf: 0, fits: 0, desks: 0, room: true });
-      await downloadStudyPdf({ label: fit.label, studyName: layout.name, proposed, today, todayPeople: nearest?.desks ?? null, rows, suiteSf: parts?.suite.rsf ?? fit.rsf, suiteUsable: parts?.suite.sf, changes: changesText(changes),
+      await downloadStudyPdf({ label: shownFit.label, studyName: layout.name, proposed, today, todayPeople: nearest?.desks ?? null, rows, suiteSf: parts?.suite.rsf ?? shownFit.rsf, suiteUsable: parts?.suite.sf, changes: changesText(changes),
         fitout: estimate && fitout ? { ...estimate, contingencyPct: fitout.rates.contingencyPct, rentPsf: rentInUse } : null });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The PDF could not be built.");
@@ -636,7 +674,7 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   // editors, read-only for everyone else; a layout carries Drew's wall tools.
   const frameUrl = fit && layout
     ? isStudy
-      ? viewerUrl(fit.unit, layout.key, { view: !subdivider }) + (subdivider ? "&study=1" : "")
+      ? withSuiteStamp(viewerUrl(fit.unit, layout.key, { view: !subdivider }) + (subdivider ? "&study=1" : ""), shownFit)
       : viewerUrl(fit.unit, layout.key, { view: !canEdit }) + arch
     : "";
   const custom = !!layout && isCustomKey(layout.key);
@@ -667,7 +705,9 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--fs-14)", fontWeight: 700, color: "var(--text)", marginRight: 4 }}>
               <Users {...ICON} />
               {isStudy && fit
-                ? `Subdivide study · ${fit.rsf.toLocaleString("en-US")} SF`
+                ? comboUnits
+                  ? `Combination study · ${combinedSuites(comboUnits)} · ${(shownFit?.rsf ?? fit.rsf).toLocaleString("en-US")} SF`
+                  : `Subdivide study · ${fit.rsf.toLocaleString("en-US")} SF`
                 : tab !== "plan" && layout
                 ? `${shown} ${shown === 1 ? "Employee" : "Employees"} · ${Math.round(fit.rsf / Math.max(1, shown)).toLocaleString("en-US")} SF/Employee`
                 : capacityText(fit)}
@@ -707,6 +747,27 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                     onClick={() => void createStudy()} disabled={!!busy || customCount + studies.length >= MAX_CUSTOM_LAYOUTS}>
                     <SquareSplitHorizontal {...ICON} />
                   </button>
+                )}
+                {subdivider && !isStudy && !dirty && !draft && !genOpen && partners.length > 0 && (
+                  <span style={{ position: "relative" }}>
+                    <button type="button" className="btn sm icon-tip" aria-label="Combination study"
+                      data-tip={busy === "study" ? "Making the study…" : "Combination study — this suite with the one next door"}
+                      aria-expanded={comboMenu}
+                      onClick={() => setComboMenu((o) => !o)} disabled={!!busy || customCount + studies.length >= MAX_CUSTOM_LAYOUTS}>
+                      <Combine {...ICON} />
+                    </button>
+                    {comboMenu && (
+                      <div role="menu" style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 30, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, boxShadow: "0 8px 24px rgba(16,24,40,.12)", padding: 6, minWidth: 220 }}>
+                        <div style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".06em", padding: "6px 10px" }}>Combine with</div>
+                        {partners.map((u) => (
+                          <button key={u} type="button" role="menuitem" className="btn sm" style={{ width: "100%", justifyContent: "flex-start", border: "none" }}
+                            onClick={() => void createCombination(u)}>
+                            Suite {suiteNo(u)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </span>
                 )}
                 {canEdit && !isStudy && !dirty && !draft && !genOpen && (
                   <button type="button" className="btn sm icon-tip" aria-label="New layout" data-tip="New layout"
@@ -779,6 +840,15 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
         </div>
       )}
 
+      {fit && combinedIn.length > 0 && (
+        <div style={{ fontSize: "var(--fs-14)", color: "var(--muted)", margin: "0 0 10px", display: "flex", flexWrap: "wrap", gap: 12 }}>
+          {combinedIn.map((c) => (
+            <a key={`${c.unit}:${c.layout}`} className="text-link" href={`/units/${encodeURIComponent(c.unit)}?layout=${encodeURIComponent(c.layout)}#layouts`}>
+              Combined with Suite {suiteNo(c.unit)} · {c.name} <ChevronRight {...ICON} />
+            </a>
+          ))}
+        </div>
+      )}
       {error && <StatusBanner compact tone="danger" style={{ margin: "0 0 10px" }} title={error} />}
       {tab !== "plan" && overLimit && fit && (
         <StatusBanner compact tone="warning" style={{ margin: "0 0 10px" }}
@@ -1022,4 +1092,15 @@ function StudyTable({ parts, editable, changes, onRename }: { parts: Subdivision
       <ChangesLine c={changes} />
     </div>
   );
+}
+
+/** A combination study's planner link names both suites and their SF (the
+ *  floor stamp and the planner's suite SF), not this suite's alone. */
+function withSuiteStamp(url: string, fit: { rsf: number; label: string } | null): string {
+  if (!fit) return url;
+  const [path, query = ""] = url.split("?");
+  const q = new URLSearchParams(query);
+  q.set("sf", String(fit.rsf));
+  q.set("t", fit.label);
+  return `${path}?${q.toString()}`;
 }

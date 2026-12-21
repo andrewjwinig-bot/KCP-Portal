@@ -545,6 +545,9 @@ export type SavedLayoutMeta = {
   /** A study's new suites as last saved — what the Space Finder lists as a
    *  suite this one could be subdivided into (lib/leasing/spaceFinder.ts). */
   spaces?: StudySpace[];
+  /** A COMBINATION study (combine.ts): the neighbouring suite(s) laid beside
+   *  this one, which it is two suites with (owner, 12/21/26). */
+  combines?: string[];
 };
 
 /** One space of a subdivide study: usable SF, RSF (usable + 10%), its private

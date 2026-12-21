@@ -14,6 +14,7 @@ import { StatusBanner } from "@/app/components/StatusBanner";
 import LoadingState from "@/app/components/LoadingState";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import { matchCandidates, type Candidate } from "@/lib/leasing/spaceFinder";
+import { combinedSuites } from "@/lib/testfits/combineNames";
 
 type Data = { candidates: Candidate[]; asOf: string | null; buildings: string[]; studiesWithoutSpaces: { unit: string; name: string }[] };
 
@@ -132,7 +133,7 @@ function Row({ c }: { c: Candidate }) {
           <span style={{ fontWeight: 600 }}>{c.building} · {c.name}</span>
           <div className="muted" style={{ fontSize: "var(--fs-12)" }}>
             <code>{c.unit}</code>
-            {c.kind === "subdivision" ? <> · Subdivision of Suite {c.unit.split("-").slice(1).join("-")} · {c.studyName}{c.entries === 0 ? <span style={{ color: "var(--c-b42318, #B42318)" }}> · No entry yet</span> : null}</> : null}
+            {c.kind === "subdivision" ? <> · {c.combines?.length ? `Combination of ${combinedSuites([c.unit, ...c.combines])}` : `Subdivision of Suite ${c.unit.split("-").slice(1).join("-")}`} · {c.studyName}{c.entries === 0 ? <span style={{ color: "var(--c-b42318, #B42318)" }}> · No entry yet</span> : null}</> : null}
           </div>
         </td>
         <td style={td}>{n(c.sf)}{c.kind === "subdivision" ? <div className="muted" style={{ fontSize: "var(--fs-12)" }}>RSF · {n(c.usable)} usable</div> : null}</td>

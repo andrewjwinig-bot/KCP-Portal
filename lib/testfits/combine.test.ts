@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join as pathJoin } from "node:path";
+import { combinationStudyPlan, combinePartners, combineWalls, combinedLabel, combinedRsf, findJoin, shellOf, unionOutline, type Plan, type Pt } from "./combine";
+
+const shipped = (unit: string, key = "open"): Plan =>
+  JSON.parse(readFileSync(pathJoin(process.cwd(), "public/site/testfits", unit.toLowerCase(), `${key}.json`), "utf8")) as Plan;
+
+const areaOf = (poly: Pt[]) => Math.abs(poly.reduce((s, p, i) => { const q = poly[(i + 1) % poly.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+
+describe("combining two contiguous suites", () => {
+  it("offers the suites on the same floor of the same building", () => {
+    expect(combinePartners("4050-305")).toContain("4050-303");
+    expect(combinePartners("4050-303")).toContain("4050-305");
+    expect(combinePartners("4050-305")).not.toContain("4050-215");
+    expect(combinePartners("4050-305")).not.toContain("4050-305");
+  });
+
+  it("lays 4050-303 beside 4050-305 along their stepped demising wall", () => {
+    const a = shellOf(shipped("4050-305"))!.pts, b = shellOf(shipped("4050-303"))!.pts;
+    const j = findJoin(a, b)!;
+    expect(j).not.toBeNull();
+    expect(j.shared).toBeGreaterThanOrEqual(4);
+    // 303 sits west of 305: its east wall at x 16.709 meets 305's west wall at 4.001.
+    expect(j.dx).toBeGreaterThan(-12.9);
+    expect(j.dx).toBeLessThan(-12.5);
+    expect(Math.abs(j.dy)).toBeLessThan(0.15);
+  });
+
+  it("finds no join between suites that do not touch", () => {
+    const a = shellOf(shipped("4050-305"))!.pts;
+    const far = a.map((p) => [p[0] + 100, p[1]] as Pt);
+    // Moved apart, the best shift is to lay it back over itself — an overlap, refused.
+    expect(findJoin(a, far)).toBeNull();
+  });
+
+  it("traces one outline round both, with the area of the two together", () => {
+    const res = combineWalls("4050-305", shipped("4050-305"), "4050-303", shipped("4050-303"))!;
+    expect(res).not.toBeNull();
+    const rooms = res.plan.floors![0].rooms!;
+    const shells = rooms.filter((r) => r.shell);
+    expect(shells).toHaveLength(1);
+    const a = areaOf(shellOf(shipped("4050-305"))!.pts), b = areaOf(shellOf(shipped("4050-303"))!.pts);
+    // Within 2% — the snap onto the shared wall moves it by a few centimetres.
+    expect(Math.abs(areaOf(shells[0].pts) - (a + b)) / (a + b)).toBeLessThan(0.02);
+    // Each suite's own outline stays, as a room holding its doors and windows.
+    expect(rooms.find((r) => r.id === "kq-suite-4050-303")?.openings?.length).toBeGreaterThan(0);
+    expect(rooms.find((r) => r.id === "kq-suite-4050-305")?.openings?.length).toBeGreaterThan(0);
+    // No id appears twice.
+    const ids = rooms.map((r) => r.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("starts the study with both suites' kitchens, restrooms and columns, no other furniture", () => {
+    const plan = combinationStudyPlan("4050-305", shipped("4050-305"), "4050-303", shipped("4050-303"))!;
+    const items = Object.values(plan.scenarios![0].items!).flat();
+    expect(items.some((i) => /^col-4050-303-/.test(String(i.id)))).toBe(true);
+    expect(items.some((i) => /^col-4050-305-/.test(String(i.id)))).toBe(true);
+    expect(items.every((i) => /^(fix-|kitchen-|fridge$|espresso-machine$|decor-mirror-round$)/.test(String(i.type)) || /^col-/.test(String(i.id)))).toBe(true);
+    expect(items.some((i) => String(i.type).startsWith("desk"))).toBe(false);
+  });
+
+  it("names and sizes the pair off the rent roll's own figures", () => {
+    expect(combinedRsf(["4050-305", "4050-303"])).toBe(2877 + 6422);
+    expect(combinedLabel(["4050-305", "4050-303"])).toBe("Building 5 · Suites 303 + 305");
+  });
+
+  it("refuses a union of outlines not square to the grid", () => {
+    expect(unionOutline([[0, 0], [2, 1], [0, 2]], [[2, 0], [4, 0], [4, 2], [2, 2]])).toBeNull();
+  });
+});

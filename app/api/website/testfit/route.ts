@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { isCustomKey, isLayoutOf, planPath, staticImagePath, testFitFor } from "@/lib/testfits";
 import { getSavedImage, getSavedLayout, savedLayoutsFor } from "@/lib/testfits/store";
-import { hasRibbonWindows, ribbonWindows } from "@/lib/testfits/windows";
-import { SUITE_ROOMS, withSuiteRooms, withWallRevisions } from "@/lib/testfits/rooms";
+import { withWallRevisions } from "@/lib/testfits/rooms";
 import { getSuiteWalls } from "@/lib/testfits/wallStore";
+import { combinedWalls, shippedPlan, walledPlan } from "@/lib/testfits/servedPlan";
+import { withCombinedColumns } from "@/lib/testfits/combine";
 import { withSuiteColumns } from "@/lib/testfits/columns";
 import { withStudyFixtures } from "@/lib/testfits/subdivide";
 import { withSidelights } from "@/lib/testfits/sidelights";
@@ -91,6 +92,15 @@ async function customLayout(unit: string, layout: string, image: "2d" | "3d" | n
     // A study made before the suite's walls were corrected takes the
     // correction where it never redrew that wall (rooms.ts WALL_REVISIONS),
     // and a tall window placed beside a door reads as its sidelight (sidelights.ts).
+    // A COMBINATION study (combine.ts) is two suites: its base walls are the
+    // pair's as they are now, and its columns both suites'.
+    const partner = saved.study && Array.isArray(saved.combines) ? saved.combines[0] : null;
+    if (partner) {
+      const walls = await combinedWalls(unit, partner, base);
+      let plan = saved.plan as Record<string, unknown>;
+      if (walls) plan = withBaseRooms(withSidelights(withCombinedColumns(plan, unit, partner, walls.join)), walls.plan as Record<string, unknown>);
+      return NextResponse.json({ plan }, { headers: { "Cache-Control": "no-cache" } });
+    }
     const shipped = saved.study ? await shippedPlan(unit, base) : null;
     const plan = saved.study
       ? withBaseRooms(withSidelights(withSuiteColumns(unit, withStudyFixtures(withWallRevisions(unit, saved.plan as Record<string, unknown>, saved.createdAt ?? saved.savedAt, shipped), shipped))), await walledPlan(unit, saved.plan as Record<string, unknown>, base))
@@ -101,16 +111,6 @@ async function customLayout(unit: string, layout: string, image: "2d" | "3d" | n
   }
 }
 
-/** The suite's first shipped layout (its kitchen and restroom fixtures). */
-async function shippedPlan(unit: string, base: string): Promise<Record<string, unknown> | null> {
-  const first = testFitFor(unit)?.layouts[0]?.key;
-  if (!first) return null;
-  try {
-    const r = await fetch(new URL(planPath(unit, first), base), { cache: "no-store" });
-    return r.ok ? ((await r.json()) as Record<string, unknown>) : null;
-  } catch { return null; }
-}
-
 /** The study's plan with the suite's real walls laid beside its own. */
 function withBaseRooms(plan: Record<string, unknown>, walled: Record<string, unknown>): Record<string, unknown> {
   const floors = plan.floors as Array<Record<string, unknown>> | undefined;
@@ -119,35 +119,3 @@ function withBaseRooms(plan: Record<string, unknown>, walled: Record<string, unk
   return { ...plan, floors: [{ ...floors[0], baseRooms: rooms }, ...floors.slice(1)] };
 }
 
-/** A layout never moves a wall (owner: "dont build new offices or add walls"):
- *  a saved plan is served with the suite's CURRENT walls and doors — the
- *  corrected set in lib/testfits/rooms.ts where there is one, else the shipped
- *  layout's — so a door added after a layout was saved (4060-101's corridor
- *  door, 12/2026) reaches it too. Then Buildings 5–8's ribbon windows. */
-async function walledPlan(unit: string, plan: Record<string, unknown>, base: string): Promise<Record<string, unknown>> {
-  let walled = plan;
-  const corrected = await getSuiteWalls(unit).catch(() => null);
-  const floors0 = plan.floors as Array<Record<string, unknown>> | undefined;
-  if (corrected && floors0?.length) {
-    // Walls Drew saved BEFORE a correction in WALL_REVISIONS take it too
-    // (owner, 12/16/26: 4050-101's doubled wall was "still there" — his saved
-    // set overrode the fix, and a study read the corrected walls as new).
-    const revised = withWallRevisions(unit, { floors: [{ rooms: corrected.rooms }] }, corrected.savedAt);
-    const rooms = (revised.floors as Array<{ rooms?: unknown[] }>)[0]?.rooms ?? corrected.rooms;
-    walled = { ...plan, floors: [{ ...floors0[0], rooms }, ...floors0.slice(1)] };
-  }
-  else if (SUITE_ROOMS[unit]) walled = withSuiteRooms(unit, plan);
-  else {
-    const first = testFitFor(unit)?.layouts[0]?.key;
-    try {
-      const r = first ? await fetch(new URL(planPath(unit, first), base), { cache: "no-store" }) : null;
-      const shipped = r?.ok ? ((await r.json()) as { floors?: Array<{ rooms?: unknown[] }> }) : null;
-      const rooms = shipped?.floors?.[0]?.rooms;
-      const floors = plan.floors as Array<Record<string, unknown>> | undefined;
-      if (rooms?.length && floors?.length) walled = { ...plan, floors: [{ ...floors[0], rooms }, ...floors.slice(1)] };
-    } catch { /* the saved walls, as they were */ }
-  }
-  // The building's columns are structural too: every plan carries the suite's own.
-  walled = withSuiteColumns(unit, walled);
-  return hasRibbonWindows(unit) ? ribbonWindows(walled) : walled;
-}

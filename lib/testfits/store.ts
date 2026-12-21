@@ -63,8 +63,19 @@ function metaOf(s: SavedLayout): SavedLayoutMeta {
     ...(s.picturesAt ? { picturesAt: s.picturesAt } : {}),
     ...(s.spaces ? { spaces: s.spaces } : {}),
     ...(s.summary ? { summary: s.summary } : {}),
-    ...(s.custom ? { custom: true, name: s.name, createdAt: s.createdAt, createdBy: s.createdBy, ...(s.copiedFrom ? { copiedFrom: s.copiedFrom } : {}), ...(s.study ? { study: true } : {}) } : {}),
+    ...(s.custom ? { custom: true, name: s.name, createdAt: s.createdAt, createdBy: s.createdBy, ...(s.copiedFrom ? { copiedFrom: s.copiedFrom } : {}), ...(s.study ? { study: true } : {}), ...(s.combines?.length ? { combines: s.combines } : {}) } : {}),
   };
+}
+
+/** The COMBINATION studies made on another suite that take this one in
+ *  (combine.ts) — the neighbour's unit page points to them. */
+export async function combinationsWith(unit: string): Promise<{ unit: string; layout: string; name: string }[]> {
+  const me = unit.toUpperCase();
+  const all = (await listJSON(PLANS, { fresh: true })) as SavedLayout[];
+  return all
+    .filter((s) => s?.study && s.unit?.toUpperCase() !== me && (s.combines ?? []).some((u) => u.toUpperCase() === me))
+    .map((s) => ({ unit: s.unit.toUpperCase(), layout: s.layout, name: s.name || "Combination study" }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** A fresh custom key no layout of the unit already uses. */
@@ -80,7 +91,7 @@ export async function saveLayout(unit: string, layout: string, data: {
   plan: Record<string, unknown>; desks: number | null; savedBy: string; summary?: string | null; images: { "2d"?: string; "3d"?: string };
   /** A custom layout: its name (kept from the record when omitted) and, when
    *  it is made, what it was copied from. */
-  custom?: { name?: string; copiedFrom?: string | null; study?: boolean };
+  custom?: { name?: string; copiedFrom?: string | null; study?: boolean; combines?: string[] };
   /** A study's spaces, for the Space Finder. */
   spaces?: StudySpace[] | null;
 }): Promise<SavedLayoutMeta> {
@@ -104,6 +115,7 @@ export async function saveLayout(unit: string, layout: string, data: {
       createdBy: prior?.createdBy ?? data.savedBy,
       ...((prior?.copiedFrom ?? data.custom.copiedFrom) ? { copiedFrom: prior?.copiedFrom ?? data.custom.copiedFrom ?? undefined } : {}),
       ...((prior?.study ?? data.custom.study) ? { study: true } : {}),
+      ...((prior?.combines ?? data.custom.combines)?.length ? { combines: prior?.combines ?? data.custom.combines } : {}),
     } : {}),
     ...(data.spaces ? { spaces: data.spaces } : prior?.spaces ? { spaces: prior.spaces } : {}),
   };
