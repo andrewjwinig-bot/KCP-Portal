@@ -22,7 +22,7 @@ import type { FitoutRates } from "@/lib/testfits/fitoutCost";
 import { useUser } from "@/app/components/UserProvider";
 import { canEditWalls, canSubdivide } from "@/lib/testfits/walls";
 import { combinePartners, combinedLabel, combinedRsf, combinedSuites, suiteNo } from "@/lib/testfits/combineNames";
-import { fromSpaces, isFixedFixture, nearestStockLayout, sfPerEmployee, subdivision, type PlannerSpace, type Subdivision } from "@/lib/testfits/subdivide";
+import { fromSpaces, isFixedFixture, sfPerEmployee, subdivision, type PlannerSpace, type Subdivision } from "@/lib/testfits/subdivide";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 
 // THE VACANT SUITE'S SPACE CARD (owner, 12/2026: "combine the floorplan and
@@ -611,31 +611,20 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
   /** A study's PDF: its plan as proposed, its suites, then the suite today
    *  (owner: "include the proposed subdivisions but also include the TODAY
    *  layout after"). Both plans are taken from the planner now. */
-  /** The stock layout a study's Today shows (owner: "as built should be the
-   *  layout that has similar enough # employees"), and its furniture laid on
-   *  the study's floor — today's walls with today's furniture, never the
-   *  study's furniture where its walls are not. */
-  // A combination study's Today is the two suites' walls alone — no one suite's stock furniture.
-  const todayOf = (k: Kcp) => (comboUnits ? null : nearestStockLayout(stockFit?.layouts ?? [], k.desks()));
-  const loadToday = async (k: Kcp, key: string) => {
-    if (!fit) return;
-    const r = await fetch(`/api/website/testfit?${new URLSearchParams({ unit: fit.unit, layout: key })}`, { cache: "no-store" });
-    if (!r.ok) throw new Error("Today's layout could not be loaded.");
-    const p = await r.json();
-    const from = p?.floors?.[0]?.id, items = from ? p?.scenarios?.[0]?.items?.[from] : null;
-    const to = JSON.parse(k.json())?.floors?.[0]?.id;
-    k.todayItems?.(to && Array.isArray(items) ? { [to]: items } : null);
+  /** A study's TODAY: the suite's walls as they are, EMPTY — its kitchens,
+   *  restrooms and columns only, never a layout's furniture (owner, 12/21/26:
+   *  "make the Today switch on the card empty too"; the PDF's Today page the same). */
+  const emptyToday = (k: Kcp) => {
+    const plan = JSON.parse(k.json()) as { floors?: { id?: string }[]; scenarios?: { items?: Record<string, { type?: string }[]> }[] };
+    const floorId = plan.floors?.[0]?.id ?? "f1";
+    const fixed = (plan.scenarios?.[0]?.items?.[floorId] ?? []).filter((i) => isFixedFixture(i?.type) || /^fix-column/.test(String(i?.type ?? "")));
+    k.todayItems?.({ [floorId]: fixed });
   };
-  const [todayName, setTodayName] = useState<string | null>(null);
   const showToday = async (on: boolean) => {
     const k = kcp();
     if (!k) return;
     setBefore(on);
-    if (on) {
-      const t = todayOf(k);
-      setTodayName(t ? `${t.name} · ${t.desks}` : null);
-      try { if (t) await loadToday(k, t.key); else k.todayItems?.(null); } catch { k.todayItems?.(null); }
-    }
+    if (on) emptyToday(k);
     k.before?.(on);
   };
 
@@ -660,18 +649,11 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     try {
       if (wasToday) { k.before?.(false); await wait(400); }
       const proposed = await sheetNow(layout.name);
-      // Today: the suite's walls as they are, EMPTY — its kitchens, restrooms
-      // and columns only, never anyone's furniture (owner, 12/21/26: "for the
-      // last page thats TODAY show it empty not with my furniture layout").
-      const plan = JSON.parse(k.json()) as { floors?: { id?: string }[]; scenarios?: { items?: Record<string, { type?: string }[]> }[] };
-      const floorId = plan.floors?.[0]?.id ?? "f1";
-      const fixed = (plan.scenarios?.[0]?.items?.[floorId] ?? []).filter((i) => isFixedFixture(i?.type) || /^fix-column/.test(String(i?.type ?? "")));
-      k.todayItems?.({ [floorId]: fixed });
+      // Today: the suite's walls as they are, EMPTY (emptyToday).
+      emptyToday(k);
       k.before?.(true); await wait(500);
       const today = await sheetNow("Today");
-      k.todayItems?.(null);
       k.before?.(wasToday); await wait(300);
-      if (wasToday) { const t = todayOf(k); if (t) await loadToday(k, t.key).catch(() => undefined); }
       const rows: StudyPdfRow[] = [];
       for (const p of parts?.pieces ?? []) {
         rows.push({ name: p.name, usable: p.sf, sf: p.rsf, fits: p.codeMax, desks: p.desks, entries: p.entries, windows: p.windows });
@@ -756,9 +738,6 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                   <SegChoice options={[{ value: "today", label: "Today" }, { value: "study", label: "Study" }] as const}
                     value={before ? "today" : "study"}
                     onChange={(v) => void showToday(v === "today")} />
-                )}
-                {isStudy && before && todayName && (
-                  <span style={{ fontSize: "var(--fs-13)", color: "var(--muted)" }}>Today shown as {todayName}</span>
                 )}
                 {/* ONE menu for the studies (owner, 12/21/26: "put the combine in a
                     dropdown with subdivide together since its like the same
