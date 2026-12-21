@@ -61,8 +61,15 @@ const GENERIC = new Set([
 ]);
 /** An item named for the service rather than the vendor. */
 const ALIASES: Record<string, string[]> = {
+  // Cintas Corporation is the rug / mat rental (owner, 12/21/26: "cintas is the
+  // vendor for rug rental") — every way the item is named.
   rug: ["cintas", "unifirst", "aramark"],
+  rugs: ["cintas", "unifirst", "aramark"],
+  mat: ["cintas", "unifirst", "aramark"],
   mats: ["cintas", "unifirst", "aramark"],
+  matting: ["cintas", "unifirst", "aramark"],
+  runner: ["cintas", "unifirst", "aramark"],
+  runners: ["cintas", "unifirst", "aramark"],
   pest: ["orkin", "terminix", "rentokil", "ehrlich", "western", "aptive"],
   exterminator: ["orkin", "terminix", "rentokil", "ehrlich", "western", "aptive"],
   exterminating: ["orkin", "terminix", "rentokil", "ehrlich", "western", "aptive"],
@@ -330,7 +337,7 @@ export function pricedItem(prior: number[], v: VendorPricing): { seed: number[];
 /** A vendor that is plainly a CONTRACT on a line: a flat bill monthly or in
  *  season, or a regular bill (`regularBill`) every month or in season. */
 /** Vendors the owner has named as a property's contract. */
-export const KNOWN_CONTRACT_VENDOR = /\bsharp'?s?\b/i;
+export const KNOWN_CONTRACT_VENDOR = /\b(sharp'?s?|cintas)\b/i;
 /** Every month's bills within half to double the vendor's usual month. */
 function steadyLevel(v: VendorPricing): boolean {
   const by = new Map<number, number>();
