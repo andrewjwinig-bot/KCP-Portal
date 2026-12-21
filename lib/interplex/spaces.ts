@@ -47,6 +47,12 @@ export function floorOf(suite: string): string | undefined {
  *  suites. */
 export const WEBSITE_HIDDEN_UNITS = new Set<string>(["4050-309"]);
 
+/** Whole BUILDINGS kept off the website the same way (owner, 12/21/26: "hide
+ *  all building 2 suites from our website as available to lease") — by
+ *  property code; remove one to list its vacancies again. The park's SF in the
+ *  hero still counts it. */
+export const WEBSITE_HIDDEN_BUILDINGS = new Set<string>(["3620"]);
+
 /** Every vacant, rentable suite in the park, smallest first (the page sorts too). */
 export function spacesFromRoll(properties: RollPropertyForSpace[]): InterplexSpace[] {
   const byCode = new Map(properties.map((p) => [p.propertyCode.toUpperCase(), p]));
@@ -55,7 +61,7 @@ export function spacesFromRoll(properties: RollPropertyForSpace[]): InterplexSpa
     for (const u of byCode.get(code)?.units ?? []) {
       const suite = u.unitRef.split("-").slice(1).join("-");
       if (!u.isVacant || u.amenity || !(u.sqft > 0) || !suite || isSharedSpace(suite, u.occupantName || "")) continue;
-      if (WEBSITE_HIDDEN_UNITS.has(u.unitRef.toUpperCase())) continue;
+      if (WEBSITE_HIDDEN_UNITS.has(u.unitRef.toUpperCase()) || WEBSITE_HIDDEN_BUILDINGS.has(code)) continue;
       out.push({ bldg, suite: `Suite ${suite}`, sf: Math.round(u.sqft), floor: floorOf(suite), available: "Now", unit: u.unitRef });
     }
   }
