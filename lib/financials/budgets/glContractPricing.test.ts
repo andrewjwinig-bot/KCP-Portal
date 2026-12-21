@@ -54,6 +54,7 @@ describe("contractual items priced from the GL", () => {
     expect(matchVendor("Kastle Security", v)?.vendor).toBe("Kastle Security Systems");
     expect(matchVendor("Elevator Service", v)?.vendor).toBe("Elevator Construction & Repair");
     expect(matchVendor("Rug Rental", v)?.vendor).toBe("Cintas Corporation");
+    for (const name of ["Rugs", "Mat Service", "Floor Mats", "Runners"]) expect(matchVendor(name, v)?.vendor).toBe("Cintas Corporation");
     expect(matchVendor("Window Cleaning", v)).toBeNull();
   });
   it("a vendor whose bills VARY is budgeted at what it actually billed, on the item's schedule", () => {
