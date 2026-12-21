@@ -73,17 +73,28 @@ const COL_PCT = { line: 15, month: 5.5, budget: 7.6, reproj: 6.8, change: 4.6 };
  *  IN CONDO DUES, so an empty line never reads as something left out. */
 function CondoPaidRows({ lines }: { lines: BudgetDraftLine[] }) {
   if (!lines.length) return null;
+  // A line the building's GL carried this year keeps its reprojection beside
+  // the band, so the section's comparison column still adds up.
+  const withBasis = lines.some((l) => Math.abs(l.basisTotal || 0) >= 0.5);
   return (
     <>
       {lines.map((l, i) => (
         <tr key={"condo:" + l.label + l.mask}>
           <td style={{ ...lab, color: "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l.label}</td>
           {i === 0 && (
-            <td colSpan={15} rowSpan={lines.length} style={{ textAlign: "center", verticalAlign: "middle", borderLeft: "1px dashed var(--hairline)", borderRight: "1px dashed var(--hairline)" }}>
+            <td colSpan={withBasis ? 13 : 15} rowSpan={lines.length} style={{ textAlign: "center", verticalAlign: "middle", borderLeft: "1px dashed var(--hairline)", borderRight: "1px dashed var(--hairline)" }}>
               <span style={{ fontSize: 20, fontWeight: 800, letterSpacing: "0.32em", color: "var(--brand)", opacity: 0.22, whiteSpace: "nowrap", userSelect: "none" }}>
                 INCLUDED IN CONDO DUES
               </span>
             </td>
+          )}
+          {withBasis && (
+            <>
+              <td style={{ ...num, fontStyle: "italic", color: "var(--muted)" }}>
+                {Math.abs(l.basisTotal || 0) < 0.5 ? <span>–</span> : money0(l.basisTotal)}
+              </td>
+              <td style={num} />
+            </>
           )}
         </tr>
       ))}

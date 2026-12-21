@@ -52,7 +52,7 @@ import { getPoolEntries } from "./payrollPoolStore";
 import { bookForProperty, bookCodeOf } from "./books";
 import { accountMatchesMask } from "@/lib/financials/operating-statements/mask";
 import { applyManagementFee, priorFeeRates } from "./managementFee";
-import { CONDO_KEY, computeCondoFees, condoPaidLabel, condoUnitOf, isCondoAssociation, isCondoFeeLine, mgmtFeeMonths, quarterMonths, snowInFee, type CondoFees } from "./condoFees";
+import { CONDO_KEY, CONDO_PAID_AT_BUILDINGS, computeCondoFees, condoPaidLabel, condoUnitOf, isCondoAssociation, isCondoFeeLine, mgmtFeeMonths, quarterMonths, snowInFee, type CondoFees } from "./condoFees";
 import { getCondoFees, getCondoSettings, saveCondoFees } from "./condoFeeStore";
 import { mixedCenterFor, splitLine } from "./mixedPools";
 import { availableStatements } from "@/lib/financials/operating-statements/mappingStore";
@@ -575,6 +575,7 @@ function withSubLines(
 function applyTyped(sections: BudgetDraftSection[], doc: LineOverrides, itemized?: Map<string, ResolvedBucket[]>) {
   for (const sec of sections) {
     sec.lines = sec.lines.map((l0) => {
+      if (l0.condoPaid) return l0; // in the condo dues — $0 here, never typed over
       // Runs twice (before and after the recovery pools are read), so a
       // bucketed line is first taken back to its BASE figure — otherwise the
       // second pass would add its extra buckets on again.
@@ -1443,6 +1444,18 @@ async function applyCondo(sections: BudgetDraftSection[], key: string, propertyC
   const fees = await condoFeesFor(budgetYear, growthPct);
   const mine = fees?.units.find((u) => u.code === unit.code);
   if (!fees || !mine) return undefined;
+  // The lines the condo pays: $0 on the building, before the recovery pools
+  // are read, so neither the budget nor the tenants' CAM counts them twice.
+  for (const sec of sections) {
+    if (!OPEX_ROLES.has(sec.role)) continue;
+    let changed = false;
+    sec.lines = sec.lines.map((l) => {
+      if (!CONDO_PAID_AT_BUILDINGS.test(l.label) || isCondoFeeLine(l.label, l.mask)) return l;
+      changed = true;
+      return { ...l, months: new Array(12).fill(0), total: 0, source: "condo" as DraftSource, subLines: undefined, typed: undefined, lineOverride: undefined, glPriced: undefined, condoPaid: true };
+    });
+    if (changed) resum(sec);
+  }
   for (const sec of sections) {
     if (!OPEX_ROLES.has(sec.role)) continue;
     const idx = sec.lines.findIndex((l) => isCondoFeeLine(l.label, l.mask));

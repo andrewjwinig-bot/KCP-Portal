@@ -137,6 +137,14 @@ export function mgmtFeeMonths(fee: number): number[] {
  *  building's own line of that name, empty, is drawn under "INCLUDED IN CONDO
  *  DUES" rather than as a $0 (owner, 12/21/26: "so we know that its not $0 its
  *  just included in the dues"). Read off the condo's draft (`paidLines`). */
+/** Lines the CONDO pays for every JV III building, whatever the building's GL
+ *  shows (owner, 12/21/26: "parking lot cleaning, landscaping, trash removal
+ *  are included in condo dues as well"): budgeted $0 on Buildings 1 / 2 / 4 —
+ *  the cost rides in the building's Other-Condo Fee (6990) — and drawn under
+ *  "INCLUDED IN CONDO DUES". Budgeting them on the building too counted them
+ *  twice, in the budget and in the tenants' CAM. */
+export const CONDO_PAID_AT_BUILDINGS = /^\s*(parking\s+lot\s+cleaning|landscap|trash\s+removal)/i;
+
 export function condoPaidLabel(label: string): string {
   return String(label).trim().toLowerCase();
 }

@@ -6328,7 +6328,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   building line of the same label with $0 budget and $0 reprojection is
   `condoPaid`, and the grid draws those lines at the foot of the section with
   their figures one merged band in faint brand letters (`CondoPaidRows`). A
-  line with money on it is never grouped. **The portal
+  line with money on it is never grouped. **Parking Lot Cleaning, Landscaping and Trash Removal are the condo's at every JV III building, WHATEVER the building's GL shows** (owner, 12/21/26; `CONDO_PAID_AT_BUILDINGS` in `condoFees.ts`): `applyCondo` budgets them $0 on Buildings 1 / 2 / 4 BEFORE the recoveries run (the cost is in the 6990 fee, so neither the budget nor the tenants' CAM counts it twice), `applyTyped` leaves them alone, and they sit under the band — a line the building's GL carried this year keeps its 2026 reprojection beside the band (italic) so the section still adds up. **The portal
   sends NO condo invoice**: the quarterly Building 3 invoice to Drew
   (`condoInvoice.ts` / `condoInvoiceSend.ts`) is OFF — removed from
   `/api/cron/quarterly-cam` after its first run emailed Q4 2026 (dated 10/1,
