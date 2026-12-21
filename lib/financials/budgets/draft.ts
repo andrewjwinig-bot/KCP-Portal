@@ -113,6 +113,9 @@ export type DraftSource = "reproj-growth" | "reproj-flat" | "leases" | "cam-esti
   | "fee-rollup"
   /** A line whose cost now posts elsewhere (the old Office Rent 8110-8501 → Other G&A). */
   | "replaced"
+  /** A management-fee line carrying only a credit this year (a reclass): the
+   *  fee is budgeted on the line the formula prices, so this one is $0. */
+  | "fee-elsewhere"
   /** Non-reimbursable utilities: vacant SF × a $/SF rate (`vacancyUtilities.ts`). */
   | "vacancy"
   /** 2010's Office Rental: its own lease at Building 8 (suite 4080-400), off

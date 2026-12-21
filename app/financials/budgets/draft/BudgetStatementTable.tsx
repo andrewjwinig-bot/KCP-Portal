@@ -541,7 +541,8 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
   // the tag's hover; the comment mark is left for people's notes.
   const CALC: Partial<Record<string, string>> = {
     replaced: "Now billed monthly on Other G&A as the Shared Leasing & Maintenance Office",
-    fee: "Management fee: last year's rate times this budget's revenue", "fee-rollup": "The buildings' budgeted management fees",
+    fee: "Management fee: last year's rate times this budget's revenue",
+    "fee-elsewhere": "$0: this year's figure is a credit (a reclass or reversal), not a fee. The whole fee is budgeted on the other Management Fee line", "fee-rollup": "The buildings' budgeted management fees",
     condo: "Set by the condo budget", vacancy: "Vacant SF at the vacant-space rate", "office-lease": "Suite 4080-400's lease",
     leases: "From the leases and leasing calls", "cam-estimate": "The tenants' recoveries off this budget",
     loans: "The loans' schedules", pool: "The payroll budget", "electric-occ": "The Electric bill at occupancy",
