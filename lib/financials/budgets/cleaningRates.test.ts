@@ -71,3 +71,12 @@ describe("typed cleaning rates", () => {
     expect(c.vacancies[0]).toBe(10);
   });
 });
+
+describe("3620's dark suites", () => {
+  it("leaves 3620-310 out of occupied and vacant SF, as 3620-110", () => {
+    const c = cleaningBudget("3620", 2027, [row("3620-110", 9552), row("3620-310", 4000, 99), row("3620-200", 10000)])!;
+    expect(c.selfCleaningSf).toBe(13552);
+    expect(c.occupiedSf[0]).toBe(10000);
+    expect(c.vacantSf[0]).toBe(0);
+  });
+});

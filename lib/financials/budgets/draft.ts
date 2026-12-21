@@ -1986,7 +1986,8 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         seed: b === "Vacancies" ? cleaning.vacancies : cleaning.cleaning,
         note: b === "Vacancies"
           ? `Vacant SF × ${rate(cleaning.rates.vacant)}/SF/mo`
-          : `Occupied SF × ${rate(cleaning.rates.occupied)}/SF/mo + porter $${Math.round(cleaning.porterMonthly).toLocaleString("en-US")}/mo`,
+          : `Occupied SF × ${rate(cleaning.rates.occupied)}/SF/mo + porter $${Math.round(cleaning.porterMonthly).toLocaleString("en-US")}/mo`
+            + (cleaning.selfCleaningSf > 0 ? ` · ${Math.round(cleaning.selfCleaningSf).toLocaleString("en-US")} SF never cleaned left out` : ""),
       }));
       itemized.set(lineKey(sec.name, l.label), resolveBuckets(sec.name, l.label, seeds, typedDoc));
     }
