@@ -52,7 +52,7 @@ import { getPoolEntries } from "./payrollPoolStore";
 import { bookForProperty, bookCodeOf } from "./books";
 import { accountMatchesMask } from "@/lib/financials/operating-statements/mask";
 import { applyManagementFee, priorFeeRates } from "./managementFee";
-import { CONDO_KEY, computeCondoFees, condoUnitOf, isCondoAssociation, isCondoFeeLine, mgmtFeeMonths, quarterMonths, snowInFee, type CondoFees } from "./condoFees";
+import { CONDO_KEY, computeCondoFees, condoPaidLabel, condoUnitOf, isCondoAssociation, isCondoFeeLine, mgmtFeeMonths, quarterMonths, snowInFee, type CondoFees } from "./condoFees";
 import { getCondoFees, getCondoSettings, saveCondoFees } from "./condoFeeStore";
 import { mixedCenterFor, splitLine } from "./mixedPools";
 import { availableStatements } from "@/lib/financials/operating-statements/mappingStore";
@@ -189,6 +189,9 @@ export type BudgetDraftLine = {
    *  to the properties each month (`sharedOffice.ts`). */
   sharedOffice?: { sharedSqft: number; officeSqft: number };
   /** A building's Other-Condo Fee: its share of the JV III condo budget. */
+  /** A JV III building's empty line the condo pays for — drawn under
+   *  "INCLUDED IN CONDO DUES", not as a $0. */
+  condoPaid?: boolean;
   condo?: { code: string; name: string; pct: number; quarterly: number; annual: number; prior: number | null;
     /** The building's share of the condo's snow inside the fee — eased into
      *  the tenants' estimates like any snow line (`accountBudgetsOf`). */
@@ -1383,8 +1386,8 @@ const OPEX_ROLES = new Set(["reimbursable-expense", "non-reimbursable-expense"])
 /** The condo's assessments, as its draft last computed them — else built now. */
 async function condoFeesFor(budgetYear: number, growthPct: number): Promise<CondoFees | null> {
   const kept = await getCondoFees(budgetYear).catch(() => null);
-  // Kept before the condo's snow was recorded → build it once more.
-  if (kept && kept.snow != null) return kept;
+  // Kept before the condo's snow / paid lines were recorded → build it once more.
+  if (kept && kept.snow != null && kept.paidLines) return kept;
   const d = await buildBudgetDraft(CONDO_KEY, budgetYear, growthPct).catch(() => null);
   return d?.condoFees ?? null;
 }
@@ -1407,6 +1410,9 @@ async function applyCondo(sections: BudgetDraftSection[], key: string, propertyC
       for (const l of sec.lines) if (/snow/i.test(l.label)) fees.snow! += l.total;
     }
     fees.snow = r0(fees.snow!);
+    fees.paidLines = [...new Set(sections.flatMap((sec) => OPEX_ROLES.has(sec.role)
+      ? sec.lines.filter((l) => l.total > 0 && !/management\s+fee/i.test(l.label) && !isCondoFeeLine(l.label, l.mask)).map((l) => condoPaidLabel(l.label))
+      : []))];
     // The condo's assessments are the four buildings' monthly fees ADDED
     // (each laid by `quarterMonths` on its own quarterly figure), so the
     // condo's 4970 and each building's 6990 / Skyline sheet tie every month.
@@ -2225,6 +2231,17 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     }
   }
 
+  // OFFICE CENTER/OTHER (6*-8503, the office part of a building) is Parkwood's
+  // alone — empty everywhere else, so it goes while empty (owner, 12/21/26:
+  // "Office Center/Other for JV III we can remove if nobody has any values").
+  if (!mixedCenterFor(meta.propertyCode)) {
+    for (const sec of sections) {
+      const before = sec.lines.length;
+      sec.lines = sec.lines.filter((l) => !(/^\s*office\s+center/i.test(l.label) && l.total === 0 && (l.basisTotal || 0) === 0));
+      if (sec.lines.length !== before) resum(sec);
+    }
+  }
+
   // BENSALEM BUSINESS PRIVILEGE TAX (businessTax.ts): calculated on revenue
   // and paid in April — last year's tax less the estimate paid, plus this
   // year's estimate — at every NI LLC / JV III building, as the 2026
@@ -2409,6 +2426,19 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
 
 
   withPriorTaxBills(sections, meta.propertyCode, basisYear);
+
+  // INCLUDED IN CONDO DUES: a JV III building's empty expense line the condo
+  // pays for (trash, landscaping, snow …) is marked, so the grid draws it under
+  // that band rather than as a $0 nobody budgeted.
+  if (condoFees?.paidLines && condoUnitOf(meta.propertyCode) && !isCondoAssociation(key)) {
+    const paid = new Set(condoFees.paidLines);
+    for (const sec of sections) {
+      if (!OPEX_ROLES.has(sec.role)) continue;
+      for (const l of sec.lines) {
+        if (l.total === 0 && (l.basisTotal || 0) === 0 && !isCondoFeeLine(l.label, l.mask) && paid.has(condoPaidLabel(l.label))) l.condoPaid = true;
+      }
+    }
+  }
 
   const tenantRevenue0 = lease.hasData ? withStatementBilling(combineTenantRevenue(lease.rows ?? [], reimbursementEstimate), stmtBilling) : undefined;
   // ALL-GROSS: no tenant is billed — or estimated — any recovery, so CAM

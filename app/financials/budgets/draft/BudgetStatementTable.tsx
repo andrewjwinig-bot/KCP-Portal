@@ -41,7 +41,7 @@ import { SourceIcon, SourceIconButton } from "./SourceIcon";
 import { CleaningRatesEditor } from "./CleaningRatesEditor";
 import { DebtIcon } from "./DebtDetail";
 import { DISTRIBUTIONS_SECTION, DISTRIBUTIONS_LABEL, OPENING_LABEL } from "@/lib/financials/budgets/cashForecast";
-import type { BudgetDraft, BudgetDraftSection } from "@/lib/financials/budgets/draft";
+import type { BudgetDraft, BudgetDraftLine, BudgetDraftSection } from "@/lib/financials/budgets/draft";
 import type { SectionRole } from "@/lib/financials/operating-statements/types";
 import { NoteMark, type LineNote } from "./LineNote";
 import { HoverCard, type TipRow } from "@/app/components/HoverCard";
@@ -68,6 +68,29 @@ const MONTH_TINT = "rgba(15,23,42,0.035)";
 // grid fits without a horizontal scroll: at the 1,090px floor a month is still
 // the ~57px a six-figure month needs.
 const COL_PCT = { line: 15, month: 5.5, budget: 7.6, reproj: 6.8, change: 4.6 };
+/** The condo pays these lines from the building's dues (owner, 12/21/26):
+ *  grouped at the foot of the section, the figures one band reading INCLUDED
+ *  IN CONDO DUES, so an empty line never reads as something left out. */
+function CondoPaidRows({ lines }: { lines: BudgetDraftLine[] }) {
+  if (!lines.length) return null;
+  return (
+    <>
+      {lines.map((l, i) => (
+        <tr key={"condo:" + l.label + l.mask}>
+          <td style={{ ...lab, color: "var(--muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{l.label}</td>
+          {i === 0 && (
+            <td colSpan={15} rowSpan={lines.length} style={{ textAlign: "center", verticalAlign: "middle", borderLeft: "1px dashed var(--hairline)", borderRight: "1px dashed var(--hairline)" }}>
+              <span style={{ fontSize: 20, fontWeight: 800, letterSpacing: "0.32em", color: "var(--brand)", opacity: 0.22, whiteSpace: "nowrap", userSelect: "none" }}>
+                INCLUDED IN CONDO DUES
+              </span>
+            </td>
+          )}
+        </tr>
+      ))}
+    </>
+  );
+}
+
 function Colgroup() {
   return (
     <colgroup>
@@ -948,7 +971,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
             <Colgroup />
             {head}
             <tbody>
-              {sec.lines.map((l) => {
+              {sec.lines.filter((l) => !l.condoPaid).map((l) => {
                 const key = `${sec.name}::${l.label}`;
                 const subs = l.subLines ?? [];
                 const viaSubs = subs.some((x) => x.typeable);
@@ -1096,6 +1119,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                   </Fragment>
                 );
               })}
+              <CondoPaidRows lines={sec.lines.filter((l) => l.condoPaid)} />
               {subtotal && <Row label={`Total ${sec.name}`} months={sec.subtotal} total={sec.total} basis={sum(sec.lines.map(lineBasis))} variant="subtotal" favorableUp={favorableUp}
                 {...(rollupProps ? (() => { const t = splitTip(`Total ${sec.name}`, splitOf([{ sec, sign: 1 }])); return { cellHover: (m: number) => t(m), totalHover: () => t(null) }; })() : {})} />}
             </tbody>

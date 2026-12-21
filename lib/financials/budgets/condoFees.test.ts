@@ -27,10 +27,12 @@ describe("the JV III condo's assessments", () => {
   });
 
   it("bills monthly — a third of the quarter each month — and adds to the year", () => {
-    expect(quarterMonths(14_413)).toEqual([4_804, 4_804, 4_805, 4_804, 4_804, 4_805, 4_804, 4_804, 4_805, 4_804, 4_804, 4_805]);
+    // Paid quarterly — January, April, July, October (owner, 12/21/26).
+    expect(quarterMonths(14_413)).toEqual([14_413, 0, 0, 14_413, 0, 0, 14_413, 0, 0, 14_413, 0, 0]);
     expect(quarterMonths(14_413).reduce((a, v) => a + v, 0)).toBe(14_413 * 4);
     expect(mgmtFeeMonths(6_671).reduce((a, v) => a + v, 0)).toBe(6_671);
-    expect(mgmtFeeMonths(6_671).every((v) => v > 0)).toBe(true);
+    expect(mgmtFeeMonths(6_671).filter((v) => v > 0).length).toBe(4);
+    expect(mgmtFeeMonths(6_671)[1]).toBe(0);
   });
 });
 
