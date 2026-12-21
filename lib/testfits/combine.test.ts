@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join as pathJoin } from "node:path";
-import { combinationStudyPlan, combinePartners, mergeIntoStudy, combineWalls, combinedLabel, combinedRsf, findJoin, shellOf, unionOutline, type Plan, type Pt } from "./combine";
+import { combinationStudyPlan, combinePartners, mergeIntoStudy, splitStudy, combineWalls, combinedLabel, combinedRsf, findJoin, shellOf, unionOutline, type Plan, type Pt } from "./combine";
 
 const shipped = (unit: string, key = "open"): Plan =>
   JSON.parse(readFileSync(pathJoin(process.cwd(), "public/site/testfits", unit.toLowerCase(), `${key}.json`), "utf8")) as Plan;
@@ -92,5 +92,30 @@ describe("merging the suite next door into an existing study", () => {
   it("refuses a study that already combines two suites", () => {
     const combo = combinationStudyPlan("4050-305", shipped("4050-305"), "4050-303", shipped("4050-303"))!;
     expect(mergeIntoStudy("4050-305", combo, "4050-303", shipped("4050-303"))).toBeNull();
+  });
+});
+
+describe("taking a combination study back to one suite", () => {
+  it("drops the neighbour and what was drawn on its side, keeps the rest", () => {
+    const study = shipped("4050-305") as Plan & { floors: { rooms: { id?: string; pts: Pt[] }[] }[] };
+    const merged = mergeIntoStudy("4050-305", study, "4050-303", shipped("4050-303"))! as Plan & { floors: { rooms: { id?: string; pts: Pt[]; shell?: boolean }[]; gone?: number[][] }[] };
+    const b = merged.floors[0].rooms.find((r) => r.id === "kq-suite-4050-303")!;
+    const a = merged.floors[0].rooms.find((r) => r.id === "kq-suite-4050-305")!;
+    const mid = (pts: Pt[]): Pt => [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+    const [bx, bz] = mid(b.pts), [ax, az] = mid(a.pts);
+    merged.floors[0].rooms.push({ id: "w-b", pts: [[bx - 1, bz], [bx + 1, bz]] }, { id: "w-a", pts: [[ax - 1, az], [ax + 1, az]] });
+    const split = splitStudy("4050-305", merged, "4050-303")! as typeof merged;
+    const ids = split.floors[0].rooms.map((r) => String(r.id));
+    expect(ids).toContain("w-a");
+    expect(ids).not.toContain("w-b");
+    expect(ids.some((i) => i.startsWith("303-") || i === "kq-union" || i.startsWith("kq-suite-"))).toBe(false);
+    const shells = split.floors[0].rooms.filter((r) => r.shell);
+    expect(shells).toHaveLength(1);
+    expect(shells[0].pts).toEqual(a.pts);
+    expect(Object.values(split.scenarios![0].items!).flat().some((i) => String(i.id).startsWith("303-"))).toBe(false);
+  });
+
+  it("refuses a plan that is not a combination", () => {
+    expect(splitStudy("4050-305", shipped("4050-305"), "4050-303")).toBeNull();
   });
 });

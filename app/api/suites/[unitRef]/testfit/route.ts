@@ -11,6 +11,7 @@ import { getSuiteWalls, saveSuiteWalls } from "@/lib/testfits/wallStore";
 import { getAskingRent, getFitoutRates, saveAskingRent, saveFitoutRates } from "@/lib/testfits/fitoutStore";
 import { combinePartners, combinedSuites } from "@/lib/testfits/combineNames";
 import { newCombinationStudy, studyWithNeighbour } from "@/lib/testfits/servedPlan";
+import { splitStudy } from "@/lib/testfits/combine";
 
 // The unit page's test-fit editor (owner, 12/2026: "allow me to rearrange some
 // of the furniture on the plans and then save it"). GET → what is saved per
@@ -88,6 +89,8 @@ export async function POST(req: Request, { params }: Ctx) {
     combineWith?: string; combines?: unknown;
     /** Merge this neighbour into the EXISTING study `layout` (its plan as it stands is sent). */
     mergeWith?: string;
+    /** Take a combination study back to this suite alone (its plan as it stands is sent). */
+    uncombine?: boolean;
     spaces?: unknown; spacesOnly?: boolean; order?: unknown;
     fitoutRates?: unknown; askingRent?: unknown;
   } | null;
@@ -114,7 +117,7 @@ export async function POST(req: Request, { params }: Ctx) {
     return NextResponse.json({ ok: true, order });
   }
   let layout = String(b?.layout ?? "");
-  let custom: { name?: string; copiedFrom?: string | null; study?: boolean; combines?: string[] } | undefined;
+  let custom: { name?: string; copiedFrom?: string | null; study?: boolean; combines?: string[]; clearCombines?: boolean } | undefined;
   // A COMBINATION study is built HERE, off the two suites' served walls
   // (combine.ts) — the page sends only which neighbour.
   let combinedPlan: Record<string, unknown> | null = null;
@@ -165,6 +168,17 @@ export async function POST(req: Request, { params }: Ctx) {
         if (!built) return NextResponse.json({ error: `${combinedSuites([unit, partner])} do not share a wall in their plans.` }, { status: 400 });
         combinedPlan = built as Record<string, unknown>;
         custom = { ...custom, combines: [partner] };
+      }
+      // UNCOMBINE: the neighbour's walls and fixtures, and whatever was drawn
+      // or placed on its side, come back out; this suite's side stays.
+      if (b?.uncombine) {
+        const partner = rec?.combines?.[0];
+        if (!study || !partner) return NextResponse.json({ error: "This study does not combine two suites." }, { status: 400 });
+        const from = (b?.plan && typeof b.plan === "object" ? b.plan : rec?.plan) as Record<string, unknown> | undefined;
+        const built = from ? splitStudy(unit, from as Parameters<typeof splitStudy>[1], partner) : null;
+        if (!built) return NextResponse.json({ error: `Suite ${partner} could not be taken out of this study.` }, { status: 400 });
+        combinedPlan = built as Record<string, unknown>;
+        custom = { ...custom, clearCombines: true };
       }
     }
   }

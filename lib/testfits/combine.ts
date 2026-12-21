@@ -325,3 +325,62 @@ export function mergeIntoStudy(aUnit: string, study: Plan, bUnit: string, b: Pla
   }
   return { ...walls.plan, floors: [{ ...floor0, spaceNames: names }, ...(walls.plan.floors ?? []).slice(1)], scenarios };
 }
+
+/** Distance from a point to a polygon's edge. */
+function edgeDistance(p: Pt, poly: Pt[]): number {
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0;
+    best = Math.min(best, Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy)));
+  }
+  return best;
+}
+/** Inside the outline, or on its edge (a wall drawn along the demising line). */
+const insideOrOn = (p: Pt, poly: Pt[]) => inside(p, poly) || edgeDistance(p, poly) < 0.15;
+const centerOf = (pts: Pt[]): Pt => [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+
+/** A combination study taken back to ONE suite (owner, 12/21/26: "i want to
+ *  uncombine the study i just did"): the union outline goes and this suite's
+ *  own outline is the shell again; the neighbour's walls, doors, kitchens,
+ *  restrooms and columns go, with anything drawn or placed on its side since
+ *  (a wall, a removed stretch, furniture, a space's name). What sits on this
+ *  suite's side — a wall along the demising line included — stays. Null when
+ *  the plan is not a combination of the two. */
+export function splitStudy(aUnit: string, plan: Plan, bUnit: string): Plan | null {
+  const floor0 = (plan.floors?.[0] ?? null) as (Floor & { gone?: number[][]; spaceNames?: { x: number; z: number }[]; roomNames?: { x: number; z: number }[] }) | null;
+  const rooms = floor0?.rooms ?? [];
+  const aOut = rooms.find((r) => r.id === `kq-suite-${aUnit}`);
+  const bOut = rooms.find((r) => r.id === `kq-suite-${bUnit}`);
+  if (!floor0 || !aOut || !bOut) return null;
+  const prefix = `${suiteNo(bUnit)}-`;
+  const onB = (p: Pt) => inside(p, bOut.pts) && !insideOrOn(p, aOut.pts);
+  const kept: Room[] = [{ ...aOut, id: `kq-shell-${aUnit}`, shell: true }];
+  for (const r of rooms) {
+    const id = String(r.id ?? "");
+    if (r.shell || id.startsWith("kq-suite-") || id === "kq-union" || id.startsWith(prefix)) continue;
+    if (!r.pts?.length || onB(centerOf(r.pts))) continue;
+    kept.push(r);
+  }
+  const keepPoint = (n: { x: number; z: number }) => !onB([n.x, n.z]);
+  const floorId = floor0.id ?? "f1";
+  const scenarios = (plan.scenarios ?? []).map((sc) => {
+    const items: Record<string, Item[]> = {};
+    for (const [f, list] of Object.entries(sc.items ?? {})) {
+      items[f] = (list ?? []).filter((it) => {
+        const id = String(it.id ?? "");
+        if (id.startsWith(prefix) || id.startsWith(`col-${bUnit}-`)) return false;
+        return f !== floorId || !onB([Number(it.x ?? 0), Number(it.z ?? 0)]);
+      });
+    }
+    return { ...sc, items };
+  });
+  const out = { ...floor0, rooms: kept } as typeof floor0;
+  if (Array.isArray(floor0.gone)) out.gone = floor0.gone.filter((g) => !onB([(g[0] + g[2]) / 2, (g[1] + g[3]) / 2]));
+  if (Array.isArray(floor0.spaceNames)) out.spaceNames = floor0.spaceNames.filter(keepPoint);
+  if (Array.isArray(floor0.roomNames)) out.roomNames = floor0.roomNames.filter(keepPoint);
+  const { baseRooms: _base, ...rest } = plan as Plan & { baseRooms?: unknown };
+  void _base;
+  return { ...rest, floors: [out, ...(plan.floors ?? []).slice(1)], scenarios };
+}
