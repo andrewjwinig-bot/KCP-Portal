@@ -3,7 +3,7 @@
 // Supplies line: hover for the rates in use, click (budget authors) to type
 // new ones. One set per budget year, for EVERY office building (owner: "these
 // should apply to all the office buildings but allow us to edit the input
-// rates"). A blank field goes back to its default — 2026's rate +3% a year.
+// rates"). A blank field goes back to its default — 2026's rate, held flat.
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -32,7 +32,7 @@ export function CleaningRatesEditor({ c, year, canEdit, onSaved }: { c: Cleaning
   return (
     <>
       <HoverCard title={`Cleaning Rates · ${year}`} rows={rows}
-        footer={canEdit ? { label: "Click to change", value: "every office building" } : { label: "Default", value: `${year - 1} rate +3%` }} width={320} help={false}>
+        footer={canEdit ? { label: "Click to change", value: "every office building" } : { label: "Default", value: "2026 rate, held flat" }} width={320} help={false}>
         <SourceIconButton kind="info" label={canEdit ? "Edit the cleaning rates" : "Cleaning rates"} onClick={canEdit ? () => setOpen(true) : undefined} />
       </HoverCard>
       {open && <RatesDialog c={c} year={year} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); onSaved(); }} />}
@@ -94,7 +94,7 @@ function RatesDialog({ c, year, onClose, onSaved }: { c: CleaningBudget; year: n
             </label>
           ))}
           <div className="muted" style={{ fontSize: "var(--fs-12)" }}>
-            Blank = default ({year - 1} budgeted rate +3%). Porter is split by each building&apos;s share.
+            Blank = default (the 2026 budgeted rate, held flat). Porter is split by each building&apos;s share.
             {r.by && <> Last set by {titleName(r.by)}.</>}
           </div>
           {err && <div style={{ color: "var(--c-b91c1c)", fontWeight: 700, fontSize: "var(--fs-13)" }}>{err}</div>}

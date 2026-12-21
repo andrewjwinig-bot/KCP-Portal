@@ -31,7 +31,10 @@ export const CLEANING_2026 = {
   porter: 5499.17,
 } as const;
 export const CLEANING_BASE_YEAR = 2026;
-export const CLEANING_GROWTH = 1.03;
+/** The rates are HELD FLAT year to year (owner, 12/21/26: "why are our
+ *  cleaning budgeted lines so much higher … when i didnt even change the
+ *  rates") — a new PBS rate is typed on the Cleaning Rates card. */
+export const CLEANING_GROWTH = 1;
 
 /** Each building's share of the porter — the workbooks' "Alternate" column
  *  (NI LLC 72.59%, JV III 27.41%). 40C0 carries none. */
@@ -51,7 +54,7 @@ export const isCleaningProperty = (code: string) => String(code).toUpperCase() i
 /** The line this applies to: the business parks' Cleaning & Supplies. */
 export const isCleaningLine = (label: string) => /^\s*cleaning\s*(&|and)\s*supplies\s*$/i.test(label);
 
-/** Which rates were typed (the rest are 2026's +3% a year). */
+/** Which rates were typed (the rest are 2026's, held flat). */
 export type CleaningRateKey = "cleaning" | "supply" | "vacant" | "porter";
 export const CLEANING_RATE_KEYS: CleaningRateKey[] = ["cleaning", "supply", "vacant", "porter"];
 /** Rates typed for a budget year, shared by every office building. */
@@ -59,14 +62,14 @@ export type CleaningRateInputs = Partial<Record<CleaningRateKey, number>> & { by
 
 export type CleaningRates = {
   cleaning: number; supply: number; occupied: number; vacant: number; porter: number; years: number;
-  /** Each rate's default (2026's budgeted rate grown 3% a year). */
+  /** Each rate's default (2026's budgeted rate, held flat). */
   defaults: Record<CleaningRateKey, number>;
   /** The rates someone typed. */
   typed: CleaningRateKey[];
   by?: string; at?: string;
 };
 
-/** The year's rates: what was typed, else 2026's grown 3% a year (a year
+/** The year's rates: what was typed, else 2026's held flat (a year
  *  before 2026 takes 2026's). */
 export function cleaningRatesFor(year: number, inputs?: CleaningRateInputs | null): CleaningRates {
   const years = Math.max(0, year - CLEANING_BASE_YEAR);

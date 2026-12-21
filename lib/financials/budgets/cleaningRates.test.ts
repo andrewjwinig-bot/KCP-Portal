@@ -8,14 +8,14 @@ const row = (unitRef: string, sqft: number, paysFrom = 0): RentRow => ({
 });
 
 describe("office cleaning — a formula on occupancy", () => {
-  it("2026's rates tie to the workbooks; 2027 is +3%", () => {
+  it("2026's rates tie to the workbooks; 2027 holds them flat", () => {
     const r26 = cleaningRatesFor(2026);
     expect(r26.occupied).toBeCloseTo(0.138226, 6);
     expect(r26.vacant).toBeCloseTo(0.007725, 6);
     expect(r26.porter).toBeCloseTo(5499.17, 2);
     const r27 = cleaningRatesFor(2027);
-    expect(r27.occupied).toBeCloseTo(0.138226 * 1.03, 6);
-    expect(r27.porter).toBeCloseTo(5499.17 * 1.03, 2);
+    expect(r27.occupied).toBeCloseTo(0.138226, 6);
+    expect(r27.porter).toBeCloseTo(5499.17, 2);
   });
 
   it("the porter shares add to 100% across both parks", () => {
@@ -57,12 +57,12 @@ describe("office cleaning — a formula on occupancy", () => {
 });
 
 describe("typed cleaning rates", () => {
-  it("a typed rate replaces its default; the rest stay 2026 +3%", () => {
+  it("a typed rate replaces its default; the rest stay at 2026's", () => {
     const r = cleaningRatesFor(2027, { cleaning: 0.13, porter: 6000 });
     expect(r.cleaning).toBe(0.13);
     expect(r.porter).toBe(6000);
-    expect(r.supply).toBeCloseTo(0.019776 * 1.03, 6);
-    expect(r.occupied).toBeCloseTo(0.13 + 0.019776 * 1.03, 6);
+    expect(r.supply).toBeCloseTo(0.019776, 6);
+    expect(r.occupied).toBeCloseTo(0.13 + 0.019776, 6);
     expect(r.typed.sort()).toEqual(["cleaning", "porter"]);
   });
   it("the typed rates drive every building's months", () => {
