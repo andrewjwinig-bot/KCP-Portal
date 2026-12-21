@@ -7,13 +7,13 @@ describe("Neshaminy Interplex Business Center availability follows the rent roll
   it("lists the vacant suites of the park's buildings, smallest first", () => {
     const spaces = spacesFromRoll([
       { propertyCode: "4080", units: [u("4080-600", 20847), u("4080-130", 2447), u("4080-400", 9000, "LIK Management")] },
-      { propertyCode: "3620", units: [u("3620-120", 2587)] },
+      { propertyCode: "3640", units: [u("3640-120", 2587)] },
       { propertyCode: "40B0", units: [u("40B0-1", 1500)] },
     ]);
     expect(spaces.map((s) => [s.bldg, s.suite, s.sf, s.floor])).toEqual([
       ["B", "Suite 1", 1500, undefined],
       ["8", "Suite 130", 2447, "1st"],
-      ["2", "Suite 120", 2587, "1st"],
+      ["4", "Suite 120", 2587, "1st"],
       ["8", "Suite 600", 20847, "6th"],
     ].sort((a, b) => (a[2] as number) - (b[2] as number)));
   });
@@ -52,5 +52,15 @@ describe("suites kept off the website", () => {
       { unitRef: "4050-310", occupantName: "", isVacant: true, sqft: 900 },
     ] }]);
     expect(out.map((s) => s.unit)).toEqual(["4050-310"]);
+  });
+});
+
+describe("buildings kept off the website", () => {
+  it("lists none of Building 2's vacancies (3620)", () => {
+    const out = spacesFromRoll([
+      { propertyCode: "3620", units: [{ unitRef: "3620-204", occupantName: "", isVacant: true, sqft: 2500 }] },
+      { propertyCode: "3610", units: [{ unitRef: "3610-109", occupantName: "", isVacant: true, sqft: 1500 }] },
+    ]);
+    expect(out.map((s) => s.unit)).toEqual(["3610-109"]);
   });
 });
