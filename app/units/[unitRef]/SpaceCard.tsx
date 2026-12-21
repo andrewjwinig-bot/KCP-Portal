@@ -565,6 +565,26 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     }
   };
 
+  /** UNCOMBINE (owner, 12/21/26: "i want to uncombine the study i just
+   *  did"): the study as it stands is sent and the server takes the
+   *  neighbour back out (splitStudy) — this suite's side stays as drawn. */
+  const uncombine = async (partner: string) => {
+    const k = kcp();
+    if (!k || !layout) return;
+    setComboMenu(false);
+    if (!window.confirm(`Take Suite ${suiteNo(partner)} back out of "${layout.name}"? Its walls, kitchen and restrooms go, and anything drawn or placed on its side. Suite ${suiteNo(unitRef)}'s side stays as it is.`)) return;
+    setBusy("study"); setError(null);
+    try {
+      await post({ layout: layout.key, uncombine: true, plan: JSON.parse(k.json()), images: {} });
+      await loadSaved();
+      setFrameKey((x) => x + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : `Suite ${suiteNo(partner)} could not be taken out.`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const discard = () => {
     if (!window.confirm(draft ? "Discard the new layout?" : "Discard your changes to this layout?")) return;
     clearDraft();
@@ -743,10 +763,10 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                     dropdown with subdivide together since its like the same
                     thing"): subdivide this suite, combine it with the one next
                     door, or — on a study — take the suite next door into it. */}
-                {subdivider && !draft && !genOpen && ((!isStudy && !dirty) || (isStudy && !combo?.length && !before && partners.length > 0)) && (
+                {subdivider && !draft && !genOpen && ((!isStudy && !dirty) || (isStudy && !before && (!!combo?.length || partners.length > 0))) && (
                   <span style={{ position: "relative" }}>
                     <button type="button" className="btn sm icon-tip" aria-label="Subdivide or combine"
-                      data-tip={busy === "study" ? "Making the study…" : isStudy ? "Add the suite next door to this study" : "Subdivide or combine"}
+                      data-tip={busy === "study" ? "Making the study…" : isStudy ? (combo?.length ? "Take the suite next door back out" : "Add the suite next door to this study") : "Subdivide or combine"}
                       aria-expanded={comboMenu}
                       onClick={() => setComboMenu((o) => !o)}
                       disabled={!!busy || (!isStudy && customCount + studies.length >= MAX_CUSTOM_LAYOUTS)}>
@@ -760,7 +780,12 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                             <SquareSplitHorizontal {...ICON} /> Subdivide Suite {suiteNo(unitRef)}
                           </button>
                         )}
-                        {partners.map((u) => (
+                        {isStudy && combo?.length ? (
+                          <button type="button" role="menuitem" className="btn sm" style={{ width: "100%", justifyContent: "flex-start", border: "none" }}
+                            onClick={() => void uncombine(combo[0])}>
+                            <SquareSplitHorizontal {...ICON} /> Remove Suite {suiteNo(combo[0])} from this study
+                          </button>
+                        ) : partners.map((u) => (
                           <button key={u} type="button" role="menuitem" className="btn sm" style={{ width: "100%", justifyContent: "flex-start", border: "none" }}
                             onClick={() => void (isStudy ? mergeNeighbour(u) : createCombination(u))}>
                             <Combine {...ICON} /> {isStudy ? `Add Suite ${suiteNo(u)} to this study` : `Combine with Suite ${suiteNo(u)}`}

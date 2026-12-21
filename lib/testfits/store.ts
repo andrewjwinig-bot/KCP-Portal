@@ -91,7 +91,7 @@ export async function saveLayout(unit: string, layout: string, data: {
   plan: Record<string, unknown>; desks: number | null; savedBy: string; summary?: string | null; images: { "2d"?: string; "3d"?: string };
   /** A custom layout: its name (kept from the record when omitted) and, when
    *  it is made, what it was copied from. */
-  custom?: { name?: string; copiedFrom?: string | null; study?: boolean; combines?: string[] };
+  custom?: { name?: string; copiedFrom?: string | null; study?: boolean; combines?: string[]; clearCombines?: boolean };
   /** A study's spaces, for the Space Finder. */
   spaces?: StudySpace[] | null;
 }): Promise<SavedLayoutMeta> {
@@ -115,7 +115,7 @@ export async function saveLayout(unit: string, layout: string, data: {
       createdBy: prior?.createdBy ?? data.savedBy,
       ...((prior?.copiedFrom ?? data.custom.copiedFrom) ? { copiedFrom: prior?.copiedFrom ?? data.custom.copiedFrom ?? undefined } : {}),
       ...((prior?.study ?? data.custom.study) ? { study: true } : {}),
-      ...((prior?.combines ?? data.custom.combines)?.length ? { combines: prior?.combines ?? data.custom.combines } : {}),
+      ...(!data.custom.clearCombines && (prior?.combines ?? data.custom.combines)?.length ? { combines: prior?.combines ?? data.custom.combines } : {}),
     } : {}),
     ...(data.spaces ? { spaces: data.spaces } : prior?.spaces ? { spaces: prior.spaces } : {}),
   };
