@@ -78,6 +78,33 @@ export default function BudgetDraftPage() {
   const [props, setProps] = useState<PropRow[]>([]);
   const [key, setKey] = useState<string>("");
   const [year, setYear] = useState(thisYear + 1);
+  // A long download (the Budget Report builds every property's draft) is
+  // FETCHED, so a failure says so instead of saving an error page as the PDF
+  // (owner, 12/21/26: "it says downloaded but didnt work").
+  const [dl, setDl] = useState<{ what: string; state: "working" | "failed"; error?: string; started: number } | null>(null);
+  const fetchDownload = async (url: string, what: string) => {
+    setDl({ what, state: "working", started: Date.now() });
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        const j = await res.json().catch(() => null) as { error?: string } | null;
+        throw new Error(j?.error || (res.status === 504 ? "It took longer than the server allows — try one property at a time." : `The server answered ${res.status}.`));
+      }
+      const blob = await res.blob();
+      const cd = res.headers.get("Content-Disposition") || "";
+      const name = /filename="([^"]+)"/.exec(cd)?.[1] || `${what}.pdf`;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      setDl(null);
+    } catch (e) {
+      setDl({ what, state: "failed", error: e instanceof Error ? e.message : String(e), started: Date.now() });
+    }
+  };
   const [draft, setDraft] = useState<BudgetDraft | null>(null);
   // The line open in the note dialog.
   const [noteLine, setNoteLine] = useState<{ section: string; label: string } | null>(null);
@@ -431,15 +458,15 @@ export default function BudgetDraftPage() {
             // why each property moved, the tenants' estimates — then the detail.
             ...(book.properties.length ? [{ label: `Budget Report — ${book.rollsUp ? `All ${book.name}` : book.name} (PDF)`,
               description: "Summary first — changes vs the reprojection, what drove them, tenant estimates to look at — then the full budget",
-              href: `/api/financials/budgets/draft/report?book=${encodeURIComponent(book.id)}&year=${year}` }] : []),
+              onClick: () => fetchDownload(`/api/financials/budgets/draft/report?book=${encodeURIComponent(book.id)}&year=${year}`, `${year} Budget Report — ${book.rollsUp ? `All ${book.name}` : book.name}`) }] : []),
             ...(!onBookTab && label && book.properties.length > 1 ? [{ label: "Budget Report — this property (PDF)",
               description: `${label.propertyCode}: why it moved, its tenants' estimates, then its budget`,
-              href: `/api/financials/budgets/draft/report?key=${encodeURIComponent(key)}&year=${year}` }] : []),
+              onClick: () => fetchDownload(`/api/financials/budgets/draft/report?key=${encodeURIComponent(key)}&year=${year}`, `${year} Budget Report — ${label.propertyCode}`) }] : []),
             ...(!onBookTab && label ? [{ label: "This property (PDF)", description: `${label.propertyCode} ${year} draft budget, marked DRAFT`,
               href: `/api/financials/budgets/draft/pdf?key=${encodeURIComponent(key)}&year=${year}` }] : []),
             ...(book.properties.length ? [{ label: `${book.rollsUp ? `All ${book.name}` : book.name} (PDF)`,
               description: book.rollsUp ? "The roll-up, then each property — marked DRAFT" : "Marked DRAFT",
-              href: `/api/financials/budgets/draft/pdf?book=${encodeURIComponent(book.id)}&year=${year}` }] : []),
+              onClick: () => fetchDownload(`/api/financials/budgets/draft/pdf?book=${encodeURIComponent(book.id)}&year=${year}`, `${year} ${book.name} Draft Budget`) }] : []),
             // The Skyline Budget Import — the budget to the cent in the shaded
             // box Skyline reads, with the checks around it (skylineImportSheet.ts).
             ...(!onBookTab && label ? [{ label: "Skyline Import (this property)",
@@ -472,6 +499,17 @@ export default function BudgetDraftPage() {
       {condoCard && condoOwnTab && condoCard}
 
 
+      {dl?.state === "working" && (
+        <StatusBanner compact tone="info" icon="clock" title={<>Building {dl.what}…</>}>
+          Every property&apos;s draft is built first — a book takes a minute or two. It downloads when it&apos;s ready.
+        </StatusBanner>
+      )}
+      {dl?.state === "failed" && (
+        <StatusBanner compact tone="danger" title={<>{dl.what} didn&apos;t download</>}
+          actions={<button type="button" className="btn sm" onClick={() => setDl(null)}>Dismiss</button>}>
+          {dl.error}
+        </StatusBanner>
+      )}
       {loading && !draft && (
         <LoadingState status={`Building the ${year} draft…`} context="Rent schedule, leasing calls, recoveries, expenses and loans" columns={4} rows={5} />
       )}

@@ -1139,6 +1139,17 @@ goes out through Postmark, so a sent copy NEVER lands in the From mailbox's
 Sent Items (ar@ included) — the record is the portal's correspondence log and
 Postmark's activity.
 
+# Storage reads are QUEUED (lib/storage.ts)
+
+**At most `BLOB_READS_AT_ONCE` (16) storage reads are in flight per server,
+and a 403 / 429 backs off 0.5s → 4s over five tries** (12/21/26: the JV III
+Budget Report fired hundreds of GL reads at once, storage refused them with
+403 Forbidden, and `listJSON` dropped the refused GLs — a draft built in that
+burst silently lost data). `withBlobSlot` wraps every `fetchBlobJson`; never
+read blobs around it. **The Budget Report and book PDFs download by FETCH**
+(`fetchDownload` on the draft page): "Building …" while it runs, a red banner
+naming the failure, never an error page saved as the PDF.
+
 # Backups — the portal's DATA, copied every night (/backups)
 
 Owner, 11/2026: "some sort of way to back this up regularly … no chance that I
