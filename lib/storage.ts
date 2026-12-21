@@ -28,16 +28,37 @@ function safeId(id: string) {
   return id.replace(/[^a-zA-Z0-9\-_]/g, "");
 }
 
+/** AT MOST `BLOB_READS_AT_ONCE` storage reads in flight per server. A budget
+ *  book or its report reads every GL upload (hundreds of large documents) for
+ *  several properties at once; fired all together, storage started refusing
+ *  them with 403 Forbidden (12/21/26, the JV III Budget Report) and
+ *  `listJSON` dropped the refused GLs — a draft built that way silently lost
+ *  data. Queued, every read goes through. */
+const BLOB_READS_AT_ONCE = 16;
+let blobReadsInFlight = 0;
+const blobReadQueue: (() => void)[] = [];
+async function withBlobSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (blobReadsInFlight >= BLOB_READS_AT_ONCE) await new Promise<void>((r) => blobReadQueue.push(r));
+  blobReadsInFlight++;
+  try { return await fn(); } finally {
+    blobReadsInFlight--;
+    blobReadQueue.shift()?.();
+  }
+}
+/** A refusal (403 / 429) under load is storage asking us to slow down. */
+const isThrottle = (e: unknown) => { const st = (e as { status?: number })?.status; return st === 403 || st === 429; };
+
 /** Fetch a blob URL server-side, including the auth token for private stores.
  *  Retries a few times with backoff so a transient blob hiccup (a momentary
  *  403 on a stale URL, a network blip) doesn't make the caller drop the record
  *  — listJSON skips anything that ultimately fails, so without this a single
  *  blip can blank a whole page (statements, dismissed flags, etc.). */
-async function fetchBlobJson(url: string, attempts = 3, fresh = false): Promise<any> {
+async function fetchBlobJson(url: string, attempts = 5, fresh = false): Promise<any> {
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
+      return await withBlobSlot(async () => {
       // FRESH reads go to origin storage, past the CDN. A blob URL is stable
       // across overwrites and the CDN keeps a body for at least a minute
       // (cacheControlMaxAge cannot go below 60s, so the 0 on put is not
@@ -67,12 +88,14 @@ async function fetchBlobJson(url: string, attempts = 3, fresh = false): Promise<
       });
       if (!res.ok) throw Object.assign(new Error(`Blob fetch failed: ${res.status} ${res.statusText}`), { status: res.status });
       return await res.json();
+      });
     } catch (e) {
       lastErr = e;
       // A 404 is not a blip: the document was deleted between the list and
       // the read. Let the caller decide (getJSON re-lists) instead of waiting.
       if ((e as { status?: number })?.status === 404) break;
-      if (i < attempts - 1) await new Promise((r) => setTimeout(r, 150 * (i + 1)));
+      // A refusal backs off longer (0.5s, 1s, 2s, 4s) — storage throttling.
+      if (i < attempts - 1) await new Promise((r) => setTimeout(r, isThrottle(e) ? 500 * 2 ** i : 150 * (i + 1)));
     }
   }
   throw lastErr;
@@ -112,7 +135,7 @@ export async function listJSON(prefix: string, opts?: { fresh?: boolean }): Prom
     const { blobs } = await list({ prefix: `payroll/${prefix}/` });
     // `fresh` reads each record past the CDN (see fetchBlobJson) — for records
     // written moments ago, e.g. one leasing call per suite.
-    const settled = await Promise.allSettled(blobs.map((b) => fetchBlobJson(b.url, 3, !!opts?.fresh)));
+    const settled = await Promise.allSettled(blobs.map((b) => fetchBlobJson(b.url, 5, !!opts?.fresh)));
     const out: any[] = [];
     for (let i = 0; i < settled.length; i++) {
       const r = settled[i];
@@ -180,7 +203,7 @@ export async function getJSON(prefix: string, id: string, opts?: { retryOnMiss?:
       // empty, so a read-modify-write cannot write over it (12/9/26:
       // /api/expenses/working 500'd on a statement cleared mid-read).
       if (blob) {
-        try { return await fetchBlobJson(blob.url, 3, true); }
+        try { return await fetchBlobJson(blob.url, 5, true); }
         catch (e) {
           if ((e as { status?: number })?.status === 404 && i < maxAttempts - 1) { await new Promise((r) => setTimeout(r, 150 * (i + 1))); continue; }
           throw e;
