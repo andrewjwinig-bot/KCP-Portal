@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { budgetUser } from "@/lib/financials/budgets/currentUser";
 import { canSeePayroll } from "@/lib/financials/budgets/contributors";
-import { getPayrollBudget } from "@/lib/financials/budgets/payrollBudgetStore";
+import { getPayrollBudget, savePayrollBudget } from "@/lib/financials/budgets/payrollBudgetStore";
 import { withRollSqft } from "@/lib/financials/budgets/payrollBudget";
 import { sqftForYear } from "@/lib/financials/budgets/payrollFlowLoad";
 import {
   billBackSplit, INSURANCE_BILL_SEED, insuranceInvoiceNumber, policyYearLabel, sanitizeBill, type InsuranceBill,
 } from "@/lib/financials/budgets/insuranceBillBack";
+import { loadInsuranceBill, type InsuranceBillRecord } from "@/lib/financials/budgets/insuranceBillBackLoad";
 import { buildInsuranceInvoicePdf } from "@/lib/financials/budgets/insuranceBillBackPdf";
 import { deliverInvoicesToAvid } from "@/lib/invoicing/avidDelivery";
 import { saveSentInvoiceArchive } from "@/lib/invoicing/sentInvoiceArchive";
@@ -29,32 +30,20 @@ export const maxDuration = 300;
 const PREFIX = "insurance-billbacks";
 const DREW = "dwinig@kormancommercial.com";
 
-type Record_ = { bill: InsuranceBill; sentAt?: string; sentBy?: string | null; invoiceCount?: number; billed?: number; allDelivered?: boolean };
+type Record_ = InsuranceBillRecord;
 
 const yearOf = (v: unknown) => { const y = Number(v); return Number.isInteger(y) && y >= 2020 && y <= 2100 ? y : null; };
 const nameOf = (code: string) => PROPERTY_DEFS.find((p) => p.id === code)?.name ?? code;
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 
-async function load(year: number) {
-  const rec = (await getJSON(PREFIX, `${year}`, { retryOnMiss: true })) as Record_ | null;
-  const base = rec?.bill ?? (INSURANCE_BILL_SEED.payrollYear === year ? INSURANCE_BILL_SEED : null);
-  if (!base) return null;
-  const [{ doc }, { sqft }] = await Promise.all([getPayrollBudget(year), sqftForYear(year)]);
-  const pdoc = withRollSqft(doc, sqft);
-  // Workers comp is the payroll budget's own premium — one figure, typed there.
-  const bill: InsuranceBill = {
-    ...base,
-    policies: base.policies.map((p) => (p.kind === "workComp" && (pdoc.workCompPremium || 0) > 0 ? { ...p, amount: pdoc.workCompPremium! } : p)),
-  };
-  const split = billBackSplit(pdoc, bill);
-  return { rec, bill, split };
-}
+const load = loadInsuranceBill;
 
 export async function GET(req: Request) {
   const user = await budgetUser();
   if (!canSeePayroll(user)) return NextResponse.json({ error: "The payroll budget is restricted." }, { status: 403 });
   const url = new URL(req.url);
-  const year = yearOf(url.searchParams.get("year"));
+  // No year → the bill on file now (the seed's payroll year).
+  const year = url.searchParams.get("year") ? yearOf(url.searchParams.get("year")) : INSURANCE_BILL_SEED.payrollYear;
   if (!year) return NextResponse.json({ error: "year is required" }, { status: 400 });
   const got = await load(year);
   if (!got) return NextResponse.json({ bill: null });
@@ -68,6 +57,7 @@ export async function GET(req: Request) {
     return new NextResponse(Buffer.from(pdf), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${number}.pdf"` } });
   }
   return NextResponse.json({
+    year,
     bill,
     split: { ...split, properties: split.properties.map((p) => ({ ...p, name: nameOf(p.code), invoiceNumber: insuranceInvoiceNumber(p.code, bill) })) },
     sent: rec?.sentAt ? { at: rec.sentAt, by: rec.sentBy ?? null, invoiceCount: rec.invoiceCount ?? 0, billed: rec.billed ?? 0, allDelivered: rec.allDelivered !== false } : null,
@@ -86,7 +76,14 @@ export async function POST(req: Request) {
     const rec = (await getJSON(PREFIX, `${year}`, { retryOnMiss: true })) as Record_ | null;
     if (rec?.sentAt) return NextResponse.json({ error: "Already sent to AvidXchange — the amounts are locked." }, { status: 409 });
     const base = rec?.bill ?? INSURANCE_BILL_SEED;
-    await storeJSON(PREFIX, `${year}`, { ...(rec ?? {}), bill: sanitizeBill(body.bill, base) });
+    const clean = sanitizeBill(body.bill, base);
+    // Workers comp's amount is the payroll budget's premium — saved there.
+    const wc = clean.policies.find((p) => p.kind === "workComp");
+    if (wc) {
+      const { doc } = await getPayrollBudget(year);
+      if ((doc.workCompPremium ?? 0) !== wc.amount) await savePayrollBudget({ ...doc, workCompPremium: wc.amount });
+    }
+    await storeJSON(PREFIX, `${year}`, { ...(rec ?? {}), bill: clean });
     return NextResponse.json({ ok: true });
   }
 

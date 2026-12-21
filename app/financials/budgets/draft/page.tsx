@@ -258,8 +258,10 @@ export default function BudgetDraftPage() {
       const kind = line.inputKind;
       // The kind's figure is each line's BASE — a bucketed line's extras
       // (a Big Project, a Liability policy) are its own typed months.
-      const monthsOf = (l: BudgetDraftSection["lines"][number]) => baseOf(l)?.months ?? l.months;
-      const totalOf = (l: BudgetDraftSection["lines"][number]) => baseOf(l)?.total ?? l.total;
+      // LIK's allocated policies ride the Insurance line but are never the kind's.
+      const allocatedOf = (l: BudgetDraftSection["lines"][number]) => (l.subLines ?? []).filter((x) => x.allocated);
+      const monthsOf = (l: BudgetDraftSection["lines"][number]) => baseOf(l)?.months ?? l.months.map((v, i) => v - allocatedOf(l).reduce((a, x) => a + (x.months[i] || 0), 0));
+      const totalOf = (l: BudgetDraftSection["lines"][number]) => baseOf(l)?.total ?? l.total - allocatedOf(l).reduce((a, x) => a + x.total, 0);
       const lines = draft.sections.flatMap((x) => x.lines.filter((l) => l.inputKind === kind));
       const kindMonths = new Array(12).fill(0);
       for (const l of lines) monthsOf(l).forEach((v, i) => { kindMonths[i] += v || 0; });

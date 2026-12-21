@@ -1,19 +1,19 @@
 "use client";
 // LIK'S INSURANCE, BILLED BACK ONCE (owner, 12/21/26: "bill it once and recoup
-// it all at once … less headache and coding and room for mistakes"). The
-// policies on Howden's invoice, split by this payroll budget's allocation
-// weighted by pay (`billBackSplit`), one invoice per property to AvidXchange.
-// Workers comp's amount IS the payroll budget's premium — typed here, it fills
-// the Work Comp column by wages.
+// it all at once … less headache and coding and room for mistakes"), on the
+// ALLOCATED INVOICER (owner: "might be weird for the payroll budget to be the
+// source of insurance invoice allocations"). The policies on Howden's invoice,
+// split by the payroll budget's allocation weighted by pay (`billBackSplit`,
+// on the server), one invoice per property to AvidXchange. Workers comp's
+// amount IS the payroll budget's premium — typed here, it saves there.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { FileText, Send } from "lucide-react";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { StatPill } from "@/app/components/Pill";
 import { th, thL, td, tdL } from "@/app/components/tableStyles";
-import { billBackSplit, policyYearLabel, type BillBackSplit, type InsuranceBill } from "@/lib/financials/budgets/insuranceBillBack";
-import type { PayrollBudgetDoc } from "@/lib/financials/budgets/payrollBudget";
+import { policyYearLabel, type BillBackSplit, type InsuranceBill } from "@/lib/financials/budgets/insuranceBillBack";
 
 const money = (n: number) => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const money0 = (n: number) => "$" + Math.round(Number(n) || 0).toLocaleString("en-US");
@@ -41,8 +41,8 @@ function AmountCell({ value, onSave, locked }: { value: number; onSave: (v: numb
   );
 }
 
-export function InsuranceBillBackCard({ year, doc, onPremium }: { year: number; doc: PayrollBudgetDoc; onPremium: (v: number) => void }) {
-  const [bill, setBill] = useState<InsuranceBill | null>(null);
+export function InsuranceBillBackCard({ year: yearProp }: { year?: number }) {
+  const [data, setData] = useState<{ year: number; bill: InsuranceBill; split: ServerSplit } | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
@@ -50,34 +50,38 @@ export function InsuranceBillBackCard({ year, doc, onPremium }: { year: number; 
   const [busy, setBusy] = useState<"preview" | "send" | null>(null);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const load = () => fetch(`/api/financials/budgets/payroll/insurance?year=${year}`, { cache: "no-store" })
-    .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j?.error ?? "Couldn't load the insurance bill."); return j; });
+  // Everything is read off the SERVER's split — the payroll allocation never
+  // reaches this page, only what each property is billed.
+  const load = () => fetch(`/api/financials/budgets/payroll/insurance${yearProp ? `?year=${yearProp}` : ""}`, { cache: "no-store" })
+    .then(async (r) => {
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 403) return { forbidden: true };
+      if (!r.ok) throw new Error(j?.error ?? "Couldn't load the insurance bill.");
+      return j;
+    });
+  const refresh = () => load().then((j) => {
+    if (j.forbidden || !j.bill) { setMissing(true); return; }
+    setData({ year: j.year, bill: j.bill, split: j.split }); setSent(j.sent ?? null);
+  }).catch((e) => setError(e.message));
   useEffect(() => {
-    setBill(null); setMissing(false); setError(null);
-    load().then((j) => { if (!j.bill) setMissing(true); else { setBill(j.bill); setSent(j.sent ?? null); } }).catch((e) => setError(e.message));
+    setData(null); setMissing(false); setError(null);
+    refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [year]);
-
-  // Workers comp is the payroll budget's own premium — one figure.
-  const live = useMemo<InsuranceBill | null>(() => bill && ({
-    ...bill,
-    policies: bill.policies.map((p) => (p.kind === "workComp" && (doc.workCompPremium || 0) > 0 ? { ...p, amount: doc.workCompPremium! } : p)),
-  }), [bill, doc.workCompPremium]);
-  const split = useMemo(() => (live ? billBackSplit(doc, live) : null), [doc, live]);
+  }, [yearProp]);
 
   if (missing) return null;
   if (error) return <StatusBanner tone="danger" title="Couldn't load the insurance bill" compact>{error}</StatusBanner>;
-  if (!live || !split) return null;
+  if (!data) return null;
+  const { year, bill: live, split } = data;
   const locked = !!sent;
 
+  // Workers comp's amount IS the payroll budget's premium — saved there, it
+  // fills the Work Comp column by pay.
   const savePolicy = (id: string, amount: number) => {
-    const p = live.policies.find((x) => x.id === id);
-    if (!p) return;
-    if (p.kind === "workComp") { onPremium(amount); return; }
     const next = { ...live, policies: live.policies.map((x) => (x.id === id ? { ...x, amount } : x)) };
-    setBill(next);
+    setData({ ...data, bill: next });
     fetch("/api/financials/budgets/payroll/insurance", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save", year, bill: next }) })
-      .then(async (r) => { if (!r.ok) { const j = await r.json().catch(() => ({})); setError(j?.error ?? "Couldn't save."); } });
+      .then(async (r) => { if (!r.ok) { const j = await r.json().catch(() => ({})); setError(j?.error ?? "Couldn't save."); } else refresh(); });
   };
 
   // The confirm reads the SERVER's split — the figures read are the figures sent.
@@ -96,7 +100,7 @@ export function InsuranceBillBackCard({ year, doc, onPremium }: { year: number; 
     setResult(res.allDelivered
       ? { ok: true, text: `${j.invoiceCount} invoices, ${money(j.billed)}, sent to AvidXchange.` }
       : { ok: false, text: `${res.avidSent + res.alreadySent} of ${j.invoiceCount} reached AvidXchange — send again to finish.` });
-    load().then((x) => { setBill(x.bill); setSent(x.sent ?? null); }).catch(() => {});
+    refresh();
   };
 
   const wcOf = (lines: { policyId: string; amount: number }[]) => lines.filter((l) => live.policies.find((p) => p.id === l.policyId)?.kind === "workComp").reduce((a, l) => a + l.amount, 0);
@@ -104,7 +108,7 @@ export function InsuranceBillBackCard({ year, doc, onPremium }: { year: number; 
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={secLabel}>Insurance bill-back · {live.vendor} invoice #{live.invoiceNo} · policy year {policyYearLabel(live)}</div>
+      <div style={{ fontSize: 16, fontWeight: 800 }}>Insurance Bill-Back <span className="muted" style={{ fontWeight: 400, fontSize: "var(--fs-14)" }}>· {live.vendor} #{live.invoiceNo} · policy year {policyYearLabel(live)}</span></div>
       {sent && sent.allDelivered && (
         <StatusBanner tone="success" title="Sent to AvidXchange" compact>
           {day(sent.at)}{sent.by ? ` by ${sent.by}` : ""} · {sent.invoiceCount} invoices · {money(sent.billed)}
@@ -132,9 +136,9 @@ export function InsuranceBillBackCard({ year, doc, onPremium }: { year: number; 
           <tbody>
             {live.policies.map((p) => (
               <tr key={p.id} className="task-row">
-                <td style={{ ...tdL, fontWeight: 600 }}>{p.line}{p.kind === "workComp" && <div className="muted" style={{ fontSize: "var(--fs-12)", fontWeight: 400 }}>Fills the Work Comp column by pay</div>}</td>
+                <td style={{ ...tdL, fontWeight: 600 }}>{p.line}{p.kind === "workComp" && <div className="muted" style={{ fontSize: "var(--fs-12)", fontWeight: 400 }}>Fills the payroll budget&rsquo;s Work Comp column by pay</div>}</td>
                 <td style={{ ...tdL, color: "var(--muted)" }}>{p.carrier} · <code>{p.policyNo}</code></td>
-                <td style={tdL}>{p.kind === "workComp" ? <span className="muted">Follows the salary</span> : <code>8990-8501</code>}</td>
+                <td style={tdL}>{p.kind === "workComp" ? <span className="muted">Follows the salary</span> : <code>6510-8501</code>}</td>
                 <AmountCell value={p.amount} locked={locked} onSave={(v) => savePolicy(p.id, v)} />
               </tr>
             ))}
@@ -153,7 +157,7 @@ export function InsuranceBillBackCard({ year, doc, onPremium }: { year: number; 
               const wc = wcOf(p.lines);
               return (
                 <tr key={p.code} className="task-row">
-                  <td style={tdL}><code>{p.code}</code></td>
+                  <td style={tdL}><code>{p.code}</code> {p.name}</td>
                   <td style={td}>{num2(wc)}</td>
                   <td style={td}>{num2(p.total - wc)}</td>
                   <td style={{ ...td, fontWeight: 700 }}>{num2(p.total)}</td>
@@ -180,7 +184,7 @@ export function InsuranceBillBackCard({ year, doc, onPremium }: { year: number; 
           </tbody>
         </table>
         <div className="muted" style={{ padding: "10px 14px", fontSize: "var(--fs-13)" }}>
-          Each policy is split by the {year} payroll allocation, weighted by pay. Workers&rsquo; comp ({money(wcTotal)}) lands where the salaries it insures do — maintenance on 6030-8502; the corporate policies on 8990-8501 Other G&amp;A. Invoices are payable to LIKM4.
+          Each policy is split by the {year} payroll allocation, weighted by pay. Workers&rsquo; comp ({money(wcTotal)}) lands where the salaries it insures do — maintenance on 6030-8502; the corporate policies on 6510-8501 Insurance (non-recoverable), the "Allocated LIK Policies" row in each property's budget. Invoices are payable to LIKM4.
         </div>
       </div>
 

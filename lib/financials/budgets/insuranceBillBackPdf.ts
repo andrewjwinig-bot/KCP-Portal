@@ -73,7 +73,7 @@ export function buildInsuranceInvoicePdf(args: {
   doc.text(money(property.total), margin + contentW - 6, y + 18, { align: "right" });
   black(false, 9); doc.setTextColor(110, 110, 110);
   const note = doc.splitTextToSize(
-    `This property's ${(property.share * 100).toFixed(2)}% of ${bill.vendor} invoice #${bill.invoiceNo}, split by the ${bill.payrollYear} payroll allocation, weighted by pay. Workers' compensation follows the salaries it insures; the corporate policies post to Other G&A.`,
+    `This property's ${(property.share * 100).toFixed(2)}% of ${bill.vendor} invoice #${bill.invoiceNo}, split by the ${bill.payrollYear} payroll allocation, weighted by pay. Workers' compensation follows the salaries it insures; the corporate policies post to Insurance (6510-8501, non-recoverable).`,
     contentW - 12,
   );
   doc.text(note, margin + 6, y + 44);

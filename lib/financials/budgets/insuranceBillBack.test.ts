@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SEED_2026, spreadWorkComp, type PayrollBudgetDoc } from "./payrollBudget";
-import { billBackSplit, CORPORATE_ACCOUNT, INSURANCE_BILL_SEED, insuranceInvoiceNumber } from "./insuranceBillBack";
+import { allocatedPoliciesRow, billBackSplit, CORPORATE_ACCOUNT, INSURANCE_BILL_SEED, insuranceInvoiceNumber } from "./insuranceBillBack";
 
 const doc = (): PayrollBudgetDoc => ({ ...SEED_2026, year: 2027 } as PayrollBudgetDoc);
 
@@ -41,5 +41,22 @@ describe("the insurance bill-back", () => {
   });
   it("numbers each invoice by property and policy year", () => {
     expect(insuranceInvoiceNumber("4050", INSURANCE_BILL_SEED)).toBe("IN40501126");
+  });
+});
+
+describe("each property's budget carries its share of LIK's corporate policies", () => {
+  const s = billBackSplit(doc(), INSURANCE_BILL_SEED);
+  it("is the corporate policies only, +3%, once in November, on Insurance", () => {
+    expect(CORPORATE_ACCOUNT).toBe("6510-8501");
+    const p = s.properties.find((x) => x.code === "4080")!;
+    const corporate = p.lines.filter((l) => l.policyId !== "wc").reduce((a, l) => a + l.amount, 0);
+    const row = allocatedPoliciesRow(s, INSURANCE_BILL_SEED, "4080")!;
+    expect(row.current).toBeCloseTo(corporate, 2);
+    expect(row.months[10]).toBe(Math.round(corporate * 1.03));
+    expect(row.months.filter((v) => v !== 0)).toHaveLength(1);
+    expect(row.note).toMatch(/Out of every tenant pool/);
+  });
+  it("is nothing where the property is billed nothing", () => {
+    expect(allocatedPoliciesRow(s, INSURANCE_BILL_SEED, "2010")).toBeNull();
   });
 });

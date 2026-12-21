@@ -1,6 +1,6 @@
 "use client";
 import { StatusBanner } from "@/app/components/StatusBanner";
-import { X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 
 // THE 2010 LIK PAYROLL BUDGET — the owner's payroll workbook, as four tables
 // in its own order: pay & taxes, health benefits, the allocation %, and where
@@ -17,7 +17,6 @@ import LoadingState from "@/app/components/LoadingState";
 import { STEP_LABEL } from "./stepStyles";
 import { RaisePlanCard } from "./RaisePlanCard";
 import { PayrollFlowCard, type Landing } from "./PayrollFlowCard";
-import { InsuranceBillBackCard } from "./InsuranceBillBackCard";
 import type { BuildingContext } from "@/lib/financials/budgets/payrollContext";
 import {
   ALLOC_COLUMNS, FRINGE, GROUP_GL, allocatePayroll, employeeCost, spreadWorkComp, allocTotal, monthly10, entityDollars, fundShares, employeesForBuilding,
@@ -592,7 +591,10 @@ export function PayrollBudget({ year }: { year: number }) {
 
       <PayrollFlowCard doc={doc} landing={landing} />
 
-      <InsuranceBillBackCard year={year} doc={doc} onPremium={(v) => update((d) => ({ ...d, workCompPremium: v }))} />
+      <div className="muted" style={{ fontSize: "var(--fs-14)" }}>
+        LIK&rsquo;s insurance bill-back (workers&rsquo; comp and the corporate policies, split by this allocation) is on the{" "}
+        <a className="text-link" href="/allocated-invoicer#insurance">Allocated Invoicer<ChevronRight size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px" }} /></a>
+      </div>
     </div>
   );
 }
