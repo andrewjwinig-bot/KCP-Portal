@@ -13,7 +13,7 @@
 //   Vacancies           = vacant SF × the vacant-space $/SF/mo
 //
 // 2026's rates were "2025 amt grown 3%" — each later year grows 3% again.
-// A suite that cleans its own space (ISD Renal, 3620-110) is in neither.
+// A suite we never clean (3620-110 and 3620-310 — dark) is in neither.
 // The four input rates can be typed for a budget year (`cleaningRateStore.ts`,
 // the Cleaning & Supplies ⓘ) and then apply to every office building.
 // Pure; pinned by `cleaningRates.test.ts`.
@@ -44,10 +44,11 @@ export const PORTER_SHARE: Record<string, number> = {
   "40A0": 0.0296, "40B0": 0.0068, "40C0": 0,
 };
 
-/** Suites that clean their own space — out of occupied and vacant SF alike
- *  ("Alternate SF for 3620 excludes ISD Renal, who is responsible for
- *  cleaning their own space"). */
-export const SELF_CLEANING_UNITS = new Set(["3620-110"]);
+/** Suites we never clean — out of occupied and vacant SF alike ("Alternate SF
+ *  for 3620 excludes ISD Renal, who is responsible for cleaning their own
+ *  space"; owner, 12/21/26: "remove suites 3620-110 and 3620-310 from
+ *  cleaning area since those spaces are dark and are not cleaned ever"). */
+export const SELF_CLEANING_UNITS = new Set(["3620-110", "3620-310"]);
 
 export const isCleaningProperty = (code: string) => String(code).toUpperCase() in PORTER_SHARE;
 
