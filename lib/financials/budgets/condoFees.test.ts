@@ -113,3 +113,11 @@ describe("the condo's snow inside each building's fee", () => {
     expect(snowInFee({ ...fees, snow: undefined }, "3620")).toBe(0);
   });
 });
+
+describe("lines the condo pays at the JV III buildings", () => {
+  it("are parking lot cleaning, landscaping and trash removal — never the condo fee or the lot's maintenance", async () => {
+    const { CONDO_PAID_AT_BUILDINGS } = await import("./condoFees");
+    for (const l of ["Parking Lot Cleaning", "Landscaping", "Trash Removal"]) expect(CONDO_PAID_AT_BUILDINGS.test(l)).toBe(true);
+    for (const l of ["Parking Lot Maintenance", "Other-Condo Fee", "Building Maintenance", "Water & Sewer"]) expect(CONDO_PAID_AT_BUILDINGS.test(l)).toBe(false);
+  });
+});
