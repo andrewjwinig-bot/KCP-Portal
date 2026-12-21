@@ -246,7 +246,7 @@ input[type=search]::-webkit-search-cancel-button { display: none; }
    The rectangle Area (team zone) tool stays hidden: Measure → Area does the measuring. */
 .kcp-arch .tools > #tool-room,.kcp-arch .tools > #tool-opening{display:flex!important}
 .app{grid-template-rows:auto minmax(0,1fr)!important}
-.kcp-embed .top{display:none!important}.kcp-embed .app{grid-template-rows:minmax(0,1fr)!important}
+.kcp-embed .top{display:none!important}/* KQtoolLabels: in the portal the tools keep their names at every width — Remove was a bare X that read as a close button (owner, 12/21/26: "can i remove individual walls??") */.kcp-embed .tools > button span{display:inline!important}.kcp-embed .tools > button{min-width:52px!important}.kcp-embed .app{grid-template-rows:minmax(0,1fr)!important}
 .kcp-view #plan-menu,.kcp-view .side,.kcp-view .side-grip,.kcp-view .title-in{pointer-events:none}
 .kcp-view #plan-menu,.kcp-view .side,.kcp-view .side-grip,.kcp-view .top-r,.kcp-view .banner{display:none!important}
 
