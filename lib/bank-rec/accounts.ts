@@ -14,6 +14,13 @@ export interface UniqueBankAccount {
   accountName: string;
   /** Associated property / entity code, shown next to the account in pickers. */
   propertyCode?: string;
+  /** An interest-bearing account's rate, as the bank shows it (owner, 12/21/26:
+   *  "do you save all these interest rates with the bank account infos you
+   *  should"). ONE place: the budget's interest income, the Bank Balances
+   *  chip and anything else reading a rate read it here. `balance` is the
+   *  figure the bank showed with it, used only where no Bank Balances import
+   *  carries the account. */
+  interest?: { rate: number; asOf: string; source: string; balance?: number };
 }
 
 export const UNIQUE_BANK_ACCOUNTS: UniqueBankAccount[] = [
@@ -49,13 +56,20 @@ export const UNIQUE_BANK_ACCOUNTS: UniqueBankAccount[] = [
   { bank: "JPM-Chase",   key: "JPM 9860",             last4: "x8563", accountName: "9860 KH FT WASHINGT", propertyCode: "9860" },
 
   // ── Liberty Bank ──────────────────────────────────────────────────
-  { bank: "Liberty Bank", key: "LB 2010 SD (0250-2000)",  last4: "x7216", accountName: "SD Account - All but NILLC", propertyCode: "2010" },
-  { bank: "Liberty Bank", key: "LB 4000 SD (0250-2000)",  last4: "x7448", accountName: "Nesh Interplex LLC/Korman Com Prop (NILLC-Cash 2)", propertyCode: "4000" },
+  { bank: "Liberty Bank", key: "LB 2010 SD (0250-2000)",  last4: "x7216", accountName: "SD Account - All but NILLC", propertyCode: "2010", interest: { rate: 0.004, asOf: "2026-12-01", source: "Mgmt Fees on Interest workbook, 2026" } },
+  { bank: "Liberty Bank", key: "LB 4000 SD (0250-2000)",  last4: "x7448", accountName: "Nesh Interplex LLC/Korman Com Prop (NILLC-Cash 2)", propertyCode: "4000", interest: { rate: 0.004, asOf: "2026-12-01", source: "Mgmt Fees on Interest workbook, 2026" } },
   { bank: "Liberty Bank", key: "LB 7300 (0110-0000)",      last4: "x4756", accountName: "Revere Partnership", propertyCode: "7300" },
-  { bank: "Liberty Bank", key: "LB 2300 (0130-0000)",      last4: "x6888", accountName: "Brookwood Shopping Center J V. (MIN)", propertyCode: "2300" },
-  { bank: "Liberty Bank", key: "LB 7010 (0130-0000)",      last4: "x9436", accountName: "Parkwood Joint Venture (MIN)", propertyCode: "7010" },
+  { bank: "Liberty Bank", key: "LB 2300 (0130-0000)",      last4: "x6888", accountName: "Brookwood Shopping Center J V. (MIN)", propertyCode: "2300", interest: { rate: 0.0315, asOf: "2026-12-21", source: "Liberty Account Details (Business Money Market Special)", balance: 1_268_307.41 } },
+  { bank: "Liberty Bank", key: "LB 7010 (0130-0000)",      last4: "x9436", accountName: "Parkwood Joint Venture (MIN)", propertyCode: "7010", interest: { rate: 0.03, asOf: "2026-12-01", source: "Mgmt Fees on Interest workbook, 2026" } },
   { bank: "Liberty Bank", key: "LB 4500 (0110-0000)",      last4: "x0598", accountName: "Grays Ferry Partners LP", propertyCode: "4500" },
-  { bank: "Liberty Bank", key: "LB 2010 (0250-0000) MM",   last4: "x8276", accountName: "LIK Management (SD) MM", propertyCode: "2010" },
-  { bank: "Liberty Bank", key: "LB 4500 (0250-0000) MM",   last4: "x8086", accountName: "Grays Ferry Partners LP  MM", propertyCode: "4500" },
-  { bank: "Liberty Bank", key: "LB 7300 (0250-0000) MM",   last4: "x8177", accountName: "Revere Partnership  MM", propertyCode: "7300" },
+  { bank: "Liberty Bank", key: "LB 2010 (0250-0000) MM",   last4: "x8276", accountName: "LIK Management (SD) MM", propertyCode: "2010", interest: { rate: 0.03, asOf: "2026-12-01", source: "Mgmt Fees on Interest workbook, 2026" } },
+  { bank: "Liberty Bank", key: "LB 4500 (0250-0000) MM",   last4: "x8086", accountName: "Grays Ferry Partners LP  MM", propertyCode: "4500", interest: { rate: 0.03, asOf: "2026-12-21", source: "Liberty Account Details (Business Money Market Special)", balance: 852_535.25 } },
+  { bank: "Liberty Bank", key: "LB 7300 (0250-0000) MM",   last4: "x8177", accountName: "Revere Partnership  MM", propertyCode: "7300", interest: { rate: 0.03, asOf: "2026-12-01", source: "Mgmt Fees on Interest workbook, 2026" } },
 ];
+
+/** An account's interest rate on file, by bank + last four (null where none). */
+export function interestOf(last4: string, bank?: string): UniqueBankAccount["interest"] | null {
+  const want = String(last4 || "").toLowerCase();
+  const hit = UNIQUE_BANK_ACCOUNTS.find((a) => a.last4.toLowerCase() === want && (!bank || a.bank === bank));
+  return hit?.interest ?? null;
+}
