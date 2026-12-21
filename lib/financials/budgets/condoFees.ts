@@ -123,12 +123,13 @@ export function quarterMonths(quarterly: number): number[] {
   return out;
 }
 
-/** The management fee by quarter — a quarter of it with each quarter's dues,
- *  October taking the rounding so the year adds up. */
+/** The management fee by month — a twelfth in each, December taking the
+ *  rounding so the months add to the year. It stays MONTHLY while the dues
+ *  are quarterly (owner, 12/21/26: "keep the management fee monthly"). */
 export function mgmtFeeMonths(fee: number): number[] {
-  const per = Math.round(fee / 4);
-  const out = new Array(12).fill(0);
-  CONDO_PAY_MONTHS.forEach((m, i) => { out[m] = i === 3 ? fee - per * 3 : per; });
+  const per = Math.round(fee / 12);
+  const out = new Array(12).fill(per);
+  out[11] = fee - per * 11;
   return out;
 }
 

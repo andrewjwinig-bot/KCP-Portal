@@ -111,12 +111,16 @@ export default function DrewTasksThisWeek({ owner = "drew" }: { owner?: TaskOwne
   // Files to import this week.
   const [importEvents, setImportEvents] = useState<Record<string, ImportEvent>>({});
   const [importCoverage, setImportCoverage] = useState<Record<string, ImportCoverage>>({});
+  /** The import check has answered — no import is listed before it, or a done
+   *  one flashes up and vanishes. */
+  const [importsKnown, setImportsKnown] = useState(false);
   useEffect(() => {
     let cancelled = false;
     fetch("/api/tracker/import-events", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => { if (!cancelled && j?.events) { setImportEvents(j.events); setImportCoverage(j.coverage ?? {}); } })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setImportsKnown(true); });
     return () => { cancelled = true; };
   }, []);
 
@@ -196,7 +200,7 @@ export default function DrewTasksThisWeek({ owner = "drew" }: { owner?: TaskOwne
         </div>
       )}
 
-      {imports.length > 0 && (() => {
+      {imports.length > 0 && importsKnown && (() => {
         // Once a file is imported it drops off — the list shows only what's still
         // outstanding. When everything's in, a single "all imported" line.
         // Coverage (the ledger / the statement store) beats the import log, as

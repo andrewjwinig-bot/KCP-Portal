@@ -762,6 +762,14 @@ carries Bank Balances under Portfolio Occupancy** (`BankBalancesCard` — the pa
 through the SAME `balanceSummary`, `lib/financials/bank-balances/summary.ts`,
 which the page's tiles now read too).
 
+**NO IMPORT REMINDER IS DRAWN BEFORE THE IMPORT CHECK ANSWERS** (owner,
+12/21/26: "import november GL is on my task list … i see it for like 2-3
+seconds then it goes away"). The Work Queue, Tasks This Week and the daily
+digest drew the import reminders off empty state, then `/api/tracker/
+import-events` came back with the GL coverage saying every property was in.
+Each now holds the reminders until that call answers (`importsKnown`), so a
+done import never flashes up and an undone one never reads "all imported".
+
 # Every import prompt carries an (i) with its steps
 
 Owner, 11/2026: "next to import prompts should be a little info i icon that has
@@ -6311,8 +6319,8 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   (the card's input). **THE CONDO BUDGET IS PAID QUARTERLY** (owner,
   12/21/26, reversing 12/4/26's "billed monthly"): each building's fee and the
   condo's assessments sit in JANUARY, APRIL, JULY and OCTOBER
-  (`quarterMonths`, `CONDO_PAY_MONTHS`), the management fee a quarter of the
-  year's with each (`mgmtFeeMonths`). **A JV III building's empty expense
+  (`quarterMonths`, `CONDO_PAY_MONTHS`); the management fee stays MONTHLY, a
+  twelfth each month (`mgmtFeeMonths`; owner: "keep the management fee monthly"). **A JV III building's empty expense
   lines the condo pays for read INCLUDED IN CONDO DUES** (owner: "so we know
   that its not $0 its just included in the dues … trash is part of that"):
   the condo's draft keeps the labels of its budgeted opex lines
