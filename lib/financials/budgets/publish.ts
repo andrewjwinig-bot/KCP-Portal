@@ -30,6 +30,7 @@
 //
 // Pure: the route builds the drafts and loads last year's budget.
 
+import { CORPORATE_ACCOUNT } from "./insuranceBillBack";
 import type { BudgetDraft, BudgetDraftLine, BudgetSubLine } from "./draft";
 import type { BudgetLine, BudgetSection, BudgetWorkbook, BudgetCategory, PropertyBudget, SkylineImportLine } from "./types";
 import type { BudgetBook } from "./books";
@@ -121,6 +122,34 @@ function descriptive(s: BudgetSubLine): BudgetLine {
 }
 
 function convertLine(sectionName: string, l: BudgetDraftLine, ctx: Ctx, claimed: Set<string>): BudgetLine {
+  // LIK'S ALLOCATED POLICIES publish on their OWN account (6510-8501, as the
+  // bill-back invoice codes them), never under the Insurance line's account —
+  // a centre's Insurance line is the property's own premium. The line becomes
+  // two account rows: its own figure, and the allocation.
+  const alloc = (l.subLines ?? []).filter((s) => s.allocated);
+  if (alloc.length && !l.lineOverride) {
+    const allocMonths = new Array(12).fill(0).map((_, i) => sum(alloc.map((s) => s.months[i] ?? 0)));
+    const ownLine: BudgetDraftLine = {
+      ...l,
+      subLines: (l.subLines ?? []).filter((s) => !s.allocated),
+      months: l.months.map((v, i) => (v || 0) - allocMonths[i]),
+      total: (l.total || 0) - sum(allocMonths),
+    };
+    const own = convertLine(sectionName, ownLine, ctx, claimed);
+    if (own.glAccount !== CORPORATE_ACCOUNT) {
+      claimed.add(CORPORATE_ACCOUNT);
+      const note = ctx.notes?.[`${sectionName}::${l.label}`]?.text ?? null;
+      return base(l.label, l.months, null, {
+        notes: note,
+        subLines: [
+          { ...own, label: own.label === l.label ? `${l.label} (property)` : own.label },
+          base("Allocated LIK Policies", allocMonths, CORPORATE_ACCOUNT, { notes: alloc[0].note ?? null }),
+        ],
+      });
+    }
+    // The line IS 6510-8501 (a business park's non-recoverable Insurance):
+    // one account already — the allocation stays a descriptive row under it.
+  }
   const note = ctx.notes?.[`${sectionName}::${l.label}`]?.text ?? null;
   const fee = l.feePct != null ? { feePercent: l.feePct } : {};
   // A line typed over as a whole publishes as that figure — its parts no

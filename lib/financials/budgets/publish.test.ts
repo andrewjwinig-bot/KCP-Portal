@@ -169,3 +169,22 @@ describe("a line's GL split publishes only when it matches the line month by mon
     expect((line.subLines ?? []).filter((x: any) => x.glAccount)).toEqual([]);
   });
 });
+
+describe("LIK's allocated policies publish on their own account", () => {
+  const d = draft("2300");
+  const ins = d.sections[1].lines.find((l: any) => l.label === "Insurance");
+  const nov = m(0); nov[10] = 500;
+  ins.subLines.push({ account: "Allocated LIK Policies", label: "Allocated LIK Policies", bucket: "extra", allocated: true, months: nov, total: 500, basisTotal: 0, typeable: false });
+  ins.months = ins.months.map((v: number, i: number) => v + nov[i]); ins.total += 500;
+  const { property } = draftToPropertyBudget(d, prior);
+  const line = property.sections.flatMap((s) => s.lines).find((l) => l.label === "Insurance")!;
+  it("splits the line into the property's own account and 6510-8501", () => {
+    expect(line.glAccount).toBeNull();
+    expect(line.subLines!.map((s) => [s.glAccount, s.total])).toEqual([["6510-8502", 1200], ["6510-8501", 500]]);
+    expect(line.total).toBe(1700);
+  });
+  it("Skyline carries the allocation on 6510-8501", () => {
+    expect(property.skylineImport.find((x) => x.glAccount === "6510-8501")?.total).toBe(500);
+    expect(property.skylineImport.find((x) => x.glAccount === "6510-8502")?.total).toBe(1200);
+  });
+});
