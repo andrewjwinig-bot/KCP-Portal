@@ -29,7 +29,7 @@ export function priorFeeRates(prior: PropertyBudget | null | undefined): FeeRate
   return out;
 }
 
-type Sec = { role: string; lines: { label: string; mask: string; months: number[]; total: number; source?: string; feePct?: number; subLines?: unknown }[]; subtotal: number[]; total: number };
+type Sec = { role: string; lines: { label: string; mask: string; months: number[]; total: number; source?: string; feePct?: number; subLines?: unknown; typed?: unknown[]; lineOverride?: unknown }[]; subtotal: number[]; total: number };
 
 const REVENUE_ROLES = new Set(["revenue", "reimbursement"]);
 
@@ -65,6 +65,7 @@ export function applyManagementFee(sections: Sec[], rates: FeeRate[]): { total: 
       if (sec.role === "reimbursable-expense") reimbursable = true;
       return { ...l, months, total: t, source: "fee", feePct: rate.pct, subLines: undefined };
     });
+    touched = clearCreditFeeLines(sec, rates) || touched;
     if (touched) {
       const sub = new Array(12).fill(0);
       for (const l of sec.lines) l.months.forEach((v, i) => { sub[i] += v || 0; });
@@ -73,4 +74,22 @@ export function applyManagementFee(sections: Sec[], rates: FeeRate[]): { total: 
     }
   }
   return { total, reimbursable, applied };
+}
+
+/** A management-fee line NO rate covers, carrying a CREDIT, is a correction
+ *  this year (a reclass to the fee line the formula prices, a reversal) — not
+ *  a fee. Grown, it budgeted next year's fee as a negative (1100, 12/2026:
+ *  "2026 reproj has a negative amount for management fee"). The whole fee is
+ *  on the formula line, so this one is $0. A figure someone typed stands. */
+function clearCreditFeeLines(sec: Sec, rates: FeeRate[]): boolean {
+  let hit = false;
+  sec.lines = sec.lines.map((l) => {
+    if (!/management fee/i.test(l.label) || !l.mask || l.source === "fee") return l;
+    if (rates.some((r) => accountMatchesMask(l.mask, r.account))) return l;
+    if (l.lineOverride || l.typed?.some(Boolean)) return l;
+    if (!(l.total < 0 || l.months.some((v) => v < 0))) return l;
+    hit = true;
+    return { ...l, months: new Array(12).fill(0), total: 0, source: "fee-elsewhere", subLines: undefined };
+  });
+  return hit;
 }

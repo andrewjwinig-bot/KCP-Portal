@@ -5179,6 +5179,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   recoveries (a business park's fee is RECOVERABLE, 6610-8502, so it sits in
   the CAM pool) and again after; where it is recoverable and moved, the
   recoveries run once more so pool and fee agree.
+- **A FEE LINE NO RATE COVERS AND CARRYING A CREDIT IS $0** (owner, 12/21/26: 1100's 2026 reproj read a negative management fee; `clearCreditFeeLines` in `managementFee.ts`, source `fee-elsewhere`, tagged Calc): a reclass or reversal left this year's figure on the other fee account negative, and growing it budgeted a negative fee. The whole fee is on the formula line; a figure typed on the zeroed line still stands. The 2026 reproj column keeps the GL's credit (the two fee lines together tie).
 - **2010'S FEE REVENUE (4510) IS THE SUM OF THE BUILDINGS' FEES**
   (`managementFeeRollup` in `draft.ts`, source `fee-rollup`): 2010's draft
   builds each fee-paying building's draft — the Management Fees page's set, so
