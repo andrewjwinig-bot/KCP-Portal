@@ -13,7 +13,7 @@
 //   - Workers comp follows the pay it insures: 6010-8501 for office staff,
 //     6030-8502 (recoverable) for maintenance, 7110-8501 for the marketing
 //     share; The Office Works' direct staff 6030-8502, indirect 6010-8501.
-//   - The corporate policies are LIK's overhead: 8990-8501 Other G&A,
+//   - The corporate policies are LIK's overhead: 6510-8501 Insurance (non-recoverable),
 //     non-recoverable.
 //   - LIK keeps its own share (2010) and what has no property to bill
 //     (Eastwick, Middletown) — that line also takes the rounding.
@@ -63,7 +63,10 @@ export const INSURANCE_BILL_SEED: InsuranceBill = {
   ],
 };
 
-export const CORPORATE_ACCOUNT = "8990-8501";
+/** The corporate policies post to the property's INSURANCE, non-recoverable
+ *  (owner, 12/21/26: "put it in their insurance line … allocated") — never
+ *  in what tenants reimburse. */
+export const CORPORATE_ACCOUNT = "6510-8501";
 const ACCT = { office: "6010-8501", maintenance: "6030-8502", marketing: "7110-8501" } as const;
 
 export type BillBackLine = { policyId: string; line: string; account: string; amount: number };
@@ -192,4 +195,27 @@ export function sanitizeBill(raw: any, base: InsuranceBill = INSURANCE_BILL_SEED
     kind: p?.kind === "workComp" ? "workComp" as const : "corporate" as const,
   }));
   return { ...base, policies };
+}
+
+/** The budget year's Allocated LIK Policies for one property: its share of the
+ *  CORPORATE policies on this bill, +3% for the next renewal, in the month the
+ *  policy starts (November). Workers comp is left out — it rides the salaries
+ *  through the payroll budget. Null where the property is billed none. */
+export function allocatedPoliciesRow(split: BillBackSplit, bill: InsuranceBill, code: string, growth = 1.03): { months: number[]; note: string; current: number } | null {
+  const p = split.properties.find((x) => x.code === String(code));
+  if (!p) return null;
+  const corporate = new Set(bill.policies.filter((q) => q.kind !== "workComp").map((q) => q.id));
+  const current = p.lines.filter((l) => corporate.has(l.policyId)).reduce((a, l) => a + l.amount, 0);
+  if (current < 0.5) return null;
+  const startMonth = Number(String(bill.policyStart).slice(5, 7)) || 11;
+  const months = new Array(12).fill(0);
+  months[startMonth - 1] = Math.round(current * growth);
+  const names = bill.policies.filter((q) => q.kind !== "workComp").map((q) => q.line).join(", ");
+  const monthName = new Date(Date.UTC(2000, startMonth - 1, 1)).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+  const dollars = "$" + Math.round(current).toLocaleString("en-US");
+  return {
+    months, current,
+    note: (p.share * 100).toFixed(2) + "% of LIK's corporate policies (" + names + ") — " + bill.vendor + " #" + bill.invoiceNo + ", " + dollars
+      + " this year; +" + Math.round((growth - 1) * 100) + "% for the next renewal, billed once in " + monthName + ". Out of every tenant pool.",
+  };
 }

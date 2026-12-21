@@ -573,7 +573,8 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     if (l.source === "reproj-flat") return { kind: "flat", why: why ?? "Carried flat from this year" };
     return undefined;
   };
-  const itemTag = (y: { note?: string; typed?: boolean[]; total: number }, untyped: boolean, seededWhy?: string): SourceTag | undefined => {
+  const itemTag = (y: { note?: string; typed?: boolean[]; total: number; allocated?: boolean }, untyped: boolean, seededWhy?: string): SourceTag | undefined => {
+    if (y.allocated) return { kind: "calc", why: y.note ?? "LIK's corporate policies, allocated" };
     if (!untyped) return { kind: "typed", why: "Typed in the grid — Reset hands it back" };
     if (/^From the GL/.test(y.note ?? "")) return { kind: "gl", why: y.note! };
     if (seededWhy) return { kind: "growth", why: /^No GL vendor/.test(y.note ?? "") ? y.note! : seededWhy };
@@ -591,7 +592,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     if (l.source === "electric-occ") return "Tied to occupancy: each month's Electric bill at that month's occupancy % — moves with the bill and the leasing calls";
     if (l.cleaning && !l.typed?.some(Boolean)) {
       const c = l.cleaning;
-      return `Tied to occupancy: occupied SF at $${c.rates.occupied.toFixed(4)}/SF/mo + porter $${Math.round(c.porterMonthly).toLocaleString("en-US")}/mo (${(c.porterShare * 100).toFixed(2)}% of $${Math.round(c.rates.porter).toLocaleString("en-US")}); vacant SF at $${c.rates.vacant.toFixed(4)}; PBS rates, ${draft.basisYear} budget +3%`;
+      return `Tied to occupancy: occupied SF at $${c.rates.occupied.toFixed(4)}/SF/mo + porter $${Math.round(c.porterMonthly).toLocaleString("en-US")}/mo (${(c.porterShare * 100).toFixed(2)}% of $${Math.round(c.rates.porter).toLocaleString("en-US")}); vacant SF at $${c.rates.vacant.toFixed(4)}; PBS rates, ${draft.basisYear} budget, held flat`;
     }
     if (l.inputSource || growthOnNothing(l.source, l.months) || growthOverTyped(l.source, l.typed)) return undefined;
     if (l.source === "reproj-growth") return draft.growthBasis?.kind === "t12" ? `+3% over the last 12 months' actuals (${draft.growthBasis.span})` : `+3% over the ${yy(draft.basisYear)} reprojection`;
@@ -934,7 +935,8 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     // INSURANCE ONLY (owner, 12/18/26: every other line "should go against
     // reprojections … by now we have enough info posted"). Insurance is the one
     // the 2026 books under-carry; its items still read their 2026 budget.
-    return l.inputKind === "insurance" && subs.length > 0 && subs.every((x) => x.bucket === "seeded") ? subs : null;
+    const own = subs.filter((x) => !x.allocated);
+    return l.inputKind === "insurance" && own.length > 0 && own.every((x) => x.bucket === "seeded") ? own : null;
   };
   const lineBasis = (l: Line): number => {
     if (l.priorBills != null) return l.priorBills;

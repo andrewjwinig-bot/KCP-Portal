@@ -1,4 +1,5 @@
 "use client";
+import { InsuranceBillBackCard } from "./InsuranceBillBackCard";
 import { ChevronDown, ChevronRight, Download, FileText } from "lucide-react";
 
 // THE INVOICER'S FRONT PAGE, now that it runs itself (owner: "right now the
@@ -535,6 +536,9 @@ export function InvoicerOverview({ carryover, propName, onLoadGl, loadableMonth,
         </div>,
         document.body,
       )}
+      {/* LIK'S INSURANCE, BILLED BACK ONCE A YEAR — only for those who can see
+          the payroll budget it is split by (the card hides itself otherwise). */}
+      <div id="insurance" style={{ marginTop: 8 }}><InsuranceBillBackCard /></div>
     </>
   );
 }

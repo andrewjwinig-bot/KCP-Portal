@@ -53,6 +53,8 @@ import { getPoolEntries } from "./payrollPoolStore";
 import { bookForProperty, bookCodeOf } from "./books";
 import { accountMatchesMask } from "@/lib/financials/operating-statements/mask";
 import { applyManagementFee, priorFeeRates } from "./managementFee";
+import { loadInsuranceBill } from "./insuranceBillBackLoad";
+import { allocatedPoliciesRow } from "./insuranceBillBack";
 import { interestAccountFor, interestBudget, isInterestIncomeLine, type InterestBudget } from "./interestIncome";
 import { loadBalances } from "@/lib/financials/bank-balances/store";
 import { CONDO_KEY, CONDO_PAID_AT_BUILDINGS, computeCondoFees, condoPaidLabel, condoUnitOf, isCondoAssociation, isCondoFeeLine, mgmtFeeMonths, quarterMonths, snowInFee, type CondoFees } from "./condoFees";
@@ -232,6 +234,9 @@ export type BudgetSubLine = {
   basisTotal: number;
   typed?: boolean[];
   typeable: boolean;
+  /** LIK's corporate policies allocated to this property (Allocated LIK
+   *  Policies) — locked, out of every tenant pool. */
+  allocated?: boolean;
   /** 2010's Management Fees: the book this row sums (`feeGroups.ts`) — it
    *  has no reprojection of its own and opens its buildings. */
   feeGroup?: string;
@@ -2288,6 +2293,35 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
       const before = sec.lines.length;
       sec.lines = sec.lines.filter((l) => !(/^\s*office\s+center/i.test(l.label) && l.total === 0 && (l.basisTotal || 0) === 0));
       if (sec.lines.length !== before) resum(sec);
+    }
+  }
+
+  // LIK'S CORPORATE POLICIES, ALLOCATED (insuranceBillBack.ts; owner, 12/21/26:
+  // "put it in their insurance line … call it allocated … easy to find and
+  // follow"). Each property's share of LIK's professional liability, EPL,
+  // cyber and fiduciary — the same split as the bill-back invoice — +3% for
+  // the next renewal, billed once in November. A row of its own on the
+  // property's Insurance line (the non-recoverable one where there is one), set
+  // AFTER the recoveries so no tenant pool carries it. Workers comp is not
+  // here: it rides the salaries through the payroll budget.
+  {
+    const bill = await loadInsuranceBill(budgetYear).catch(() => null);
+    const row = bill ? allocatedPoliciesRow(bill.split, bill.bill, String(meta.propertyCode)) : null;
+    if (row) {
+      const isIns = (l: BudgetDraftLine) => /^\s*insurance\s*$/i.test(l.label);
+      const target = ["non-reimbursable-expense", "residential-expense", "reimbursable-expense"]
+        .map((role) => sections.find((s) => s.role === role && s.lines.some(isIns))).find(Boolean);
+      if (target) {
+        const idx = target.lines.findIndex(isIns);
+        const l = target.lines[idx];
+        const sub: BudgetSubLine = { account: "Allocated LIK Policies", label: "Allocated LIK Policies", bucket: "extra", allocated: true,
+          months: row.months, total: r0(sum(row.months)), basisTotal: 0, typeable: false, note: row.note };
+        const own: BudgetSubLine[] = l.subLines?.length ? l.subLines
+          : [{ account: l.glAccounts?.[0] ?? "Insurance", label: "Property insurance", bucket: "base", months: l.months.slice(), total: l.total, basisTotal: l.basisTotal ?? 0, typeable: false }];
+        const months = l.months.map((v, i) => r0((v || 0) + row.months[i]));
+        target.lines[idx] = { ...l, subLines: [...own, sub], months, total: r0(sum(months)) };
+        resum(target);
+      }
     }
   }
 
