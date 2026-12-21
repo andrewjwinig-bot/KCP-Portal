@@ -229,6 +229,10 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
   // ── Imports, the close, unsent batches, flags ──
   const [events, setEvents] = useState<Record<string, ImportEvent>>({});
   const [coverage, setCoverage] = useState<Record<string, ImportCoverage>>({});
+  /** The import check has answered — until then no import is listed, or a
+   *  done one (November's GL, every property in) shows for a few seconds and
+   *  vanishes (owner, 12/21/26: "i see it for like 2-3 seconds then it goes away"). */
+  const [importsKnown, setImportsKnown] = useState(false);
   const [close, setClose] = useState<MonthClose | null>(null);
   const [unsent, setUnsent] = useState<{ source: string; label: string; period: string; at: string; days: number }[]>([]);
   const [flags, setFlags] = useState<{ n: number; props: { code: string; name: string; n: number }[] } | null>(null);
@@ -238,7 +242,8 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
   const [advances, setAdvances] = useState<{ id: string; date: string; fromLabel: string; toLabel: string; outstanding: number; description: string; by?: string | null; due: string; daysOut: number; overdue: boolean }[]>([]);
   useEffect(() => {
     fetch("/api/tracker/import-events", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
-      .then((j) => { setEvents(j?.events ?? {}); setCoverage(j?.coverage ?? {}); }).catch(() => {});
+      .then((j) => { setEvents(j?.events ?? {}); setCoverage(j?.coverage ?? {}); }).catch(() => {})
+      .finally(() => setImportsKnown(true));
     fetch("/api/close", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => {
       if (!j) return;
       setClose(j);
@@ -301,7 +306,7 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
     // once — the task, which the import ticks.
     const taskLabels = new Set(occ.filter((o) => o.owner === owner).map((o) => o.label.toLowerCase()));
     const taskImports = new Set(occ.filter((o) => o.owner === owner).map((o) => TASK_IMPORT[o.id]).filter(Boolean));
-    for (const r of IMPORT_REMINDERS.filter((x) => (x.owner ?? "drew") === owner && !taskLabels.has(x.label.toLowerCase()) && !taskImports.has(x.id))) {
+    for (const r of IMPORT_REMINDERS.filter((x) => importsKnown && (x.owner ?? "drew") === owner && !taskLabels.has(x.label.toLowerCase()) && !taskImports.has(x.id))) {
       const st = reminderStatus(r, events[r.id]?.at, now, coverage[r.id]);
       const cov = coverage[r.id];
       const period = reminderPeriodLabel(r, now);
@@ -381,7 +386,7 @@ export default function WorkQueue({ firstName, owner = "drew" }: { firstName: st
       });
     }
     return out;
-  }, [occ, checked, todos, events, coverage, unsent, flags, close, now, owner, monday, quarterly, advances]);
+  }, [occ, checked, todos, events, coverage, importsKnown, unsent, flags, close, now, owner, monday, quarterly, advances]);
 
   const isMine = (q: Q) => q.who === "me";
   const isWaiting = (q: Q) => !isMine(q) && !q.id.startsWith("occ-");

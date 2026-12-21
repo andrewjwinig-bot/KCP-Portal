@@ -99,12 +99,16 @@ export default function DailyDigestModal({ userId, owner = "drew" }: { userId: s
   const [checked, setChecked] = useState<Record<string, Record<string, boolean>>>({});
   const [importEvents, setImportEvents] = useState<Record<string, ImportEvent>>({});
   const [importCoverage, setImportCoverage] = useState<Record<string, ImportCoverage>>({});
+  /** The import check has answered — no import is listed before it, or a done
+   *  one flashes up and vanishes. */
+  const [importsKnown, setImportsKnown] = useState(false);
   useEffect(() => {
     let cancelled = false;
     fetch("/api/tracker/import-events", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => { if (!cancelled && j?.events) { setImportEvents(j.events); setImportCoverage(j.coverage ?? {}); } })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setImportsKnown(true); });
     return () => { cancelled = true; };
   }, []);
 
@@ -159,7 +163,7 @@ export default function DailyDigestModal({ userId, owner = "drew" }: { userId: s
   // Once a file is imported it drops off, exactly as it does on the
   // Tasks-This-Week card. The digest is a list of what still needs doing —
   // a completed row is only there to be scrolled past.
-  const openImports = imports.filter((r) => reminderOutstanding(r, importEvents[r.id]?.at, new Date(), importCoverage[r.id]));
+  const openImports = imports.filter((r) => importsKnown && reminderOutstanding(r, importEvents[r.id]?.at, new Date(), importCoverage[r.id]));
   const nothing = openTasks.length === 0 && openImports.length === 0;
   const todayKey = new Date().toDateString();
 
