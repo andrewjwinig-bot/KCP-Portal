@@ -86,6 +86,11 @@ const ALIASES: Record<string, string[]> = {
   lawn: ["landscape", "landscaping", "landscapes", "brightview", "yellowstone"],
   grounds: ["landscape", "landscaping", "landscapes", "lawn", "brightview", "yellowstone"],
   mowing: ["landscape", "landscaping", "landscapes", "lawn", "brightview", "yellowstone"],
+  // LWC Services Inc is the Interplex's window cleaner (owner, 12/21/26: "LWC
+  // Services Inc is our window cleaning vendor") — the "Window Cleaning" item
+  // shares no word with it, and twice a year is too few bills to match by amount.
+  window: ["lwc"],
+  windows: ["lwc"],
   tree: ["davey", "bartlett", "arborist"],
   trees: ["davey", "bartlett", "arborist"],
 };

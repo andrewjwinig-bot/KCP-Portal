@@ -21,6 +21,20 @@ const bills: ContractBill[] = [
   { ym: ymOf(2026, 10), vendor: "Blom Demolition LLC", amount: 1245 },
 ];
 
+describe("Window Cleaning is LWC Services", () => {
+  it("matches the item by its service word and prices its spring and fall bills", () => {
+    const lwc: ContractBill[] = [
+      { ym: ymOf(2026, 4), vendor: "LWC Services Inc", amount: 1700 },
+      { ym: ymOf(2026, 10), vendor: "LWC Services Inc", amount: 1700 },
+    ];
+    const hit = matchVendor("Window Cleaning", vendorPricing(lwc, through));
+    expect(hit?.vendor).toBe("LWC Services Inc");
+    const r = pricedItem([0, 0, 0, 1646, 0, 0, 0, 0, 0, 1646, 0, 0], hit!);
+    expect(r.seed.reduce((a, b) => a + b, 0)).toBe(3400);
+    expect(r.seed[3]).toBe(1700);
+  });
+});
+
 describe("contractual items priced from the GL", () => {
   const v = vendorPricing(bills, through);
   it("prices a monthly vendor at its latest bill when the last three agree", () => {
