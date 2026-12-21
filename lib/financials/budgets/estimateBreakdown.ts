@@ -127,6 +127,7 @@ export function expenseDrivers(m: EstimateRow["method"], why: WhyPart[]): Driver
   const rows = breakdownRows(m, why);
   const months = (p: EstimatePart) => why.find((w) => w.part === p)?.months || 12;
   const out: Driver[] = [];
+  const pools = new Map<Driver, { pool: number; prior: number }>();
   const snow = rows.find((r) => r.part === "cam" && SNOW.test(r.label) && !r.struck && r.prior != null);
   // The 2026 SHOPPING-CENTRE estimates were set with Snow Removal (6370-8502)
   // zeroed out — every one of the five centres' ESTIMATED CAM Billings
@@ -148,8 +149,34 @@ export function expenseDrivers(m: EstimateRow["method"], why: WhyPart[]): Driver
     const capex = methodBasis(m)?.[r.part]?.lines?.find((l) => l.label === r.label.replace(/ \*$/, ""))?.from === "capex";
     const newCapex = capex && !(r.priorPool && r.priorPool > 0);
     out.push({ label: r.label.replace(/ \*$/, ""), part: r.part, monthly, notInToday: isSnow || undefined, newCapex: newCapex || undefined, ...(isSnow ? { catchUp: (r.prior ?? 0) / 12 } : {}), poolPct: pct });
+    pools.set(out[out.length - 1], { pool: r.pool ?? 0, prior: r.priorPool ?? 0 });
   }
-  return out.sort((a, b) => Math.abs(b.monthly) - Math.abs(a.monthly));
+  return mergeReclassPairs(out, pools).sort((a, b) => Math.abs(b.monthly) - Math.abs(a.monthly));
+}
+
+/** Lines a charge is RECLASSED between (owner, 12/21/26, Brookwood: "a lot
+ *  have parking lot cleaning is up but really only because we reclassed it out
+ *  of parking lot maintenance"). The recon year booked sweeping inside Parking
+ *  Lot Maintenance; the budget carries it on Parking Lot Cleaning — so one line
+ *  read up and the other down by the same money. Where the two move OPPOSITE
+ *  ways they are one driver, their net change; a pure reclass nets to nothing
+ *  and leaves the Why. Both moving the same way are left as two real changes. */
+const RECLASS_PAIRS: { a: RegExp; b: RegExp; label: string }[] = [
+  { a: /^parking lot cleaning/i, b: /^parking lot maint/i, label: "Parking Lot Cleaning & Maint." },
+];
+
+function mergeReclassPairs(out: Driver[], pools: Map<Driver, { pool: number; prior: number }>): Driver[] {
+  let list = out;
+  for (const pair of RECLASS_PAIRS) {
+    const a = list.find((d) => d.part === "cam" && !d.notInToday && !d.newCapex && pair.a.test(d.label));
+    const b = list.find((d) => d.part === "cam" && !d.notInToday && !d.newCapex && pair.b.test(d.label));
+    if (!a || !b || Math.sign(a.monthly) === Math.sign(b.monthly)) continue;
+    const pa = pools.get(a), pb = pools.get(b);
+    const pool = (pa?.pool ?? 0) + (pb?.pool ?? 0), prior = (pa?.prior ?? 0) + (pb?.prior ?? 0);
+    const merged: Driver = { label: pair.label, part: "cam", monthly: a.monthly + b.monthly, poolPct: prior > 0 ? ((pool - prior) / prior) * 100 : null };
+    list = [...list.filter((d) => d !== a && d !== b), merged];
+  }
+  return list;
 }
 
 /** "Snow Removal +$140 (not in today's estimate) · Real Estate Taxes +$30,

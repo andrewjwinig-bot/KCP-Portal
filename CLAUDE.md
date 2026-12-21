@@ -5582,6 +5582,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     breakdown splits CAM into **Snow Removal** (share × snow × (1 + admin)) and
     **All other CAM**, adding to the same total. The window's CAM / INS / RET
     table has a **Total** row.
+    **A CHARGE RECLASSED BETWEEN TWO LINES IS ONE DRIVER, ITS NET** (owner, 12/21/26, Brookwood: "parking lot cleaning is up but really only because we reclassed it out of parking lot maintenance"; `RECLASS_PAIRS` / `mergeReclassPairs` in `estimateBreakdown.ts`, pinned by its test): where Parking Lot Cleaning and Parking Lot Maintenance move OPPOSITE ways against the recon year they read as one "Parking Lot Cleaning & Maint." line at their net — a pure reclass nets to nothing and leaves the Why; both moving the same way stay two lines. A new reclass pair is one entry there.
     **THE STAFF WHY NAMES THE LINES — NO CATCH-UP** (owner, 12/8/26: catch-up
     lines "arent specific to what the change is and i can compare to 2025
     right there … that will clean it up more too"; pinned by
