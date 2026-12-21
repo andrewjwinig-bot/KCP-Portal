@@ -370,6 +370,13 @@ h1, h2, .plan-name b, .title-in, .insp-h h3, .guide-h b { letter-spacing: -.01em
           var w = 0, i;
           for (i = 0; i < text.length; i++) w += g.measureText(text[i]).width + track;
           w -= track;
+          // A longer title ("BUILDING 5 · SUITES 303 + 305") shrinks to the width, never cut.
+          if (w > W * 0.96) {
+            var k = (W * 0.96) / w; size = Math.floor(size * k); track = track * k;
+            g.font = weight + " " + size + "px " + F; w = 0;
+            for (i = 0; i < text.length; i++) w += g.measureText(text[i]).width + track;
+            w -= track;
+          }
           var x = (W - w) / 2;
           for (i = 0; i < text.length; i++) { g.fillText(text[i], x, y); x += g.measureText(text[i]).width + track; }
         };

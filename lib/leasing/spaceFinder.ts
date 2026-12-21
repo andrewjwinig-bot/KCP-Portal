@@ -31,6 +31,8 @@ export type Candidate = {
   /** A subdivision: the study it is from and whether it has a way in. */
   studyName?: string;
   entries?: number;
+  /** A combination study's other suite(s) (lib/testfits/combine.ts). */
+  combines?: string[];
   href: string;
 };
 

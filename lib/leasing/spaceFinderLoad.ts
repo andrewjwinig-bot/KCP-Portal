@@ -74,6 +74,7 @@ export async function loadSpaceFinder(): Promise<{ candidates: Candidate[]; asOf
         id: `${unit}:${s.layout}:${sp.name}`, kind: "subdivision", unit, building: v.building, name: sp.name,
         sf: sp.rsf, usable: sp.usable, offices: sp.offices, meeting: sp.meeting, codeMax: sp.codeMax || codeLimit(sp.rsf),
         studyName: s.name || "Subdivide Study", entries: sp.entries,
+        ...(s.combines?.length ? { combines: s.combines } : {}),
         href: `/units/${encodeURIComponent(unit)}?layout=${encodeURIComponent(s.layout)}#layouts`,
       });
     }
