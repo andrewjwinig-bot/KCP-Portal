@@ -17,9 +17,10 @@ import LoadingState from "@/app/components/LoadingState";
 import { STEP_LABEL } from "./stepStyles";
 import { RaisePlanCard } from "./RaisePlanCard";
 import { PayrollFlowCard, type Landing } from "./PayrollFlowCard";
+import { InsuranceBillBackCard } from "./InsuranceBillBackCard";
 import type { BuildingContext } from "@/lib/financials/budgets/payrollContext";
 import {
-  ALLOC_COLUMNS, FRINGE, GROUP_GL, allocatePayroll, employeeCost, allocTotal, monthly10, entityDollars, fundShares, employeesForBuilding,
+  ALLOC_COLUMNS, FRINGE, GROUP_GL, allocatePayroll, employeeCost, spreadWorkComp, allocTotal, monthly10, entityDollars, fundShares, employeesForBuilding,
   type PayrollBudgetDoc, type PayrollEmployee, type FundKey, type AllocKey, type FringeKey, type Rates,
 } from "@/lib/financials/budgets/payrollBudget";
 
@@ -128,7 +129,8 @@ export function PayrollBudget({ year }: { year: number }) {
       });
     }, 600);
   }, []);
-  const update = (f: (d: PayrollBudgetDoc) => PayrollBudgetDoc) => setDoc((d) => { if (!d) return d; const n = f(d); persist(n); return n; });
+  // Every edit re-spreads the workers comp premium by pay (`spreadWorkComp`).
+  const update = (f: (d: PayrollBudgetDoc) => PayrollBudgetDoc) => setDoc((d) => { if (!d) return d; const n = spreadWorkComp(f(d)); persist(n); return n; });
   const setEmp = (id: string, patch: Partial<PayrollEmployee>) =>
     update((d) => ({ ...d, employees: d.employees.map((e) => (e.id === id ? { ...e, ...patch } : e)) }));
 
@@ -249,7 +251,9 @@ export function PayrollBudget({ year }: { year: number }) {
                       {num0(c.futa)}
                     </label>
                   </td>
-                  <Cell value={e.workComp} show={num0(e.workComp)} onSave={(v) => setEmp(e.id, { workComp: v })} width={70} />
+                  {(doc.workCompPremium || 0) > 0
+                    ? <td style={td}><HoverCard title="Workers' comp" rows={[{ label: "Premium", value: money0(doc.workCompPremium!) }, { label: "Share of pay", value: `${a.totals.salary + a.totals.bonus + a.totals.auto ? (((e.salary || 0) + (e.bonus || 0) + (e.autoMonthly || 0) * 12) / (a.totals.salary + a.totals.bonus + a.totals.auto) * 100).toFixed(2) : "0"}%` }]} footer={{ label: "Set in Insurance bill-back", value: "" }}>{num0(e.workComp)}</HoverCard></td>
+                    : <Cell value={e.workComp} show={num0(e.workComp)} onSave={(v) => setEmp(e.id, { workComp: v })} width={70} />}
                   <td style={{ ...td, cursor: "pointer", textDecoration: "underline dotted", textUnderlineOffset: 3 }} onClick={() => setHealthFor(e.id)}>{num0(c.medical)}</td>
                   <PctCell value={e.k401Pct} onSave={(v) => setEmp(e.id, { k401Pct: v })} />
                   <td style={td}>{num0(c.k401)}</td>
@@ -587,6 +591,8 @@ export function PayrollBudget({ year }: { year: number }) {
       </div>
 
       <PayrollFlowCard doc={doc} landing={landing} />
+
+      <InsuranceBillBackCard year={year} doc={doc} onPremium={(v) => update((d) => ({ ...d, workCompPremium: v }))} />
     </div>
   );
 }

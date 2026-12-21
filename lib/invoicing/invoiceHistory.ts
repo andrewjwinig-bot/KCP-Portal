@@ -43,6 +43,7 @@ export const SOURCE_LABEL: Record<AvidSource, string> = {
   payroll: "Payroll",
   commissions: "Commissions",
   "check-request": "Check Requests",
+  insurance: "Insurance",
 };
 
 const SOURCES = new Set<string>(Object.keys(SOURCE_LABEL));
@@ -77,7 +78,7 @@ export async function batchInvoices(source: AvidSource, period: string): Promise
     const { checkRequestFileName } = await import("@/lib/checkRequests/pdf");
     return { kind: "archived", invoices: [{ fileName: checkRequestFileName(r), label: `${r.vendorName} (${r.entity})`, amount: r.total, invoiceNumber: r.number }] };
   }
-  if (source === "credit-card" || source === "payroll") {
+  if (source === "credit-card" || source === "payroll" || source === "insurance") {
     const a = await getSentInvoiceArchive(source, period);
     if (!a?.invoices.length) return { invoices: [], kind: "none" };
     return {
@@ -117,7 +118,7 @@ export async function invoicePdf(source: AvidSource, period: string, fileName: s
     const { checkRequestPdf } = await import("@/lib/checkRequests/withAttachments");
     return checkRequestFileName(r) === fileName ? checkRequestPdf(r) : null;
   }
-  if (source === "credit-card" || source === "payroll") {
+  if (source === "credit-card" || source === "payroll" || source === "insurance") {
     const inv = (await getSentInvoiceArchive(source, period))?.invoices.find((i) => i.fileName === fileName);
     return inv ? new Uint8Array(Buffer.from(inv.pdfBase64, "base64")) : null;
   }
