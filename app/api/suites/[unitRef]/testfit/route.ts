@@ -10,7 +10,7 @@ import { SUITE_ROOMS } from "@/lib/testfits/rooms";
 import { getSuiteWalls, saveSuiteWalls } from "@/lib/testfits/wallStore";
 import { getAskingRent, getFitoutRates, saveAskingRent, saveFitoutRates } from "@/lib/testfits/fitoutStore";
 import { combinePartners, combinedSuites } from "@/lib/testfits/combineNames";
-import { newCombinationStudy } from "@/lib/testfits/servedPlan";
+import { newCombinationStudy, studyWithNeighbour } from "@/lib/testfits/servedPlan";
 
 // The unit page's test-fit editor (owner, 12/2026: "allow me to rearrange some
 // of the furniture on the plans and then save it"). GET → what is saved per
@@ -86,6 +86,8 @@ export async function POST(req: Request, { params }: Ctx) {
     name?: string; from?: string; walls?: boolean; study?: boolean; retake?: boolean;
     /** A COMBINATION study: the neighbouring suite to lay beside this one. */
     combineWith?: string; combines?: unknown;
+    /** Merge this neighbour into the EXISTING study `layout` (its plan as it stands is sent). */
+    mergeWith?: string;
     spaces?: unknown; spacesOnly?: boolean; order?: unknown;
     fitoutRates?: unknown; askingRent?: unknown;
   } | null;
@@ -148,8 +150,22 @@ export async function POST(req: Request, { params }: Ctx) {
     if (!kind) return NextResponse.json({ error: "No such layout." }, { status: 404 });
     if (kind === "custom") {
       custom = { name: cleanLayoutName(b?.name) || undefined };
-      study = !!(await getSavedLayout(unit, layout))?.study;
+      const rec = await getSavedLayout(unit, layout);
+      study = !!rec?.study;
       if (study && !canSubdivide(me)) return NextResponse.json({ error: "Only Drew or Alison can change a subdivide study." }, { status: 403 });
+      // MERGE THE NEIGHBOUR INTO THIS STUDY: its walls, kitchens and
+      // restrooms laid beside it; the study keeps everything it has.
+      if (b?.mergeWith) {
+        const partner = String(b.mergeWith).toUpperCase();
+        if (!study) return NextResponse.json({ error: "Only a subdivide study can take in the suite next door." }, { status: 400 });
+        if (rec?.combines?.length) return NextResponse.json({ error: "This study already combines two suites." }, { status: 400 });
+        if (!combinePartners(unit).includes(partner)) return NextResponse.json({ error: "That suite is not on this floor." }, { status: 400 });
+        const from = b?.plan && typeof b.plan === "object" ? b.plan : rec?.plan;
+        const built = from ? await studyWithNeighbour(from as Record<string, unknown>, unit, partner, req.url).catch(() => null) : null;
+        if (!built) return NextResponse.json({ error: `${combinedSuites([unit, partner])} do not share a wall in their plans.` }, { status: 400 });
+        combinedPlan = built as Record<string, unknown>;
+        custom = { ...custom, combines: [partner] };
+      }
     }
   }
   // A study's spaces only (saved before the Space Finder): the plan stays.

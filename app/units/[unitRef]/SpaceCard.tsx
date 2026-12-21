@@ -11,7 +11,7 @@ import { SegChoice } from "@/app/financials/reprojections/ReprojTable";
 import { canonicalUrl } from "@/lib/site/seo";
 import { spacePath } from "@/lib/site/spaces";
 import {
-  capacityText, cleanLayoutName, codeMaxPeople, imagePath, isCustomKey, MAX_CUSTOM_LAYOUTS, pictureStamp, picturesStale, spaceSlugFor, viewerUrl, withSaved,
+  capacityText, cleanLayoutName, codeMaxPeople, isCustomKey, MAX_CUSTOM_LAYOUTS, picturesStale, spaceSlugFor, viewerUrl, withSaved,
   type SavedLayoutMeta, type TestFit,
 } from "@/lib/testfits";
 import { generateLayout, STYLE_LABEL, type Generated, type LayoutStyle, type PieceDef } from "@/lib/testfits/generate";
@@ -544,6 +544,27 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     }
   };
 
+  /** MERGE THE SUITE NEXT DOOR INTO THIS STUDY (owner, 12/21/26: "i did a
+   *  subdivide study but i want to merge nextdoor in that subdivide study"):
+   *  the study as it stands — walls, doors, drawn suites, furniture — is sent,
+   *  and the server lays the neighbour beside it (mergeIntoStudy). */
+  const mergeNeighbour = async (partner: string) => {
+    const k = kcp();
+    if (!k || !layout) return;
+    setComboMenu(false);
+    if (!window.confirm(`Add Suite ${suiteNo(partner)} to "${layout.name}"? Its walls, kitchen and restrooms come in beside this suite; everything in the study stays.`)) return;
+    setBusy("study"); setError(null);
+    try {
+      await post({ layout: layout.key, mergeWith: partner, plan: JSON.parse(k.json()), images: {} });
+      await loadSaved();
+      setFrameKey((x) => x + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : `Suite ${suiteNo(partner)} could not be added.`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const discard = () => {
     if (!window.confirm(draft ? "Discard the new layout?" : "Discard your changes to this layout?")) return;
     clearDraft();
@@ -638,28 +659,26 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
     };
     try {
       if (wasToday) { k.before?.(false); await wait(400); }
-      const nearest = todayOf(k);
       const proposed = await sheetNow(layout.name);
-      if (wasToday) { k.before?.(true); await wait(300); }
-      // Today: the stock layout nearest the study's headcount, as its own
-      // sheet (title block and all) — the same picture the Layouts PDF uses.
-      let today: Uint8Array;
-      if (nearest) {
-        const r = await fetch(imagePath(fit.unit, nearest.key, "2d", pictureStamp(saved[nearest.key])), { cache: "no-store" });
-        if (!r.ok) throw new Error("Today's layout picture could not be loaded.");
-        today = new Uint8Array(await r.arrayBuffer());
-      } else {
-        k.before?.(true); await wait(500);
-        today = await sheetNow("Today");
-        k.before?.(wasToday); await wait(300);
-      }
+      // Today: the suite's walls as they are, EMPTY — its kitchens, restrooms
+      // and columns only, never anyone's furniture (owner, 12/21/26: "for the
+      // last page thats TODAY show it empty not with my furniture layout").
+      const plan = JSON.parse(k.json()) as { floors?: { id?: string }[]; scenarios?: { items?: Record<string, { type?: string }[]> }[] };
+      const floorId = plan.floors?.[0]?.id ?? "f1";
+      const fixed = (plan.scenarios?.[0]?.items?.[floorId] ?? []).filter((i) => isFixedFixture(i?.type) || /^fix-column/.test(String(i?.type ?? "")));
+      k.todayItems?.({ [floorId]: fixed });
+      k.before?.(true); await wait(500);
+      const today = await sheetNow("Today");
+      k.todayItems?.(null);
+      k.before?.(wasToday); await wait(300);
+      if (wasToday) { const t = todayOf(k); if (t) await loadToday(k, t.key).catch(() => undefined); }
       const rows: StudyPdfRow[] = [];
       for (const p of parts?.pieces ?? []) {
         rows.push({ name: p.name, usable: p.sf, sf: p.rsf, fits: p.codeMax, desks: p.desks, entries: p.entries, windows: p.windows });
         for (const r of p.rooms ?? []) rows.push({ name: r.name, usable: r.sf, sf: r.rsf, fits: r.codeMax, desks: r.desks, room: true });
       }
       if (parts?.dead) rows.push({ name: "Dead space", usable: parts.dead.sf, sf: 0, fits: 0, desks: 0, room: true });
-      await downloadStudyPdf({ label: shownFit.label, studyName: layout.name, proposed, today, todayPeople: nearest?.desks ?? null, rows, suiteSf: parts?.suite.rsf ?? shownFit.rsf, suiteUsable: parts?.suite.sf, changes: changesText(changes),
+      await downloadStudyPdf({ label: shownFit.label, studyName: layout.name, proposed, today, todayPeople: null, rows, suiteSf: parts?.suite.rsf ?? shownFit.rsf, suiteUsable: parts?.suite.sf, changes: changesText(changes),
         fitout: estimate && fitout ? { ...estimate, contingencyPct: fitout.rates.contingencyPct, rentPsf: rentInUse } : null });
     } catch (e) {
       setError(e instanceof Error ? e.message : "The PDF could not be built.");
@@ -741,28 +760,31 @@ export default function SpaceCard({ unitRef, tf, canEdit, onCapacity }: { unitRe
                 {isStudy && before && todayName && (
                   <span style={{ fontSize: "var(--fs-13)", color: "var(--muted)" }}>Today shown as {todayName}</span>
                 )}
-                {subdivider && !isStudy && !dirty && !draft && !genOpen && (
-                  <button type="button" className="btn sm icon-tip" aria-label="Subdivide study"
-                    data-tip={busy === "study" ? "Making the study…" : "Subdivide study — draw new suites"}
-                    onClick={() => void createStudy()} disabled={!!busy || customCount + studies.length >= MAX_CUSTOM_LAYOUTS}>
-                    <SquareSplitHorizontal {...ICON} />
-                  </button>
-                )}
-                {subdivider && !isStudy && !dirty && !draft && !genOpen && partners.length > 0 && (
+                {/* ONE menu for the studies (owner, 12/21/26: "put the combine in a
+                    dropdown with subdivide together since its like the same
+                    thing"): subdivide this suite, combine it with the one next
+                    door, or — on a study — take the suite next door into it. */}
+                {subdivider && !draft && !genOpen && ((!isStudy && !dirty) || (isStudy && !combo?.length && !before && partners.length > 0)) && (
                   <span style={{ position: "relative" }}>
-                    <button type="button" className="btn sm icon-tip" aria-label="Combination study"
-                      data-tip={busy === "study" ? "Making the study…" : "Combination study — this suite with the one next door"}
+                    <button type="button" className="btn sm icon-tip" aria-label="Subdivide or combine"
+                      data-tip={busy === "study" ? "Making the study…" : isStudy ? "Add the suite next door to this study" : "Subdivide or combine"}
                       aria-expanded={comboMenu}
-                      onClick={() => setComboMenu((o) => !o)} disabled={!!busy || customCount + studies.length >= MAX_CUSTOM_LAYOUTS}>
-                      <Combine {...ICON} />
+                      onClick={() => setComboMenu((o) => !o)}
+                      disabled={!!busy || (!isStudy && customCount + studies.length >= MAX_CUSTOM_LAYOUTS)}>
+                      {isStudy ? <Combine {...ICON} /> : <SquareSplitHorizontal {...ICON} />}
                     </button>
                     {comboMenu && (
-                      <div role="menu" style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 30, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, boxShadow: "0 8px 24px rgba(16,24,40,.12)", padding: 6, minWidth: 220 }}>
-                        <div style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".06em", padding: "6px 10px" }}>Combine with</div>
+                      <div role="menu" style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 30, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, boxShadow: "0 8px 24px rgba(16,24,40,.12)", padding: 6, minWidth: 240 }}>
+                        {!isStudy && (
+                          <button type="button" role="menuitem" className="btn sm" style={{ width: "100%", justifyContent: "flex-start", border: "none" }}
+                            onClick={() => { setComboMenu(false); void createStudy(); }}>
+                            <SquareSplitHorizontal {...ICON} /> Subdivide Suite {suiteNo(unitRef)}
+                          </button>
+                        )}
                         {partners.map((u) => (
                           <button key={u} type="button" role="menuitem" className="btn sm" style={{ width: "100%", justifyContent: "flex-start", border: "none" }}
-                            onClick={() => void createCombination(u)}>
-                            Suite {suiteNo(u)}
+                            onClick={() => void (isStudy ? mergeNeighbour(u) : createCombination(u))}>
+                            <Combine {...ICON} /> {isStudy ? `Add Suite ${suiteNo(u)} to this study` : `Combine with Suite ${suiteNo(u)}`}
                           </button>
                         ))}
                       </div>

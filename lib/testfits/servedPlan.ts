@@ -4,7 +4,7 @@ import { hasRibbonWindows, ribbonWindows } from "@/lib/testfits/windows";
 import { SUITE_ROOMS, withSuiteRooms, withWallRevisions } from "@/lib/testfits/rooms";
 import { getSuiteWalls } from "@/lib/testfits/wallStore";
 import { withSuiteColumns } from "@/lib/testfits/columns";
-import { combinationStudyPlan, combineWalls, type Plan } from "@/lib/testfits/combine";
+import { combinationStudyPlan, combineWalls, mergeIntoStudy, type Plan } from "@/lib/testfits/combine";
 
 // A suite's plan AS SERVED — its shipped layout, its walls as they are now
 // (Drew's saved walls, else SUITE_ROOMS, else the shipped plan's), its
@@ -71,4 +71,11 @@ export async function combinedWalls(unit: string, partner: string, base: string)
 export async function newCombinationStudy(unit: string, partner: string, base: string): Promise<Plan | null> {
   const [a, b] = await Promise.all([servedWalls(unit, base), servedWalls(partner, base)]);
   return a && b ? combinationStudyPlan(unit, a as Plan, partner, b as Plan) : null;
+}
+
+/** An EXISTING study's plan with the neighbouring suite merged in beside it
+ *  (mergeIntoStudy), or null when they do not share a wall. */
+export async function studyWithNeighbour(study: Record<string, unknown>, unit: string, partner: string, base: string): Promise<Plan | null> {
+  const b = await servedWalls(partner, base);
+  return b ? mergeIntoStudy(unit, study as Plan, partner, b as Plan) : null;
 }
