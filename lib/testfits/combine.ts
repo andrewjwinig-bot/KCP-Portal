@@ -289,3 +289,39 @@ export function combinationStudyPlan(aUnit: string, a: Plan, bUnit: string, b: P
     scenarios: [{ ...sc0, assign: {}, items: { [floorId]: items } }],
   };
 }
+
+/** An EXISTING subdivide study with its neighbour laid beside it (owner,
+ *  12/21/26: "i did a subdivide study but i want to merge nextdoor in that
+ *  subdivide study … between the two combined spaces there are a lot more
+ *  options for subdividing"). Everything the study has — its own walls,
+ *  doors, drawn suites, removed stretches, names and furniture — stays where
+ *  it is; the neighbour's walls, kitchens and restrooms come in beside it on
+ *  the same join a new combination study uses (its columns are laid when it
+ *  is served, withCombinedColumns). Null when the two do not share a wall or
+ *  the study is already a combination. */
+export function mergeIntoStudy(aUnit: string, study: Plan, bUnit: string, b: Plan): Plan | null {
+  const rooms0 = study.floors?.[0]?.rooms ?? [];
+  if (rooms0.some((r) => String(r.id ?? "").startsWith("kq-suite-"))) return null;
+  const { baseRooms: _base, ...clean } = study as Plan & { baseRooms?: unknown };
+  void _base;
+  const walls = combineWalls(aUnit, clean, bUnit, b);
+  if (!walls) return null;
+  const floorId = clean.floors?.[0]?.id ?? "f1";
+  const add = fixedItems(b, walls.join, `${suiteNo(bUnit)}-`);
+  const scenarios = (clean.scenarios?.length ? clean.scenarios : [{ id: "s1", name: "Study" }]).map((sc) => {
+    const items: Record<string, Item[]> = { ...(sc.items ?? {}) };
+    items[floorId] = [...(items[floorId] ?? []), ...add];
+    return { ...sc, items };
+  });
+  // The neighbour's space starts named for its suite, unless a name the
+  // study already carries falls inside it.
+  const rooms = walls.plan.floors![0].rooms ?? [];
+  const floor0 = walls.plan.floors![0] as Floor & { spaceNames?: { x: number; z: number; name: string }[] };
+  const names = [...(floor0.spaceNames ?? [])];
+  const outline = rooms.find((r) => r.id === `kq-suite-${bUnit}`);
+  if (outline && !names.some((n) => inside([n.x, n.z], outline.pts))) {
+    const p = openPoint(outline.pts, rooms.filter((r) => !r.shell && !String(r.id ?? "").startsWith("kq-")));
+    if (p) names.push({ x: p[0], z: p[1], name: `Suite ${suiteNo(bUnit)}` });
+  }
+  return { ...walls.plan, floors: [{ ...floor0, spaceNames: names }, ...(walls.plan.floors ?? []).slice(1)], scenarios };
+}

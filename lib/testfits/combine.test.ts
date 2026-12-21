@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join as pathJoin } from "node:path";
-import { combinationStudyPlan, combinePartners, combineWalls, combinedLabel, combinedRsf, findJoin, shellOf, unionOutline, type Plan, type Pt } from "./combine";
+import { combinationStudyPlan, combinePartners, mergeIntoStudy, combineWalls, combinedLabel, combinedRsf, findJoin, shellOf, unionOutline, type Plan, type Pt } from "./combine";
 
 const shipped = (unit: string, key = "open"): Plan =>
   JSON.parse(readFileSync(pathJoin(process.cwd(), "public/site/testfits", unit.toLowerCase(), `${key}.json`), "utf8")) as Plan;
@@ -67,5 +67,30 @@ describe("combining two contiguous suites", () => {
 
   it("refuses a union of outlines not square to the grid", () => {
     expect(unionOutline([[0, 0], [2, 1], [0, 2]], [[2, 0], [4, 0], [4, 2], [2, 2]])).toBeNull();
+  });
+});
+
+describe("merging the suite next door into an existing study", () => {
+  it("keeps everything the study has and lays the neighbour beside it", () => {
+    const study = shipped("4050-305") as Plan & { floors: { spaceNames?: unknown[]; gone?: unknown[]; rooms: unknown[] }[] };
+    const drawn = { id: "w-new", name: "", type: "storage", wallOnly: 1, pts: [[6, 2], [6, 8]] as Pt[], openings: [] };
+    study.floors[0] = { ...study.floors[0], rooms: [...study.floors[0].rooms, drawn], gone: [[1, 1, 2, 1]], spaceNames: [{ x: 10, z: 5, name: "Suite 305" }] };
+    const before = study.floors[0].rooms.length;
+    const itemsBefore = Object.values(study.scenarios![0].items!).flat().length;
+    const merged = mergeIntoStudy("4050-305", study, "4050-303", shipped("4050-303"))!;
+    expect(merged).not.toBeNull();
+    const f = merged.floors![0] as { rooms: { id?: string }[]; gone?: unknown[]; spaceNames?: { name: string }[] };
+    expect(f.rooms.some((r) => r.id === "w-new")).toBe(true);
+    expect(f.rooms.some((r) => r.id === "kq-suite-4050-303")).toBe(true);
+    expect(f.rooms.length).toBeGreaterThan(before);
+    expect(f.gone).toEqual([[1, 1, 2, 1]]);
+    expect(f.spaceNames!.map((n) => n.name)).toEqual(["Suite 305", "Suite 303"]);
+    // The study's own furniture stays; the neighbour adds only its fixtures.
+    expect(Object.values(merged.scenarios![0].items!).flat().length).toBeGreaterThanOrEqual(itemsBefore);
+  });
+
+  it("refuses a study that already combines two suites", () => {
+    const combo = combinationStudyPlan("4050-305", shipped("4050-305"), "4050-303", shipped("4050-303"))!;
+    expect(mergeIntoStudy("4050-305", combo, "4050-303", shipped("4050-303"))).toBeNull();
   });
 });
