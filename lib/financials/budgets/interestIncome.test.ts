@@ -18,8 +18,20 @@ describe("money market interest income", () => {
 
   it("knows Brookwood's money market and the line", () => {
     expect(interestAccountFor("2300")?.last4).toBe("x6888");
-    expect(interestAccountFor("4500")).toBeUndefined();
+    expect(interestAccountFor("4500")?.last4).toBe("x8086");
     expect(isInterestIncomeLine("Interest Income")).toBe(true);
     expect(isInterestIncomeLine("Interest")).toBe(false);
+  });
+});
+
+describe("rates live on the bank account registry", () => {
+  it("Brookwood x6888 at 3.15% and Gray's Ferry x8086 at 3.00%", async () => {
+    const { interestAccountFor } = await import("./interestIncome");
+    const { interestOf } = await import("@/lib/bank-rec/accounts");
+    expect(interestAccountFor("2300")?.rate).toBe(0.0315);
+    expect(interestAccountFor("4500")?.rate).toBe(0.03);
+    expect(interestAccountFor("4500")?.fallback.balance).toBe(852_535.25);
+    expect(interestOf("x8086", "Liberty Bank")?.rate).toBe(0.03);
+    expect(interestAccountFor("7010")).toBeUndefined();
   });
 });

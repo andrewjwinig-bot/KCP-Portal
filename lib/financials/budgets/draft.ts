@@ -56,6 +56,9 @@ import { applyManagementFee, priorFeeRates } from "./managementFee";
 import { loadInsuranceBill } from "./insuranceBillBackLoad";
 import { allocatedPoliciesRow } from "./insuranceBillBack";
 import { interestAccountFor, interestBudget, isInterestIncomeLine, type InterestBudget } from "./interestIncome";
+import { glIncomeOf, glIncomeSourcesFor } from "./glIncome";
+/** Philadelphia's U&O discount income — shares the Interest Income line at a U&O property. */
+const UO_DISCOUNT_ACCOUNT = "9190-8501";
 import { loadBalances } from "@/lib/financials/bank-balances/store";
 import { CONDO_KEY, CONDO_PAID_AT_BUILDINGS, computeCondoFees, condoPaidLabel, condoUnitOf, isCondoAssociation, isCondoFeeLine, mgmtFeeMonths, quarterMonths, snowInFee, type CondoFees } from "./condoFees";
 import { getCondoFees, getCondoSettings, saveCondoFees } from "./condoFeeStore";
@@ -210,6 +213,8 @@ export type BudgetDraftLine = {
   snowAverage?: Omit<SnowAverage, "months" | "accounts">;
   /** A money market's interest working (interestIncome.ts). */
   interest?: InterestBudget & { account: string; imported: boolean };
+  /** Carries a GL-only income row (glIncome.ts) — e.g. Clear Channel's billboard rent. */
+  glIncome?: string;
 };
 
 export type BudgetSubLine = {
@@ -2076,11 +2081,79 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     const ib = interestBudget(bal?.balance ?? ia.fallback.balance, bal?.asOf ?? ia.fallback.asOf, budgetYear, ia.rate);
     for (const sec of sections) {
       if (sec.role !== "revenue" || !sec.lines.some((l) => isInterestIncomeLine(l.label))) continue;
-      sec.lines = sec.lines.map((l) => isInterestIncomeLine(l.label)
-        ? { ...l, months: ib.months.slice(), total: r0(sum(ib.months)), source: "interest" as DraftSource, subLines: undefined, typed: undefined, interest: { ...ib, account: ia.name, imported: !!bal } }
-        : l);
+      sec.lines = sec.lines.map((l) => {
+        if (!isInterestIncomeLine(l.label)) return l;
+        const interest = { ...ib, account: ia.name, imported: !!bal };
+        // Philadelphia's U&O DISCOUNT income (9190-8501) shares the line at a
+        // U&O property (4500): it is not the money market's, so it stays as
+        // its own row and the interest goes on the line's other account.
+        const uo = (l.subLines ?? []).find((y) => y.account === UO_DISCOUNT_ACCOUNT)
+          ?? ((l.glAccounts ?? []).length && (l.glAccounts ?? []).every((a) => a === UO_DISCOUNT_ACCOUNT)
+            ? { account: UO_DISCOUNT_ACCOUNT, months: l.months.slice(), total: l.total, basisTotal: l.basisTotal ?? 0, typeable: false } as BudgetSubLine
+            : undefined);
+        if (!uo || !(uo.months ?? []).some((v) => Math.abs(v) >= 1)) {
+          return { ...l, months: ib.months.slice(), total: r0(sum(ib.months)), source: "interest" as DraftSource, subLines: undefined, typed: undefined, interest };
+        }
+        const acct = (l.glAccounts ?? []).find((a) => /^9190-/.test(a) && a !== UO_DISCOUNT_ACCOUNT) ?? "9190-0000";
+        const own = (l.subLines ?? []).find((y) => y.account === acct);
+        const intRow: BudgetSubLine = {
+          account: acct, label: `Interest (${ia.bank.replace(/ Bank$/, "")} ${ia.last4})`, name: own?.name,
+          months: ib.months.slice(), total: r0(sum(ib.months)), basisTotal: own?.basisTotal ?? 0, typeable: false,
+          note: `Calculated: the money market at ${(ia.rate * 100).toFixed(2)}%`,
+        };
+        const uoRow: BudgetSubLine = { ...uo, label: uo.label ?? "U&O Discount Income", typeable: false, typed: undefined };
+        const months = ib.months.map((v, i) => r0(v + (uoRow.months[i] || 0)));
+        return { ...l, months, total: r0(sum(months)), source: "interest" as DraftSource, subLines: [intRow, uoRow], typed: undefined, interest };
+      });
       const subtotal = new Array(12).fill(0);
       for (const l of sec.lines) addInto(subtotal, l.months);
+      sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
+    }
+  }
+  // INCOME THE RENT ROLL DOES NOT CARRY (glIncome.ts): Clear Channel's
+  // billboard rent at Gray's Ferry, read off the GL's last twelve months and
+  // carried flat on Miscellaneous as its own row. What it posted to the line's
+  // own accounts this year comes off the line, so it is counted once; if the
+  // rent projection already carries the unit's rent, it is left there.
+  const glSources = glIncomeSourcesFor(String(meta.propertyCode));
+  if (glSources.length) {
+    const [cur, prev] = await Promise.all([
+      assembledTransactions(key, basisYear).catch(() => ({} as Record<string, GlTransaction[]>)),
+      assembledTransactions(key, basisYear - 1).catch(() => ({} as Record<string, GlTransaction[]>)),
+    ]);
+    let through = 0;
+    for (const txs of Object.values(cur)) for (const t of txs) through = Math.max(through, t.month);
+    for (const src of glSources) {
+      const inc = glIncomeOf(src, cur, prev, basisYear, Math.min(12, through));
+      if (!inc) continue;
+      const rolled = lease.rows.find((row) => row.unitRef === src.unitRef);
+      if (rolled && sum(rolled.months) >= 1) continue; // the rent roll budgets it already
+      const sec = sections.find((x) => x.role === "revenue" && x.lines.some((l) => src.line.test(l.label)));
+      const idx = sec?.lines.findIndex((l) => src.line.test(l.label)) ?? -1;
+      if (!sec || idx < 0) continue;
+      const l = sec.lines[idx];
+      if (l.typed?.some(Boolean) || l.lineOverride) continue;
+      const own = (l.glAccounts ?? []).filter((a) => /^\d{4}-\d{4}$/.test(a));
+      // Take this year's posted charges on the line's own accounts out of it.
+      const out = new Array(12).fill(0);
+      const subs = (l.subLines?.length ? l.subLines : own.length === 1 ? [{ account: own[0], months: l.months.slice(), total: l.total, basisTotal: l.basisTotal ?? 0, typeable: false } as BudgetSubLine] : []).map((y) => {
+        const posted = inc.postedByAccount[y.account];
+        if (!posted || y.bucket) return y;
+        const months = y.months.map((v, i) => r0(v - posted[i]));
+        addInto(out, posted);
+        return { ...y, months, total: r0(sum(months)) };
+      });
+      if (!subs.length) for (const a of own) if (inc.postedByAccount[a]) addInto(out, inc.postedByAccount[a]);
+      const host = (inc.account && own.includes(inc.account)) ? inc.account : own[0];
+      const row: BudgetSubLine = {
+        account: src.name, label: src.name, partOf: host, months: inc.months.slice(), total: r0(sum(inc.months)),
+        basisTotal: 0, typeable: false,
+        note: `From the GL: ${src.name}'s charges, ${inc.window} (${inc.charges} posted${inc.account ? `, on ${inc.account}` : ""}), held flat — the rent roll carries no rent for ${src.unitRef}`,
+      };
+      const months = l.months.map((v, i) => r0(v - out[i] + row.months[i]));
+      sec.lines[idx] = { ...l, months, total: r0(sum(months)), subLines: [...subs, row], glIncome: src.name };
+      const subtotal = new Array(12).fill(0);
+      for (const x of sec.lines) addInto(subtotal, x.months);
       sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
     }
   }

@@ -8,6 +8,8 @@
 // does, added back to the balance. Locked in the grid — change the rate here.
 // Pure, client-safe.
 
+import { UNIQUE_BANK_ACCOUNTS } from "@/lib/bank-rec/accounts";
+
 export type InterestAccount = {
   /** Statement / budget key of the property. */
   code: string;
@@ -16,20 +18,30 @@ export type InterestAccount = {
   name: string;
   /** Annual nominal rate, compounded daily (rate / 365 a day). */
   rate: number;
-  /** The balance the bank showed when this was set, used when no Bank
-   *  Balances import carries the account. */
+  /** The balance the bank showed with the rate, used when no Bank Balances
+   *  import carries the account. */
   fallback: { balance: number; asOf: string };
 };
 
-export const INTEREST_ACCOUNTS: InterestAccount[] = [
-  // Liberty x6888 "Business Money Market Special", 3.150% (Account Details,
-  // 12/21/26: balance $1,268,307.41; 2026 YTD interest $39,463.69).
-  { code: "2300", bank: "Liberty Bank", last4: "x6888", name: "Brookwood Money Market (Liberty x6888)", rate: 0.0315,
-    fallback: { balance: 1_268_307.41, asOf: "2026-12-21" } },
+/** The ONE money market whose interest is a property's Interest Income — its
+ *  rate and the balance the bank showed live on the bank account registry
+ *  (`interest` in `lib/bank-rec/accounts.ts`), never here. */
+export const INTEREST_INCOME_ACCOUNTS: { code: string; last4: string }[] = [
+  { code: "2300", last4: "x6888" }, // Brookwood, Liberty Business Money Market Special 3.15%
+  { code: "4500", last4: "x8086" }, // Gray's Ferry, Liberty Business Money Market Special 3.00%
 ];
 
-export const interestAccountFor = (code: string): InterestAccount | undefined =>
-  INTEREST_ACCOUNTS.find((a) => a.code === String(code));
+export function interestAccountFor(code: string): InterestAccount | undefined {
+  const e = INTEREST_INCOME_ACCOUNTS.find((a) => a.code === String(code));
+  const acct = e && UNIQUE_BANK_ACCOUNTS.find((a) => a.last4 === e.last4);
+  if (!e || !acct?.interest) return undefined;
+  return {
+    code: e.code, bank: acct.bank, last4: acct.last4,
+    name: `${acct.accountName.replace(/\s+/g, " ").trim()} (${acct.bank.replace(/ Bank$/, "")} ${acct.last4})`,
+    rate: acct.interest.rate,
+    fallback: { balance: acct.interest.balance ?? 0, asOf: acct.interest.asOf },
+  };
+}
 
 /** An Interest Income line (revenue), by its name. */
 export const isInterestIncomeLine = (label: string) => /^interest\s+income\b/i.test(label.trim());
