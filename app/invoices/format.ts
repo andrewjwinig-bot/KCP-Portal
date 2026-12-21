@@ -6,6 +6,7 @@ export const FLOW_LABEL: Record<string, string> = {
   payroll: "Payroll",
   commissions: "Commissions",
   "check-request": "Check Requests",
+  insurance: "Insurance",
 };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -23,6 +24,8 @@ export function batchPeriodLabel(source: string, period: string): string {
   const p = String(period).trim();
   const qm = /^Q([1-4])(\d{2})\b/.exec(p);
   if (source === "commissions" && qm) return `Q${qm[1]} 20${qm[2]}`;
+  const ins = /^ins-(\d{4})-(\d{2})$/.exec(p);
+  if (ins) return `${ins[1]}–${ins[2]} insurance`;
   const month = (m: string) => {
     const r = /^(\d{4})-(\d{2})$/.exec(m);
     return r ? `${MONTHS[Number(r[2]) - 1]} ${r[1]}` : null;

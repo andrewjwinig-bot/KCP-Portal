@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { SEED_2026, spreadWorkComp, type PayrollBudgetDoc } from "./payrollBudget";
+import { billBackSplit, CORPORATE_ACCOUNT, INSURANCE_BILL_SEED, insuranceInvoiceNumber } from "./insuranceBillBack";
+
+const doc = (): PayrollBudgetDoc => ({ ...SEED_2026, year: 2027 } as PayrollBudgetDoc);
+
+describe("the workers comp premium is split by wages", () => {
+  it("adds to the premium to the cent, more pay carrying more", () => {
+    const d = spreadWorkComp({ ...doc(), workCompPremium: 2549 });
+    const sum = d.employees.reduce((a, e) => a + e.workComp, 0);
+    expect(Math.round(sum * 100) / 100).toBe(2549);
+    const alison = d.employees.find((e) => e.id === "korman-feldman-alison")!;
+    const susan = d.employees.find((e) => e.id === "weissman-susan")!;
+    expect(alison.workComp).toBeGreaterThan(susan.workComp * 20);
+  });
+  it("leaves the column as typed with no premium", () => {
+    const d = spreadWorkComp(doc());
+    expect(d.employees.find((e) => e.id === "winig-drew")!.workComp).toBe(363);
+  });
+});
+
+describe("the insurance bill-back", () => {
+  const s = billBackSplit(doc(), INSURANCE_BILL_SEED);
+  it("bills plus what LIK keeps is the whole invoice", () => {
+    expect(s.total).toBe(22374.96);
+    expect(Math.round((s.billed + s.retainedTotal) * 100) / 100).toBe(22374.96);
+    const sumProps = s.properties.reduce((a, p) => a + p.total, 0);
+    expect(Math.round(sumProps * 100) / 100).toBe(s.billed);
+    const sumKept = s.retained.reduce((a, r) => a + r.amount, 0);
+    expect(Math.round(sumKept * 100) / 100).toBe(s.retainedTotal);
+  });
+  it("keeps LIK's own share and bills the buildings", () => {
+    expect(s.retained.find((r) => r.label.startsWith("LIK"))!.amount).toBeGreaterThan(0);
+    expect(s.properties.some((p) => p.code === "4080")).toBe(true);
+    expect(s.properties.some((p) => p.code === "2010")).toBe(false);
+  });
+  it("puts workers comp on the pay accounts and the corporate policies on Other G&A", () => {
+    const lines = s.properties.flatMap((p) => p.lines);
+    expect(lines.filter((l) => l.policyId !== "wc").every((l) => l.account === CORPORATE_ACCOUNT)).toBe(true);
+    expect(new Set(lines.filter((l) => l.policyId === "wc").map((l) => l.account))).toEqual(new Set(["6010-8501", "6030-8502", "7110-8501"]));
+  });
+  it("numbers each invoice by property and policy year", () => {
+    expect(insuranceInvoiceNumber("4050", INSURANCE_BILL_SEED)).toBe("IN40501126");
+  });
+});

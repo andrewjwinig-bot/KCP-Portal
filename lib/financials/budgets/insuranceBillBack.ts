@@ -1,0 +1,195 @@
+// LIK'S INSURANCE, BILLED BACK TO THE PROPERTIES ONCE A YEAR (owner, 12/21/26:
+// "they should all follow the same allocation to the properties … bill it once
+// and recoup it all at once … less headache and coding and room for mistakes").
+//
+// Howden bills LIK Management for workers comp and four corporate policies
+// (professional liability, employment practices, cyber, fiduciary) in one
+// invoice. Each policy's full amount is split by the PAYROLL BUDGET'S
+// allocation, weighted by wages — each employee's share of total pay, then
+// that employee's allocation % down to the buildings exactly as the payroll
+// budget lands their pay (fund → building on the fund's basis, Marketing-All
+// through the marketing split). One invoice per property, sent once.
+//
+//   - Workers comp follows the pay it insures: 6010-8501 for office staff,
+//     6030-8502 (recoverable) for maintenance, 7110-8501 for the marketing
+//     share; The Office Works' direct staff 6030-8502, indirect 6010-8501.
+//   - The corporate policies are LIK's overhead: 8990-8501 Other G&A,
+//     non-recoverable.
+//   - LIK keeps its own share (2010) and what has no property to bill
+//     (Eastwick, Middletown) — that line also takes the rounding.
+//
+// Pure; the route is /api/financials/budgets/payroll/insurance.
+
+import { fundShares, wagesOf, type FundKey, type PayrollBudgetDoc, type PayrollEmployee } from "./payrollBudget";
+
+export type BillBackPolicy = {
+  id: string;
+  line: string;
+  carrier: string;
+  policyNo: string;
+  /** Premium + fees and taxes, as invoiced. */
+  amount: number;
+  kind: "workComp" | "corporate";
+};
+
+export type InsuranceBill = {
+  /** Store key and the AvidXchange period: "ins-2026-27". */
+  id: string;
+  vendor: string;
+  invoiceNo: string;
+  invoiceDate: string;
+  policyStart: string;
+  policyEnd: string;
+  /** The payroll budget year whose allocation splits it. */
+  payrollYear: number;
+  policies: BillBackPolicy[];
+};
+
+/** Howden invoice #16580 (12/2/26), the 11/1/26 – 11/1/27 policy year. */
+export const INSURANCE_BILL_SEED: InsuranceBill = {
+  id: "ins-2026-27",
+  vendor: "Howden US Specialty",
+  invoiceNo: "16580",
+  invoiceDate: "2026-12-02",
+  policyStart: "2026-11-01",
+  policyEnd: "2027-11-01",
+  payrollYear: 2027,
+  policies: [
+    { id: "wc", line: "Workers' Compensation", carrier: "Sompo America", policyNo: "MWR30115899600", amount: 2549, kind: "workComp" },
+    { id: "mpl", line: "Miscellaneous Professional Liability", carrier: "Westchester Fire", policyNo: "G24152339 017", amount: 9640, kind: "corporate" },
+    { id: "epl", line: "Employment Practices Liability", carrier: "Zurich American", policyNo: "MPL 1064734-09", amount: 5394, kind: "corporate" },
+    { id: "cyber", line: "Cyber", carrier: "At-Bay Specialty", policyNo: "AB-6630994-01", amount: 2871.96, kind: "corporate" },
+    { id: "fiduciary", line: "Fiduciary Liability", carrier: "Federal (Chubb)", policyNo: "J06372582", amount: 1920, kind: "corporate" },
+  ],
+};
+
+export const CORPORATE_ACCOUNT = "8990-8501";
+const ACCT = { office: "6010-8501", maintenance: "6030-8502", marketing: "7110-8501" } as const;
+
+export type BillBackLine = { policyId: string; line: string; account: string; amount: number };
+export type BillBackProperty = { code: string; lines: BillBackLine[]; total: number; share: number };
+export type BillBackSplit = {
+  properties: BillBackProperty[];
+  /** Not invoiced: LIK's own share and what has no property code. */
+  retained: { label: string; amount: number }[];
+  retainedTotal: number;
+  billed: number;
+  total: number;
+};
+
+const FUNDS: FundKey[] = ["sc", "niLlc", "jv3"];
+
+/** One employee's dollars, by (code, kind of pay), for a share of `amount`. */
+function employeeCells(doc: PayrollBudgetDoc, e: PayrollEmployee, amount: number, out: Map<string, number>, retained: Record<string, number>) {
+  const pct = (k: keyof PayrollEmployee["alloc"]) => (e.alloc?.[k] || 0) / 100;
+  const group = e.group === "maintenance" ? "maintenance" : "office";
+  const add = (code: string, kind: keyof typeof ACCT, v: number) => {
+    if (!v) return;
+    const key = `${code}|${kind}`;
+    out.set(key, (out.get(key) || 0) + v);
+  };
+  for (const f of FUNDS) {
+    const t = doc.funds[f];
+    const sh = fundShares(t, group === "maintenance" ? t.basis.maintenance : t.basis.office);
+    for (const [code, s] of Object.entries(sh)) add(code, group, amount * pct(f) * s);
+  }
+  const mkt = amount * pct("marketing");
+  const splitTot = FUNDS.reduce((a, f) => a + (doc.marketingSplit[f] || 0), 0);
+  if (mkt && splitTot) {
+    for (const f of FUNDS) {
+      const t = doc.funds[f];
+      for (const [code, s] of Object.entries(fundShares(t, t.basis.marketing))) add(code, "marketing", mkt * ((doc.marketingSplit[f] || 0) / splitTot) * s);
+    }
+  } else if (mkt) retained["Marketing (no split)"] = (retained["Marketing (no split)"] || 0) + mkt;
+  add("4900", "maintenance", amount * pct("owDirect"));
+  add("4900", "office", amount * pct("owIndirect"));
+  add("0800", group, amount * pct("interstate"));
+  add("9000", group, amount * pct("butlerMain"));
+  const keep = (label: string, v: number) => { if (v) retained[label] = (retained[label] || 0) + v; };
+  keep("LIK Management (2010)", amount * (pct("likOperating") + pct("likOther")));
+  keep("Eastwick (no property code)", amount * pct("eastwick"));
+  keep("Middletown (no property code)", amount * pct("middletown"));
+  // Anyone allocated short of 100% leaves the rest with LIK.
+  const allocated = Object.values(e.alloc ?? {}).reduce((a, v) => a + (v || 0), 0) / 100;
+  if (allocated < 1) keep("LIK Management (2010)", amount * (1 - allocated));
+}
+
+/** Every policy split to the properties, to the cent. */
+export function billBackSplit(doc: PayrollBudgetDoc, bill: InsuranceBill): BillBackSplit {
+  const wages = doc.employees.map(wagesOf);
+  const W = wages.reduce((a, v) => a + v, 0);
+  const byCode = new Map<string, BillBackLine[]>();
+  const retainedBy: Record<string, number> = {};
+  let total = 0, billed = 0;
+  for (const p of bill.policies) {
+    const amt = Math.round((p.amount || 0) * 100) / 100;
+    if (!(amt > 0)) continue;
+    total += amt;
+    const cells = new Map<string, number>();
+    const kept: Record<string, number> = {};
+    if (W > 0) doc.employees.forEach((e, i) => employeeCells(doc, e, (amt * wages[i]) / W, cells, kept));
+    let policyBilled = 0;
+    for (const [key, v] of cells) {
+      const [code, kind] = key.split("|") as [string, keyof typeof ACCT];
+      const cents = Math.round(v * 100) / 100;
+      if (!cents) continue;
+      const account = p.kind === "workComp" ? ACCT[kind] : CORPORATE_ACCOUNT;
+      const lines = byCode.get(code) ?? [];
+      const same = lines.find((l) => l.policyId === p.id && l.account === account);
+      if (same) same.amount = Math.round((same.amount + cents) * 100) / 100;
+      else lines.push({ policyId: p.id, line: p.line, account, amount: cents });
+      byCode.set(code, lines);
+      policyBilled += cents;
+    }
+    // LIK keeps the rest of the policy — its own share and the pennies.
+    const keptTotal = Object.values(kept).reduce((a, v) => a + v, 0);
+    for (const [label, v] of Object.entries(kept)) retainedBy[label] = (retainedBy[label] || 0) + v;
+    const pennies = Math.round((amt - policyBilled - keptTotal) * 100) / 100;
+    if (pennies) retainedBy["LIK Management (2010)"] = (retainedBy["LIK Management (2010)"] || 0) + pennies;
+    billed += policyBilled;
+  }
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  billed = r2(billed); total = r2(total);
+  const properties = [...byCode.entries()]
+    .map(([code, lines]) => {
+      const t = r2(lines.reduce((a, l) => a + l.amount, 0));
+      return { code, lines, total: t, share: total ? t / total : 0 };
+    })
+    .filter((p) => p.total > 0)
+    .sort((a, b) => a.code.localeCompare(b.code));
+  const retained = Object.entries(retainedBy).map(([label, amount]) => ({ label, amount: r2(amount) })).filter((r) => Math.abs(r.amount) >= 0.01);
+  // The retained lines absorb the rounding, so billed + retained = the invoice.
+  const retainedTotal = r2(total - billed);
+  const sumKept = r2(retained.reduce((a, r) => a + r.amount, 0));
+  if (Math.abs(sumKept - retainedTotal) >= 0.01) {
+    const lik = retained.find((r) => r.label.startsWith("LIK")) ?? (retained.push({ label: "LIK Management (2010)", amount: 0 }), retained[retained.length - 1]);
+    lik.amount = r2(lik.amount + retainedTotal - sumKept);
+  }
+  return { properties, retained, retainedTotal, billed, total };
+}
+
+/** `IN` + property + the policy year's first MMYY — the same building and
+ *  policy year always carry the same number, so Avid's duplicate check holds. */
+export function insuranceInvoiceNumber(code: string, bill: Pick<InsuranceBill, "policyStart">): string {
+  const [y, m] = bill.policyStart.split("-");
+  return `IN${code}${m}${y.slice(2)}`;
+}
+
+export const policyYearLabel = (b: Pick<InsuranceBill, "policyStart" | "policyEnd">) => {
+  const mdy = (s: string) => { const [y, m, d] = s.split("-"); return `${Number(m)}/${Number(d)}/${y.slice(2)}`; };
+  return `${mdy(b.policyStart)} – ${mdy(b.policyEnd)}`;
+};
+
+/** A bill as saved — only the policy amounts and lines are kept from the client. */
+export function sanitizeBill(raw: any, base: InsuranceBill = INSURANCE_BILL_SEED): InsuranceBill {
+  const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? Math.round(x * 100) / 100 : 0; };
+  const policies = (Array.isArray(raw?.policies) ? raw.policies : base.policies).slice(0, 20).map((p: any, i: number) => ({
+    id: String(p?.id ?? `p${i}`).slice(0, 40),
+    line: String(p?.line ?? "").slice(0, 80) || "Policy",
+    carrier: String(p?.carrier ?? "").slice(0, 80),
+    policyNo: String(p?.policyNo ?? "").slice(0, 60),
+    amount: n(p?.amount),
+    kind: p?.kind === "workComp" ? "workComp" as const : "corporate" as const,
+  }));
+  return { ...base, policies };
+}

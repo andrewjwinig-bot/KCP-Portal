@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useCanOpen } from "@/app/components/useCanOpen";
 
-type AvidSource = "allocated" | "credit-card" | "payroll" | "commissions" | "check-request";
+type AvidSource = "allocated" | "credit-card" | "payroll" | "commissions" | "check-request" | "insurance";
 type Send = {
   source: AvidSource; label: string; period: string;
   sentAt: string; sentBy: string | null;

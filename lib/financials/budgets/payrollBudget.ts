@@ -117,6 +117,11 @@ export type PayrollBudgetDoc = {
   raisePlan?: RaisePlan;
   /** Where the doc came from, when it was seeded. */
   seededFrom?: string;
+  /** The year's WORKERS COMP PREMIUM (owner, 12/21/26: "let me plug in the
+   *  premium and divide it across employees by % of payroll"). When set, each
+   *  employee's `workComp` is their share of it by WAGES (`spreadWorkComp`)
+   *  and the column is no longer typed. */
+  workCompPremium?: number;
   /** The statutory corrections (`withStatutoryRates`) were applied once —
    *  a rate typed after that is the owner's and is never moved again. */
   statutoryRates?: boolean;
@@ -126,6 +131,36 @@ export type PayrollBudgetDoc = {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const sum = (a: number[]) => a.reduce((s, v) => s + (v || 0), 0);
+
+// ─── Workers comp: the premium, split by wages ─────────────────────────────
+/** The bound premium by payroll year — Howden invoice #16580: Sompo policy
+ *  MWR30115899600, 11/1/26 – 11/1/27, $2,495 + $54 taxes and surcharges. Laid
+ *  on a year's doc only while it has no premium of its own. */
+export const WORK_COMP_PREMIUM_SEED: Record<number, number> = { 2027: 2549 };
+
+/** What workers comp is rated on: pay (salary, bonus, auto allowance). */
+export const wagesOf = (e: Pick<PayrollEmployee, "salary" | "bonus" | "autoMonthly">) =>
+  (e.salary || 0) + (e.bonus || 0) + (e.autoMonthly || 0) * 12;
+
+export function withWorkCompSeed(doc: PayrollBudgetDoc): PayrollBudgetDoc {
+  const seed = WORK_COMP_PREMIUM_SEED[doc.year];
+  return doc.workCompPremium === undefined && seed ? { ...doc, workCompPremium: seed } : doc;
+}
+
+/** Each employee's workers comp = the premium × their share of wages, to the
+ *  cent, the leftover pennies on the highest-paid, so the column adds to the
+ *  premium exactly. No premium → the column stays as typed. */
+export function spreadWorkComp(doc: PayrollBudgetDoc): PayrollBudgetDoc {
+  const p = doc.workCompPremium || 0;
+  if (!(p > 0)) return doc;
+  const wages = doc.employees.map(wagesOf);
+  const total = wages.reduce((a, v) => a + v, 0);
+  if (!(total > 0)) return doc;
+  const cents = wages.map((w) => Math.round((p * w * 100) / total));
+  const diff = Math.round(p * 100) - cents.reduce((a, v) => a + v, 0);
+  if (diff) cents[wages.indexOf(Math.max(...wages))] += diff;
+  return { ...doc, employees: doc.employees.map((e, i) => ({ ...e, workComp: cents[i] / 100 })) };
+}
 
 // ─── Sheets 1 + 2: pay, taxes and benefits ─────────────────────────────────
 export type EmployeeCost = {
@@ -562,12 +597,14 @@ export function sanitizePayrollDoc(raw: any, year: number): PayrollBudgetDoc | n
         at: typeof t.at === "string" ? t.at.slice(0, 40) : "", ...(typeof t.by === "string" ? { by: t.by.slice(0, 40) } : {}),
       })),
   } : undefined;
-  return {
+  return spreadWorkComp({
     year, rates, employees, funds, raisePlan,
     marketingSplit: { sc: n(ms.sc), niLlc: n(ms.niLlc), jv3: n(ms.jv3) },
     seededFrom: typeof raw.seededFrom === "string" ? raw.seededFrom.slice(0, 120) : undefined,
     ...(raw.statutoryRates === true ? { statutoryRates: true } : {}),
-  };
+    // Kept even at 0: a premium cleared hands the column back to typing.
+    ...(raw.workCompPremium != null ? { workCompPremium: Math.max(0, n(raw.workCompPremium)) } : {}),
+  });
 }
 
 /**
