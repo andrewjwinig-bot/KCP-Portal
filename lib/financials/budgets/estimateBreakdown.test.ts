@@ -46,3 +46,33 @@ describe("estimate breakdown", () => {
     expect(driverText(d, 600)).toBe("Snow Removal +$500 (full share — not in today's estimate) · Landscaping +$100 vs recon actual, line up 50%");
   });
 });
+
+describe("a charge reclassed between two lines nets to one driver", () => {
+  // Sweeping booked inside Parking Lot Maintenance in the recon year, on
+  // Parking Lot Cleaning in the budget (Brookwood).
+  const reclass = (cleanBudget: number, maintBudget: number) => ({
+    kind: "retail",
+    basis: {
+      cam: { expense: cleanBudget + maintBudget, gla: 10_000, sf: 1_000, prs: 10, share: (cleanBudget + maintBudget) / 10, admin: 0, adminPct: 0, discountPct: 0, year: (cleanBudget + maintBudget) / 10,
+        lines: [line("Parking Lot Cleaning", 0, cleanBudget), line("Parking Lot Maintenance", 30_000, maintBudget)] },
+    },
+  } as unknown as EstimateRow["method"]);
+
+  it("a pure reclass leaves the Why", () => {
+    const d = expenseDrivers(reclass(24_000, 6_000), why(250));
+    expect(d.find((x) => /^Parking Lot Cleaning$/.test(x.label))).toBeUndefined();
+    const merged = d.find((x) => x.label === "Parking Lot Cleaning & Maint.");
+    expect(merged).toBeDefined();
+    expect(Math.abs(merged!.monthly)).toBeLessThan(1);
+  });
+
+  it("a real change through the reclass is the net", () => {
+    const d = expenseDrivers(reclass(24_000, 12_000), why(250));
+    expect(d.find((x) => x.label === "Parking Lot Cleaning & Maint.")?.monthly).toBeCloseTo(50);
+  });
+
+  it("both moving the same way stay two lines", () => {
+    const d = expenseDrivers(reclass(6_000, 36_000), why(250));
+    expect(d.map((x) => x.label)).toEqual(expect.arrayContaining(["Parking Lot Cleaning", "Parking Lot Maintenance"]));
+  });
+});
