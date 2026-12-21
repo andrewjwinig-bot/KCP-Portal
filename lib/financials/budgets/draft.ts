@@ -40,7 +40,8 @@ import { lineKey, mergeMonths, type LineOverrides } from "./lineOverrides";
 import { ownerFor } from "./contributors";
 import { reviewGroupOf } from "./reviewGroups";
 import { bucketsFor } from "./lineBuckets";
-import { itemizedLines, priorLineFor, resolveBuckets, seedBuckets, type ResolvedBucket, type SeedBucket } from "./lineItems";
+import { itemizedLines, priorLineFor, resolveBuckets, seedBuckets, type ItemVendorLearning, type ResolvedBucket, type SeedBucket } from "./lineItems";
+import { learnedItemVendors, recordItemVendors } from "./itemVendorStore";
 import { cleaningBudget, isCleaningLine, isCleaningProperty, type CleaningBudget } from "./cleaningRates";
 import { getCleaningRateInputs } from "./cleaningRateStore";
 import { electricRecoveryMonths, isElectricLine, occupancyByMonth } from "./electricRecovery";
@@ -1965,8 +1966,15 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   if (meta.propertyCode !== LIK_MANAGEMENT && String(meta.propertyCode) !== "2000") {
     applySharedOfficeBudget(sections, meta.propertyCode, await sharedOfficeInputs(budgetYear).catch(() => null), factor, r.actualThroughMonth ?? 0);
   }
+  // The buildings share their vendors (owner, 12/21/26): an item matched by
+  // name at one building of the group is matched to the same vendor at the
+  // others, and this building's own matches are kept for them.
+  const vendorGroup = PROPERTY_DEFS.find((p) => p.id === String(meta.propertyCode))?.allocGroup ?? null;
+  const learn: ItemVendorLearning | undefined = vendorGroup
+    ? { known: await learnedItemVendors(vendorGroup).catch(() => ({})), seen: {} } : undefined;
   const itemized = itemizedLines(priorProperty, sections, typedDoc, insuranceRenewalFor(budgetYear, meta.propertyCode),
-    contractVendors(sections, contractBills));
+    contractVendors(sections, contractBills), learn);
+  if (vendorGroup && learn) await recordItemVendors(vendorGroup, String(meta.propertyCode), learn.seen).catch(() => {});
   // OFFICE CLEANING is a formula on occupancy (cleaningRates.ts): occupied SF
   // × the PBS rate + the porter share, vacant SF × the vacant rate — month by
   // month off the leasing calls, never last year's budget +3%.

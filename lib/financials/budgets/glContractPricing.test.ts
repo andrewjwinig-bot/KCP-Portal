@@ -333,3 +333,25 @@ describe("the base bucket is the rest of the line (4080 non-recoverable Building
     expect(r.note).toMatch(/reprojection \+3%/);
   });
 });
+
+describe("an item's vendor learned at the other buildings", () => {
+  it("prices the same-named item with the vendor the other buildings matched, and records name matches", () => {
+    const vs = vendorPricing([
+      ...[ymOf(2026, 4), ymOf(2026, 10)].map((ym) => ({ ym, vendor: "Aqua Pros Inc", amount: 900 })),
+      ...Array.from({ length: 12 }, (_, i) => ({ ym: ymOf(2025, 11) + i, vendor: "Verizon", amount: 210 })),
+    ], through);
+    const item = (label: string, m: number[]): BudgetLine => ({ label, months: m, total: m.reduce((a, b) => a + b, 0) } as BudgetLine);
+    const prior = { label: "Building Maintenance", months: [], subLines: [
+      { label: "Building Maint.-Contractual", months: [], subLines: [
+        item("Fountain Service", [0, 0, 0, 800, 0, 0, 0, 0, 0, 800, 0, 0]),
+        item("Verizon", new Array(12).fill(200)),
+      ] },
+    ] } as unknown as BudgetLine;
+    const learn = { known: { "fountain service": "aqua" }, seen: {} as Record<string, string> };
+    const seeds = seedBuckets({ base: "Recurring", buckets: ["Contractual", "Recurring", "Big Projects"] }, prior, vs, undefined, undefined, undefined, learn)!;
+    const f = seeds.find((b) => b.name === "Contractual")!.items.find((i) => i.name === "Fountain Service")!;
+    expect(f.vendor).toBe("Aqua Pros Inc");
+    expect(f.note).toMatch(/this item's vendor at the other buildings/);
+    expect(learn.seen).toEqual({ verizon: "verizon" });
+  });
+});

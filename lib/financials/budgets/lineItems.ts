@@ -30,7 +30,13 @@ import { renewalMonths } from "./expenseInputs";
 import { renewalSpread, type RenewalSeed } from "./insuranceRenewal";
 import { lineKey, mergeMonths, type LineOverrides, type LineOverride } from "./lineOverrides";
 import type { SectionRole } from "@/lib/financials/operating-statements/types";
-import { isContractVendor, matchVendor, matchByAmount, pricedItem, tokens, type VendorPricing } from "./glContractPricing";
+import { isContractVendor, matchVendor, matchByAmount, pricedItem, tokens, vendorKey, type VendorPricing } from "./glContractPricing";
+
+/** An item's key for the vendors learned across buildings: its label, folded. */
+export const itemKey = (label: string) => label.trim().toLowerCase().replace(/\s+/g, " ");
+/** Item → vendor matches learned at the other buildings of the group (`known`),
+ *  and this building's own name matches to keep (`seen`) — itemVendorStore.ts. */
+export type ItemVendorLearning = { known: Record<string, string>; seen: Record<string, string> };
 
 export const ITEM_GROWTH = 1.03;
 
@@ -95,6 +101,9 @@ export function seedBuckets(
   lineMonths?: number[],
   /** The line's 2026 reprojection total (its comparison column). */
   lineBasis?: number,
+  /** Vendors matched to the same item at the other buildings (owner, 12/21/26:
+   *  "most of them share the same vendors … you should be able to find them"). */
+  learn?: ItemVendorLearning,
 ): SeedBucket[] | null {
   const subs = (prior?.subLines ?? []).filter((s) => !s.isSubtotal);
   if (!subs.length) return contractOnlySeeds(set, prior, vendors, lineMonths);
@@ -102,7 +111,7 @@ export function seedBuckets(
   // WHICH VENDOR PRICES WHICH ITEM, decided before any item is laid: by name
   // first (each vendor once), then — for an item named for the service
   // ("Exterminator") — the one remaining vendor whose usual bill is its amount.
-  const assigned = new Map<string, { v: VendorPricing; byAmount: boolean; only?: boolean }>();
+  const assigned = new Map<string, { v: VendorPricing; byAmount: boolean; only?: boolean; learned?: boolean }>();
   if (vendors?.length && set.buckets.includes("Contractual")) {
     const eligible: { key: string; label: string; prior: number[] }[] = [];
     for (const s of subs) {
@@ -113,7 +122,19 @@ export function seedBuckets(
     const used = new Set<string>();
     for (const e of eligible) {
       const v = matchVendor(e.label, vendors.filter((y) => !used.has(y.vendor)));
-      if (v) { used.add(v.vendor); assigned.set(e.key, { v, byAmount: false }); }
+      if (v) {
+        used.add(v.vendor); assigned.set(e.key, { v, byAmount: false });
+        if (learn) learn.seen[itemKey(e.label)] = vendorKey(v.vendor);
+      }
+    }
+    // THE SAME ITEM'S VENDOR AT THE OTHER BUILDINGS: the buildings share their
+    // vendors, so an item no name matches here takes the vendor it has there,
+    // when that vendor bills this building too.
+    for (const e of eligible) {
+      if (assigned.has(e.key) || !learn) continue;
+      const k = learn.known[itemKey(e.label)];
+      const v = k ? vendors.find((y) => !used.has(y.vendor) && vendorKey(y.vendor) === k) : undefined;
+      if (v) { used.add(v.vendor); assigned.set(e.key, { v, byAmount: true, learned: true }); }
     }
     for (const e of eligible) {
       if (assigned.has(e.key)) continue;
@@ -200,7 +221,7 @@ export function seedBuckets(
       const v = hit?.v ?? null;
       const p0 = v ? pricedItem(prior, v) : null;
       const p1 = fold && v ? allBills(prior, v, fold.labels) : p0;
-      const priced = p1 && hit!.byAmount ? { ...p1, note: `${p1.note} · ${hit!.only ? "the GL's contract for this item" : "matched to this item by amount"}` } : p1;
+      const priced = p1 && hit!.byAmount ? { ...p1, note: `${p1.note} · ${hit!.only ? "the GL's contract for this item" : hit!.learned ? "this item's vendor at the other buildings" : "matched to this item by amount"}` } : p1;
       // A Recurring item whose vendor bills a FLAT amount every month is a
       // contract (Orkin — owner: "maybe we move them to contractual") — moved
       // there, unless someone has typed on it where it sits.
@@ -433,6 +454,7 @@ export function itemizedLines(
   renewal?: RenewalSeed | null,
   /** Each line's vendors priced off its GL bills, by line key. */
   vendorsByLine?: Map<string, VendorPricing[]>,
+  learn?: ItemVendorLearning,
 ): Map<string, ResolvedBucket[]> {
   const out = new Map<string, ResolvedBucket[]>();
   const insLines = sections.flatMap((sec) => sec.lines
@@ -449,7 +471,7 @@ export function itemizedLines(
           (b, it) => { const ov = doc[`${lineKey(sec.name, l.label)}#${b}/${it}`]; return !!ov && !typedBeforeGlPricing(ov); },
           // A line someone typed on keeps its own shape (its typed months are the base bucket's).
           doc[lineKey(sec.name, l.label)] || doc[`${lineKey(sec.name, l.label)}#@line`] ? undefined : (l as { months?: number[] }).months,
-          (l as { basisTotal?: number }).basisTotal);
+          (l as { basisTotal?: number }).basisTotal, learn);
     if (!seeds) continue;
     out.set(lineKey(sec.name, l.label), resolveBuckets(sec.name, l.label, seeds, doc));
   }
