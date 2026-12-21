@@ -53,6 +53,8 @@ import { getPoolEntries } from "./payrollPoolStore";
 import { bookForProperty, bookCodeOf } from "./books";
 import { accountMatchesMask } from "@/lib/financials/operating-statements/mask";
 import { applyManagementFee, priorFeeRates } from "./managementFee";
+import { interestAccountFor, interestBudget, isInterestIncomeLine, type InterestBudget } from "./interestIncome";
+import { loadBalances } from "@/lib/financials/bank-balances/store";
 import { CONDO_KEY, CONDO_PAID_AT_BUILDINGS, computeCondoFees, condoPaidLabel, condoUnitOf, isCondoAssociation, isCondoFeeLine, mgmtFeeMonths, quarterMonths, snowInFee, type CondoFees } from "./condoFees";
 import { getCondoFees, getCondoSettings, saveCondoFees } from "./condoFeeStore";
 import { mixedCenterFor, splitLine } from "./mixedPools";
@@ -116,6 +118,8 @@ export type DraftSource = "reproj-growth" | "reproj-flat" | "leases" | "cam-esti
   /** A management-fee line carrying only a credit this year (a reclass): the
    *  fee is budgeted on the line the formula prices, so this one is $0. */
   | "fee-elsewhere"
+  /** A money market's interest: balance × the bank's rate (interestIncome.ts). */
+  | "interest"
   /** Non-reimbursable utilities: vacant SF × a $/SF rate (`vacancyUtilities.ts`). */
   | "vacancy"
   /** 2010's Office Rental: its own lease at Building 8 (suite 4080-400), off
@@ -202,6 +206,8 @@ export type BudgetDraftLine = {
     snow?: number };
   /** Snow: the years averaged and the average (source `snow-avg`). */
   snowAverage?: Omit<SnowAverage, "months" | "accounts">;
+  /** A money market's interest working (interestIncome.ts). */
+  interest?: InterestBudget & { account: string; imported: boolean };
 };
 
 export type BudgetSubLine = {
@@ -612,7 +618,7 @@ export const LINE_OVERRIDE = "@line";
  *  to them. Only lines WITH parts take it — a plain line is typed directly. */
 export function withLineOverride(sec: BudgetDraftSection, l: BudgetDraftLine, doc: LineOverrides): BudgetDraftLine {
   if (!l.subLines?.length) return l;
-  if (l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "electric-occ" || l.source === "loans" || l.source === "condo") return l;
+  if (l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "electric-occ" || l.source === "loans" || l.source === "condo" || l.source === "interest") return l;
   const ov = doc[`${lineKey(sec.name, l.label)}#${LINE_OVERRIDE}`];
   if (!ov?.months?.some((v) => v != null) || staleOnGl(l, ov)) return l;
   const { months, typed } = mergeMonths(l.months, ov);
@@ -659,6 +665,8 @@ export function typedLine(sec: BudgetDraftSection, l: BudgetDraftLine, doc: Line
   // Debt service is the lender's schedule (Debt Tracker) — change the loan's
   // terms there; a typed month would let the budget drift off the note.
   if (l.source === "loans") return l;
+  // A money market's interest is its balance × the rate (interestIncome.ts).
+  if (l.source === "interest") return l;
   // A payroll share is the book's total × this property's share — changed by
   // the total, never typed here (other accounts on the line still are).
   if (l.source === "pool" && !l.subLines?.some((s) => s.typeable)) return l;
@@ -2050,6 +2058,22 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         const months = electricRecoveryMonths(bill.months, occ);
         return { ...l, months, total: r0(sum(months)), source: "electric-occ" as DraftSource, subLines: undefined, typed: undefined, electricRecovery: { occupancy: occ, expense: bill.months.slice() } };
       });
+      const subtotal = new Array(12).fill(0);
+      for (const l of sec.lines) addInto(subtotal, l.months);
+      sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
+    }
+  }
+  // INTEREST INCOME off the money market (interestIncome.ts): the account's
+  // latest imported balance rolled to Jan 1, compounded at the bank's rate.
+  const ia = interestAccountFor(String(meta.propertyCode));
+  if (ia) {
+    const bal = await loadBalances().then((d) => Object.values(d.accounts).find((a) => a.last4 === ia.last4 && a.bank === ia.bank)).catch(() => undefined);
+    const ib = interestBudget(bal?.balance ?? ia.fallback.balance, bal?.asOf ?? ia.fallback.asOf, budgetYear, ia.rate);
+    for (const sec of sections) {
+      if (sec.role !== "revenue" || !sec.lines.some((l) => isInterestIncomeLine(l.label))) continue;
+      sec.lines = sec.lines.map((l) => isInterestIncomeLine(l.label)
+        ? { ...l, months: ib.months.slice(), total: r0(sum(ib.months)), source: "interest" as DraftSource, subLines: undefined, typed: undefined, interest: { ...ib, account: ia.name, imported: !!bal } }
+        : l);
       const subtotal = new Array(12).fill(0);
       for (const l of sec.lines) addInto(subtotal, l.months);
       sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));

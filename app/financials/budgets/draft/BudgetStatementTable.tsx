@@ -541,6 +541,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
   // the tag's hover; the comment mark is left for people's notes.
   const CALC: Partial<Record<string, string>> = {
     replaced: "Now billed monthly on Other G&A as the Shared Leasing & Maintenance Office",
+    interest: "The money market's balance at the bank's rate, compounded daily",
     fee: "Management fee: last year's rate times this budget's revenue",
     "fee-elsewhere": "$0: this year's figure is a credit (a reclass or reversal), not a fee. The whole fee is budgeted on the other Management Fee line", "fee-rollup": "The buildings' budgeted management fees",
     condo: "Set by the condo budget", vacancy: "Vacant SF at the vacant-space rate", "office-lease": "Suite 4080-400's lease",
@@ -649,6 +650,12 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     if (l.source === "condo") return <SourceIcon title="Set by the Condo's Expenses" label="How the condo's assessments are figured"
       rows={[{ label: "Assessments cover", value: "expenses + reserve + 3% fee" }, { label: "Billed", value: "Monthly" }]}
       footer={{ label: "Year", value: money0(l.total), color: COLOR_BRAND }} />;
+    if (l.source === "interest" && l.interest) return <SourceIcon title={`Interest · ${l.interest.account}`} label="How interest income is figured"
+      rows={[{ label: l.interest.imported ? `Balance (Bank Balances, ${l.interest.asOf})` : `Balance (${l.interest.asOf})`, value: money0(l.interest.balance) },
+        { label: `Rolled to Jan 1, ${draft.budgetYear}`, value: money0(l.interest.opening) },
+        { label: "Rate, compounded daily", value: `${(l.interest.rate * 100).toFixed(3)}%` },
+        { label: "Interest stays in the account", value: `Dec 31 ${money0(l.interest.closing)}` }]}
+      footer={{ label: `${draft.budgetYear} interest`, value: money0(l.total), color: COLOR_BRAND }} />;
     if (l.source === "fee-rollup") return <SourceIcon title="Sum of the Buildings' Management Fees" label="How 2010's Management Fee revenue is figured"
       rows={[{ label: "Each fee-paying building's", value: "6610 Management Fee" }]} footer={{ label: "Hover a month", value: "for the buildings" }} />;
     if (l.source === "loans" && draft.debt?.loans.length) return <DebtIcon debt={draft.debt} year={draft.budgetYear} part={/amorti[sz]ation|principal/i.test(l.label) ? "principal" : "interest"} />;
@@ -995,7 +1002,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                 // save to the Budget Inputs store (the same figures Greg keys on his
                 // page), so the grid and his page cannot disagree.
                 // A payroll share is set by the book's total above the grid.
-        const locked = l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "pool" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "electric-occ" || l.source === "loans" || l.source === "condo";
+        const locked = l.source === "cam-estimate" || l.source === "leases" || l.source === "office-lease" || l.source === "pool" || l.source === "fee" || l.source === "fee-rollup" || l.source === "vacancy" || l.source === "electric-occ" || l.source === "loans" || l.source === "condo" || l.source === "interest";
                 const mayType = !!onEdit && (!canType || canType(sec.name, l.label));
                 const typeable = mayType && !locked && !viaSubs;
                 // A line built from parts (buckets, items, accounts) can ALSO be
