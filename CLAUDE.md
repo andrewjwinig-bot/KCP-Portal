@@ -4571,8 +4571,9 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   occupied SF × (cleaning $0.11845 + supply $0.019776 /SF/mo) + the building's
   share of the PBS **porter** ($5,499.17/mo across both parks, by the
   workbooks' Alternate %: JV III 27.41%, NI LLC 72.59%, 40C0 none);
-  **Vacancies** = vacant SF × $0.007725/SF/mo. Those are 2026's budgeted rates;
-  each later year +3%. A suite that cleans its own space (ISD Renal 3620-110,
+  **Vacancies** = vacant SF × $0.007725/SF/mo. Those are 2026's budgeted rates,
+  HELD FLAT in later years (owner, 12/21/26: "i didnt even change the rates")
+  — a new PBS rate is typed on the card. A suite that cleans its own space (ISD Renal 3620-110,
   `SELF_CLEANING_UNITS`) is in neither. **The four input rates are
   editable** (owner: "allow us to edit the input rates"): the line's ⓘ opens
   Cleaning Rates — cleaning, supply, vacant, porter — one set per budget year
