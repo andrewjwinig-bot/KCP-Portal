@@ -56,3 +56,20 @@ describe("a mixed centre (7010) carries no catch-up", () => {
     expect(w[0]).toBe("Parking Lot Maint. (+$300/mo vs '25).");
   });
 });
+
+describe("a charge settled at reconciliation is never read as a monthly change (McDonald's 4500-2851 RET, 12/22/26)", () => {
+  const e = row(600, 667, 967, [line("Parking Lot Maintenance", "6420-8502", 20_000, 56_000), line("Landscaping", "6380-8502", 60_000, 60_000)]);
+  (e.method as unknown as { recon: object }).recon = { cam: 8_000, ins: 0, ret: 7_074 };
+  // Booked as ONE May amount: months = 1.
+  e.why.push({ part: "ret", now: 0, recon: 590, next: 0, catchUp: 590, budgetChange: -590, poolPct: null, overridden: false, annual: 8_314, year: 8_314, months: 1 } as never);
+
+  it("staff: the monthly lines, then RET by the year", () => {
+    expect(plainWhy(e, 2025).map(whyPlain)).toEqual([
+      "Parking Lot Maint. (+$300/mo vs '25).",
+      "RET settled at recon — $8,314/yr vs $7,074 in '25.",
+    ]);
+  });
+  it("the tenant's PDF never carries it", () => {
+    expect(plainWhy(e, 2025, undefined, { tenant: true }).join(" ")).not.toMatch(/recon —|Real Estate Taxes|RET/);
+  });
+});

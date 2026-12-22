@@ -5919,6 +5919,11 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     month but May read short against the GL and May far over. The total is
     unchanged. The grid's recovery line tags its May cell **AT RECON**, and
     the hover names those tenants and "Includes at-recon collections".
+    **It is never read "a month" off its one May entry** (owner, 12/22/26:
+    McDonald's RET "+$7,724/mo … that cant be right" — its year, $8,314, less
+    2025's month): `monthsOf` reads it over twelve, it is never a driver of the
+    monthly change, and the staff Why states it by the year — "RET settled at
+    recon — $8,314/yr vs $7,074 in '25; reassessed …". Never on the tenant's PDF.
     **A tenant billed by the QUARTER is not "at recon"** (owner: "wawa is
     billed quarterly"; `isBilledQuarterly` in `lib/cam/retail/quarterly.ts`,
     off `QUARTERLY_BILLINGS`): Wawa at 9510 carries no monthly estimate, its
