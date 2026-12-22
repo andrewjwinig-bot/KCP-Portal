@@ -5,6 +5,7 @@ import { type OfficeLeaseConfig } from "@/lib/cam/office/assemble";
 import { OFFICE_RECON_FIXTURES } from "@/lib/cam/office/registry";
 import { getOverrides, mergeConfig } from "@/lib/cam/office/configStore";
 import { getUnitConfigs } from "@/lib/cam/office/unitConfig";
+import { poolForYear } from "@/lib/cam/office/billedBases";
 import { assembledGl } from "@/lib/financials/operating-statements/statementStore";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { RETAIL_RECON_FIXTURES } from "@/lib/cam/retail/registry";
@@ -217,9 +218,10 @@ async function officeManualResult(
     }, { status: 422 });
   }
 
+  const history = poolForYear(fixture.pool, year);
   const pool: OfficeExpensePool = JV_III.has(property)
-    ? fixture.pool
-    : { ...fixture.pool, opexLines: fixture.pool.opexLines.filter((l) => !l.glAccount.startsWith("6990")) };
+    ? history
+    : { ...history, opexLines: history.opexLines.filter((l) => !l.glAccount.startsWith("6990")) };
 
   // Live YTD over the occupied, posted months (used for any non-overridden category).
   const ytdRawByAccount: Record<string, number> = {};

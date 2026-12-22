@@ -29,6 +29,7 @@ import { tenantKey } from "./keptDrift";
 import { rollShowsImport } from "./estimateImportCheck";
 import { estimateSupportOf, type EstimateSupport } from "./estimateSupportPdf";
 import { estimateReview, gateOf, gateText, type EstimateReview, type SectionLite, type Signoffs } from "./estimateReview";
+import { figuresOf, type MovedTenant } from "./signedFigures";
 
 type Money = { cam: number; ins: number; ret: number; total: number };
 export type KeptTenant = {
@@ -66,8 +67,11 @@ export type KeptProperty = {
    *  the tenants flagged and the tie-out. Joined with the sign-offs on read. */
   review?: EstimateReview;
   /** Set on READ (never stored): is the import held, and why. */
-  gate?: { blocked: boolean; text: string };
+  gate?: KeptGate;
 };
+
+/** Is the import held, why — and whose estimates moved since which sign-off. */
+export type KeptGate = { blocked: boolean; text: string; issues?: string[]; signed?: { by: string; at: string }; moved?: MovedTenant[] };
 
 const PREFIX = "budget-estimates";
 const PROP_PREFIX = "budget-estimate-props";
@@ -187,9 +191,9 @@ export async function setLocked(year: number, code: string, lock: { at: string; 
 
 /** Is a kept property's import held? A locked one (already in Skyline) is not;
  *  one kept before the review existed is held until it is rebuilt. */
-export function keptGate(p: KeptProperty, signoffs: Signoffs | null | undefined): { blocked: boolean; text: string } {
+export function keptGate(p: KeptProperty, signoffs: Signoffs | null | undefined): KeptGate {
   if (p.locked) return { blocked: false, text: "" };
   if (!p.review?.fp) return { blocked: true, text: "rebuilding from the budget" };
-  const g = gateOf(p.review, signoffs);
-  return { blocked: g.blocked, text: g.blocked ? gateText(g) : "" };
+  const g = gateOf(p.review, signoffs, figuresOf(p.tenants));
+  return { blocked: g.blocked, text: gateText(g), ...(g.issues.length ? { issues: g.issues } : {}), ...(g.stale ? { signed: { by: g.stale.by, at: g.stale.at }, moved: g.moved } : {}) };
 }

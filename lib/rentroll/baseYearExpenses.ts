@@ -377,7 +377,9 @@ const SEED_4050: PropertyExpenses = {
 
 // 4060 — Building 6 (NI LLC). No operating-expense data for 2011 or 2014
 // (RET is still on file for those years); updated 2/3/2026 with 2025
-// actuals and 2025 electric. Occupancy through 2025.
+// actuals and 2025 electric. Occupancy through 2025. 2022 (every line) and
+// 2023 (salaries, snow) are the year-end books, corrected 12/22/26 for 2026 on;
+// the 2025 statements keep the old figures (`lib/cam/office/billedBases.ts`).
 const YEARS_4060 = [
   2009, 2010, 2012, 2013, 2015, 2016, 2017,
   2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025,
@@ -387,12 +389,12 @@ const SEED_4060: PropertyExpenses = {
   propertyCode: "4060",
   rentableSqft: 107890,
   opEx: zip(YEARS_4060, [
-    472477, 492653, 504873, 473863, 506628, 515550, 555772,
-    537561, 508474, 478226, 559345, 661363, 565512, 572157, 618019,
+    472477, 492653, 504873, 473863, 506628, 515550, 555772, 537561,
+    508474, 478226, 559345, 597316, 543735, 572157, 618019,
   ]),
   opExGrossedUp: zip(YEARS_4060, [
-    472477, 492653, 504873, 511679, 526089, 536819, 555772,
-    537561, 534668, 496010, 574146, 678272, 604719, 639534, 671051,
+    472477, 492653, 504873, 511679, 526089, 536819, 555772, 537561,
+    534668, 496010, 574146, 613943, 582943, 639534, 671051,
   ]),
   ret: {
     "2009": 251384, "2010": 266488, "2011": 299934, "2012": 309644,
@@ -418,22 +420,22 @@ const SEED_4060: PropertyExpenses = {
     "2025": [83355, 83355, 87073, 87073, 87073, 87073, 87073, 87073, 87073, 87073, 87073, 51202],
   },
   lines: [
-    { glAccount: "6130-8502", label: "Water / Sewer", values: zip(YEARS_4060, [18870, 21511, 24353, 22088, 25814, 29973, 31287, 24612, 25267, 28806, 22775, 13122, 32569, 48470, 28834]) },
-    { glAccount: "6220-8502", label: "Building Maintenance", values: zip(YEARS_4060, [104787, 94956, 94434, 93778, 100975, 117592, 166775, 124139, 117425, 117404, 135176, 158840, 135442, 145583, 168591]) },
-    { glAccount: "6030-8502", label: "Maintenance Salaries", values: zip(YEARS_4060, [33418, 30973, 35647, 33533, 33019, 36204, 37379, 35776, 36777, 35363, 28347, 22467, 22467, 14760, 18600]) },
-    { glAccount: "6270-8502", label: "Trash Removal", values: zip(YEARS_4060, [8137, 8100, 12432, 12239, 15080, 11454, 13373, 17065, 14927, 10337, 16217, 18000, 16585, 20138, 25494]) },
-    { glAccount: "6360-8502", label: "Parking Lot Maint.", values: zip(YEARS_4060, [8303, 22717, 14958, 10797, 13111, 7789, 3251, 10833, 9553, 5126, 9179, 58800, 11990, 14384, 17074]) },
-    { glAccount: "6350-8502", label: "Security", values: zip(YEARS_4060, [18649, 18755, 18666, 20680, 21190, 21350, 21688, 20388, 15597, 18427, 17465, 22214, 7038, 5483, 10540]) },
-    { glAccount: "6370-8502", label: "Snow Removal", values: zip(YEARS_4060, [25145, 28762, 22358, 21025, 36903, 9216, 9568, 26805, 8850, 6166, 30174, 39052, 13830, 16814, 22092]) },
-    { glAccount: "6380-8502", label: "Landscaping", values: zip(YEARS_4060, [23448, 29325, 17810, 32747, 27759, 31209, 26286, 37013, 25238, 22441, 30501, 30838, 38043, 28514, 32876]) },
-    { glAccount: "6510-8502", label: "Insurance", values: zip(YEARS_4060, [24606, 21881, 24601, 25286, 24090, 25094, 31109, 23788, 31547, 30576, 35916, 50400, 54714, 59730, 61341]) },
-    { glAccount: "6610-8502", label: "Management Fee", values: zip(YEARS_4060, [84223, 89411, 106391, 81381, 83783, 84992, 85565, 88693, 89349, 76243, 84407, 96593, 88912, 78942, 82003]) },
-    { glAccount: "6250-8502", label: "Cleaning", values: zip(YEARS_4060, [122891, 126262, 133223, 120309, 124904, 140677, 129491, 128449, 133944, 127338, 149188, 151037, 143922, 139339, 150573]) },
-    { glAccount: "6610-8502-95", label: "Management Fee (95%)", grossedUp: true, values: zip(YEARS_4060, [84223, 89411, 106391, 96640, 91596, 93003, 85565, 88693, 99830, 82903, 89755, 103189, 103884, 103309, 100702]) },
-    { glAccount: "6250-8502-95", label: "Cleaning (95%)", grossedUp: true, values: zip(YEARS_4060, [122891, 126262, 133223, 142867, 136552, 153936, 129491, 128449, 149656, 138462, 158641, 161350, 168158, 182349, 184907]) },
+    { glAccount: "6130-8502", label: "Water / Sewer", values: zip(YEARS_4060, [18870, 21511, 24353, 22088, 25814, 29973, 31287, 24612, 25267, 28806, 22775, 36471, 32569, 48470, 28834]) },
+    { glAccount: "6220-8502", label: "Building Maintenance", values: zip(YEARS_4060, [104787, 94956, 94434, 93778, 100975, 117592, 166775, 124139, 117425, 117404, 135176, 137047, 135442, 145583, 168591]) },
+    { glAccount: "6030-8502", label: "Maintenance Salaries", values: zip(YEARS_4060, [33418, 30973, 35647, 33533, 33019, 36204, 37379, 35776, 36777, 35363, 28347, 19181, 14520, 14760, 18600]) },
+    { glAccount: "6270-8502", label: "Trash Removal", values: zip(YEARS_4060, [8137, 8100, 12432, 12239, 15080, 11454, 13373, 17065, 14927, 10337, 16217, 16254, 16585, 20138, 25494]) },
+    { glAccount: "6360-8502", label: "Parking Lot Maint.", values: zip(YEARS_4060, [8303, 22717, 14958, 10797, 13111, 7789, 3251, 10833, 9553, 5126, 9179, 50500, 11990, 14384, 17074]) },
+    { glAccount: "6350-8502", label: "Security", values: zip(YEARS_4060, [18649, 18755, 18666, 20680, 21190, 21350, 21688, 20388, 15597, 18427, 17465, 10793, 7038, 5483, 10540]) },
+    { glAccount: "6370-8502", label: "Snow Removal", values: zip(YEARS_4060, [25145, 28762, 22358, 21025, 36903, 9216, 9568, 26805, 8850, 6166, 30174, 12921, 0, 16814, 22092]) },
+    { glAccount: "6380-8502", label: "Landscaping", values: zip(YEARS_4060, [23448, 29325, 17810, 32747, 27759, 31209, 26286, 37013, 25238, 22441, 30501, 23403, 38043, 28514, 32876]) },
+    { glAccount: "6510-8502", label: "Insurance", values: zip(YEARS_4060, [24606, 21881, 24601, 25286, 24090, 25094, 31109, 23788, 31547, 30576, 35916, 47244, 54714, 59730, 61341]) },
+    { glAccount: "6610-8502", label: "Management Fee", values: zip(YEARS_4060, [84223, 89411, 106391, 81381, 83783, 84992, 85565, 88693, 89349, 76243, 84407, 87754, 88912, 78942, 82003]) },
+    { glAccount: "6250-8502", label: "Cleaning", values: zip(YEARS_4060, [122891, 126262, 133223, 120309, 124904, 140677, 129491, 128449, 133944, 127338, 149188, 155748, 143922, 139339, 150573]) },
+    { glAccount: "6610-8502-95", label: "Management Fee (95%)", grossedUp: true, values: zip(YEARS_4060, [84223, 89411, 106391, 96640, 91596, 93003, 85565, 88693, 99830, 82903, 89755, 93746, 103884, 103309, 100702]) },
+    { glAccount: "6250-8502-95", label: "Cleaning (95%)", grossedUp: true, values: zip(YEARS_4060, [122891, 126262, 133223, 142867, 136552, 153936, 129491, 128449, 149656, 138462, 158641, 166383, 168158, 182349, 184907]) },
     { glAccount: "6120-8502", label: "Electric", separateCharge: true, values: { "2025": 323045 } },
   ],
-  updatedAt: "2026-02-03",
+  updatedAt: "2026-12-22",
 };
 
 // 4070 — Building 7 (NI LLC). Workbook only carries 2014, 2016 and
@@ -497,8 +499,9 @@ const SEED_4070: PropertyExpenses = {
 // 12/31/2022 trial balance (whose fund totals the final workpapers repeat); the
 // occupancy is the twelve 2022 leasing status reports; the 95% lines are the
 // books x 95% / that year's average occupancy (57.0%), as every other year's.
-// 2023 is STILL that budget (the books: building maintenance 318,708, parking
-// 16,529, no snow); on the books its five tenants would owe a little more.
+// 2023 IS THE BOOKS TOO, FOR 2026 ON (owner, 12/22/26): it was that same budget
+// and is five tenants' base year. The 2025 statements keep the figures they were
+// billed on (`lib/cam/office/billedBases.ts`).
 const YEARS_4080 = [
   2005, 2010, 2011, 2012, 2013, 2014, 2015,
   2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025,
@@ -508,12 +511,12 @@ const SEED_4080: PropertyExpenses = {
   propertyCode: "4080",
   rentableSqft: 127848,
   opEx: zip(YEARS_4080, [
-    571375, 601864, 674000, 627950, 598772, 604006, 631571,
-    642691, 667644, 676252, 510144, 646121, 634258, 698820, 708018, 657621,
+    571375, 601864, 674000, 627950, 598772, 604006, 631571, 642691,
+    667644, 676252, 510144, 646121, 634258, 722518, 708018, 657621,
   ]),
   opExGrossedUp: zip(YEARS_4080, [
-    571375, 652673, 674000, 627950, 646345, 651514, 631571,
-    642691, 686112, 702250, 617730, 740222, 768853, 817070, 861396, 792122,
+    571375, 652673, 674000, 627950, 646345, 651514, 631571, 642691,
+    686112, 702250, 617730, 740222, 768853, 836964, 861396, 792122,
   ]),
   ret: {
     "2005": 322177,
@@ -555,19 +558,19 @@ const SEED_4080: PropertyExpenses = {
     "2025": [74208, 74208, 74208, 74208, 74208, 74208, 74208, 73179, 73179, 73179, 73179, 76628],
   },
   lines: [
-    { glAccount: "6130-8502", label: "Water / Sewer", values: zip(YEARS_4080, [16630, 26367, 25281, 31755, 28857, 27923, 26533, 22502, 20983, 15467, 20701, 15447, 24948, 17131, 23900, 19469]) },
-    { glAccount: "6220-8502", label: "Building Maintenance", values: zip(YEARS_4080, [129696, 114791, 104550, 110164, 119519, 105895, 134234, 91923, 130855, 135560, 160180, 193088, 182900, 176450, 284987, 211156]) },
-    { glAccount: "6030-8502", label: "Maintenance Salaries", values: zip(YEARS_4080, [40907, 37064, 37674, 42263, 39857, 37739, 39345, 44063, 42186, 43368, 0, 33502, 22668, 26628, 23476, 22044]) },
-    { glAccount: "6270-8502", label: "Trash Removal", values: zip(YEARS_4080, [7040, 9954, 13331, 13457, 16438, 14692, 16580, 18593, 20820, 19606, 11890, 16365, 17810, 16200, 21197, 26691]) },
-    { glAccount: "6360-8502", label: "Parking Lot Maint.", values: zip(YEARS_4080, [39274, 26636, 79819, 30643, 15315, 17493, 27434, 50022, 32219, 86034, 61688, 42149, 52481, 96000, 20322, 19749]) },
-    { glAccount: "6350-8502", label: "Security", values: zip(YEARS_4080, [23860, 21623, 22686, 22231, 24321, 22939, 25216, 25696, 24156, 18493, 21840, 20610, 16995, 26024, 6499, 12492]) },
-    { glAccount: "6370-8502", label: "Snow Removal", values: zip(YEARS_4080, [38601, 28495, 45229, 25991, 25241, 48229, 36848, 26009, 31769, 20311, 7146, 34919, 15314, 43756, 19928, 26183]) },
-    { glAccount: "6380-8502", label: "Landscaping", values: zip(YEARS_4080, [36795, 40479, 40865, 37329, 44912, 45289, 39810, 42802, 50659, 58990, 39826, 48581, 43963, 44729, 45377, 37882]) },
-    { glAccount: "6510-8502", label: "Insurance", values: zip(YEARS_4080, [38831, 25480, 27117, 28656, 30598, 30435, 28388, 38540, 27826, 36539, 35328, 42016, 54933, 58620, 69791, 71737]) },
-    { glAccount: "6610-8502", label: "Management Fee", values: zip(YEARS_4080, [72652, 120857, 133032, 129407, 94257, 114704, 112800, 117788, 120588, 107350, 59783, 74486, 79939, 64797, 62553, 67381]) },
-    { glAccount: "6250-8502", label: "Cleaning", values: zip(YEARS_4080, [127089, 150118, 144416, 156054, 159457, 138668, 144383, 164753, 165583, 134534, 91762, 124958, 122307, 128485, 129988, 142838]) },
-    { glAccount: "6610-8502-95", label: "Management Fee (95%)", grossedUp: true, values: zip(YEARS_4080, [72652, 143518, 133032, 129407, 111931, 136212, 112800, 117788, 128370, 118888, 102225, 109630, 133139, 104440, 112383, 110492]) },
-    { glAccount: "6250-8502-95", label: "Cleaning (95%)", grossedUp: true, values: zip(YEARS_4080, [127089, 178266, 144416, 156054, 189356, 164669, 144383, 164753, 176269, 148994, 156906, 183916, 203702, 207092, 233536, 234228]) },
+    { glAccount: "6130-8502", label: "Water / Sewer", values: zip(YEARS_4080, [16630, 26367, 25281, 31755, 28857, 27923, 26533, 22502, 20983, 15467, 20701, 15447, 24948, 28641, 23900, 19469]) },
+    { glAccount: "6220-8502", label: "Building Maintenance", values: zip(YEARS_4080, [129696, 114791, 104550, 110164, 119519, 105895, 134234, 91923, 130855, 135560, 160180, 193088, 182900, 318708, 284987, 211156]) },
+    { glAccount: "6030-8502", label: "Maintenance Salaries", values: zip(YEARS_4080, [40907, 37064, 37674, 42263, 39857, 37739, 39345, 44063, 42186, 43368, 0, 33502, 22668, 17160, 23476, 22044]) },
+    { glAccount: "6270-8502", label: "Trash Removal", values: zip(YEARS_4080, [7040, 9954, 13331, 13457, 16438, 14692, 16580, 18593, 20820, 19606, 11890, 16365, 17810, 17724, 21197, 26691]) },
+    { glAccount: "6360-8502", label: "Parking Lot Maint.", values: zip(YEARS_4080, [39274, 26636, 79819, 30643, 15315, 17493, 27434, 50022, 32219, 86034, 61688, 42149, 52481, 16529, 20322, 19749]) },
+    { glAccount: "6350-8502", label: "Security", values: zip(YEARS_4080, [23860, 21623, 22686, 22231, 24321, 22939, 25216, 25696, 24156, 18493, 21840, 20610, 16995, 8341, 6499, 12492]) },
+    { glAccount: "6370-8502", label: "Snow Removal", values: zip(YEARS_4080, [38601, 28495, 45229, 25991, 25241, 48229, 36848, 26009, 31769, 20311, 7146, 34919, 15314, 0, 19928, 26183]) },
+    { glAccount: "6380-8502", label: "Landscaping", values: zip(YEARS_4080, [36795, 40479, 40865, 37329, 44912, 45289, 39810, 42802, 50659, 58990, 39826, 48581, 43963, 64403, 45377, 37882]) },
+    { glAccount: "6510-8502", label: "Insurance", values: zip(YEARS_4080, [38831, 25480, 27117, 28656, 30598, 30435, 28388, 38540, 27826, 36539, 35328, 42016, 54933, 63947, 69791, 71737]) },
+    { glAccount: "6610-8502", label: "Management Fee", values: zip(YEARS_4080, [72652, 120857, 133032, 129407, 94257, 114704, 112800, 117788, 120588, 107350, 59783, 74486, 79939, 63337, 62553, 67381]) },
+    { glAccount: "6250-8502", label: "Cleaning", values: zip(YEARS_4080, [127089, 150118, 144416, 156054, 159457, 138668, 144383, 164753, 165583, 134534, 91762, 124958, 122307, 123728, 129988, 142838]) },
+    { glAccount: "6610-8502-95", label: "Management Fee (95%)", grossedUp: true, values: zip(YEARS_4080, [72652, 143518, 133032, 129407, 111931, 136212, 112800, 117788, 128370, 118888, 102225, 109630, 133139, 102086, 112383, 110492]) },
+    { glAccount: "6250-8502-95", label: "Cleaning (95%)", grossedUp: true, values: zip(YEARS_4080, [127089, 178266, 144416, 156054, 189356, 164669, 144383, 164753, 176269, 148994, 156906, 183916, 203702, 199425, 233536, 234228]) },
     { glAccount: "6120-8502", label: "Electric", separateCharge: true, values: { "2019": 294383, "2020": 226150, "2021": 223360, "2025": 366813 } },
   ],
   updatedAt: "2026-12-22",
@@ -575,14 +578,15 @@ const SEED_4080: PropertyExpenses = {
 
 // 40A0 — Kor Center A (NI LLC). Workbook carries 2017, 2021-2025. Occupancy
 // runs in the high 90s; 2022 average not on file. RET on file for all years
-// except 2022.
+// except 2022. 2023 is the year-end books, corrected 12/22/26 for 2026 on; the
+// 2025 statements keep the old column (`lib/cam/office/billedBases.ts`).
 const YEARS_40A0 = [2017, 2021, 2022, 2023, 2024, 2025];
 
 const SEED_40A0: PropertyExpenses = {
   propertyCode: "40A0",
   rentableSqft: 15083,
-  opEx: zip(YEARS_40A0, [61616, 89195, 95514, 115596, 108979, 105778]),
-  opExGrossedUp: zip(YEARS_40A0, [60910, 88051, 95514, 113653, 107601, 104293]),
+  opEx: zip(YEARS_40A0, [61616, 89195, 95514, 93044, 108979, 105778]),
+  opExGrossedUp: zip(YEARS_40A0, [60910, 88051, 95514, 91191, 107601, 104293]),
   ret: {
     "2017": 25038, "2021": 26600, "2023": 27000, "2024": 24756, "2025": 29026,
   },
@@ -595,22 +599,22 @@ const SEED_40A0: PropertyExpenses = {
     "2025": [14444, 14444, 14444, 14444, 14444, 15083, 15083, 15083, 15083, 15083, 15083, 15083],
   },
   lines: [
-    { glAccount: "6130-8502", label: "Water / Sewer", values: zip(YEARS_40A0, [2745, 1148, 1312, 1847, 1556, 1840]) },
-    { glAccount: "6220-8502", label: "Building Maintenance", values: zip(YEARS_40A0, [8618, 18314, 16950, 18755, 25462, 15108]) },
-    { glAccount: "6030-8502", label: "Maintenance Salaries", values: zip(YEARS_40A0, [5207, 4160, 4069, 2393, 2160, 2604]) },
-    { glAccount: "6270-8502", label: "Trash Removal", values: zip(YEARS_40A0, [8100, 11316, 14171, 15660, 18420, 21136]) },
-    { glAccount: "6360-8502", label: "Parking Lot Maint.", values: zip(YEARS_40A0, [1179, 594, 3287, 8600, 1843, 2205]) },
-    { glAccount: "6350-8502", label: "Security", values: zip(YEARS_40A0, [3203, 2830, 1412, 2362, 812, 1561]) },
-    { glAccount: "6370-8502", label: "Snow Removal", values: zip(YEARS_40A0, [2323, 2541, 4374, 10000, 2491, 3273]) },
-    { glAccount: "6380-8502", label: "Landscaping", values: zip(YEARS_40A0, [2506, 3305, 2548, 4276, 6011, 4317]) },
-    { glAccount: "6510-8502", label: "Insurance", values: zip(YEARS_40A0, [3500, 5678, 6480, 8280, 8387, 8619]) },
-    { glAccount: "6610-8502", label: "Management Fee", values: zip(YEARS_40A0, [8006, 16121, 17643, 18463, 16332, 18644]) },
-    { glAccount: "6250-8502", label: "Cleaning", values: zip(YEARS_40A0, [16229, 23188, 23268, 24960, 25503, 26471]) },
-    { glAccount: "6610-8502-95", label: "Management Fee (95%)", grossedUp: true, values: zip(YEARS_40A0, [7773, 15652, 17643, 17637, 15794, 18030]) },
-    { glAccount: "6250-8502-95", label: "Cleaning (95%)", grossedUp: true, values: zip(YEARS_40A0, [15757, 22513, 23268, 23843, 24663, 25599]) },
+    { glAccount: "6130-8502", label: "Water / Sewer", values: zip(YEARS_40A0, [2745, 1148, 1312, 1577, 1556, 1840]) },
+    { glAccount: "6220-8502", label: "Building Maintenance", values: zip(YEARS_40A0, [8618, 18314, 16950, 20556, 25462, 15108]) },
+    { glAccount: "6030-8502", label: "Maintenance Salaries", values: zip(YEARS_40A0, [5207, 4160, 4069, 2040, 2160, 2604]) },
+    { glAccount: "6270-8502", label: "Trash Removal", values: zip(YEARS_40A0, [8100, 11316, 14171, 15083, 18420, 21136]) },
+    { glAccount: "6360-8502", label: "Parking Lot Maint.", values: zip(YEARS_40A0, [1179, 594, 3287, 1262, 1843, 2205]) },
+    { glAccount: "6350-8502", label: "Security", values: zip(YEARS_40A0, [3203, 2830, 1412, 1043, 812, 1561]) },
+    { glAccount: "6370-8502", label: "Snow Removal", values: zip(YEARS_40A0, [2323, 2541, 4374, 0, 2491, 3273]) },
+    { glAccount: "6380-8502", label: "Landscaping", values: zip(YEARS_40A0, [2506, 3305, 2548, 2381, 6011, 4317]) },
+    { glAccount: "6510-8502", label: "Insurance", values: zip(YEARS_40A0, [3500, 5678, 6480, 7682, 8387, 8619]) },
+    { glAccount: "6610-8502", label: "Management Fee", values: zip(YEARS_40A0, [8006, 16121, 17643, 16482, 16332, 18644]) },
+    { glAccount: "6250-8502", label: "Cleaning", values: zip(YEARS_40A0, [16229, 23188, 23268, 24938, 25503, 26471]) },
+    { glAccount: "6610-8502-95", label: "Management Fee (95%)", grossedUp: true, values: zip(YEARS_40A0, [7773, 15652, 17643, 15745, 15794, 18030]) },
+    { glAccount: "6250-8502-95", label: "Cleaning (95%)", grossedUp: true, values: zip(YEARS_40A0, [15757, 22513, 23268, 23822, 24663, 25599]) },
     { glAccount: "6120-8501", label: "Electric", separateCharge: true, values: { "2021": 22058, "2023": 24875, "2024": 27413, "2025": 31802 } },
   ],
-  updatedAt: "2026-02-03",
+  updatedAt: "2026-12-22",
 };
 
 // 40B0 — Kor Center B (NI LLC). Workbook carries 2018-2025. 2024 occupancy

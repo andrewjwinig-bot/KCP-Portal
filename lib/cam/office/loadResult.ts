@@ -20,6 +20,7 @@ import { isDraftReconYear, loadDraftOfficeYear } from "./draftYearLoad";
 import { getJSON } from "@/lib/storage";
 import { createMapStore } from "@/lib/collectionStore";
 import { lockedOrLive } from "../methodologyLock";
+import { poolForYear } from "./billedBases";
 
 const ADJUSTMENTS_FROM_YEAR = 2026;
 
@@ -97,9 +98,11 @@ export async function officeReconInputs(property: string, year: number) {
   const tenants = assembleTenantInputs(reconYear.roster, year, config, resets, snowExclusions);
 
   const JV_III = new Set(["3610", "3620", "3640"]);
+  // The books, except a year already billed (billedBases.ts).
+  const history = poolForYear(fixture.pool, year);
   const keyed = JV_III.has(property)
-    ? fixture.pool
-    : { ...fixture.pool, opexLines: fixture.pool.opexLines.filter((l) => !l.glAccount.startsWith("6990")) };
+    ? history
+    : { ...history, opexLines: history.opexLines.filter((l) => !l.glAccount.startsWith("6990")) };
   // A year the workbooks never keyed reads its expenses off the GL (glYear.ts).
   const fromGl = await officeGlYear(property, keyed, year).catch(() => null);
   const pool = fromGl?.pool ?? keyed;

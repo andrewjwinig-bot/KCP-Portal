@@ -14,8 +14,9 @@
 //     the time to tell me something missing"). The budget is the decision, so
 //     nothing about IT is raised here — no per-tenant exceptions, no missing
 //     budget lines. A person looks over the table and signs the property off
-//     (`estimateSignoffStore.ts`, key `PROPERTY_KEY`) against a fingerprint of
-//     every estimate, so a later budget change reopens it.
+//     (`estimateSignoffStore.ts`, key `PROPERTY_KEY`). The figures signed are
+//     kept with it, and it stands until a tenant's own estimate moves
+//     (`signedFigures.ts`) — then that tenant is named, old figure to new.
 //  3. THE TIE-OUT (`estimateTie`): every tenant's estimate × the months it is
 //     billed, plus what is NOT imported (lease-ups, charges collected at
 //     reconciliation, rounding to $5), must add to the budget's CAM, insurance
@@ -29,6 +30,7 @@ import type { EstimateRow } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
 import { reconStanding, speculative } from "./estimateWhy";
 import { scheduleAccounts } from "@/lib/cam/office/glYear";
+import { movedSince, signedFiguresOf, type MovedTenant, type SignedFigure } from "./signedFigures";
 
 export type ReviewSeverity = "error" | "review";
 export type ReviewItem = { kind: string; severity: ReviewSeverity; text: string };
@@ -427,30 +429,43 @@ export function propertyNotes(review: EstimateReview): string[] {
   return out;
 }
 
-export type Signoff = { fp: string; by: string; at: string; note?: string };
+export type Signoff = { fp: string; by: string; at: string; note?: string; figures?: SignedFigure[] };
 export type Signoffs = Record<string, Signoff>;
 /** The key the property's one sign-off is kept under. */
 export const PROPERTY_KEY = "__property__";
 
 export type Gate = {
-  /** The sign-off on these figures, if any. */
+  /** The sign-off that stands on these figures, if any. */
   signoff: Signoff | null;
-  /** Signed off, but on figures the budget has since moved. */
+  /** Signed off, but a tenant's estimate has moved since. */
   stale: Signoff | null;
+  /** Whose, from what to what (`signedFigures.ts`). */
+  moved: MovedTenant[];
   issues: string[];
   /** The tie-out's differences, with their cause — said, not a problem. */
   notes: string[];
   blocked: boolean;
 };
-export function gateOf(review: EstimateReview, signoffs: Signoffs | null | undefined): Gate {
+/** `figures` are the estimates shown now: a sign-off stands until one of them
+ *  has really moved from what was signed, never because the budget's total did.
+ *  A known problem holds the import whatever was signed. */
+export function gateOf(review: EstimateReview, signoffs: Signoffs | null | undefined, figures?: SignedFigure[]): Gate {
   const s = (signoffs ?? {})[PROPERTY_KEY] ?? null;
-  const ok = !!s && !!review.fp && s.fp === review.fp;
-  return { signoff: ok ? s : null, stale: s && !ok ? s : null, issues: propertyIssues(review), notes: propertyNotes(review), blocked: !ok };
+  const same = !!s && !!review.fp && s.fp === review.fp;
+  const signed = s && !same && figures ? signedFiguresOf(s) : null;
+  const moved = signed ? movedSince(signed, figures!) : [];
+  const ok = same || (!!signed && moved.length === 0);
+  const issues = propertyIssues(review);
+  return { signoff: ok ? s : null, stale: s && !ok ? s : null, moved, issues, notes: propertyNotes(review), blocked: !ok || issues.length > 0 };
 }
 
 /** Why the import is held, in one line. */
 export function gateText(g: Gate): string {
-  return g.blocked ? (g.stale ? "the budget changed since it was signed off" : "not signed off yet") : "";
+  if (!g.blocked) return "";
+  if (g.issues.length) return `${g.issues.length} problem${g.issues.length === 1 ? "" : "s"} to look at`;
+  if (!g.stale) return "not signed off yet";
+  const n = g.moved.length;
+  return n ? `${n} estimate${n === 1 ? "" : "s"} changed since the sign-off` : "the budget changed since it was signed off";
 }
 
 function hash(s: string): string {

@@ -3,8 +3,8 @@
 // (`fp`). ONE DOCUMENT PER SIGN-OFF
 // (`budget-estimate-signoffs/<year>-<CODE>/<key>`) — two people signing
 // different tenants at once must never overwrite each other. A sign-off whose
-// fingerprint no longer matches the current figures simply does not count;
-// it is kept as history.
+// figures a tenant's estimate has since moved from (`signedFigures.ts`) no
+// longer counts; it is kept as history.
 
 import "server-only";
 import { deleteJSON, listJSON, storeJSON } from "@/lib/storage";
@@ -19,7 +19,7 @@ type Doc = Signoff & { key: string };
 export async function getSignoffs(year: number, code: string): Promise<Signoffs> {
   const docs = (await listJSON(prefixFor(year, code), { fresh: true }).catch(() => [])) as Doc[];
   const out: Signoffs = {};
-  for (const d of docs) if (d?.key && d.fp) out[d.key] = { fp: d.fp, by: d.by, at: d.at, ...(d.note ? { note: d.note } : {}) };
+  for (const d of docs) if (d?.key && d.fp) out[d.key] = { fp: d.fp, by: d.by, at: d.at, ...(d.note ? { note: d.note } : {}), ...(d.figures?.length ? { figures: d.figures } : {}) };
   return out;
 }
 

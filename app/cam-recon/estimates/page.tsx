@@ -27,6 +27,10 @@ import LoadingState from "@/app/components/LoadingState";
 import { th, thL, td, tdL } from "@/app/components/tableStyles";
 import type { KeptProperty, KeptTenant } from "@/lib/financials/budgets/keptEstimates";
 import { liveDrift } from "@/lib/financials/budgets/keptDrift";
+import { PROPERTY_KEY } from "@/lib/financials/budgets/estimateReview";
+import { figuresOf, movedText } from "@/lib/financials/budgets/signedFigures";
+import { isBudgetAuthor } from "@/lib/financials/budgets/contributors";
+import { useUser } from "@/app/components/UserProvider";
 import { masterCsv, masterRows, masterXlsx } from "@/lib/financials/budgets/masterChargeImport";
 import { estimateSupportPdf } from "@/lib/financials/budgets/estimateSupportPdf";
 import { reviewSummary, reviewSummaryPdf, reviewSummaryXlsx } from "@/lib/financials/budgets/estimateReviewSummary";
@@ -111,6 +115,9 @@ export default function CamEstimatesPage() {
   }, [year, refresh]);
   const updating = !!progress;
   const [lockBusy, setLockBusy] = useState(false);
+  const [signBusy, setSignBusy] = useState(false);
+  const { user } = useUser();
+  const canSign = isBudgetAuthor(user.id);
   /** Record what a master import carried ("exported" — the rent roll that
    *  bills it locks the property), or reopen a locked one ("unlock"). */
   const setLock = async (codes: string[], action: "exported" | "unlock") => {
@@ -133,11 +140,27 @@ export default function CamEstimatesPage() {
   const now = sum(tenants, "now"), next = sum(tenants, "next");
   const withSupport = tenants.filter((t) => t.support);
   const unlocked = ready.filter((p) => !p.kept!.locked);
-  // THE REVIEW GATE (`estimateReview.ts`): a property with a flagged tenant or
-  // a tie-out not signed off holds the WHOLE master import — no tenant goes to
-  // Skyline from a file part of which no one has checked.
+  // THE REVIEW GATE (`estimateReview.ts`): a property not signed off, or whose
+  // tenants' estimates moved since, holds the WHOLE master import — no tenant
+  // goes to Skyline from a file part of which no one has checked.
   const held = unlocked.filter((p) => p.kept!.gate?.blocked);
-  const heldText = held.length ? `Not signed off yet — ${held.map((p) => p.code).join(", ")}` : "";
+  const heldText = held.length ? `Waiting on sign-off — ${held.map((p) => p.code).join(", ")}` : "";
+  /** Sign properties off right here, on the figures shown. */
+  const signable = held.filter((p) => p.kept!.review?.fp && !p.kept!.gate?.issues?.length);
+  const signOff = async (ps: Prop[]) => {
+    setSignBusy(true);
+    const failed: string[] = [];
+    for (const p of ps) {
+      const ok = await fetch("/api/financials/budgets/estimate-signoffs", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ year, code: p.code, key: PROPERTY_KEY, fp: p.kept!.review!.fp, figures: figuresOf(p.kept!.tenants) }),
+      }).then((r) => r.ok).catch(() => false);
+      if (!ok) { failed.push(p.code); continue; }
+      setProps((all) => all?.map((q) => (q.code === p.code && q.kept ? { ...q, kept: { ...q.kept, gate: { blocked: false, text: "" } } } : q)) ?? all);
+    }
+    setSignBusy(false);
+    setErrors(failed.length ? [`Couldn't save the sign-off for ${failed.join(", ")} — try again.`] : []);
+  };
   const lockedCount = ready.length - unlocked.length;
   /** Download the master import and remember what it carried. */
   const exportImport = async (file: () => Promise<BlobPart> | BlobPart, name: string, type: string) => {
@@ -196,8 +219,12 @@ export default function CamEstimatesPage() {
       </StatusBanner>
 
       {!updating && held.length > 0 && (
-        <StatusBanner tone="warning" title={`${held.length} propert${held.length === 1 ? "y" : "ies"} not signed off yet`}>
-          {held.map((p) => p.code).join(" · ")}
+        <StatusBanner tone="warning" title={`${held.length} propert${held.length === 1 ? "y" : "ies"} to sign off`}
+          actions={canSign && signable.length > 1
+            ? <button type="button" className="btn primary" disabled={signBusy} onClick={() => signOff(signable)}>Sign Off All {signable.length}</button> : undefined}>
+          <div style={{ display: "grid", gap: 6, marginTop: 4 }}>
+            {held.map((p) => <HeldRow key={p.code} p={p} busy={signBusy} onSign={canSign && signable.includes(p) ? () => signOff([p]) : undefined} />)}
+          </div>
         </StatusBanner>
       )}
 
@@ -255,7 +282,7 @@ export default function CamEstimatesPage() {
                                 return <span>Exported {when(p.kept.exported.at)} by {titleName(p.kept.exported.by)} · locks when the {year} rent roll bills it
                                   {moved > 0 && <span style={{ color: "var(--c-b45309)" }}> · budget changed for {moved} since — export again</span>}</span>; })()
                             : p.kept.gate?.blocked
-                              ? <span style={{ color: "var(--c-b42318)", fontWeight: 600 }}>Held — {p.kept.gate.text}</span>
+                              ? <span style={{ color: "var(--c-b54708)", fontWeight: 600 }}>{p.kept.gate.text.replace(/^./, (c) => c.toUpperCase())}</span>
                               : `Following the budget · reviewed · ${when(p.kept.at)}`}
                       </td>
                       <td style={{ ...td, paddingRight: 16, whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
@@ -291,6 +318,29 @@ export default function CamEstimatesPage() {
         </div>
       </section>
     </main>
+  );
+}
+
+/** One property waiting on its sign-off: whose estimate moved since the last
+ *  one, old figure to new — or that it has never been signed. */
+function HeldRow({ p, busy, onSign }: { p: Prop; busy: boolean; onSign?: () => void }) {
+  const g = p.kept!.gate!;
+  const moved = g.moved ?? [];
+  const [all, setAll] = useState(false);
+  const list = all ? moved : moved.slice(0, 3);
+  return (
+    <div style={{ display: "flex", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
+      <div style={{ flex: "1 1 420px", minWidth: 0 }}>
+        <span style={{ fontWeight: 700, color: "var(--text)" }}><code>{p.code}</code> {p.name}</span>
+        {" · "}
+        {g.issues?.length ? g.issues.join(" ")
+          : !g.signed ? "not signed off yet"
+          : !moved.length ? g.text
+          : <>since {titleName(g.signed.by)} signed off {when(g.signed.at)}: {list.map(movedText).join(" · ")}
+              {moved.length > 3 && <> <button type="button" className="text-link" onClick={() => setAll((v) => !v)}>{all ? "Show less" : `${moved.length - 3} more`}</button></>}</>}
+      </div>
+      {onSign && <button type="button" className="btn sm" disabled={busy} onClick={onSign}>Sign Off</button>}
+    </div>
   );
 }
 

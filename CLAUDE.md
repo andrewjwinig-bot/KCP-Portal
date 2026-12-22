@@ -5643,8 +5643,19 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     $5+/mo) and estimates not adding up to the budget's recovery line ("Real
     Estate Taxes estimates are $1,200 a year short of the budget's … line").
     **A gap between the estimates and a recovery line is a NOTICE, not a problem** (owner, 12/17/26: "indicate thats the cause of the variance as a notice but its not a problem"; `propertyNotes`): an info banner under the sign-off says where it comes from — each tenant whose share of the line its estimate does not bill ("the budget carries $x, the estimate bills $y"), or the part of the line no tenant explains — with reconciliation collections, lease-ups and rounding already set aside. Only an estimate that does not follow its own budget is a problem (`propertyIssues`). **ONE SIGN-OFF**: "Looks good — sign off" on the card (`EstimateReviewPanel`,
-    key `PROPERTY_KEY`, Drew / Alison / admin, no note required) against a
-    fingerprint of every estimate (`review.fp`); a budget change reopens it.
+    key `PROPERTY_KEY`, Drew / Alison / admin, no note required). **THE FIGURES
+    SIGNED ARE KEPT WITH IT, AND IT STANDS UNTIL A TENANT'S OWN ESTIMATE MOVES**
+    (`signedFigures.ts`, pinned by its test; owner, 12/22/26, shown "15
+    properties not signed off yet": "thats not true … i approved like all the
+    properties estimates already"): it had held only while a fingerprint of
+    everything matched, budget totals included, so any dollar of change undid
+    it. A charge moving more than $25 a month from the SIGNED figure
+    (`MOVE_FLOOR`), appearing or disappearing, or a new tenant in the suite
+    reopens the property and NAMES the tenant, old figure → new, on the card
+    and on CAM / RET Estimates — which signs off there too (Sign Off, Sign Off
+    All n). The fourteen made before the figures were kept read
+    `signedFigures.json` by fingerprint. A known problem holds the import,
+    signed or not. NEVER say "not signed off yet" of a property that was.
     It releases the card's Skyline import and that property on the CAM / RET
     Estimates page's master import (`keptGate`). The tenant row carries no
     review label (its recon standing line stays). **7010 carries no Catch-up
@@ -8031,10 +8042,15 @@ The user has repeatedly flagged data living in the wrong place / pages drifting.
   BY BUILDING**: Buildings 1 / 2 / 4 tie for 2021–2024 and Buildings 5, 7 and Kor B
   for 2022–2024 (insurance a few hundred dollars aside); NI LLC's 2024 ties, and
   2020 but for cleaning, which the workbook lowered on purpose (Building 8's
-  formula takes $56,299 out). NOT corrected, each
-  in the tenant's favour (about $4,400 a year in all; the owner's call): 4060's
-  2022 (210, 211) and 2023 salaries / snow (205, 207, 401), 4080's 2023 (100,
-  107, 111, 117, 305), 40A0's 2023 (205). Not checked: NI LLC 2021 by building,
+  formula takes $56,299 out). **CORRECTED FOR 2026 ON** (owner, 12/22/26: "Correct for 2026 on"): 4060's
+  2022 (every line) and 2023 (salaries, snow), 4080's 2023 and 40A0's 2023 are
+  the books in `SEED_EXPENSES`, so the 2026 reconciliation, the estimates and
+  the history page read them (about $4,400 a year more from eleven tenants);
+  a reconciliation already billed keeps its old columns — `poolForYear`
+  (`lib/cam/office/billedBases.ts`, years ≤ `BILLED_THROUGH` 2025; pinned by
+  its test), and the budget measures every base year on the books, never on
+  the recon's own pool. Their tax bases were left alone: 2026–27 taxes are far
+  under every one. Not checked: NI LLC 2021 by building,
   and 2019 and older. `lib/rentroll/baseYearExpenses.test.ts` fails when a year
   repeats the one before it or a 95% line does not follow its own occupancy.
   **ESCROW is the exception and IS editable on the

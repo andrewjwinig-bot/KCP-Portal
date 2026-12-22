@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { budgetUser } from "@/lib/financials/budgets/currentUser";
 import { isBudgetAuthor } from "@/lib/financials/budgets/contributors";
 import { getSignoffs, setSignoff } from "@/lib/financials/budgets/estimateSignoffStore";
+import type { SignedFigure } from "@/lib/financials/budgets/signedFigures";
 import { USERS } from "@/lib/users";
 
 export const runtime = "nodejs";
@@ -11,8 +12,9 @@ export const revalidate = 0;
 // The estimate review's sign-offs (`estimateReview.ts`), per budget year and
 // property.
 //   GET  ?year=&code=                         → { signoffs }
-//   POST { year, code, key, fp, note? } → sign off the property (key
-//        "__property__") on these figures (fp) — one gut-check sign-off.
+//   POST { year, code, key, fp, figures, note? } → sign off the property (key
+//        "__property__") on these figures — one gut-check sign-off. `figures`
+//        are kept, so it stands until a tenant's own estimate moves.
 //   POST { year, code, key, clear: true }     → reopen it
 // Drew / Alison / admin only.
 export async function GET(req: Request) {
@@ -39,6 +41,10 @@ export async function POST(req: Request) {
   const fp = String(b?.fp ?? "").trim();
   if (!fp) return NextResponse.json({ error: "Nothing to sign off — reload and try again." }, { status: 400 });
   const note = String(b?.note ?? "").trim().slice(0, 400);
-  await setSignoff(year, code, key, { fp, by: USERS[user]?.label ?? user, at: new Date().toISOString(), ...(note ? { note } : {}) });
+  const n = (v: unknown) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0);
+  const figures: SignedFigure[] = (Array.isArray(b?.figures) ? b.figures.slice(0, 300) : [])
+    .filter((f: SignedFigure) => typeof f?.unitRef === "string" && f.unitRef)
+    .map((f: SignedFigure) => ({ unitRef: f.unitRef.slice(0, 40), tenant: String(f.tenant ?? "").slice(0, 120), cam: n(f.cam), ins: n(f.ins), ret: n(f.ret) }));
+  await setSignoff(year, code, key, { fp, by: USERS[user]?.label ?? user, at: new Date().toISOString(), ...(note ? { note } : {}), ...(figures.length ? { figures } : {}) });
   return NextResponse.json({ signoffs: await getSignoffs(year, code) });
 }
