@@ -206,7 +206,10 @@ export function reconOnlyParts(r: Pick<TenantRevenueRow, "method" | "overridden"
   // (2300-1879, from August) read as the last tenant's reconciliation.
   if (!billedToday && r.assumed) {
     const pays = r.assumed.map((_, i) => (r.cam?.[i] || 0) + (r.ins?.[i] || 0) + (r.ret?.[i] || 0) > 0.5);
-    if (pays.some(Boolean) && pays.every((p, i) => !p || r.assumed![i])) return [];
+    // It STARTS after January and pays on: a tenant here now whose year has
+    // been landed on its one May entry (USPS's RET, a renewal assumed from
+    // February), or who renews in January, still settles at reconciliation.
+    if (!pays[0] && pays.filter(Boolean).length > 1 && pays.every((p, i) => !p || r.assumed![i])) return [];
   }
   return ESTIMATE_PARTS.filter((p) => (now?.[p] ?? 0) === 0 && !r.overridden?.[p]);
 }
