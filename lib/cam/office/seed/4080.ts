@@ -11,6 +11,8 @@
 //   • 4080-401 (Spectrum) is a full-NNN tenant: no base-year stop, recovers
 //     12% of the full current-year expense (opex + RET). noBaseStop = true.
 //   • 4080-109 / 209 are NOT grossed up; the rest gross up to 95%.
+//   • 4080-102 / 217 (base 2022) no longer tie to the 2025 workbook: its 2022
+//     column was a budget. They run off the 2022 books (baseYearExpenses.ts).
 //   • 4080-221 (CIMPLIFI, base 2026) and the amenity/billboard lines are
 //     declared exclusions in the registry (no 2025 occupancy).
 
