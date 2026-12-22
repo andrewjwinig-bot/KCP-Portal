@@ -19,7 +19,8 @@ import { TabButton } from "@/app/components/TabButton";
 import type { ReviewGroup } from "@/lib/financials/budgets/reviewGroups";
 import type { BudgetDraft } from "@/lib/financials/budgets/draft";
 import { RevenueByTenantCard } from "../draft/RevenueByTenantCard";
-import type { LeasingCall, SavePayload } from "../draft/LeasingDecision";
+import type { LeasingCall, SavePayload, SaveResult } from "../draft/LeasingDecision";
+import type { LeaseAssumption } from "@/lib/financials/budgets/leasingAssumptions";
 
 export type ReviewPropertyRow = {
   key: string; code: string; name: string;
@@ -38,7 +39,8 @@ export type ReviewOverviewData = {
 export type ReviewApi = {
   overview: (group?: ReviewGroup) => Promise<ReviewOverviewData | { error: string }>;
   draft: (key: string) => Promise<BudgetDraft | null>;
-  save: (propertyCode: string, payload: SavePayload) => Promise<string | null>;
+  /** The decision as stored, or why it was not. */
+  save: (propertyCode: string, payload: SavePayload) => Promise<{ error: string } | { assumption: LeaseAssumption | null }>;
   confirm: (propertyCode: string, confirmed: boolean) => Promise<string | null>;
 };
 
@@ -194,14 +196,16 @@ function PropertyReview({ api, row, year, owner, confirmed, changed, onChanged, 
   // decisions per save (the same queue the budget page uses).
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const save = (payload: SavePayload) => {
-    chain.current = chain.current.then(async () => {
+    const run = chain.current.then(async (): Promise<SaveResult> => {
       setSaveError(null);
-      const err = await api.save(row.code, payload);
-      if (err) { setSaveError(err); return; }
+      const res = await api.save(row.code, payload);
+      if ("error" in res) { setSaveError(res.error); return null; }
       setTick((n) => n + 1);
       onChanged();
-    }).catch(() => {});
-    return chain.current;
+      return { assumption: res.assumption };
+    }).catch(() => null);
+    chain.current = run;
+    return run;
   };
 
   if (draft === undefined) return <LoadingState card={false} status={`Loading the ${year} rent…`} context={`${row.name} — every suite, month by month`} columns={4} rows={4} />;
