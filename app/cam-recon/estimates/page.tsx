@@ -22,6 +22,7 @@ import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { StatPill } from "@/app/components/Pill";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { HoverCard } from "@/app/components/HoverCard";
+import { LowTag } from "@/app/components/LowTag";
 import LoadingState from "@/app/components/LoadingState";
 import { th, thL, td, tdL } from "@/app/components/tableStyles";
 import type { KeptProperty, KeptTenant } from "@/lib/financials/budgets/keptEstimates";
@@ -309,7 +310,7 @@ function TenantRow({ t, year, drift }: { t: KeptTenant; year: number; drift: num
         <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code>{t.unitRef}</code>{t.skip ? ` · not imported — ${t.skip.toLowerCase()}` : ""}</div>
       </td>
       <td style={{ ...td, color: "var(--muted)" }}>{t.recon && t.recon.total >= 0.5 ? <HoverCard title={`${t.tenant} · ${year - 2} actual (reconciled)`} rows={split(t.recon)}>{num(t.recon.total)}</HoverCard> : "—"}</td>
-      <td style={{ ...td, color: "var(--muted)" }}>{t.now ? <HoverCard title={`${t.tenant} · billed today`} rows={split(t.now)}>{num(t.now.total)}</HoverCard> : "—"}</td>
+      <td style={{ ...td, color: "var(--muted)" }}>{t.now ? <HoverCard title={`${t.tenant} · billed today`} rows={split(t.now)}>{num(t.now.total)}</HoverCard> : "—"}<LowTag low={t.low} tenant={t.tenant} year={year - 1} /></td>
       <td style={{ ...td, fontWeight: 700 }}>
         <HoverCard title={`${t.tenant} · ${year}`} rows={split(t.next)}>{num(t.next.total)}</HoverCard>
         {drift != null && (

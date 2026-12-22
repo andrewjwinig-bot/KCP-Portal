@@ -240,23 +240,38 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   // remainder (owner, 12/2026: catch-up lines "arent specific to what the
   // change is and i can compare to 2025 right there … that will clean it up
   // more too"). The window's 2025 / 2026 / 2027 tiles show the gap itself.
-  return [...lead, ...rest, ...lowEstimateLine(e, ry), ...(body.shown != null ? atReconLines(e, ry, notes) : [])];
+  // An estimate billed below cost is the LOW tag on the column, not a line here
+  // — unless nothing else explains the change.
+  const said = [...lead, ...rest, ...highEstimateLine(e, ry), ...(body.shown != null ? atReconLines(e, ry, notes) : [])];
+  return said.length || ry == null || !lowEstimate(e) ? said : [`'${String(ry + 1).slice(-2)} billed below cost.`];
 }
 
-/** When most of the change is that THIS year's estimate was set away from what
- *  this year is costing, say so, in this year's figures: "'26 estimate set low
- *  (+$290/mo) — '26 is costing $1,840/mo, billed $1,550". Without it a tenant
- *  up $475 read only "Snow (+$92/mo)" once the lines compared with 2026. Not
- *  the old 2025 catch-up. Never at a mixed centre (owner); a held charge
- *  is left out of both sides. */
-function lowEstimateLine(e: EstimateRow, ry: number | null): string[] {
+/** This year's bill is BELOW what this year is costing (owner, 12/22/26: "a
+ *  simpler thing just to say something like LOW under the 26 column"): $50+ a
+ *  month and 10%+ of the bill. Drawn as a tag under the amount, the figures on
+ *  its hover — not a sentence in the Why. Snow, a new capital project and a
+ *  charge settled at reconciliation are left out of both sides; never at 7010
+ *  (its lines are the whole centre's). */
+export const LOW_MIN_DOLLARS = 50;
+export const LOW_MIN_SHARE = 0.1;
+export function lowEstimate(e: EstimateRow): { cost: number; billed: number } | null {
+  if (!e.now || e.now.total < 0.5 || e.next.total < 0.5) return null;
+  if (e.portion || e.unitRef.startsWith("7010")) return null;
+  const g = thisYearGap(e.method, e.why, { withHeld: true });
+  if (!g || g.gap < LOW_MIN_DOLLARS || g.gap < g.billed * LOW_MIN_SHARE) return null;
+  return { cost: Math.round(g.cost), billed: Math.round(g.billed) };
+}
+
+/** The other way — most of a DECREASE is that this year was billed above cost
+ *  — stays a line in the Why (rare: a falling estimate is normally held). */
+function highEstimateLine(e: EstimateRow, ry: number | null): string[] {
   if (ry == null || e.overridden || !e.now || e.now.total < 0.5 || e.next.total < 0.5) return [];
   if (e.portion || e.unitRef.startsWith("7010")) return [];
   const g = thisYearGap(e.method, e.why);
-  if (!g || Math.sign(g.gap) !== Math.sign(e.change) || Math.abs(g.gap) < 25 || Math.abs(g.gap) < Math.abs(e.change) / 2) return [];
+  if (!g || g.gap >= 0 || e.change >= 0 || Math.abs(g.gap) < 25 || Math.abs(g.gap) < Math.abs(e.change) / 2) return [];
   const yy = `'${String(ry + 1).slice(-2)}`;
   const held = e.why.some((w) => w.held != null) ? `${e.why.filter((w) => w.held == null && w.annual == null && w.now > 0).map((w) => w.part.toUpperCase()).join(" + ")} ` : "";
-  return [`**${yy} ${held}estimate set ${g.gap > 0 ? "low" : "high"}** (${g.gap > 0 ? "+" : "−"}${usd0(g.gap)}/mo) — ${yy} is costing ${usd0(g.cost)}/mo, billed ${usd0(g.billed)}.`];
+  return [`**${yy} ${held}estimate set high** (−${usd0(g.gap)}/mo) — ${yy} is costing ${usd0(g.cost)}/mo, billed ${usd0(g.billed)}.`];
 }
 
 /** A charge settled at reconciliation is not in the monthly change, so it is
