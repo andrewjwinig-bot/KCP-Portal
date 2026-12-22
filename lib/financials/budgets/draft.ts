@@ -1527,7 +1527,7 @@ function attachInvoices(sections: BudgetDraftSection[], data: ContractBills, bas
     for (const b of data.billsFor(accts)) {
       if (Math.floor(b.ym / 12) !== basisYear || skip.has(b.vendor)) continue;
       const m = b.ym % 12;
-      if (m >= through || accts.some((a) => isSnowOnLot(code, a, m + 1, b.vendor) || isOneOffWork(code, basisYear, a, b.vendor))) continue;
+      if (m >= through || accts.some((a) => isSnowOnLot(code, a, m + 1, b.vendor) || isOneOffWork(code, basisYear, a, m + 1, b.vendor))) continue;
       const hit = months[m].find((x) => x.vendor === b.vendor);
       if (hit) hit.amount += b.amount; else months[m].push({ vendor: b.vendor, amount: b.amount });
     }

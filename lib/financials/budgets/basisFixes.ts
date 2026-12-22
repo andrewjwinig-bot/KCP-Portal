@@ -114,20 +114,46 @@ export function withoutSnowOnLot(r: Reprojection, code: string, cur: Gl): Reproj
 /** A PROJECT DONE THIS YEAR THAT THE NEXT BUDGET DOES NOT REPEAT (owner,
  *  12/22/26: "Take paving out"). This year's column keeps it — it was spent —
  *  and only the new year's growth leaves it out. For the one year it was done. */
-export const ONE_OFF_WORK: { code: string; year: number; vendor: RegExp; account: RegExp; label: string }[] = [
+type OneOff = { code: string; year: number; vendor: RegExp; account: RegExp; label: string; months?: number[] };
+/** LIK's June 30, 2026 bill for the allocated expenses (8200: July). The
+ *  centres' share of what 2000 really spent January–October equals the REST of
+ *  LIK's bills without it (2300 building maintenance: share $3,124, billed
+ *  $3,181 beside June's $5,844; computers: share $4,255, June alone $12,489),
+ *  so it is not a year's cost and the next year does not repeat it. Not
+ *  "LIK Management-Clearing", the monthly payroll and G&A. */
+const LIK_JUNE_BILL: OneOff[] = ["1100", "2300", "4500", "5600", "7010", "7200", "7300", "8200"].map((code) => ({
+  code, year: 2026, vendor: /^\s*LIK Management(?!-Clearing)/i, account: /^(6220-8501|8)/, label: "LIK bill", months: [code === "8200" ? 7 : 6],
+}));
+export const ONE_OFF_WORK: OneOff[] = [
   { code: "4500", year: 2026, vendor: /al horgan/i, account: /^6360-/, label: "Al Horgan paving" },
+  // (owner: "a 14K april recurring parking lot maint item … doesnt seem like
+  // it should be recurring"); its winter bills are snow (SNOW_ON_LOT).
+  { code: "7010", year: 2026, vendor: /associated paving/i, account: /^6360-/, label: "Associated Paving work", months: [4] },
+  { code: "1100", year: 2026, vendor: /compass sign/i, account: /^6360-/, label: "Compass Sign work" },
+  // The rest of the July paving job whose $21,750 was capitalized to 1430.
+  { code: "9510", year: 2026, vendor: /associated paving|recl from 6360/i, account: /^6360-/, label: "July paving", months: [7] },
+  // A damage repair and its reimbursement.
+  { code: "2300", year: 2026, vendor: /j\.?w\.? elect/i, account: /^6360-/, label: "damage repair, net of its reimbursement", months: [7, 8] },
+  { code: "9510", year: 2026, vendor: /reclass (404 cr|tenant floor)/i, account: /^6220-8501/, label: "tenant floor credits" },
+  // The flood premium, budgeted on Insurance.
+  { code: "9000", year: 2026, vendor: /^\s*LIK Management(?!-Clearing)/i, account: /^6220-/, label: "flood premium posted here", months: [10] },
+  // Prior-year write-offs booked January 1.
+  { code: "7010", year: 2026, vendor: /write ?off/i, account: /^8/, label: "write-offs", months: [1] },
+  { code: "5600", year: 2026, vendor: /write ?off/i, account: /^8/, label: "write-off", months: [1] },
+  { code: "4500", year: 2026, vendor: /recognize\s+the expense from 20/i, account: /^8/, label: "prior-year expense", months: [1] },
+  ...LIK_JUNE_BILL,
 ];
 const oneOffsOf = (code: string, year: number) => ONE_OFF_WORK.filter((w) => w.code === String(code) && w.year === year);
 export const hasOneOffWork = (code: string, year: number) => oneOffsOf(code, year).length > 0;
-export const isOneOffWork = (code: string, year: number, account: string, vendor: string) =>
-  oneOffsOf(code, year).some((w) => w.account.test(account) && w.vendor.test(vendor));
+export const isOneOffWork = (code: string, year: number, account: string, month: number, vendor: string) =>
+  oneOffsOf(code, year).some((w) => w.account.test(account) && (!w.months || w.months.includes(month)) && w.vendor.test(vendor));
 
 /** The one-off work posted in the closed months: by account and month, and in words by account. */
 export function oneOffWork(code: string, year: number, through: number, cur: Gl): { off: Record<string, number[]>; notes: Record<string, string> } {
   const off: Record<string, number[]> = {}, notes: Record<string, string> = {};
   for (const w of oneOffsOf(code, year)) for (const [acct, txs] of Object.entries(cur)) {
     if (!w.account.test(acct)) continue;
-    const hits = txs.filter((t) => t.month >= 1 && t.month <= through && w.vendor.test(`${t.vendor ?? ""} ${t.description ?? ""}`));
+    const hits = txs.filter((t) => t.month >= 1 && t.month <= through && (!w.months || w.months.includes(t.month)) && w.vendor.test(`${t.vendor ?? ""} ${t.description ?? ""}`));
     if (!hits.length) continue;
     for (const t of hits) (off[acct] ??= zeros())[t.month - 1] += t.amount;
     const said = `leaves out ${year}'s one-time ${w.label}, $${Math.round(hits.reduce((s, t) => s + t.amount, 0)).toLocaleString("en-US")}`;
