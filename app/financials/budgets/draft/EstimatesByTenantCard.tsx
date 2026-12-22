@@ -22,7 +22,7 @@ import { createPortal } from "react-dom";
 import { StatPill } from "@/app/components/Pill";
 import { HoverCard } from "@/app/components/HoverCard";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
-import { breakdownRows, type BRow } from "@/lib/financials/budgets/estimateBreakdown";
+import { breakdownRows, monthsOf, type BRow } from "@/lib/financials/budgets/estimateBreakdown";
 import { estimateSupportOf, estimateSupportPdf } from "@/lib/financials/budgets/estimateSupportPdf";
 import { budgetNoteIndex, plainWhy, reconStanding, speculative } from "@/lib/financials/budgets/estimateWhy";
 import WhyText from "@/app/components/WhyText";
@@ -331,8 +331,9 @@ function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why
 function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: number; ry: number | null; notes: ReturnType<typeof budgetNoteIndex> }) {
   const rows = useMemo(() => breakdownRows(e.method, e.why), [e]);
   if (!rows.length) return null;
-  const months = (p: EstimatePart) => e.why.find((x) => x.part === p)?.months || 12;
-  const mo = (annual: number, p: EstimatePart) => annual / months(p);
+  const mo = (annual: number, p: EstimatePart) => annual / monthsOf(e.why, p);
+  // Settled at reconciliation: in the cost, never on the monthly bill.
+  const recOnly = (p: EstimatePart) => e.why.find((x) => x.part === p)?.annual != null;
   const hasPrior = ry != null && rows.some((r) => r.prior != null);
   const live = rows.filter((r) => !r.struck && (Math.abs(r.annual) >= 0.5 || Math.abs(r.prior ?? 0) >= 0.5))
     .sort((x, y) => Math.abs(mo(y.annual, y.part) - (y.prior ?? 0) / 12) - Math.abs(mo(x.annual, x.part) - (x.prior ?? 0) / 12));
@@ -372,7 +373,7 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
               const line = (r: BRow, indent: boolean, nowCell: number | null) => {
                 const c = r.prior == null ? null : mo(r.annual, r.part) - r.prior / 12;
                 const pc = pct(r);
-                const note = noteOf(r) ?? r.note;
+                const note = recOnly(r.part) ? [e.quarterly ? "Billed quarterly, not monthly" : "Settled at recon, not billed monthly", noteOf(r)].filter(Boolean).join(" · ") : noteOf(r) ?? r.note;
                 return (
                   <tr key={r.key}>
                     <td style={{ ...td, textAlign: "left", whiteSpace: "normal", paddingLeft: indent ? 22 : td.paddingLeft }}>
@@ -410,7 +411,7 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
               ];
             })}
             <tr style={{ fontWeight: 800 }}>
-              <td style={{ ...td, textAlign: "left", borderTop: DIVIDE }}>Total</td>
+              <td style={{ ...td, textAlign: "left", borderTop: DIVIDE }}>{live.some((r) => recOnly(r.part)) ? `Total cost (billed monthly: ${money0(e.next.total)})` : "Total"}</td>
               {hasPrior && <td style={{ ...td, borderTop: DIVIDE }}>{money0(totPrior)}</td>}
               <td style={{ ...td, borderTop: DIVIDE }}>{money0(totToday)}</td>
               <td style={{ ...td, borderTop: DIVIDE }}>{money0(totNow)}</td>

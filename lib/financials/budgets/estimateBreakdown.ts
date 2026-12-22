@@ -117,6 +117,16 @@ export type Driver = {
 
 const SNOW = /snow/i;
 
+/** The months a part's year is spread over to read it "a month". A charge
+ *  SETTLED AT RECONCILIATION is booked as one May amount, so its own month
+ *  count is 1 and its whole YEAR read as a monthly figure (owner, 12/22/26:
+ *  McDonald's 4500-2851 RET "+$7,724/mo … that cant be right") — it is always
+ *  read over twelve. */
+export function monthsOf(why: WhyPart[], p: EstimatePart): number {
+  const w = why.find((x) => x.part === p);
+  return w?.annual != null ? 12 : w?.months || 12;
+}
+
 /** The expenses moving a tenant's monthly bill from today to the budget,
  *  biggest first. The bill moves in two steps: today to the recon year's
  *  actual (the catch-up, which no ledger splits by line) and the recon year to
@@ -125,7 +135,10 @@ const SNOW = /snow/i;
  *  estimate was set without snow, so the whole snow line is the driver. */
 export function expenseDrivers(m: EstimateRow["method"], why: WhyPart[]): Driver[] {
   const rows = breakdownRows(m, why);
-  const months = (p: EstimatePart) => why.find((w) => w.part === p)?.months || 12;
+  const months = (p: EstimatePart) => monthsOf(why, p);
+  // Settled at reconciliation: never on the monthly bill, so never a reason
+  // the monthly bill moved.
+  const atRecon = new Set(why.filter((w) => w.annual != null).map((w) => w.part));
   const out: Driver[] = [];
   const pools = new Map<Driver, { pool: number; prior: number }>();
   const snow = rows.find((r) => r.part === "cam" && SNOW.test(r.label) && !r.struck && r.prior != null);
@@ -140,7 +153,7 @@ export function expenseDrivers(m: EstimateRow["method"], why: WhyPart[]): Driver
   // line against the recon year; any gap shows as the catch-up.
   const snowOut = !!snow && m?.kind === "retail";
   for (const r of rows) {
-    if (r.prior == null || r.struck) continue;
+    if (r.prior == null || r.struck || atRecon.has(r.part)) continue;
     if (/cap, occupancy|recovery-ratio/.test(r.label)) continue;
     const isSnow = snowOut && r === snow;
     const monthly = isSnow ? r.annual / months(r.part) : r.annual / months(r.part) - r.prior / 12;

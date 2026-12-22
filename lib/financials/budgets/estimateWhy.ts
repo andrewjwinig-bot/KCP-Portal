@@ -240,7 +240,21 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   // remainder (owner, 12/2026: catch-up lines "arent specific to what the
   // change is and i can compare to 2025 right there … that will clean it up
   // more too"). The window's 2025 / 2026 / 2027 tiles show the gap itself.
-  return [...lead, ...rest];
+  return [...lead, ...rest, ...(body.shown != null ? atReconLines(e, ry, notes) : [])];
+}
+
+/** A charge settled at reconciliation is not in the monthly change, so it is
+ *  said on its own, by the YEAR: "RET settled at recon — $8,314/yr vs $7,074
+ *  in '25; reassessed for 2027 …". Staff only. */
+function atReconLines(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budgetNoteIndex>): string[] {
+  if (e.quarterly) return [];
+  return e.why.filter((w) => w.annual).map((w) => {
+    const due = e.method?.kind === "retail" ? e.method.recon?.[w.part] : null;
+    const occ = e.method?.kind === "retail" && e.method.reconOcc && e.method.reconOcc > 0 ? e.method.reconOcc : 1;
+    const was = due && ry != null ? ` vs ${usd0(due / occ)} in '${String(ry).slice(-2)}` : "";
+    const note = w.part === "cam" ? null : notes?.find(w.part === "ins" ? "Insurance" : "Real Estate Taxes");
+    return `**${w.part.toUpperCase()}** settled at recon — ${usd0(w.annual!)}/yr${was}${note ? `; ${trim(note)}` : ""}.`;
+  });
 }
 
 /** The expense bullets, and (when lines are named) the monthly dollars they
