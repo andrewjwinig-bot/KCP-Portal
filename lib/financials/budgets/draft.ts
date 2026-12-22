@@ -10,7 +10,7 @@
 // next Phase-1 increments.
 
 import { SHARED_SQFT, LIK_OFFICE_UNIT } from "@/lib/allocated-invoicer/sharedOffice";
-import { assessedTaxInput, reassessmentNote, taxBillsFor, taxPassThrough } from "./assessedTaxes";
+import { assessedTaxInput, insurancePassThrough, PASS_THROUGH_SINCE, reassessmentNote, taxBillsFor, taxPassThrough } from "./assessedTaxes";
 import "server-only";
 import { loadReprojection } from "@/lib/financials/reprojections/load";
 import { loadT12 } from "@/lib/financials/t12/load";
@@ -144,7 +144,8 @@ export type DraftSource = "reproj-growth" | "reproj-flat" | "leases" | "cam-esti
   | "prior-budget"
   /** Bensalem Business Privilege Tax, calculated on revenue (`businessTax.ts`). */
   | "bpt"
-  /** A single tenant reimbursing the building's own tax bill (`taxPassThrough`). */
+  /** A single tenant reimbursing the building's own tax bill or property
+   *  premium (`taxPassThrough`, `insurancePassThrough`). */
   | "tax-pass";
 
 export type BudgetDraftLine = {
@@ -2196,20 +2197,27 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
       sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
     }
   }
-  // A single tenant who pays the building's tax bill reimburses THIS budget's
-  // tax, not last year's payment. A typed figure still wins.
-  const pass = taxPassThrough(meta.propertyCode, budgetYear);
-  if (pass) for (const sec of sections) {
-    if (sec.role !== "reimbursement") continue;
-    const i = sec.lines.findIndex((l) => basisForLine(l.label, l.mask) === "ret");
-    if (i < 0) continue;
-    sec.lines[i] = { ...sec.lines[i], months: pass.months.slice(), total: pass.total, source: "tax-pass", taxPass: pass.note, subLines: undefined };
-    const st = new Array(12).fill(0);
-    for (const l of sec.lines) addInto(st, l.months);
-    sec.subtotal = st.map(r0); sec.total = r0(sum(st));
-    break;
-  }
   applyTyped(sections, typedDoc, itemized);
+  // A SINGLE TENANT WHO PAYS THE BUILDING'S BILLS reimburses THIS budget's: 100%
+  // of the Real Estate Taxes expense, and at 7200 the Insurance line's Property
+  // bucket (liability is a CAM cost). Read once the expenses are laid out and
+  // typed; a reimbursement typed before the rule went in gives way to it.
+  const passThrough = (label: RegExp, pass: { months: number[]; total: number; note: string } | null) => {
+    if (!pass) return;
+    for (const sec of sections) {
+      if (sec.role !== "reimbursement") continue;
+      const i = sec.lines.findIndex((l) => label.test(l.label));
+      if (i < 0) continue;
+      sec.lines[i] = typedLine(sec, { ...sec.lines[i], months: pass.months.slice(), total: pass.total, source: "tax-pass", taxPass: pass.note,
+        glPriced: pass.note, glPricedSince: PASS_THROUGH_SINCE, typed: undefined, subLines: undefined }, typedDoc);
+      resum(sec);
+      return;
+    }
+  };
+  const reimbursable = sections.filter((s) => s.role === "reimbursable-expense").flatMap((s) => s.lines);
+  passThrough(/^\s*real\s+estate\s+tax/i, taxPassThrough(meta.propertyCode, sum(reimbursable.filter((l) => l.inputKind === "ret").map((l) => l.total))));
+  passThrough(/^\s*insurance\s*$/i, insurancePassThrough(meta.propertyCode, sum(reimbursable.filter((l) => l.inputKind === "insurance")
+    .flatMap((l) => l.subLines ?? []).filter((x) => x.label === "Property").map((x) => x.total))));
   if (cleaning) for (const sec of sections) sec.lines = sec.lines.map((l) => (isCleaningLine(l.label) && bucketsFor(sec.role, l.label) ? { ...l, cleaning } : l));
   syncRentReimbursement(sections, likOfficeSqft);
   // THE JV III CONDO (condoFees.ts). The association's expenses — Greg's, typed

@@ -104,7 +104,7 @@ const SOURCE_WHY: Partial<Record<string, string>> = {
   pool: "payroll budget",
   vacancy: "vacant SF × utilities rate",
   "electric-occ": "electric × occupancy",
-  "tax-pass": "the tenant pays the tax bill",
+  "tax-pass": "the tenant reimburses the building's own bill",
   condo: "condo budget",
   "prior-budget": "prior budget +3%",
   "snow-avg": "3-year snow average",
@@ -123,7 +123,7 @@ function whyOf(sec: BudgetDraftSection, l: BudgetDraftLine, notes?: LineNotes | 
   if (l.renewalNote) return l.renewalNote;
   if (l.inputKind === "ret") return "tax bills on the assessed values";
   if (l.inputKind === "insurance") return "insurance renewal";
-  if (l.glPriced) return "priced off the GL's vendor bills";
+  if (l.glPriced && l.source !== "tax-pass") return "priced off the GL's vendor bills";
   if (l.source === "items") {
     const big = bigProjects(l).reduce((t, p) => t + p.amount, 0);
     return big >= ITEM_MIN ? `includes ${usd(big)} of big projects` : "itemized (contracts priced off the GL)";

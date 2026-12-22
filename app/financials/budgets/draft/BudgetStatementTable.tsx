@@ -547,7 +547,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     condo: "Set by the condo budget", vacancy: "Vacant SF at the vacant-space rate", "office-lease": "Suite 4080-400's lease",
     leases: "From the leases and leasing calls", "cam-estimate": "The tenants' recoveries off this budget",
     loans: "The loans' schedules", pool: "The payroll budget", "electric-occ": "The Electric bill at occupancy",
-    bpt: "Business Privilege Tax on revenue", "tax-pass": "The tenant pays the building's tax bill", schedule: "Each filing in the month it is paid",
+    bpt: "Business Privilege Tax on revenue", "tax-pass": "The tenant reimburses the building's own bill", schedule: "Each filing in the month it is paid",
   };
   const lineTag = (l: Line): SourceTag | undefined => {
     const why = basisComment(l);
@@ -566,7 +566,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
       if (gl) return { kind: "gl", why: `${gl} of ${items.length} items priced from the GL — open the line for each` };
       return why ? { kind: "calc", why } : undefined;
     }
-    if ((l as { glPriced?: string }).glPriced && !l.typed?.some(Boolean)) return { kind: "gl", why: (l as { glPriced?: string }).glPriced! };
+    if (l.source !== "tax-pass" && (l as { glPriced?: string }).glPriced && !l.typed?.some(Boolean)) return { kind: "gl", why: (l as { glPriced?: string }).glPriced! };
     if (l.cleaning || l.businessTax || l.snowAverage || l.inputSource) return { kind: "calc", why: why ?? "Calculated — hover the info icon for the working" };
     if (CALC[l.source]) return { kind: "calc", why: why ?? CALC[l.source]! };
     if (l.source === "reproj-growth" || l.source === "prior-budget" || l.source === "ret-default") return growthOnNothing(l.source, l.months) ? undefined : { kind: "growth", why: why ?? "+3% over this year" };
