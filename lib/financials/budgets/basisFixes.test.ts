@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { MISCODED_METERS, officeElectricRate, withMetersMoved, withoutUnusedLines } from "./basisFixes";
+import { MISCODED_METERS, officeElectricRate, withMetersMoved, withoutSnowOnLot, withoutUnusedLines } from "./basisFixes";
 
 const flat = (v: number, through = 12) => Array.from({ length: 12 }, (_, i) => (i < through ? v : 0));
 const acct = (account: string, actual: number[], budget: number[], through = 10) =>
@@ -54,5 +54,15 @@ describe("this year's budget nobody spent is not this year's cost", () => {
     const out = withoutUnusedLines(annual);
     expect(out.sections[0].lines[0].reprojTotal).toBe(5000);
     expect(out.sections[1].lines[0].reprojTotal).toBe(200);
+  });
+});
+
+describe("snow posted to Parking Lot Maintenance (7010, Feb 2026)", () => {
+  it("leaves the lot line; a spring paving job by the same vendor stays", () => {
+    const r = rep([{ name: "R", role: "reimbursable-expense", lines: [line("Parking Lot Maintenance", [acct("6360-8502", [0, 21_000, 0, 11_760, 0, 0, 0, 0, 0, 0, 0, 0], flat(0))])] }]);
+    const t = (month: number, amount: number) => ({ month, amount, date: null, ref: "", description: "", vendor: "Associated Paving Contractors, Inc." });
+    const out = withoutSnowOnLot(r, "7010", { "6360-8502": [t(2, 20_535), t(4, 11_760)] } as any);
+    expect(out.sections[0].lines[0].blended.slice(0, 4)).toEqual([0, 465, 0, 11_760]);
+    expect(withoutSnowOnLot(r, "2300", { "6360-8502": [t(2, 20_535)] } as any)).toBe(r);
   });
 });

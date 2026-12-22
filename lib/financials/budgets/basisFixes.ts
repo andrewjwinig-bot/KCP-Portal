@@ -86,6 +86,31 @@ export function withMetersMoved(r: Reprojection, moves: MeterMove[], cur: Gl, pr
   return out;
 }
 
+/** SNOW POSTED TO PARKING LOT MAINTENANCE (7010, owner, 12/22/26: "the $35,309
+ *  feb recurring parking lot maint line"). Associated Paving plows and salts
+ *  the centres; its February and March 2026 invoices at Parkwood went to
+ *  6360, while the same storms' at Brookwood (2/3, 2/16, 2/26, 3/5) went to
+ *  Snow Removal, and one Parkwood payment was split between the two. The
+ *  budget carries snow on its own line, so the lot line leaves them out. */
+export const SNOW_ON_LOT: { code: string; vendor: RegExp; account: RegExp; months: number[] }[] = [
+  { code: "7010", vendor: /associated paving/i, account: /^6360-/, months: [12, 1, 2, 3] },
+];
+export const isSnowOnLot = (code: string, account: string, month: number, vendor: string) =>
+  SNOW_ON_LOT.some((s) => s.code === String(code) && s.account.test(account) && s.months.includes(month) && s.vendor.test(vendor));
+
+export function withoutSnowOnLot(r: Reprojection, code: string, cur: Gl): Reprojection {
+  const off: Record<string, number[]> = {};
+  for (const [acct, txs] of Object.entries(cur)) for (const t of txs) {
+    if (t.month <= r.actualThroughMonth && isSnowOnLot(code, acct, t.month, `${t.vendor ?? ""} ${t.description ?? ""}`)) (off[acct] ??= zeros())[t.month - 1] += t.amount;
+  }
+  if (!Object.keys(off).length) return r;
+  return { ...r, sections: r.sections.map((s) => ({ ...s, lines: s.lines.map((l) => {
+    if (!l.accounts?.some((a) => off[a.account])) return l;
+    return retotal({ ...l, accounts: l.accounts.map((a) => !off[a.account] ? a
+      : { ...a, actual: a.actual.map((v, i) => v - off[a.account][i]), blended: a.blended.map((v, i) => v - off[a.account][i]) }) });
+  }) })) };
+}
+
 const EXPENSE = /expense/;
 
 /** An ACCOUNT budgeted this year whose spending all posted to another account
