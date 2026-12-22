@@ -45,6 +45,7 @@ import type { Behind, BudgetDraft, BudgetDraftLine, BudgetDraftSection } from "@
 import type { SectionRole } from "@/lib/financials/operating-statements/types";
 import { NoteMark, type LineNote } from "./LineNote";
 import { HoverCard, type TipRow } from "@/app/components/HoverCard";
+import { changeTone } from "@/lib/financials/budgets/changeTone";
 import { negativeLines } from "@/lib/financials/budgets/negativeLines";
 import { rowIsEmpty, staysWhenEmpty } from "@/lib/financials/budgets/emptyRows";
 import { snowYearsText } from "@/lib/financials/budgets/snowAverage";
@@ -355,7 +356,7 @@ function Row({ tag, icon, extra, label, months, total, basis, variant = "line", 
   };
   const change = basis == null ? null : total - basis;
   const pct = change == null || Math.abs(basis ?? 0) < 0.5 ? null : (change / Math.abs(basis!)) * 100;
-  const good = change == null || Math.abs(change) < 0.5 ? null : (change > 0) === favorableUp;
+  const good = changeTone(total, basis, favorableUp);
   return (
     <tr style={rowStyle}>
       <td style={{ ...lab, ...(subtotal ? { fontWeight: 800, color: COLOR_BRAND, textTransform: "uppercase", letterSpacing: "0.04em", fontSize: "var(--fs-13-5)" } : {}), ...(sub ? {  paddingLeft: depth > 1 ? 46 : 26, fontSize: depth > 1 ? 11.5 : 12, ...(depth > 1 ? { color: "var(--muted)" } : {}) } : {}), whiteSpace: "nowrap", overflow: "hidden" }}>
@@ -408,7 +409,7 @@ function Row({ tag, icon, extra, label, months, total, basis, variant = "line", 
           </HoverCard>
         </td>
       ) : cell(basis, "b", { color: "var(--muted)" })}
-      <td style={{ ...num, ...(subtotal ? { fontWeight: 800 } : {}), color: good == null ? "var(--muted)" : good ? "var(--c-15803d)" : "var(--c-b91c1c)" }}>
+      <td style={{ ...num, ...(subtotal ? { fontWeight: 800 } : {}), color: good == null ? (pct != null && Math.abs(change ?? 0) >= 0.5 ? "var(--text)" : "var(--muted)") : good ? "var(--c-15803d)" : "var(--c-b91c1c)" }}>
         {pct == null ? (change == null || Math.abs(change) < 0.5 ? "–" : money0(change)) : `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`}
       </td>
     </tr>
@@ -473,7 +474,7 @@ function RollupCard({ label, months, total, basis, favorableUp, tip }: {
   };
   const change = total - basis;
   const pct = Math.abs(basis) < 0.5 ? null : (change / Math.abs(basis)) * 100;
-  const good = Math.abs(change) < 0.5 ? null : (change > 0) === favorableUp;
+  const good = changeTone(total, basis, favorableUp);
   const cell: React.CSSProperties = { ...num, fontSize: "var(--fs-13)", fontWeight: 800, borderBottom: "none" };
   return (
     <div className="card" style={{ padding: 0, borderColor: COLOR_BRAND, background: "var(--tint-brand-bg, rgba(11,74,125,0.04))" }}>
@@ -486,7 +487,7 @@ function RollupCard({ label, months, total, basis, favorableUp, tip }: {
               {months.map((m, i) => <td key={i} style={{ ...cell, color: m < 0 ? "var(--c-b91c1c)" : undefined }}>{hov(i, <Big n={m} />)}</td>)}
               <td style={{ ...cell, fontSize: "var(--fs-14)", fontWeight: 900, color: total < 0 ? "var(--c-b91c1c)" : COLOR_BRAND }}>{hov(null, <Big n={total} />)}</td>
               <td style={{ ...cell, fontWeight: 600, fontSize: "var(--fs-12)", color: "var(--muted)" }}><Big n={basis} /></td>
-              <td style={{ ...cell, fontSize: "var(--fs-12)", color: good == null ? "var(--muted)" : good ? "var(--c-15803d)" : "var(--c-b91c1c)" }}>
+              <td style={{ ...cell, fontSize: "var(--fs-12)", color: good == null ? "var(--text)" : good ? "var(--c-15803d)" : "var(--c-b91c1c)" }}>
                 {pct == null ? "–" : `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`}
               </td>
             </tr>

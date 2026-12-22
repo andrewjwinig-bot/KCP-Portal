@@ -4928,6 +4928,11 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   Capital Improvements and a recoverable line's Big Projects, where a plan is
   typed. Display only: it still publishes and adds up. Don't drop a line in
   `draft.ts` just because it is blank.
+- **THE CHANGE COLUMN IS PLAIN WITHIN 3% EITHER WAY** (owner, 12/22/26: "it
+  shouldnt be red or green … just be black since its like flat … just to catch
+  my eye more"; `changeTone.ts`, pinned by its test): green / red only past
+  ±3.0% as shown, on every line and total card; a figure from $0 keeps its
+  colour.
 - **NO PARAGRAPH OF KEY UNDER THE GRID** (owner: "way too much text … nobody
   is going to read this"). The legend is ONE quiet ⓘ "How to read the grid"
   with a short hover; each line's own icon explains the line. Don't grow it
