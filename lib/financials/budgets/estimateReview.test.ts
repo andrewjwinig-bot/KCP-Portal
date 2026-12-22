@@ -141,7 +141,7 @@ describe("check 1 — the independent recompute", () => {
 describe("the estimate against the budget's own lines", () => {
   const office = (over: Record<string, unknown> = {}) => ({ unitRef: "40C0-CP", tenant: "Polymershapes", now: { cam: 3500, ins: 350, ret: 1790, total: 5640 }, next: { cam: 3500, ins: 350, ret: 1990, total: 5840 },
     why: [], method: { kind: "office", proRataPct: 100, noBaseStop: true, lines: [
-      { label: "Parking Lot Maint.", account: "6360-8502", budget: 1537, base: 0, over: 1537, fromLine: true },
+      { label: "Parking Lot Maint.", account: "6360-8502", budget: 2455, base: 0, over: 2455, fromLine: true },
       { label: "Insurance", account: "6510-8502", budget: 8116, base: 0, over: 8116, fromLine: true },
     ] }, ...over }) as any;
   const budget: SectionLite[] = [{ role: "reimbursable-expense", lines: [
@@ -158,10 +158,15 @@ describe("the estimate against the budget's own lines", () => {
     e.method.lines[1] = { ...e.method.lines[1], budget: 10965, fromLine: false };
     const more: SectionLite[] = [{ ...budget[0], lines: [...budget[0].lines, { label: "Trash Removal", mask: "6270-8502", total: 4200 }] }];
     expect(inputIssues([e], more, "office")).toEqual([
-      "Insurance: the estimates use $10,965, not the budget's $8,116.",
       "Trash Removal: $4,200 in the budget is on no tenant's estimate.",
+      "Insurance: the estimates use $10,965, not the budget's $8,116.",
       "Polymershapes: Insurance is billed $350/mo today and $0 in the estimate.",
     ]);
+  });
+  it("adds up the dollars: a line that takes only part of its accounts is caught", () => {
+    const e = office();
+    e.method.lines[0] = { ...e.method.lines[0], budget: 1537 };
+    expect(inputIssues([e], budget, "office")).toEqual(["Parking Lot Maintenance + Parking Lot Cleaning: the estimates use $1,537, not the budget's $2,455."]);
   });
   it("a tenant who has left is no category change", () => {
     expect(inputIssues([office({ next: { cam: 0, ins: 0, ret: 0, total: 0 } })], budget, "office")).toEqual([]);

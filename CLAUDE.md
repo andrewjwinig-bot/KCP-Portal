@@ -4955,8 +4955,10 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     we shouldnt" — Polymershapes 40C0-CP, the only one). Its CAM and INS are held
     at today's billing TOGETHER.
   - **`inputIssues`** (`estimateReview.ts`, in the sign-off's known problems):
-    an estimate line on another figure than the budget's, a reimbursable budget
-    line on no tenant's estimate, a charge billed today that the estimate drops.
+    each estimate line against the budget's own lines ADDED UP (grossed-up lines
+    and eased snow aside), a reimbursable budget line on no tenant's estimate, a
+    charge billed today that the estimate drops. Tried on 40C0's old draft, it
+    names all three of its errors.
     The recompute check re-runs the estimate's own math, so a wrong INPUT passed it.
 - **AN OFFICE WHY SAYS THE BASE AND THE COST BEHIND EACH LINE** (owner,
   12/22/26: "a little more specific … the base years have so many variables and

@@ -340,25 +340,44 @@ export function inputIssues(rows: EstimateRow[], sections: SectionLite[] | undef
   const out: string[] = [];
   const shown = rows.filter((e) => !speculative(e));
   if (kind === "office" && sections?.length) {
-    const seen = new Map<string, { label: string; budget: number; fromLine: boolean }>();
+    const seen = new Map<string, { label: string; budget: number; grossedUp: boolean }>();
     for (const e of shown) if (e.method?.kind === "office") for (const l of e.method.lines ?? []) {
-      const k = l.account, hit = seen.get(k);
-      if (!hit || (!l.grossedUp && !l.fromLine)) seen.set(k, { label: l.label, budget: l.budget, fromLine: l.fromLine });
+      if (!seen.has(l.account)) seen.set(l.account, { label: l.label, budget: l.budget, grossedUp: !!l.grossedUp });
     }
     const schedule = [...seen.keys()];
-    const covered = new Set(schedule.flatMap((a) => scheduleAccounts(a, schedule)));
+    // The budget's dollars behind each estimate line, added up from its own lines
+    // — so a line that takes only PART of its accounts is caught, not just one
+    // that takes none.
+    const lineOf = new Map(schedule.flatMap((a) => scheduleAccounts(a, schedule).map((x) => [x, a] as const)));
+    const added = new Map<string, { total: number; from: string[]; split: boolean }>();
     if (schedule.length) for (const s of sections) {
       if (s.role !== "reimbursable-expense") continue;
       for (const l of s.lines) {
         // Electric is billed back on its own line, and RET has its own estimate.
         if (Math.abs(l.total) < 100 || /electric|real\s*estate\s*tax/i.test(l.label)) continue;
-        const subs = (l.subLines ?? []).filter((x) => ACCT.test(x.account)).map((x) => x.account);
-        const accts = subs.length ? subs : (l.glAccounts ?? []).filter((a) => ACCT.test(a)).length ? (l.glAccounts ?? []).filter((a) => ACCT.test(a)) : String(l.mask ?? "").split(",").map((x) => x.trim()).filter((a) => ACCT.test(a));
+        const subs = (l.subLines ?? []).filter((x) => ACCT.test(x.account));
+        const own = (l.glAccounts ?? []).filter((a) => ACCT.test(a));
+        const accts = subs.length ? subs.map((x) => x.account) : own.length ? own : String(l.mask ?? "").split(",").map((x) => x.trim()).filter((a) => ACCT.test(a));
         if (!accts.length) continue;
-        if (!accts.some((a) => covered.has(a))) { out.push(`${l.label}: ${usd(l.total)} in the budget is on no tenant's estimate.`); continue; }
-        const off = accts.map((a) => seen.get(a)).find((x) => x && !x.fromLine);
-        if (off) out.push(`${l.label}: the estimates use ${usd(off.budget)}, not the budget's ${usd(l.total)}.`);
+        const hits = [...new Set(accts.map((a) => lineOf.get(a)).filter((a): a is string => !!a))];
+        if (!hits.length) { out.push(`${l.label}: ${usd(l.total)} in the budget is on no tenant's estimate.`); continue; }
+        for (const h of hits) {
+          const at = added.get(h) ?? { total: 0, from: [], split: false };
+          // One line over two estimate lines, with no accounts to split it by, is
+          // not compared — never guessed.
+          at.total += subs.length ? subs.filter((x) => lineOf.get(x.account) === h).reduce((n, x) => n + x.total, 0) : l.total;
+          at.split = at.split || (hits.length > 1 && !subs.length);
+          at.from.push(l.label);
+          added.set(h, at);
+        }
       }
+    }
+    for (const [acct, at] of added) {
+      const e = seen.get(acct)!;
+      // Grossed up to 95%, or snow carried at a share of its budget: a different
+      // figure on purpose.
+      if (at.split || e.grossedUp || /snow|condo/i.test(e.label)) continue;
+      if (Math.abs(e.budget - at.total) > Math.max(100, 0.02 * Math.abs(at.total))) out.push(`${at.from.join(" + ")}: the estimates use ${usd(e.budget)}, not the budget's ${usd(at.total)}.`);
     }
   }
   // A charge billed today that the estimate drops while the tenant still pays.
