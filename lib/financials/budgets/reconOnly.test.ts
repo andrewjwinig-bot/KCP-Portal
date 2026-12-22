@@ -74,5 +74,9 @@ describe("a new tenant moving into a reconciled suite (Tropical Smoothie, 2300-1
     expect(reconOnlyParts({ ...base, assumed: m(7).map((v) => v > 0) } as never, null)).toEqual([]);
     // USPS: here today, renewing — still settled at reconciliation.
     expect(reconOnlyParts({ ...base, cam: m(0), assumed: m(1).map((v) => v > 0) } as never, null)).toHaveLength(3);
+    // …and once its year sits on the one May entry, or a renewal from January.
+    const may = Array.from({ length: 12 }, (_, i) => (i === 4 ? 3_619 : 0)), none = new Array(12).fill(0);
+    expect(reconOnlyParts({ ...base, cam: none, ins: none, ret: may, assumed: m(1).map((v) => v > 0) } as never, null)).toHaveLength(3);
+    expect(reconOnlyParts({ ...base, cam: none, ins: none, ret: m(0), assumed: m(0).map((v) => v > 0) } as never, null)).toHaveLength(3);
   });
 });
