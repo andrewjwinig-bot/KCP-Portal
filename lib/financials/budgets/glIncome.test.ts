@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { glIncomeOf, glIncomeSourcesFor } from "./glIncome";
+import { budgetedIncomeOut, glIncomeOf, glIncomeSourcesFor } from "./glIncome";
 import type { GlTransaction } from "@/lib/financials/operating-statements/glParser";
 
 const tx = (month: number, amount: number, description: string, vendor?: string): GlTransaction =>
@@ -28,5 +28,17 @@ describe("income the rent roll does not carry, read off the GL", () => {
   });
   it("only 4500 carries one", () => {
     expect(glIncomeSourcesFor("2300")).toEqual([]);
+  });
+});
+
+describe("a month not posted yet already carries the income in this year's budget (12/22/26: December twice)", () => {
+  const income = new Array(12).fill(2000);
+  it("takes December's budgeted billboard out, leaves the posted months to the GL", () => {
+    expect(budgetedIncomeOut(new Array(12).fill(2000), income, 11)).toEqual([...new Array(11).fill(0), 2000]);
+    expect(budgetedIncomeOut(new Array(12).fill(1900), income, 11)[11]).toBe(1900); // last year's rate
+  });
+  it("keeps the line's other income", () => {
+    expect(budgetedIncomeOut(new Array(12).fill(5000), income, 11)[11]).toBe(2000);
+    expect(budgetedIncomeOut(new Array(12).fill(300), income, 11)[11]).toBe(0);
   });
 });

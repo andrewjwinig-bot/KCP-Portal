@@ -56,7 +56,7 @@ import { applyManagementFee, priorFeeRates } from "./managementFee";
 import { loadInsuranceBill } from "./insuranceBillBackLoad";
 import { allocatedPoliciesRow } from "./insuranceBillBack";
 import { interestAccountFor, interestBudget, isInterestIncomeLine, type InterestBudget } from "./interestIncome";
-import { glIncomeOf, glIncomeSourcesFor } from "./glIncome";
+import { budgetedIncomeOut, glIncomeOf, glIncomeSourcesFor } from "./glIncome";
 /** Philadelphia's U&O discount income — shares the Interest Income line at a U&O property. */
 const UO_DISCOUNT_ACCOUNT = "9190-8501";
 import { loadBalances } from "@/lib/financials/bank-balances/store";
@@ -2078,20 +2078,26 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
       const own = (l.glAccounts ?? []).filter((a) => /^\d{4}-\d{4}$/.test(a));
       // Take this year's posted charges on the line's own accounts out of it.
       const out = new Array(12).fill(0);
+      const host = (inc?.account && own.includes(inc.account)) ? inc.account : own[0];
+      const rowMonths = moved ?? inc!.months.slice();
+      // A month not posted yet is this year's budget, which already carries it.
+      const budgeted = budgetedIncomeOut(l.months, rowMonths, r.actualThroughMonth ?? 0);
+      addInto(out, budgeted);
+      let left = budgeted.slice();
       const subs = (l.subLines?.length ? l.subLines : own.length === 1 ? [{ account: own[0], months: l.months.slice(), total: l.total, basisTotal: l.basisTotal ?? 0, typeable: false } as BudgetSubLine] : []).map((y) => {
-        const p = posted[y.account];
-        if (!p || y.bucket) return y;
-        const months = y.months.map((v, i) => r0(v - p[i]));
+        if (y.bucket) return y;
+        const p = posted[y.account] ?? new Array(12).fill(0);
         addInto(out, p);
-        return { ...y, months, total: r0(sum(months)) };
+        const b = left.map((v, i) => Math.min(v, Math.max(0, y.months[i])));
+        left = left.map((v, i) => v - b[i]);
+        const months = y.months.map((v, i) => r0(v - p[i] - b[i]));
+        return { ...y, months, total: r0(sum(months)), basisTotal: r0((y.basisTotal ?? 0) - sum(p) - sum(b)) };
       });
       if (!subs.length) for (const a of own) if (posted[a]) addInto(out, posted[a]);
-      const host = (inc?.account && own.includes(inc.account)) ? inc.account : own[0];
       const ownPosted = own.reduce((t, a) => t + sum(posted[a] ?? []), 0);
-      const rowMonths = moved ?? inc!.months.slice();
       const row: BudgetSubLine = {
         account: src.name, label: src.name, partOf: host, months: rowMonths, total: r0(sum(rowMonths)),
-        basisTotal: r0(fromRent + ownPosted), typeable: false,
+        basisTotal: r0(fromRent + ownPosted + sum(budgeted)), typeable: false,
         note: moved
           ? `From the GL: ${src.name}'s rent as the rent schedule budgets it for ${src.unitRef}, carried here instead of Rental Income — not a retail tenant`
           : `From the GL: ${src.name}'s charges, ${inc!.window} (${inc!.charges} posted${inc!.account ? `, on ${inc!.account}` : ""}), held flat — the rent roll carries no rent for ${src.unitRef}`,
