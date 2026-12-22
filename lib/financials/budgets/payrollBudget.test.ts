@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SEED_2026, raiseImpact as _ri, raisePlanImpact, poolDollars, employeeCost, allocatePayroll, allocTotal, seedPayrollBudget, sanitizePayrollDoc, monthly10, fundShares, employeesForBuilding, withAutoAllowances, withStatutoryRates } from "./payrollBudget";
+import { raiseRecord, SEED_2026, raiseImpact as _ri, raisePlanImpact, poolDollars, employeeCost, allocatePayroll, allocTotal, seedPayrollBudget, sanitizePayrollDoc, monthly10, fundShares, employeesForBuilding, withAutoAllowances, withStatutoryRates } from "./payrollBudget";
 
 const doc = { ...SEED_2026, year: 2026 };
 const cost = (id: string) => employeeCost(doc.employees.find((e) => e.id === id)!, doc.rates);
@@ -157,6 +157,29 @@ describe("applied raises are kept as the record", () => {
     const rec = { employeeId: "gosik-jason", kind: "pct", amount: 3, name: "Jason Gosik", salaryBefore: 50000, salaryAfter: 51500, at: "2026-10-14T18:00:00.000Z", by: "drew" };
     const clean = sanitizePayrollDoc({ ...doc, raisePlan: { pool: { kind: "pct", amount: 3 }, raises: [], applied: [rec] } }, 2027)!;
     expect(clean.raisePlan!.applied).toEqual([rec]);
+  });
+});
+
+describe("every raise from last year stays on the Raise Plan", () => {
+  const base = seedPayrollBudget(2027);
+  const prior = { year: 2026, employees: base.employees.map((e) => ({ id: e.id, name: e.name, salary: e.salary })) };
+  const pay = (id: string) => base.employees.find((e) => e.id === id)!.salary;
+  it("lists a typed raise and an applied one, and names who got none and who is new", () => {
+    const d = { ...base,
+      employees: [...base.employees.map((e) => e.id === "gosik-jason" ? { ...e, salary: e.salary + 2000 } : e.id === "jaster-marie" ? { ...e, salary: e.salary + 3000 } : e),
+        { ...base.employees[0], id: "new-1", name: "Hire, New" }],
+      raisePlan: { pool: { kind: "pct" as const, amount: 3 }, raises: [], applied: [
+        { employeeId: "jaster-marie", kind: "dollar" as const, amount: 3000, name: "Jaster, Marie", salaryBefore: pay("jaster-marie"), salaryAfter: pay("jaster-marie") + 3000, at: "2026-11-01T00:00:00Z" }] } };
+    const r = raiseRecord(d, prior);
+    expect(r.rows.map((x) => [x.employeeId, x.change, x.applied.length]).sort()).toEqual([["gosik-jason", 2000, 0], ["jaster-marie", 3000, 1]]);
+    expect(r.rows.every((x) => x.cost > x.change)).toBe(true);
+    expect(r.added).toEqual(["Hire, New"]);
+    expect(r.unchanged).toHaveLength(base.employees.length - 2);
+  });
+  it("matches a re-keyed employee by name, and no prior year claims nothing", () => {
+    const d = { ...base, employees: base.employees.map((e) => e.id === "gosik-jason" ? { ...e, id: "emp-9", salary: e.salary + 500 } : e) };
+    expect(raiseRecord(d, prior).rows.map((x) => x.change)).toEqual([500]);
+    expect(raiseRecord(d, null)).toEqual({ rows: [], unchanged: [], added: [] });
   });
 });
 

@@ -1,3 +1,4 @@
+import { workCompSource } from "./insuranceBillBack";
 import { describe, expect, it } from "vitest";
 import { SEED_2026, spreadWorkComp, type PayrollBudgetDoc } from "./payrollBudget";
 import { allocatedPoliciesRow, billBackSplit, CORPORATE_ACCOUNT, INSURANCE_BILL_SEED, insuranceInvoiceNumber } from "./insuranceBillBack";
@@ -58,5 +59,13 @@ describe("each property's budget carries its share of LIK's corporate policies",
   });
   it("is nothing where the property is billed nothing", () => {
     expect(allocatedPoliciesRow(s, INSURANCE_BILL_SEED, "2010")).toBeNull();
+  });
+});
+
+describe("the payroll budget says where workers comp comes from", () => {
+  it("names the invoice only while the premium is the invoice's", () => {
+    expect(workCompSource({ year: 2027, workCompPremium: 2549 })).toBe("Workers' comp: $2,549 premium from Howden invoice #16580 (12/2/26), Sompo America policy MWR30115899600, 11/1/26 to 11/1/27, split across employees by share of pay.");
+    expect(workCompSource({ year: 2027, workCompPremium: 3000 })).toContain("typed in");
+    expect(workCompSource({ year: 2026 })).toBeNull();
   });
 });

@@ -16,11 +16,12 @@ import { HoverCard } from "@/app/components/HoverCard";
 import LoadingState from "@/app/components/LoadingState";
 import { STEP_LABEL } from "./stepStyles";
 import { RaisePlanCard } from "./RaisePlanCard";
+import { workCompSource } from "@/lib/financials/budgets/insuranceBillBack";
 import { PayrollFlowCard, type Landing } from "./PayrollFlowCard";
 import type { BuildingContext } from "@/lib/financials/budgets/payrollContext";
 import {
   ALLOC_COLUMNS, FRINGE, GROUP_GL, allocatePayroll, employeeCost, spreadWorkComp, allocTotal, monthly10, entityDollars, fundShares, employeesForBuilding,
-  type PayrollBudgetDoc, type PayrollEmployee, type FundKey, type AllocKey, type FringeKey, type Rates,
+  type PayrollBudgetDoc, type PayrollEmployee, type PriorSalaries, type FundKey, type AllocKey, type FringeKey, type Rates,
 } from "@/lib/financials/budgets/payrollBudget";
 
 const money0 = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toLocaleString("en-US");
@@ -87,6 +88,7 @@ export function PayrollBudget({ year }: { year: number }) {
   const [sqftLockedAt, setSqftLockedAt] = useState<string | null>(null);
   const [context, setContext] = useState<Record<string, BuildingContext>>({});
   const [landing, setLanding] = useState<Landing | null>(null);
+  const [prior, setPrior] = useState<PriorSalaries | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   // The allocation table reads as % (typed) or $ (gross × %, read-only).
@@ -106,7 +108,7 @@ export function PayrollBudget({ year }: { year: number }) {
     setDoc(null); setError(null);
     fetch(`/api/financials/budgets/payroll?year=${year}`, { cache: "no-store" })
       .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j?.error ?? "Couldn't load the payroll budget."); return j; })
-      .then((j) => { setDoc(j.doc); setSeeded(!!j.seeded); setSqftLockedAt(j.sqftLockedAt ?? null); setContext(j.context ?? {}); setLanding(j.landing ?? null); })
+      .then((j) => { setDoc(j.doc); setSeeded(!!j.seeded); setSqftLockedAt(j.sqftLockedAt ?? null); setContext(j.context ?? {}); setLanding(j.landing ?? null); setPrior(j.prior ?? null); })
       .catch((e) => setError(e.message));
   }, [year]);
 
@@ -140,6 +142,7 @@ export function PayrollBudget({ year }: { year: number }) {
   const r = doc.rates;
   const setRate = (k: keyof Rates, v: number) => update((d) => ({ ...d, rates: { ...d.rates, [k]: v } }));
   const benefits = a.totals.gross - a.totals.salary;
+  const wcSource = workCompSource(doc);
   const off100 = a.employees.filter((e) => Math.abs(e.allocTotal - 100) > 0.05);
   const tie = Math.abs(a.allocated - a.totals.gross) < 1;
 
@@ -159,7 +162,7 @@ export function PayrollBudget({ year }: { year: number }) {
         <StatPill label="Gross payroll" value={money0(a.totals.gross)} total />
       </div>
 
-      <RaisePlanCard doc={doc} context={context}
+      <RaisePlanCard doc={doc} context={context} prior={prior}
         onPlan={(raisePlan) => update((d) => ({ ...d, raisePlan }))}
         onApply={(index, id, salary) => update((d) => {
           const emp = d.employees.find((e) => e.id === id);
@@ -270,7 +273,7 @@ export function PayrollBudget({ year }: { year: number }) {
               <td style={td}>{a.totals.auto ? num0(a.totals.auto / 12) : "—"}</td>
               <td style={td}>{num0(a.totals.fica)}</td><td style={td}>{num0(a.totals.medi)}</td>
               <td style={td}>{num0(a.totals.uc)}</td><td style={td}>{num0(a.totals.futa)}</td>
-              <td style={td}>{num0(a.totals.workComp)}</td><td style={td}>{num0(a.totals.medical)}</td>
+              <td style={td}>{num0(a.totals.workComp)}{wcSource ? "*" : ""}</td><td style={td}>{num0(a.totals.medical)}</td>
               <td style={td} /><td style={td}>{num0(a.totals.k401)}</td>
               <td style={{ ...td, fontWeight: 900 }}>{num0(a.totals.gross)}</td><td style={td} />
             </tr>
@@ -281,6 +284,7 @@ export function PayrollBudget({ year }: { year: number }) {
             id: newId(), name: "", group: "office", salary: 0, uc: 0, futa: true, workComp: 0,
             fringe: { life: 0, dental: 0, ltd: 0, std: 0, vision: 0 }, medicalMonthly: 0, k401Pct: 0, alloc: {},
           }] }))}>+ Add employee</button>
+          {wcSource && <div className="muted small" style={{ marginTop: 8 }}>* {wcSource}</div>}
         </div>
       </div>
 

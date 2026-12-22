@@ -63,6 +63,21 @@ export const INSURANCE_BILL_SEED: InsuranceBill = {
   ],
 };
 
+/** Where the payroll budget's workers comp figure comes from, in words — the
+ *  invoice only while the premium IS the invoice's; null with no premium. */
+export function workCompSource(doc: Pick<PayrollBudgetDoc, "year" | "workCompPremium">): string | null {
+  const p = doc.workCompPremium || 0;
+  if (!(p > 0)) return null;
+  const usd = "$" + p.toLocaleString("en-US", { minimumFractionDigits: p % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  const us = (iso: string) => { const [y, m, d] = iso.split("-"); return [Number(m), Number(d), y.slice(2)].join("/"); };
+  const how = "split across employees by share of pay.";
+  const b = INSURANCE_BILL_SEED, wc = b.policies.find((x) => x.kind === "workComp");
+  if (wc && doc.year === b.payrollYear && Math.abs(wc.amount - p) < 0.005) {
+    return `Workers' comp: ${usd} premium from Howden invoice #${b.invoiceNo} (${us(b.invoiceDate)}), ${wc.carrier} policy ${wc.policyNo}, ${us(b.policyStart)} to ${us(b.policyEnd)}, ${how}`;
+  }
+  return `Workers' comp: ${usd} premium, typed in, ${how}`;
+}
+
 /** The corporate policies post to the property's INSURANCE, non-recoverable
  *  (owner, 12/21/26: "put it in their insurance line … allocated") — never
  *  in what tenants reimburse. */
