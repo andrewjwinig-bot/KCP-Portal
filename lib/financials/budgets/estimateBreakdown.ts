@@ -191,15 +191,16 @@ export function expenseDrivers(m: EstimateRow["method"], why: WhyPart[]): Driver
  *  estimate itself was set low, or high). Snow and a new capital project are
  *  left out: the current estimate never carried them and each is named whole.
  *  Null when any line's cost this year is not known, or a cap applies. */
-export function thisYearGap(m: EstimateRow["method"], why: WhyPart[]): { cost: number; billed: number; gap: number } | null {
+export function thisYearGap(m: EstimateRow["method"], why: WhyPart[], opts?: { withHeld?: boolean }): { cost: number; billed: number; gap: number } | null {
   const basis = methodBasis(m);
   if (m?.kind !== "retail" || !basis || basis.cam?.capped) return null;
   let cost = 0, billed = 0;
+  const out = (w?: WhyPart) => w?.annual != null || (w?.held != null && !opts?.withHeld);
   // A charge held at today's billing explains none of the change.
-  for (const w of why) if (w.annual == null && w.held == null) billed += w.now;
+  for (const w of why) if (!out(w)) billed += w.now;
   for (const r of breakdownRows(m, why)) {
     const w = why.find((x) => x.part === r.part);
-    if (r.struck || w?.annual != null || w?.held != null) continue;
+    if (r.struck || out(w)) continue;
     if (/cap, occupancy|recovery-ratio/.test(r.label) || SNOW.test(r.label)) continue;
     const line = basis[r.part]?.lines?.find((l) => l.label === r.label.replace(/ \*$/, ""));
     if (line?.from === "capex" && !(r.priorPool && r.priorPool > 0)) continue;

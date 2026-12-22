@@ -21,10 +21,11 @@ import { estimateReview, gateOf, gateText, PROPERTY_KEY, type SectionLite, type 
 import { createPortal } from "react-dom";
 import { StatPill } from "@/app/components/Pill";
 import { HoverCard } from "@/app/components/HoverCard";
+import { LowTag } from "@/app/components/LowTag";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { breakdownRows, monthsOf, type BRow } from "@/lib/financials/budgets/estimateBreakdown";
 import { estimateSupportOf, estimateSupportPdf } from "@/lib/financials/budgets/estimateSupportPdf";
-import { budgetNoteIndex, plainWhy, reconStanding, speculative } from "@/lib/financials/budgets/estimateWhy";
+import { budgetNoteIndex, lowEstimate, plainWhy, reconStanding, speculative } from "@/lib/financials/budgets/estimateWhy";
 import WhyText from "@/app/components/WhyText";
 import { InfoPopover } from "@/app/components/InfoPopover";
 import type { EstimatePart } from "@/lib/financials/budgets/estimateOverrides";
@@ -302,7 +303,7 @@ function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why
       {showPrs && PARTS.map((p) => <td key={p} style={td} onClick={(ev) => ev.stopPropagation()}><PrsCell e={e} part={p} /></td>)}
       {ry != null && <td style={{ ...td, color: "var(--muted)" }}>{e.recon && e.recon.total >= 0.5
         ? <HoverCard title={`${e.tenant} · ${ry} actual (reconciled)`} rows={split(e.recon)}>{money0(e.recon.total)}</HoverCard> : "–"}</td>}
-      <td style={{ ...td, color: "var(--muted)" }}>{e.now ? <HoverCard title={`${e.tenant} · ${year - 1} estimate, billed today`} rows={split(e.now)}>{money0(e.now.total)}</HoverCard> : "–"}</td>
+      <td style={{ ...td, color: "var(--muted)" }}>{e.now ? <HoverCard title={`${e.tenant} · ${year - 1} estimate, billed today`} rows={split(e.now)}>{money0(e.now.total)}</HoverCard> : "–"}<LowTag low={lowEstimate(e)} tenant={e.tenant} year={year - 1} /></td>
       <td style={{ ...td, fontWeight: 700, ...(e.overridden ? { color: "var(--brand)" } : {}) }}>
         <HoverCard title={`${e.tenant} · ${year}`} rows={[...split(e.next), ...atRecon.map((p) => (e.quarterly
           ? { label: `${LABEL[p]} billed quarterly`, value: `${money0(e.annual![p]!)}/yr` }
@@ -477,6 +478,7 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
       onSaved();
     } catch (x) { setErr(x instanceof Error ? x.message : "Couldn't save."); setBusy(false); }
   };
+  const low = lowEstimate(e);
   const body = (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(15,23,42,0.45)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "40px 16px", overflowY: "auto" }}>
       <div onClick={(ev) => ev.stopPropagation()} role="dialog" aria-label="Set estimate"
@@ -497,7 +499,7 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
           <div className="pills" style={{ margin: 0 }}>
             {ry != null && e.recon && <StatPill label={`${ry} actual cost`} value={money0(e.recon.total)} sub="a month" />}
             <StatPill label={`${year - 1} estimate · billed now`} value={money0(e.now?.total ?? 0)}
-              sub={ry != null && e.recon && e.now && Math.abs(e.now.total - e.recon.total) >= 1 ? `${signed(e.now.total - e.recon.total)} vs ${ry}` : "a month"} />
+              sub={low ? `LOW · costing ${money0(low.cost)}` : ry != null && e.recon && e.now && Math.abs(e.now.total - e.recon.total) >= 1 ? `${signed(e.now.total - e.recon.total)} vs ${ry}` : "a month"} />
             <StatPill total label={`${year} estimate`} value={money0(e.next.total)} sub={`${signed(e.change)} vs ${year - 1}`} />
           </div>
 

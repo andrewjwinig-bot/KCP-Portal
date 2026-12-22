@@ -67,7 +67,9 @@ export function reviewSummary(props: KeptProperty[], year: number): ReviewSummar
         unitRef: t.unitRef, tenant: t.tenant || "Spec tenant",
         recon: t.recon && t.recon.total >= 0.5 ? t.recon.total : null, now, next: t.next.total,
         change, pct: pctOf(change, now ?? 0), flag: reviewFlag(now, t.next.total), byHand: !!t.overridden,
-        why: t.why.map(whyPlain),
+        // No LOW tag on paper, so the review says it in words.
+        why: [...t.why.map(whyPlain).filter((w) => !(t.low && /billed below cost\.$/.test(w))),
+          ...(t.low ? [`'${String(year - 1).slice(-2)} billed low — costing $${t.low.cost.toLocaleString("en-US")}/mo.`] : [])],
       };
     }).sort(bySize);
     const sum = (f: (t: ReviewTenant) => number | null) => tenants.reduce((a, t) => a + (f(t) ?? 0), 0);

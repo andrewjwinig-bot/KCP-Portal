@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { plainWhy, whyPlain } from "./estimateWhy";
+import { lowEstimate, plainWhy, whyPlain } from "./estimateWhy";
 import type { EstimateRow } from "./estimatesByTenant";
 
 // THE STAFF BULLETS ADD UP TO THE CHANGE (owner, 12/2026: "please be clear and
@@ -83,8 +83,15 @@ describe("the why compares with THIS year, never 2025 (owner, 12/22/26)", () => 
     expect(w[0]).toMatch(/^Security \(\+\$152\/mo vs '26\)/);
     expect(w.join(" ")).not.toMatch(/Cleaning|'25/);
   });
-  it("says when this year's estimate was set low", () => {
-    expect(plainWhy(e, 2025).map(whyPlain).at(-1)).toBe("'26 estimate set low (+$274/mo) — '26 is costing $774/mo, billed $500.");
+  it("an estimate billed below cost is a LOW tag, not a line in the why", () => {
+    expect(lowEstimate(e)).toEqual({ cost: 774, billed: 500 });
+    expect(plainWhy(e, 2025).join(" ")).not.toMatch(/set low|costing/);
+  });
+  it("no tag under $50 a month or 10% of the bill", () => {
+    const billed = (n: number) => ({ ...e, why: e.why.map((w) => ({ ...w, now: w.part === "cam" ? n : 0 })) });
+    expect(lowEstimate(billed(740))).toBeNull();
+    expect(lowEstimate(billed(715))).toBeNull();
+    expect(lowEstimate(billed(690))).toEqual({ cost: 774, billed: 690 });
   });
 });
 
