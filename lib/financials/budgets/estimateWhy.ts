@@ -247,15 +247,16 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
  *  this year is costing, say so, in this year's figures: "'26 estimate set low
  *  (+$290/mo) — '26 is costing $1,840/mo, billed $1,550". Without it a tenant
  *  up $475 read only "Snow (+$92/mo)" once the lines compared with 2026. Not
- *  the old 2025 catch-up. Never at a mixed centre (owner), nor for a held
- *  charge. */
+ *  the old 2025 catch-up. Never at a mixed centre (owner); a held charge
+ *  is left out of both sides. */
 function lowEstimateLine(e: EstimateRow, ry: number | null): string[] {
   if (ry == null || e.overridden || !e.now || e.now.total < 0.5 || e.next.total < 0.5) return [];
-  if (e.portion || e.unitRef.startsWith("7010") || e.why.some((w) => w.held != null)) return [];
+  if (e.portion || e.unitRef.startsWith("7010")) return [];
   const g = thisYearGap(e.method, e.why);
   if (!g || Math.sign(g.gap) !== Math.sign(e.change) || Math.abs(g.gap) < 25 || Math.abs(g.gap) < Math.abs(e.change) / 2) return [];
   const yy = `'${String(ry + 1).slice(-2)}`;
-  return [`**${yy} estimate set ${g.gap > 0 ? "low" : "high"}** (${g.gap > 0 ? "+" : "−"}${usd0(g.gap)}/mo) — ${yy} is costing ${usd0(g.cost)}/mo, billed ${usd0(g.billed)}.`];
+  const held = e.why.some((w) => w.held != null) ? `${e.why.filter((w) => w.held == null && w.annual == null && w.now > 0).map((w) => w.part.toUpperCase()).join(" + ")} ` : "";
+  return [`**${yy} ${held}estimate set ${g.gap > 0 ? "low" : "high"}** (${g.gap > 0 ? "+" : "−"}${usd0(g.gap)}/mo) — ${yy} is costing ${usd0(g.cost)}/mo, billed ${usd0(g.billed)}.`];
 }
 
 /** A charge settled at reconciliation is not in the monthly change, so it is

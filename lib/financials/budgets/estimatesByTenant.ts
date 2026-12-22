@@ -190,7 +190,7 @@ export function currentBilling(r: Pick<TenantRevenueRow, "billing" | "method">):
  *  collected, at year-end — but the MONTHLY estimate and the Skyline import
  *  are $0. Only a genuinely NEW lease (no recon, nothing billed) starts new
  *  estimates. A hand-set estimate is a deliberate decision and overrides this. */
-export function reconOnlyParts(r: Pick<TenantRevenueRow, "method" | "overridden"> & { unitRef?: string }, now: { cam: number; ins: number; ret: number } | null): EstimatePart[] {
+export function reconOnlyParts(r: Pick<TenantRevenueRow, "method" | "overridden"> & { unitRef?: string; assumed?: boolean[]; cam?: number[]; ins?: number[]; ret?: number[] }, now: { cam: number; ins: number; ret: number } | null): EstimatePart[] {
   // A tenant billed BY THE QUARTER (Wawa at 9510) never takes a monthly
   // estimate, whatever the rent roll shows today — its quarterly statement
   // is the bill.
@@ -201,6 +201,13 @@ export function reconOnlyParts(r: Pick<TenantRevenueRow, "method" | "overridden"
   const onRecon = m?.kind === "retail" || (m?.kind === "office" && !m.newLease);
   const billedToday = !!now && now.cam + now.ins + now.ret > 0;
   if (!onRecon && !billedToday) return [];
+  // A suite billed nothing today whose every paying month is an ASSUMED lease
+  // is a new tenant moving in, not one settling at year-end: Tropical Smoothie
+  // (2300-1879, from August) read as the last tenant's reconciliation.
+  if (!billedToday && r.assumed) {
+    const pays = r.assumed.map((_, i) => (r.cam?.[i] || 0) + (r.ins?.[i] || 0) + (r.ret?.[i] || 0) > 0.5);
+    if (pays.some(Boolean) && pays.every((p, i) => !p || r.assumed![i])) return [];
+  }
   return ESTIMATE_PARTS.filter((p) => (now?.[p] ?? 0) === 0 && !r.overridden?.[p]);
 }
 

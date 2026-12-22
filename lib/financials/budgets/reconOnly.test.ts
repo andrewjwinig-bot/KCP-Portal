@@ -65,3 +65,14 @@ describe("a tenant billed by the quarter never takes a monthly estimate", () => 
     expect(parts.sort()).toEqual(["cam", "ins", "ret"]);
   });
 });
+
+describe("a new tenant moving into a reconciled suite (Tropical Smoothie, 2300-1879)", () => {
+  it("is billed monthly from its start, not settled at reconciliation", async () => {
+    const { reconOnlyParts } = await import("./estimatesByTenant");
+    const m = (from: number) => Array.from({ length: 12 }, (_, i) => (i >= from ? 100 : 0));
+    const base = { method: { kind: "retail" }, unitRef: "2300-1879", cam: m(7), ins: m(7), ret: m(7) };
+    expect(reconOnlyParts({ ...base, assumed: m(7).map((v) => v > 0) } as never, null)).toEqual([]);
+    // USPS: here today, renewing — still settled at reconciliation.
+    expect(reconOnlyParts({ ...base, cam: m(0), assumed: m(1).map((v) => v > 0) } as never, null)).toHaveLength(3);
+  });
+});
