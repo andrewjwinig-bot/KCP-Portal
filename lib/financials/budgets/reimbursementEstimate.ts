@@ -98,6 +98,9 @@ export type ReimbMethod =
       /** Billed insurance as its own charge today, so its estimate is too: the
        *  insurance line is INS, not CAM. */
       insSeparate?: boolean;
+      /** How much of the base year's snow the lease leaves out of the base in
+       *  the budget year (1 = all of it), so the why never reads "none in '22". */
+      snowOut?: number;
       /** A lease NEWER than the reconciliation whose terms are read from the
        *  lease itself (`OFFICE_LEASE_TERMS`) — no recon year of its own, so
        *  `recon` is zero and means nothing. */
@@ -739,6 +742,7 @@ export async function estimateReimbursements(
       // or later): nothing over it to recover.
       const baseUnknown = !t.noBaseStop && base.parts.length > 0 && base.parts.every((p) => p.year > reconYear + 1);
       const fraction = snowExclusionFraction(snowEx[t.unitRef], budgetYear);
+      if (fraction > 0 && !t.noBaseStop && method.kind === "office") method.snowOut = fraction;
       // One schedule line can be fed by two GL accounts (`scheduleAccounts`).
       const schedule = (t.opexLines ?? []).map((l) => String(l.glAccount).replace(/-95$/, ""));
       const amountOf = (map: Map<string, number> | null | undefined, acct: string): number | undefined => {

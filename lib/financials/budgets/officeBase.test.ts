@@ -141,6 +141,9 @@ describe("the base year in the budget year", () => {
     const t = await run(tenant());
     // Snow's base is excluded entirely in 2027: (66,000 − 40,000) + 22,000 = 48,000 × 10%.
     expect(t.camAnnual).toBe(4800);
+    // The why says it is the lease, never "none in '19".
+    const { officeWhy } = await import("./officeWhy");
+    expect(officeWhy(t.method as any, 2027).join(" ")).toContain("**Snow Removal** (+$183/mo) — out of the '19 base, $22K in '27, at half the 3-yr avg.");
   });
 });
 

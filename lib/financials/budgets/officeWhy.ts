@@ -29,9 +29,11 @@ type Part = { name: string; account?: string; monthly: number; base: number; bud
  *  "a little more specific … the base years have so many variables and years
  *  and sub expenses its hard to keep track"). A grossed-up line says so: it is
  *  not the figure on the budget line. */
-function cost(p: Part, base: number | null | undefined, budgetYear: number, noBase?: boolean): string {
+function cost(p: Part, base: number | null | undefined, budgetYear: number, noBase?: boolean, snowOut = 0): string {
   const snow = /snow/i.test(p.name) && snowEstimateShare(budgetYear) < 1 ? ", at half the 3-yr avg" : "";
   if (noBase) return `building cost ${kUsd(p.budget)}${p.grossedUp ? " at 95% occupied" : ""}${snow}`;
+  // The lease leaves snow out of the base: a renewal's term, not a dry winter.
+  if (snowOut > 0 && /snow/i.test(p.name)) return `${snowOut < 1 ? "partly " : ""}out of the ${yy(base)} base, ${kUsd(p.budget)} in ${yy(budgetYear)}${snow}`;
   if (!(p.base > 0.5)) return `none in ${yy(base)}, ${kUsd(p.budget)} in ${yy(budgetYear)}${snow}`;
   const pct = Math.round((p.budget / p.base - 1) * 100);
   return `${kUsd(p.base)} in ${yy(base)}, ${kUsd(p.budget)} in ${yy(budgetYear)} (${pct >= 0 ? "+" : "−"}${Math.abs(pct)}%)${p.grossedUp ? ", both at 95% occupied" : ""}${snow}`;
@@ -90,7 +92,7 @@ function officeLines(m: Office, budgetYear: number, notes?: Notes, forTenant = f
     const n = notes?.find(p.name, p.account);
     return n ? `${forTenant ? " — " : "; "}${n.replace(/[.\s]+$/, "")}` : "";
   };
-  const costs = (p: Part, noBase?: boolean) => (forTenant ? "" : ` — ${cost(p, base, budgetYear, noBase)}`);
+  const costs = (p: Part, noBase?: boolean) => (forTenant ? "" : ` — ${cost(p, base, budgetYear, noBase, m.snowOut)}`);
   if (aggregate != null) {
     if (aggregate > 0.5) {
       const risers = opex.slice(0, 2).map((p) => short(p.name));
