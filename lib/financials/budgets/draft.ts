@@ -2408,9 +2408,12 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     // Only the ESTIMATE reads these; the budget's lines stay the full figure.
     accountBudgets: accountBudgetsOf(sections, snowShare),
     // An office tenant whose base year is THIS year is measured against its
-    // reprojection, account by account (and RET's pool).
+    // reprojection, account by account — and RET off this year's tax BILLS:
+    // Liberty pays the Bensalem bills from escrow and the books catch up only in
+    // December, so the GL read 4080's 2026 taxes as $33,005 against $157,657 of
+    // bills and billed CIMPLIFI (base year 2026) for a tax that is going DOWN.
     accountBasis: accountBudgetsOf(sections, 1, "basisTotal"),
-    retBasisPool: mixed ? undefined : pool.ret[1],
+    retBasisPool: mixed ? undefined : retThisYear,
     // Retail CAM line by line off the reimbursable lines — not at a mixed
     // centre, whose retail pool is an allocation of each line (mixedPools.ts).
     mixedSnow: mixed && mixedSnow.full > 0 ? { ...mixedSnow, other: { budget: r0(pool.cam[0] - mixedSnow.full), projected: r0(pool.cam[1] - mixedSnow.thisYear) } } : null,
