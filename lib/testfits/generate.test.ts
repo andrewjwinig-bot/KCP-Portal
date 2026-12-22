@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { generateLayout, polyArea, readFloor, rectInPoly, inPoly, type PieceDef } from "./generate";
-import { ribbonWindows, hasRibbonWindows } from "./windows";
+import { ribbonWindows, hasRibbonWindows, SOLID_WALLS } from "./windows";
 
 // The planner's catalog sizes for the pieces 4080-208's layouts use (read off
 // window.__kcp.def), so the packing is checked against the real footprints.
@@ -173,6 +173,25 @@ describe("ribbon windows (Buildings 5–8)", () => {
     ] };
     const out = ribbonWindows({ floors: [{ rooms: [room] }] }).floors![0].rooms![0].openings!;
     expect(out).toEqual(room.openings);
+  });
+
+  it("a wall shared with the suite next door is never glass, whatever a saved plan carries", () => {
+    for (const [unit, walls] of Object.entries(SOLID_WALLS)) for (const k of ["open", "balanced", "roomy"]) {
+      const shipped = JSON.parse(readFileSync(`public/site/testfits/${unit}/${k}.json`, "utf8"));
+      const shell = shipped.floors[0].rooms.find((r: { shell?: boolean }) => r.shell);
+      const e = shell.pts.length - 1;
+      // As shipped, and with windows drawn back onto every wall of it.
+      const glass = shell.pts.map((_: unknown, edge: number) => ({ id: `g${edge}`, edge, t: 1, type: "window", w: 1.524 }));
+      const again = ribbonWindows({ floors: [{ rooms: [{ ...shell, openings: glass }] }] }, unit).floors![0].rooms![0];
+      for (const room of [shell, again]) for (const o of room.openings.filter((x: { type: string }) => x.type === "window")) {
+        const a = room.pts[o.edge], b = room.pts[(o.edge + 1) % (e + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const at = [a[0] + ((b[0] - a[0]) * o.t) / l, a[1] + ((b[1] - a[1]) * o.t) / l];
+        for (const [p, q] of walls) {
+          const on = (v: number, x: number, y: number) => v > Math.min(x, y) - 0.1 && v < Math.max(x, y) + 0.1;
+          expect(on(at[0], p[0], q[0]) && on(at[1], p[1], q[1]), `${unit} ${k} window on its demising wall`).toBe(false);
+        }
+      }
+    }
   });
 
   it("the shipped 4080-208 plans carry the ribbon", () => {

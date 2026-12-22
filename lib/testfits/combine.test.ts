@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join as pathJoin } from "node:path";
 import { combinationStudyPlan, combinePartners, mergeIntoStudy, splitStudy, combineWalls, combinedLabel, combinedRsf, findJoin, shellOf, unionOutline, type Plan, type Pt } from "./combine";
+import { TEST_FITS } from "./index";
 
 const shipped = (unit: string, key = "open"): Plan =>
   JSON.parse(readFileSync(pathJoin(process.cwd(), "public/site/testfits", unit.toLowerCase(), `${key}.json`), "utf8")) as Plan;
@@ -67,6 +68,80 @@ describe("combining two contiguous suites", () => {
 
   it("refuses a union of outlines not square to the grid", () => {
     expect(unionOutline([[0, 0], [2, 1], [0, 2]], [[2, 0], [4, 0], [4, 2], [2, 2]])).toBeNull();
+  });
+});
+
+/** A mapped suite on its building's floor map (lib/buildings/plans), in pixels. */
+const onMap = (unit: string): Pt[] => {
+  const map = JSON.parse(readFileSync(pathJoin(process.cwd(), "lib/buildings/plans", `${unit.slice(0, 4)}.json`), "utf8")) as { floors: { suites: { unit: string; pts: string[] }[] }[] };
+  const s = map.floors.flatMap((f) => f.suites).find((x) => x.unit === unit)!;
+  return s.pts[0].split(" ").map((p) => p.split(",").map(Number) as Pt);
+};
+/** Metres of a's outline that run along b's, on the floor map. */
+const touching = (a: string, b: string): number => {
+  const A = onMap(a), B = onMap(b);
+  const scale = Math.sqrt(areaOf(A) / areaOf(shellOf(shipped(a))!.pts)); // px per metre
+  const toB = (p: Pt) => Math.min(...B.map((u, i) => {
+    const v = B[(i + 1) % B.length], dx = v[0] - u[0], dy = v[1] - u[1], l = dx * dx + dy * dy;
+    const t = l ? Math.max(0, Math.min(1, ((p[0] - u[0]) * dx + (p[1] - u[1]) * dy) / l)) : 0;
+    return Math.hypot(p[0] - u[0] - t * dx, p[1] - u[1] - t * dy);
+  }));
+  let m = 0;
+  A.forEach((u, i) => {
+    const v = A[(i + 1) % A.length], len = Math.hypot(v[0] - u[0], v[1] - u[1]), n = Math.max(1, Math.round(len / (0.2 * scale)));
+    for (let k = 0; k < n; k++) if (toB([u[0] + ((v[0] - u[0]) * (k + 0.5)) / n, u[1] + ((v[1] - u[1]) * (k + 0.5)) / n]) < 0.45 * scale) m += len / n / scale;
+  });
+  return m;
+};
+
+describe("suites that meet along one straight wall (4050-117 + 119)", () => {
+  it("offers exactly the suites that touch on the building's floor map", () => {
+    const units = Object.keys(TEST_FITS).filter((u) => TEST_FITS[u].north != null && /-\d{3}$/.test(u));
+    for (const a of units) for (const b of units) {
+      const square = a !== b && a.slice(0, 6) === b.slice(0, 6) && Math.abs(TEST_FITS[a].north! - TEST_FITS[b].north!) < 0.5;
+      if (square) expect(combinePartners(a).includes(b), `${a} + ${b}`).toBe(touching(a, b) > 3);
+    }
+    // Buildings 1, 2 and 4 have no true north measured: whatever touches is
+    // offered, but for the pair that wraps round Building 4's core.
+    const core = (a: string, b: string) => [a, b].sort().join() === "3640-300,3640-301";
+    const rest = Object.keys(TEST_FITS).filter((u) => TEST_FITS[u].north == null && /-\d{3}$/.test(u));
+    for (const a of rest) for (const b of rest) {
+      if (a !== b && a.slice(0, 6) === b.slice(0, 6)) expect(combinePartners(a).includes(b), `${a} + ${b}`).toBe(touching(a, b) > 3 && !core(a, b));
+    }
+  });
+
+  it("joins every pair it offers, both ways round", () => {
+    const units = Object.keys(TEST_FITS).filter((u) => combinePartners(u).length);
+    expect(units).toEqual(expect.arrayContaining(["4050-117", "4050-119", "4050-303", "4050-305", "4080-105", "4080-106", "3610-201", "3610-203", "3620-301", "3620-307"]));
+    for (const a of units) for (const b of combinePartners(a)) {
+      const res = combineWalls(a, shipped(a), b, shipped(b));
+      expect(res, `${a} + ${b}`).not.toBeNull();
+      const shell = res!.plan.floors![0].rooms!.filter((r) => r.shell);
+      expect(shell).toHaveLength(1);
+      const sum = areaOf(shellOf(shipped(a))!.pts) + areaOf(shellOf(shipped(b))!.pts);
+      expect(Math.abs(areaOf(shell[0].pts) - sum) / sum, `${a} + ${b} area`).toBeLessThan(0.02);
+    }
+  });
+
+  it("lays 119 where the floor map has it: west of 117, the window walls in line", () => {
+    const j = findJoin(shellOf(shipped("4050-117"))!, shellOf(shipped("4050-119"))!)!;
+    const A = onMap("4050-117"), B = onMap("4050-119"), a = shellOf(shipped("4050-117"))!.pts, b = shellOf(shipped("4050-119"))!.pts;
+    const scale = Math.sqrt(areaOf(A) / areaOf(a));
+    const left = (p: Pt[]) => Math.min(...p.map((q) => q[0])), foot = (p: Pt[]) => Math.max(...p.map((q) => q[1]));
+    expect(Math.abs(j.dx - ((left(B) - left(A)) / scale + left(a) - left(b)))).toBeLessThan(0.3);
+    expect(Math.abs(j.dy - ((foot(B) - foot(A)) / scale + foot(a) - foot(b)))).toBeLessThan(0.3);
+    // One facade across the pair: the union has a single window wall at the foot.
+    const shell = shellOf(combineWalls("4050-117", shipped("4050-117"), "4050-119", shipped("4050-119"))!.plan)!.pts;
+    const y = foot(shell);
+    expect(shell.filter((p) => Math.abs(p[1] - y) < 0.01)).toHaveLength(2);
+  });
+
+  it("starts, merges into and comes apart again as any combination does", () => {
+    const combo = combinationStudyPlan("4050-117", shipped("4050-117"), "4050-119", shipped("4050-119"))!;
+    expect((combo.floors![0] as { spaceNames?: { name: string }[] }).spaceNames!.map((n) => n.name)).toEqual(["Suite 117", "Suite 119"]);
+    const merged = mergeIntoStudy("4050-119", shipped("4050-119"), "4050-117", shipped("4050-117"))!;
+    expect(merged).not.toBeNull();
+    expect(shellOf(splitStudy("4050-119", merged, "4050-117"))!.pts).toEqual(shellOf(shipped("4050-119"))!.pts);
   });
 });
 

@@ -15,12 +15,20 @@
 // the shared wall are then snapped onto it exactly, so the planner draws one
 // wall there, not two.
 //
+// ONE STRAIGHT DEMISING WALL has only its two ends in common, so three shared
+// corners never happen (4050-117 + 119: "says it doesnt share a wall but it
+// does", owner, 12/22/26). Then the join is the longest wall the two outlines
+// have in common end to end — the same length, each suite on its own side of
+// it, no window on it (glass is the outside of the building). Only suites the
+// floor map shows touching are ever offered (combineNames.ts).
+//
 // ONE OUTLINE (`shell`) FOR THE PAIR: the planner reads the suite's area, its
 // floor stamp and its spaces' entries off a single shell, so the combined plan
 // carries the UNION of the two outlines as its shell (no openings) and each
 // suite's own outline as an ordinary room holding its doors and windows.
-// Orthogonal outlines only (every edge square to the grid) — the union is
-// traced cell by cell over the two outlines' own coordinates.
+// Orthogonal outlines are traced cell by cell over the two outlines' own
+// coordinates; two suites meeting on one whole wall are spliced along it, so an
+// angled corner elsewhere (4080-105 + 106) does not matter.
 //
 // Pure: no storage. Pinned by combine.test.ts.
 
@@ -41,7 +49,18 @@ export const JOIN_TOL = 0.2;
 /** Fewest shared corners for two outlines to count as touching. */
 const MIN_SHARED = 3;
 
-export type Join = { dx: number; dy: number; shared: number };
+/** How far the two suites' tracings of one straight wall may differ in length. */
+const WALL_TOL = 0.3;
+/** The shortest straight wall that can join two suites (metres). */
+const MIN_WALL = 3;
+
+/** `wall` when the two meet along ONE whole straight wall: the edge of each
+ *  outline that is that wall (a's index, b's index). */
+export type Join = { dx: number; dy: number; shared: number; wall?: [number, number] };
+type Outline = Pt[] | Pick<Room, "pts" | "openings">;
+const ptsOf = (o: Outline): Pt[] => (Array.isArray(o) ? o : o.pts);
+/** The edges carrying a window: the outside of the building. */
+const glazed = (o: Outline) => new Set(Array.isArray(o) ? [] : (o.openings ?? []).filter((x) => /window/.test(String(x.type ?? ""))).map((x) => x.edge));
 
 export function shellOf(plan: Plan | null | undefined): Room | null {
   return plan?.floors?.[0]?.rooms?.find((r) => r.shell) ?? null;
@@ -72,9 +91,46 @@ function overlaps(a: Pt[], b: Pt[]): boolean {
   return false;
 }
 
+const signedArea = (p: Pt[]) => p.reduce((s, q, i) => { const n = p[(i + 1) % p.length]; return s + q[0] * n[1] - n[0] * q[1]; }, 0) / 2;
+
+/** The longest straight wall the two outlines have in common end to end. */
+function wallJoin(a: Outline, b: Outline): Join | null {
+  const A = ptsOf(a), B = ptsOf(b), ga = glazed(a), gb = glazed(b);
+  // Walked the same way round, two suites run opposite ways along their wall.
+  const flip = Math.sign(signedArea(A)) === Math.sign(signedArea(B)) ? -1 : 1;
+  let best: (Join & { len: number }) | null = null;
+  A.forEach((p, i) => {
+    if (ga.has(i)) return;
+    const q = A[(i + 1) % A.length], ax = q[0] - p[0], ay = q[1] - p[1], la = Math.hypot(ax, ay);
+    if (la < MIN_WALL) return;
+    B.forEach((r, j) => {
+      if (gb.has(j)) return;
+      const s = B[(j + 1) % B.length], bx = s[0] - r[0], by = s[1] - r[1], lb = Math.hypot(bx, by);
+      if (Math.abs(la - lb) > WALL_TOL || (best && Math.min(la, lb) <= best.len)) return;
+      // Parallel (within half a degree), and running the way a neighbour's does.
+      if ((ax * bx + ay * by) * flip < 0.99996 * la * lb) return;
+      const dx = (p[0] + q[0] - r[0] - s[0]) / 2, dy = (p[1] + q[1] - r[1] - s[1]) / 2;
+      const moved = B.map((t) => [t[0] + dx, t[1] + dy] as Pt);
+      if (overlaps(A, moved) || overlaps(moved, A)) return;
+      const round = (v: number) => Math.round(v * 1000) / 1000;
+      best = { dx: round(dx), dy: round(dy), shared: 2, wall: [i, j], len: Math.min(la, lb) };
+    });
+  });
+  if (!best) return null;
+  const { len: _len, ...join } = best as Join & { len: number };
+  void _len;
+  return join;
+}
+
 /** The shift that lays outline `b` beside outline `a` (b + shift is in a's
- *  frame), or null when the two do not share a wall. */
-export function findJoin(a: Pt[], b: Pt[]): Join | null {
+ *  frame), or null when the two do not share a wall. Given the outlines as
+ *  rooms, a wall with windows on it is never taken for the shared one. */
+export function findJoin(a: Outline, b: Outline): Join | null {
+  return cornerJoin(ptsOf(a), ptsOf(b)) ?? wallJoin(a, b);
+}
+
+/** A stepped demising wall: three or more corners in common. */
+function cornerJoin(a: Pt[], b: Pt[]): Join | null {
   let best: { dx: number; dy: number; shared: number; err: number } | null = null;
   const tried = new Set<string>();
   for (const pa of a) for (const pb of b) {
@@ -170,15 +226,33 @@ export function unionOutline(a: Pt[], b: Pt[]): Pt[] | null {
   return bestLoop;
 }
 
+/** The two outlines as one, cut open along the ONE whole wall they share
+ *  (`b` already in a's frame, its two ends of that wall on a's). */
+export function spliceOutline(a: Pt[], b: Pt[], [ea, eb]: [number, number]): Pt[] {
+  const same = Math.sign(signedArea(a)) === Math.sign(signedArea(b));
+  // b walked from one end of the shared wall the long way round to the other.
+  const round = b.map((_, k) => b[(eb + 1 + k) % b.length]);
+  const path = same ? round : [...round].reverse();
+  const rest = a.map((_, k) => a[(ea + 1 + k) % a.length]); // the wall's far end … its near end
+  const near = (p: Pt, q: Pt) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.01;
+  const loop = [...rest, ...path.filter((p) => !near(p, rest[rest.length - 1]) && !near(p, rest[0]))];
+  // Drop the corners that sit on a straight run (a facade across both).
+  return loop.filter((p, i) => {
+    const o = loop[(i - 1 + loop.length) % loop.length], n = loop[(i + 1) % loop.length];
+    const ux = p[0] - o[0], uy = p[1] - o[1], vx = n[0] - p[0], vy = n[1] - p[1];
+    return Math.abs(ux * vy - uy * vx) > 0.01 * Math.max(0.1, Math.hypot(ux, uy) * Math.hypot(vx, vy));
+  });
+}
+
 const prefixId = (id: unknown, p: string) => (typeof id === "string" && id ? `${p}${id}` : id);
 
 /** The neighbour's rooms, moved into the first suite's frame and snapped onto
  *  the shared wall; ids prefixed so nothing collides. */
-function movedRooms(rooms: Room[], join: Join, aShell: Pt[], prefix: string): Room[] {
+function movedRooms(rooms: Room[], join: Join, onto: Pt[], prefix: string): Room[] {
   return rooms.map((r) => ({
     ...r,
     id: prefixId(r.id, prefix) as string,
-    pts: r.pts.map((p) => snapPoint([p[0] + join.dx, p[1] + join.dy], aShell)),
+    pts: r.pts.map((p) => snapPoint([p[0] + join.dx, p[1] + join.dy], onto)),
     openings: (r.openings ?? []).map((o) => ({ ...o, id: prefixId(o.id, prefix) as string })),
   }));
 }
@@ -197,12 +271,14 @@ const asSuiteRoom = (shell: Room, unit: string): Room => {
 export function combineWalls(aUnit: string, a: Plan, bUnit: string, b: Plan): { plan: Plan; join: Join } | null {
   const aShell = shellOf(a), bShell = shellOf(b);
   if (!aShell || !bShell) return null;
-  const join = findJoin(aShell.pts, bShell.pts);
+  const join = findJoin(aShell, bShell);
   if (!join) return null;
   const prefix = `${suiteNo(bUnit)}-`;
-  const bRooms = movedRooms(b.floors?.[0]?.rooms ?? [], join, aShell.pts, prefix);
+  // One whole wall: the neighbour lines up with that wall's two ends only.
+  const onto = join.wall ? [aShell.pts[join.wall[0]], aShell.pts[(join.wall[0] + 1) % aShell.pts.length]] : aShell.pts;
+  const bRooms = movedRooms(b.floors?.[0]?.rooms ?? [], join, onto, prefix);
   const bShellMoved = bRooms.find((r) => r.shell)!;
-  const union = unionOutline(aShell.pts, bShellMoved.pts);
+  const union = join.wall ? spliceOutline(aShell.pts, bShellMoved.pts, join.wall) : unionOutline(aShell.pts, bShellMoved.pts);
   if (!union) return null;
   const rooms: Room[] = [
     { id: "kq-union", name: `${combinedSuites([aUnit, bUnit])}`, type: "open", shell: true, pts: union, openings: [] },
