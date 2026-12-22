@@ -90,6 +90,10 @@ export type ReimbMethod =
       /** The base year the reconciliation used, when a base-year RESET since
        *  moved it (`baseYear` is then the new one the budget is figured on). */
       reset?: { date: string; from: number | null };
+      /** The tenant's share of what THIS year is costing over the base in force
+       *  this year, for the year (this year's reprojection by line, RET off this
+       *  year's tax bills; snow included, as an office estimate carries it). */
+      thisYear?: { cam: number; ret: number };
       /** A lease NEWER than the reconciliation whose terms are read from the
        *  lease itself (`OFFICE_LEASE_TERMS`) — no recon year of its own, so
        *  `recon` is zero and means nothing. */
@@ -721,11 +725,18 @@ export async function estimateReimbursements(
       // or later): nothing over it to recover.
       const baseUnknown = !t.noBaseStop && base.parts.length > 0 && base.parts.every((p) => p.year > reconYear + 1);
       const fraction = snowExclusionFraction(snowEx[t.unitRef], budgetYear);
+      // This year's cost of a line: its reprojection, on the tenant's basis.
+      const lineThisYear = (account: string, actual: number) => {
+        const acct = account.replace(/-95$/, "");
+        const basis = opts.accountBasis?.get(acct), plain = plainOf(acct);
+        return basis != null && plain != null && plain > 0 ? actual * (basis / plain)
+          : basis != null && acct === account ? basis
+          : actual * gap;
+      };
       // One base-year figure for a line: the pool's own year where it has
       // closed, this year's reprojection (scaled onto the tenant's basis) for
       // a base year of this year.
-      const lineBaseAt = (account: string, actual: number, label: string, year: number, budget: number) => {
-        const acct = account.replace(/-95$/, "");
+      const lineBaseAt = (account: string, actual: number, label: string, year: number, budget: number, excluded = fraction) => {
         let v: number;
         // A base year of the budget year (the new half of a reset inside it):
         // the budget itself — nothing over it.
@@ -733,13 +744,8 @@ export async function estimateReimbursements(
         // The pool's own year; the recon's figure where the pool does not
         // carry the account (its base for the recon's base year).
         if (year <= reconYear) v = poolVals[account] ? poolVals[account][String(year)] ?? 0 : year === t.baseYear ? reconBaseOf(account) : 0;
-        else {
-          const basis = opts.accountBasis?.get(acct), plain = plainOf(acct);
-          v = basis != null && plain != null && plain > 0 ? actual * (basis / plain)
-            : basis != null && acct === account ? basis
-            : actual * gap;
-        }
-        return isSnowLine(account, label) ? v * (1 - fraction) : v;
+        else v = lineThisYear(account, actual);
+        return isSnowLine(account, label) ? v * (1 - excluded) : v;
       };
       const reconBaseOf = (account: string) => (t.opexLines ?? []).find((l) => l.glAccount === account)?.baseCost ?? 0;
       const lineBase = (account: string, actual: number, label: string, budget: number) =>
@@ -773,12 +779,28 @@ export async function estimateReimbursements(
         aggregateBaseYear: t.aggregateBaseYear,
         baseUnknown,
       }, ratios, months, baseUnknown && !note ? `Base year ${base.year} — nothing to recover until ${(base.year ?? budgetYear) + 1}` : note);
+      // What this year is costing the tenant, against the base in force THIS
+      // year (a reset later than that has not moved it yet).
+      const thisYear = opts.accountBasis && (t.opexLines?.length ?? 0) > 0 ? (() => {
+        const now = effectiveBase(t.baseYear ?? null, resets[t.unitRef], budgetYear - 1);
+        const ex = snowExclusionFraction(snowEx[t.unitRef], budgetYear - 1);
+        const over = (t.opexLines ?? []).map((l) => {
+          const account = String(l.glAccount), cost = lineThisYear(account, l.actual);
+          const b = t.noBaseStop ? 0 : now.parts.reduce((a, p) => a + p.weight * lineBaseAt(account, l.actual, l.label, p.year, cost, ex), 0);
+          return cost - b;
+        });
+        const cam = t.noBaseStop || t.aggregateBaseYear ? Math.max(0, sum(over)) : over.reduce((a, v) => a + Math.max(0, v), 0);
+        const retNow = opts.retBasisPool ?? retActual * gap;
+        const retB = t.noBaseStop ? 0 : now.parts.reduce((a, p) => a + p.weight * (p.year > budgetYear - 1 ? retNow : retBaseAt(p.year)), 0);
+        const share = (t.proRataPct || 0) / 100;
+        return { cam: r0(cam * share), ret: r0(Math.max(0, retNow - retB) * share) };
+      })() : undefined;
       const check = {
         aggregate: !!t.aggregateBaseYear, baseUnknown,
         opexBaseTotal,
         ret: { budget: retActual * ratios.ret, base: retBase },
       };
-      recs.push(rec); extra.set(rec, { assumed, method: { ...method, ...(rec.opexDetail ? { lines: rec.opexDetail } : {}), check } as ReimbMethod });
+      recs.push(rec); extra.set(rec, { assumed, method: { ...method, ...(rec.opexDetail ? { lines: rec.opexDetail } : {}), ...(thisYear ? { thisYear } : {}), check } as ReimbMethod });
     }
     // A lease newer than the reconciliation — or an office lease-up — has the
     // budget year (or a year after the recon) as its base year: no increase to

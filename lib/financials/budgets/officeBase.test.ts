@@ -79,6 +79,17 @@ describe("the base year in the budget year", () => {
     expect(t.method).toMatchObject({ kind: "office", baseYear: 2025, reset: { date: "2025-07-01", from: 2019 } });
   });
 
+  it("what THIS year is costing: this year's lines and tax over the base in force this year", async () => {
+    const basis = { accountBasis: new Map([["6220-8502", 63000], ["6370-8502", 9000]]), retBasisPool: 41000 };
+    // (63,000 − 40,000) + 0 on snow under its base = 23,000 × 10%; RET (41,000 − 30,000) × 10%.
+    expect((await run(tenant(), basis)).method).toMatchObject({ thisYear: { cam: 2300, ret: 1100 } });
+    // Its own base year is this year: nothing over it yet.
+    expect((await run(tenant({ baseYear: 2026 }), basis)).method).toMatchObject({ thisYear: { cam: 0, ret: 0 } });
+    // A reset inside the BUDGET year has not moved this year's base.
+    resets.mockResolvedValue({ "4070-1": { resetDate: "2027-04-01", originalBaseYear: 2019, newBaseYear: 2027 } });
+    expect((await run(tenant(), basis)).method).toMatchObject({ thisYear: { cam: 2300, ret: 1100 } });
+  });
+
   it("a base year of THIS year is measured against this year's reprojection, not $0", async () => {
     const t = await run(tenant({ baseYear: 2026 }), {
       accountBasis: new Map([["6220-8502", 63000], ["6370-8502", 21000]]), retBasisPool: 41000,

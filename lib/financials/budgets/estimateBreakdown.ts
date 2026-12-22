@@ -193,7 +193,7 @@ export function expenseDrivers(m: EstimateRow["method"], why: WhyPart[]): Driver
  *  Null when any line's cost this year is not known, or a cap applies. */
 export function thisYearGap(m: EstimateRow["method"], why: WhyPart[], opts?: { withHeld?: boolean }): { cost: number; billed: number; gap: number } | null {
   const basis = methodBasis(m);
-  if (m?.kind !== "retail" || !basis || basis.cam?.capped) return null;
+  if (!(m?.kind === "retail" || (opts?.withHeld && m?.kind === "new")) || !basis || basis.cam?.capped) return null;
   let cost = 0, billed = 0;
   const out = (w?: WhyPart) => w?.annual != null || (w?.held != null && !opts?.withHeld);
   // A charge held at today's billing explains none of the change.
@@ -208,6 +208,25 @@ export function thisYearGap(m: EstimateRow["method"], why: WhyPart[], opts?: { w
     cost += r.last / 12;
   }
   return { cost, billed, gap: cost - billed };
+}
+
+/** What this year is COSTING the tenant a month beside what it is billed —
+ *  said on every current estimate (owner, 12/22/26: "hovering over any 26
+ *  estimate should show the 26 actual cost … especially now that we have 11
+ *  months of actuals in"). Retail leaves snow out of the cost (their 2026
+ *  estimates never carried it); an office tenant's carries it (`snowIn`).
+ *  Null where this year is not known by line. */
+export type ThisYearCost = { cost: number; billed: number; snowIn?: boolean };
+export function thisYearCost(m: EstimateRow["method"], why: WhyPart[]): ThisYearCost | null {
+  if (m?.kind === "office") {
+    if (!m.thisYear) return null;
+    const year: Partial<Record<EstimatePart, number>> = { cam: m.thisYear.cam, ret: m.thisYear.ret };
+    let cost = 0, billed = 0;
+    for (const w of why) { if (w.annual != null) continue; cost += (year[w.part] ?? 0) / 12; billed += w.now; }
+    return { cost, billed, snowIn: true };
+  }
+  const g = thisYearGap(m, why, { withHeld: true });
+  return g ? { cost: g.cost, billed: g.billed } : null;
 }
 
 /** Lines a charge is RECLASSED between (owner, 12/21/26, Brookwood: "a lot

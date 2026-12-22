@@ -21,7 +21,8 @@ import "server-only";
 import { getJSON, listJSON, storeJSON } from "@/lib/storage";
 import type { BudgetDraft } from "./draft";
 import { estimateRows, skylineEstimateRows } from "./estimatesByTenant";
-import { budgetNoteIndex, lowEstimate, plainWhy, speculative } from "./estimateWhy";
+import type { ThisYearCost } from "./estimateBreakdown";
+import { budgetNoteIndex, currentCost, lowEstimate, plainWhy, speculative } from "./estimateWhy";
 import type { LineNotes } from "./lineNoteStore";
 import type { SkylineChargeRow } from "@/lib/cam/office/exports";
 import { tenantKey } from "./keptDrift";
@@ -37,7 +38,9 @@ export type KeptTenant = {
   recon?: Money | null; change: number; changePct: number | null;
   why: string[]; overridden: boolean;
   /** This year's bill is below what this year is costing (`lowEstimate`). */
-  low?: { cost: number; billed: number } | null;
+  low?: ThisYearCost | null;
+  /** What this year is costing beside what is billed — on the hover (`currentCost`). */
+  actual?: ThisYearCost | null;
   /** Why it is NOT in the Skyline import (a vacant suite on a lease-up). */
   skip?: string;
   charges: SkylineChargeRow[];
@@ -87,7 +90,7 @@ export function keepRowsOf(draft: Pick<BudgetDraft, "tenantRevenue" | "reimburse
       unitRef: e.unitRef, tenant: e.tenant, sqft: e.sqft,
       now: e.now, recon: e.recon, next: e.next, change: e.change, changePct: e.changePct,
       why: plainWhy(e, ry, idx), overridden: e.overridden,
-      low: lowEstimate(e),
+      low: lowEstimate(e), actual: currentCost(e),
       ...(skip ? { skip } : {}),
       charges: skip ? [] : skylineEstimateRows([e], draft.budgetYear).filter((c) => c.amount !== 0),
       support: estimateSupportOf(e, {

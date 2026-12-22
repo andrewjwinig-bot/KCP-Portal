@@ -7,7 +7,7 @@
 // else the engine's one-line reason. Pure.
 
 import { lineSnowShare, snowShareText } from "./snowAverage";
-import { breakdownRows, expenseDrivers, thisYearGap } from "./estimateBreakdown";
+import { breakdownRows, expenseDrivers, thisYearCost, thisYearGap, type ThisYearCost } from "./estimateBreakdown";
 import { capexByLabelAny } from "@/lib/cam/retail/capex";
 import type { EstimateRow } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
@@ -246,21 +246,26 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   return said.length || ry == null || !lowEstimate(e) ? said : [`'${String(ry + 1).slice(-2)} billed below cost.`];
 }
 
+/** What this year is costing beside what is billed, whole dollars — on the
+ *  hover of every current estimate (`thisYearCost`). */
+export function currentCost(e: EstimateRow): ThisYearCost | null {
+  if (!e.now || e.now.total < 0.5) return null;
+  const c = thisYearCost(e.method, e.why);
+  return c ? { ...c, cost: Math.round(c.cost), billed: Math.round(c.billed) } : null;
+}
+
 /** This year's bill is BELOW what this year is costing (owner, 12/22/26: "a
  *  simpler thing just to say something like LOW under the 26 column"): $50+ a
  *  month and 10%+ of the bill. Drawn as a tag under the amount, the figures on
- *  its hover — not a sentence in the Why. Snow, a new capital project and a
- *  charge settled at reconciliation are left out of both sides; never at 7010
- *  (its lines are the whole centre's). */
+ *  its hover — not a sentence in the Why. Retail snow, a new capital project
+ *  and a charge settled at reconciliation are left out of both sides. */
 export const LOW_MIN_DOLLARS = 50;
 export const LOW_MIN_SHARE = 0.1;
-export function lowEstimate(e: EstimateRow): { cost: number; billed: number } | null {
-  if (!e.now || e.now.total < 0.5 || e.next.total < 0.5) return null;
-  if (e.portion || e.unitRef.startsWith("7010")) return null;
-  const g = thisYearGap(e.method, e.why, { withHeld: true });
-  if (!g || g.gap < LOW_MIN_DOLLARS || g.gap < g.billed * LOW_MIN_SHARE) return null;
-  return { cost: Math.round(g.cost), billed: Math.round(g.billed) };
+export function lowEstimate(e: EstimateRow): ThisYearCost | null {
+  const c = e.next.total < 0.5 ? null : currentCost(e);
+  return c && isLow(c) ? c : null;
 }
+export const isLow = (c: ThisYearCost) => c.cost - c.billed >= LOW_MIN_DOLLARS && c.cost - c.billed >= c.billed * LOW_MIN_SHARE;
 
 /** The other way — most of a DECREASE is that this year was billed above cost
  *  — stays a line in the Why (rare: a falling estimate is normally held). */
