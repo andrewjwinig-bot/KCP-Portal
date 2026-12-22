@@ -34,7 +34,7 @@ export function makePlan(unit: string, key: string, name: string, floorName: str
     scenarios: [{ id: "s1", name: name.split(" · ").pop(), assign: {}, items: { [fid]: items.map((i) => ({ id: i.id ?? uid("i"), r: 0, ...i })) } }],
     active: "s1", nextTag: 1, meta: { created: Date.now(), unit, layout: key },
   };
-  return ribbonWindows(plan as never) as typeof plan;
+  return ribbonWindows(plan as never, unit) as typeof plan;
 }
 
 /** Footprint of an item (axis-aligned, r in 90° steps). */

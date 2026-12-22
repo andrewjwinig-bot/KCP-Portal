@@ -571,8 +571,9 @@ export function cleanStudySpaces(v: unknown): StudySpace[] | null {
  *  picture pipeline changes (titleblock.js, SpaceCard's capture): every saved
  *  layout older than it is re-shot the next time its unit page opens.
  *  12/16/26: the furniture itself changed — low-wall cubicles and screened
- *  white desks ("lower and modernize"), so every saved picture is re-shot. */
-export const PICTURES_CURRENT_FROM = "2026-12-17T16:00:00Z";
+ *  white desks ("lower and modernize"), so every saved picture is re-shot.
+ *  12/22/26: the windows drawn on two demising walls came off (SOLID_WALLS). */
+export const PICTURES_CURRENT_FROM = "2026-12-22T18:00:00Z";
 
 /** When a saved layout's pictures were taken — the cache-buster for its images. */
 export const pictureStamp = (m?: SavedLayoutMeta | null): string | undefined => m?.picturesAt ?? m?.savedAt;

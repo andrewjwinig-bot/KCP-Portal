@@ -52,7 +52,7 @@ export async function walledPlan(unit: string, plan: Record<string, unknown>, ba
   }
   // The building's columns are structural too: every plan carries the suite's own.
   walled = withSuiteColumns(unit, walled);
-  return hasRibbonWindows(unit) ? ribbonWindows(walled) : walled;
+  return hasRibbonWindows(unit) ? ribbonWindows(walled, unit) : walled;
 }
 
 /** A suite's walls as they are now: its first shipped layout, walled. */

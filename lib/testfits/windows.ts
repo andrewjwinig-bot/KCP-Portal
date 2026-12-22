@@ -9,6 +9,11 @@
 // 12/2026: "nancy told me all windows at the interplex 5678 buildings are 5
 // feet wide"): as many as fit in each run, the run's spare length split at
 // its two ends. Pure; pinned by generate.test.ts.
+//
+// A DEMISING WALL IS NEVER GLASS (`SOLID_WALLS`; owner, 12/22/26: 117 + 119
+// "says it doesnt share a wall but it does" — 117's side had been drawn as a
+// window wall, so the two could not be joined). A stretch of a suite's outline
+// that backs onto another suite takes no window, whatever a saved plan carries.
 
 type Opening = { id?: string; edge: number; t: number; type: string; w?: number; [k: string]: unknown };
 type Room = { pts: [number, number][]; openings?: Opening[]; [k: string]: unknown };
@@ -17,11 +22,28 @@ type Plan = { floors?: { rooms?: Room[] }[]; [k: string]: unknown };
 export const RIBBON_BUILDINGS = ["4050", "4060", "4070", "4080"];
 export const hasRibbonWindows = (unit: string) => RIBBON_BUILDINGS.includes(unit.slice(0, 4));
 
+/** Stretches of a suite's outline that back onto the suite next door, in plan
+ *  metres, read off the architect's sheet and the building's floor map. */
+export const SOLID_WALLS: Record<string, [[number, number], [number, number]][]> = {
+  "4050-117": [[[0, 0.319], [0, 16.709]]], // the wall with 119
+  "4080-208": [[[7.48, 20.861], [11.04, 20.861]]], // past the column, the wall with 210
+};
+
 /** One pane: 5 ft. */
 export const PANE = 1.524;
 const CORNER = 0.25, MULLION = 0.08, DOOR_GAP = 0.7;
 
-export function ribbonWindows<P extends Plan>(planIn: P): P {
+/** The part of edge a→b (metres along it) that is one of `solid`, if any. */
+function solidOn(a: [number, number], b: [number, number], len: number, solid: [[number, number], [number, number]][]): [number, number][] {
+  const along = (p: [number, number]) => ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / len;
+  const off = (p: [number, number]) => Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / len;
+  return solid.filter(([p, q]) => off(p) < 0.1 && off(q) < 0.1)
+    .map(([p, q]) => [Math.max(0, Math.min(along(p), along(q))), Math.min(len, Math.max(along(p), along(q)))] as [number, number])
+    .filter(([s, f]) => f - s > 0.3);
+}
+
+export function ribbonWindows<P extends Plan>(planIn: P, unit?: string): P {
+  const solid = (unit && SOLID_WALLS[unit.toUpperCase()]) || [];
   const plan = JSON.parse(JSON.stringify(planIn)) as P;
   for (const floor of plan.floors ?? []) for (const room of floor.rooms ?? []) {
     const ops = room.openings ?? [];
@@ -33,7 +55,8 @@ export function ribbonWindows<P extends Plan>(planIn: P): P {
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       // The runs of wall between the doors on this edge.
       const doors = ops.filter((o) => o.edge === e && o.type !== "window" && o.type !== "bigwindow" && o.type !== "sidelight")
-        .map((o) => [o.t - (o.w ?? 1) / 2 - DOOR_GAP, o.t + (o.w ?? 1) / 2 + DOOR_GAP] as const)
+        .map((o) => [o.t - (o.w ?? 1) / 2 - DOOR_GAP, o.t + (o.w ?? 1) / 2 + DOOR_GAP] as [number, number])
+        .concat(solidOn(a, b, len, solid))
         .sort((x, y) => x[0] - y[0]);
       let from = CORNER;
       const runs: [number, number][] = [];
