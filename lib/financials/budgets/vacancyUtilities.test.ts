@@ -97,3 +97,13 @@ describe("the business parks' rate is the building's actual $/SF of vacant space
     expect(averageVacantSf([snap("2026-03", 3000), snap("2026-07", 1000)], "4080", 2026, 8)).toBe((3000 * 4 + 1000 * 2) / 6);
   });
 });
+
+describe("a free month inside a lease in place is not vacant space (7300, January 2027)", () => {
+  it("contracted and resuming is occupied; backed out for good is vacant", async () => {
+    const { vacantSfByMonth } = await import("./vacancyUtilities");
+    const r = (status: string, months: number[]) => ({ unitRef: `U-${status}`, tenant: "K & G", sqft: 22_500, status, months, assumed: [] }) as any;
+    expect(vacantSfByMonth([r("contracted", [0, ...new Array(11).fill(34_688)])])[0]).toBe(0);
+    expect(vacantSfByMonth([r("contracted", new Array(12).fill(0))])[0]).toBe(22_500);
+    expect(vacantSfByMonth([r("lease-up", [0, ...new Array(11).fill(100)])])[0]).toBe(22_500);
+  });
+});

@@ -41,13 +41,16 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
     const priorTotal = w.recon != null ? w.recon * 12 : null;
     let sum = 0, priorSum = 0;
     const b = methodBasis(m)?.[p];
+    // A tenant there part of the year pays part of the year: its share of each
+    // line is cut to its months, or a full year's line was read over ten.
+    const part = b && b.year > 0 && w.annual == null && !w.overridden && w.held == null && (w.months ?? 12) > 0 && (w.months ?? 12) < 12 ? Math.min(1, final / b.year) : 1;
     if (b?.lines?.length) {
       const billed = b.lines.filter((l) => l.billed);
       const tot = billed.reduce((a, l) => a + l.budget, 0);
       const scale = tot > 0 ? b.expense / tot : 0;
       const share = b.prs / 100;
       for (const l of b.lines) {
-        const v = l.billed ? l.budget * scale * share : 0;
+        const v = l.billed ? l.budget * scale * share * part : 0;
         const pv = l.billed ? l.actual * share : 0;
         const lv = l.projected == null ? null : l.billed ? l.projected * scale * share : 0;
         sum += v; priorSum += pv;
@@ -60,9 +63,9 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
         const pv = (b.adminPct / 100) * share * priorBase;
         const feeOn = billed.filter((l) => !l.adminExcluded);
         const lv = feeOn.some((l) => l.projected == null) ? null : (b.adminPct / 100) * share * scale * feeOn.reduce((a, l) => a + (l.projected ?? 0), 0);
-        sum += b.admin; priorSum += pv;
+        sum += b.admin * part; priorSum += pv;
         out.push({ key: `${p}:admin`, label: `Administrative fee ${b.adminPct}%`, part: p,
-          priorPool: null, pool: null, annual: b.admin, prior: pv, last: lv,
+          priorPool: null, pool: null, annual: b.admin * part, prior: pv, last: lv,
           note: billed.some((l) => l.adminExcluded) ? "Not charged on every line" : undefined });
       }
       if (b.capped) out.push({ key: `${p}:cap`, label: "Controllable CAM cap", part: p, priorPool: null, pool: b.expense - tot, annual: 0, prior: null, note: "Already taken off each line above" });
@@ -87,7 +90,7 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
       // two still add to the category.
       const s = b.snow;
       const k = (b.prs / 100) * (1 + (s.adminExcluded ? 0 : (b.adminPct || 0)) / 100);
-      const snowYear = s.budget * k, snowPrior = s.recon * k;
+      const snowYear = s.budget * k * part, snowPrior = s.recon * k;
       const eased = s.full > s.budget + 0.5;
       out.push({ key: `${p}:snow`, label: "Snow Removal", part: p, priorPool: s.recon, pool: s.budget, annual: snowYear, prior: priorTotal != null ? snowPrior : null, last: null,
         note: eased ? `Estimate carries ${s.avg ? snowShareText(lineSnowShare({ budget: s.budget, fullBudget: s.full })) : snowShareText(lineSnowShare({ budget: s.budget, fullBudget: s.full })).replace("the 3-year average", "the budget")} (budget $${Math.round(s.full).toLocaleString("en-US")})` : s.avg ? "Budget is the trailing 3-year average" : undefined });
@@ -192,9 +195,11 @@ export function thisYearGap(m: EstimateRow["method"], why: WhyPart[]): { cost: n
   const basis = methodBasis(m);
   if (m?.kind !== "retail" || !basis || basis.cam?.capped) return null;
   let cost = 0, billed = 0;
-  for (const w of why) if (w.annual == null) billed += w.now;
+  // A charge held at today's billing explains none of the change.
+  for (const w of why) if (w.annual == null && w.held == null) billed += w.now;
   for (const r of breakdownRows(m, why)) {
-    if (r.struck || why.find((w) => w.part === r.part)?.annual != null) continue;
+    const w = why.find((x) => x.part === r.part);
+    if (r.struck || w?.annual != null || w?.held != null) continue;
     if (/cap, occupancy|recovery-ratio/.test(r.label) || SNOW.test(r.label)) continue;
     const line = basis[r.part]?.lines?.find((l) => l.label === r.label.replace(/ \*$/, ""));
     if (line?.from === "capex" && !(r.priorPool && r.priorPool > 0)) continue;

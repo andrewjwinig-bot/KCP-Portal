@@ -87,3 +87,11 @@ describe("the why compares with THIS year, never 2025 (owner, 12/22/26)", () => 
     expect(plainWhy(e, 2025).map(whyPlain).at(-1)).toBe("'26 estimate set low (+$274/mo) — '26 is costing $774/mo, billed $500.");
   });
 });
+
+describe("a tenant there part of the year (DKMNK, 9510-424, ten months)", () => {
+  it("each line is cut to its months — a flat line is no reason", () => {
+    const e = row(500, 600, 500, [line("Trash Removal", "6270-8502", 30_000, 30_000), line("Security", "6350-8502", 30_000, 30_000)]);
+    e.why[0] = { ...e.why[0], year: 5_000, months: 10 };
+    expect(plainWhy({ ...e, change: 40 }, 2025).join(" ")).not.toMatch(/Trash|Security/);
+  });
+});

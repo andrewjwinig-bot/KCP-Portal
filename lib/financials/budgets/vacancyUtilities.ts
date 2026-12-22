@@ -42,12 +42,11 @@ function suites(rows: RentRow[]): RentRow[] {
 }
 
 /** Vacant SF in each month: every suite paying no rent that month — but not a
- *  leased suite whose rent is only backed out for part of the year (K & G at
- *  7300, January 2027): the tenant is there and pays its own utilities. */
+ *  free month inside a lease in place (K & G at 7300, January 2027): the
+ *  tenant is there and pays its own utilities. */
 export function vacantSfByMonth(rows: RentRow[]): number[] {
   const all = suites(rows);
-  const freeMonth = (r: RentRow, i: number) => !!r.stopped && i >= r.stopped.from - 1 && i <= r.stopped.to - 1
-    && r.months.some((v, j) => j > r.stopped!.to - 1 && (v || 0) > 0.5);
+  const freeMonth = (r: RentRow, i: number) => !!r.tenant && r.status === "contracted" && r.months.some((v, j) => j > i && (v || 0) > 0.5);
   return Array.from({ length: 12 }, (_, i) => all.reduce((a, r) => a + ((r.months[i] || 0) > 0.5 || freeMonth(r, i) ? 0 : r.sqft), 0));
 }
 
