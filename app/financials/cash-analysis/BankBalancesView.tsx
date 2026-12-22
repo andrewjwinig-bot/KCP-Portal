@@ -40,7 +40,8 @@ async function looksUnreadable(f: File): Promise<boolean> {
   }
 }
 
-type Account = { id: string; bank: string; last4: string; name: string; link: string | null; balance: number | null; available: number | null; asOf: string | null; prior: { balance: number; asOf: string } | null };
+type Account = { id: string; bank: string; last4: string; name: string; link: string | null; balance: number | null; available: number | null; asOf: string | null; prior: { balance: number; asOf: string } | null; rate?: { rate: number; asOf: string; source: string } | null };
+const ratePct = (r: number) => `${(r * 100).toFixed(2)}%`;
 type Row = {
   key: string; name: string; group: string; restricted: boolean; accounts: Account[];
   balance: number | null; reserves: number; reservesAuto: number; reservesOverridden: boolean; netAvailable: number | null;
@@ -354,7 +355,7 @@ export default function BankBalancesView() {
                                 {r.accounts.map((a) => (
                                   <a key={a.id} href={a.link ?? undefined} target="_blank" rel="noreferrer"
                                     style={{ fontSize: "var(--fs-12)", color: "var(--muted)", textDecoration: "none" }}>
-                                    {BANK_LABEL[a.bank] ?? a.bank} <code style={{ fontSize: "var(--fs-12)" }}>{a.last4}</code>{a.link ? <span aria-hidden style={{ fontSize: "var(--fs-10)", opacity: 0.7 }}> ↗</span> : null}
+                                    {BANK_LABEL[a.bank] ?? a.bank} <code style={{ fontSize: "var(--fs-12)" }}>{a.last4}</code>{a.rate ? <RateTag r={a.rate} /> : null}{a.link ? <span aria-hidden style={{ fontSize: "var(--fs-10)", opacity: 0.7 }}> ↗</span> : null}
                                   </a>
                                 ))}
                               </span>
@@ -412,7 +413,7 @@ export default function BankBalancesView() {
                           {expanded && r.accounts.map((a) => (
                             <tr key={a.id} style={{ background: "var(--tint-neutral-faint, rgba(15,23,42,0.02))" }}>
                               <td style={{ ...tdL, paddingLeft: 40, fontSize: "var(--fs-12)" }}>
-                                {a.name}<span className="muted"> · {BANK_LABEL[a.bank] ?? a.bank} <code style={{ fontSize: "var(--fs-12)" }}>{a.last4}</code> · as of {dateLabel(a.asOf)}</span>
+                                {a.name}<span className="muted"> · {BANK_LABEL[a.bank] ?? a.bank} <code style={{ fontSize: "var(--fs-12)" }}>{a.last4}</code>{a.rate ? <> · {ratePct(a.rate.rate)}</> : null} · as of {dateLabel(a.asOf)}</span>
                               </td>
                               <td style={{ ...td, fontSize: "var(--fs-12)" }}>
                                 {a.balance != null && a.available != null && Math.abs(a.available - a.balance) >= 0.01 ? (
@@ -471,5 +472,15 @@ export default function BankBalancesView() {
         </div>
       )}
     </main>
+  );
+}
+
+/** An account's interest rate beside its number, the source on hover. */
+function RateTag({ r }: { r: { rate: number; asOf: string; source: string } }) {
+  return (
+    <HoverCard title="Interest rate" width={280}
+      rows={[{ label: "Rate", value: `${ratePct(r.rate)} APR, compounded daily` }, { label: "As of", value: dateLabel(r.asOf) }, { label: "Source", value: r.source }]}>
+      <span> · {ratePct(r.rate)}</span>
+    </HoverCard>
   );
 }

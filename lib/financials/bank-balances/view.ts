@@ -17,6 +17,7 @@ import { ACCRUED_ACCOUNTS, accruedBalance } from "./accrued";
 import { listLoans } from "@/lib/debt/storage";
 import { summarizeLoan, monthlyOutlay } from "@/lib/debt/amortization";
 import { openCreditTenants } from "@/lib/statements/openCreditTenants";
+import { interestOf } from "@/lib/bank-rec/accounts";
 import { creditsForLine, netCreditsByProperty, type LineCredits } from "./tenantCredits";
 
 // A fund's loan is booked on its holding entity; the cash is the fund's line.
@@ -27,6 +28,13 @@ export type ViewAccount = {
   balance: number | null; available: number | null; asOf: string | null;
   /** About a week earlier (`priorFor`); null when no snapshot is that old. */
   prior: { balance: number; asOf: string } | null;
+  /** The account's interest rate, kept on the bank account registry
+   *  (`interest` in lib/bank-rec/accounts.ts); null where it earns none. */
+  rate?: { rate: number; asOf: string; source: string } | null;
+};
+const rateFor = (last4: string, bank: string) => {
+  const i = interestOf(last4, bank) ?? interestOf(last4);
+  return i ? { rate: i.rate, asOf: i.asOf, source: i.source } : null;
 };
 export type ViewRow = {
   key: string; name: string; group: BalanceGroup; restricted: boolean;
@@ -112,7 +120,7 @@ export async function buildBalanceView(now = new Date()): Promise<BalanceView> {
       rows.set(e.key, row);
     }
     if (row.accounts.some((x) => x.id === id)) continue;
-    row.accounts.push({ id, bank: a.bank, last4: a.last4, name: a.accountName, link: linkFor(a.last4), balance: b?.balance ?? null, available: b?.available ?? null, asOf: b?.asOf ?? null, prior: b ? priorFor(id, b.asOf, snapshots) : null });
+    row.accounts.push({ id, bank: a.bank, last4: a.last4, name: a.accountName, link: linkFor(a.last4), balance: b?.balance ?? null, available: b?.available ?? null, asOf: b?.asOf ?? null, prior: b ? priorFor(id, b.asOf, snapshots) : null, rate: rateFor(a.last4, a.bank) });
   }
   // Hands-off accounts nobody imports weekly: accrued from the anchor to today
   // (a week ago for the change), unless an export happened to carry it.
@@ -126,7 +134,8 @@ export async function buildBalanceView(now = new Date()): Promise<BalanceView> {
     rows.set(x.key, {
       key: x.key, name: x.name, group: "Management", restricted: false,
       accounts: [{ id, bank: x.bank, last4: x.last4, name: x.name, link: linkFor(x.last4), balance, available: b?.available ?? null, asOf,
-        prior: b ? priorFor(id, b.asOf, snapshots) : { balance: accruedBalance(x, weekAgo), asOf: weekAgo } }],
+        prior: b ? priorFor(id, b.asOf, snapshots) : { balance: accruedBalance(x, weekAgo), asOf: weekAgo },
+        rate: rateFor(x.last4, x.bank) ?? { rate: x.rate, asOf: `${x.anchor.year}-${String(x.anchor.month).padStart(2, "0")}-01`, source: "Last statement, compounded daily" } }],
       balance: null, reserves: 0, reservesAuto: 0, reservesOverridden: false, reservesCapex: 0, tenantCredits: null, netAvailable: null,
       change: null, priorBalance: null, priorAsOf: null, debt: null, debtService: null, loans: [],
       handsOff: { accrued: !b, anchor: x.anchor, rate: x.rate, monthlyFee: x.monthlyFee },
