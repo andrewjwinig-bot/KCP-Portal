@@ -57,7 +57,7 @@ import { applyManagementFee, priorFeeRates } from "./managementFee";
 import { loadInsuranceBill } from "./insuranceBillBackLoad";
 import { allocatedPoliciesRow } from "./insuranceBillBack";
 import { interestAccountFor, interestBudget, isInterestIncomeLine, type InterestBudget } from "./interestIncome";
-import { SNOW_ON_LOT, isSnowOnLot, meterMovesFor, officeElectricRate, withoutSnowOnLot, withMetersMoved, withoutUnusedLines } from "./basisFixes";
+import { SNOW_ON_LOT, hasOneOffWork, isOneOffWork, isSnowOnLot, oneOffWork, meterMovesFor, officeElectricRate, withoutSnowOnLot, withMetersMoved, withoutUnusedLines } from "./basisFixes";
 import { budgetedIncomeOut, glIncomeOf, glIncomeSourcesFor } from "./glIncome";
 /** Philadelphia's U&O discount income — shares the Interest Income line at a U&O property. */
 const UO_DISCOUNT_ACCOUNT = "9190-8501";
@@ -1519,7 +1519,7 @@ async function applyCondo(sections: BudgetDraftSection[], key: string, propertyC
  *  the four largest and the rest, on every expense row that is "this year
  *  +3%": the base bucket (less the vendors budgeted on rows above it), a plain
  *  line, a GL-account sub-line. */
-function attachInvoices(sections: BudgetDraftSection[], data: ContractBills, basisYear: number, through: number, code: string) {
+function attachInvoices(sections: BudgetDraftSection[], data: ContractBills, basisYear: number, through: number, code: string, notes: Record<string, string>) {
   if (!data || !through) return;
   const TOP = 4;
   const of = (accts: string[], skip: Set<string>): Behind | undefined => {
@@ -1527,7 +1527,7 @@ function attachInvoices(sections: BudgetDraftSection[], data: ContractBills, bas
     for (const b of data.billsFor(accts)) {
       if (Math.floor(b.ym / 12) !== basisYear || skip.has(b.vendor)) continue;
       const m = b.ym % 12;
-      if (m >= through || accts.some((a) => isSnowOnLot(code, a, m + 1, b.vendor))) continue;
+      if (m >= through || accts.some((a) => isSnowOnLot(code, a, m + 1, b.vendor) || isOneOffWork(code, basisYear, a, b.vendor))) continue;
       const hit = months[m].find((x) => x.vendor === b.vendor);
       if (hit) hit.amount += b.amount; else months[m].push({ vendor: b.vendor, amount: b.amount });
     }
@@ -1547,7 +1547,10 @@ function attachInvoices(sections: BudgetDraftSection[], data: ContractBills, bas
       if (!l.subLines?.length) return l.source === "reproj-growth" && accts.length && !l.glPriced ? { ...l, behind: of(accts, new Set()) } : l;
       const priced = new Set(l.subLines.flatMap((x) => [x.vendor, ...(x.items ?? []).map((i) => i.vendor)]).filter(Boolean) as string[]);
       return { ...l, subLines: l.subLines.map((x) => {
-        if (/^The (line's|rest of the line)/.test(x.note ?? "")) return { ...x, behind: of(accts, priced) };
+        if (/^The (line's|rest of the line)/.test(x.note ?? "")) {
+          const said = accts.map((a) => notes[a]).filter(Boolean);
+          return { ...x, behind: of(accts, priced), ...(said.length ? { note: [x.note, ...said].join(" · ") } : {}) };
+        }
         if (GL.test(x.account) && l.source === "reproj-growth" && !x.note) return { ...x, behind: of([x.account], new Set()) };
         return x;
       }) };
@@ -1572,11 +1575,14 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   // account read where it belongs, and no leftover budget nobody has spent.
   const meters = meterMovesFor(String(meta.propertyCode));
   const noTx = () => ({} as Record<string, GlTransaction[]>);
-  const fixTx = meters.length || SNOW_ON_LOT.some((x) => x.code === String(meta.propertyCode))
+  const fixTx = meters.length || hasOneOffWork(String(meta.propertyCode), basisYear) || SNOW_ON_LOT.some((x) => x.code === String(meta.propertyCode))
     ? await Promise.all([assembledTransactions(key, basisYear).catch(noTx), assembledTransactions(key, basisYear - 1).catch(noTx)]) : null;
   const r = withoutUnusedLines(fixTx
     ? withoutSnowOnLot(withMetersMoved(r0Basis, meters, fixTx[0], fixTx[1]), String(meta.propertyCode), fixTx[0])
     : r0Basis);
+  // …and a project done this year that the new year does not repeat: off the
+  // growth basis only, so this year's column still shows what was spent.
+  const oneOff = oneOffWork(String(meta.propertyCode), basisYear, r.actualThroughMonth, fixTx?.[0] ?? {});
 
   const factor = 1 + (growthPct || 0) / 100;
   // THE GROWTH BASIS. Every property grows off this year's reprojection
@@ -1590,11 +1596,14 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     ? await t12Basis(key, basisYear, r.actualThroughMonth).catch(() => null) : null;
   const basisOf = (secName: string, l: ReprojLine): number[] => {
     const b = t12?.lines.get(`${secName}::${l.label}`);
-    return b ? b.map((v, i) => (v == null ? l.blended[i] || 0 : v)) : l.blended;
+    if (b) return b.map((v, i) => (v == null ? l.blended[i] || 0 : v));
+    const off = (l.accounts ?? []).map((a) => oneOff.off[a.account]).filter(Boolean);
+    return off.length ? l.blended.map((v, i) => (v || 0) - off.reduce((s, o) => s + o[i], 0)) : l.blended;
   };
   const accountsOf = (secName: string, l: ReprojLine): ReprojLine["accounts"] => {
     const tAccts = t12?.accounts.get(`${secName}::${l.label}`);
-    if (!t12 || !tAccts) return l.accounts;
+    if (!t12 || !tAccts) return !l.accounts?.some((a) => oneOff.off[a.account]) ? l.accounts
+      : l.accounts.map((a) => (!oneOff.off[a.account] ? a : { ...a, blended: a.blended.map((v, i) => (v || 0) - oneOff.off[a.account][i]), reprojTotal: sum(a.blended) }));
     const out = (l.accounts ?? []).map((a) => {
       const b = tAccts.get(a.account);
       // An account with no actuals in the trailing year is $0 in the months
@@ -2757,7 +2766,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     }
   }
 
-  attachInvoices(sections, contractBills, basisYear, r.actualThroughMonth ?? 0, String(meta.propertyCode));
+  attachInvoices(sections, contractBills, basisYear, r.actualThroughMonth ?? 0, String(meta.propertyCode), oneOff.notes);
   // A MIXED centre's suites, office or retail, vacant ones too — the grid
   // splits Occupancy % and Rental income by it (owner, 12/22/26).
   const portionOf = (ref: string) => (officeFloor ? (officeFloor.test(String(ref).split("-").slice(1).join("-")) ? "office" as const : "retail" as const) : undefined);

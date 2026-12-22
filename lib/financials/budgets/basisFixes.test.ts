@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { MISCODED_METERS, officeElectricRate, withMetersMoved, withoutSnowOnLot, withoutUnusedLines } from "./basisFixes";
+import { MISCODED_METERS, officeElectricRate, oneOffWork, withMetersMoved, withoutSnowOnLot, withoutUnusedLines } from "./basisFixes";
 
 const flat = (v: number, through = 12) => Array.from({ length: 12 }, (_, i) => (i < through ? v : 0));
 const acct = (account: string, actual: number[], budget: number[], through = 10) =>
@@ -64,5 +64,17 @@ describe("snow posted to Parking Lot Maintenance (7010, Feb 2026)", () => {
     const out = withoutSnowOnLot(r, "7010", { "6360-8502": [t(2, 20_535), t(4, 11_760)] } as any);
     expect(out.sections[0].lines[0].blended.slice(0, 4)).toEqual([0, 465, 0, 11_760]);
     expect(withoutSnowOnLot(r, "2300", { "6360-8502": [t(2, 20_535)] } as any)).toBe(r);
+  });
+});
+
+describe("a project the next budget does not repeat (4500's September 2026 paving)", () => {
+  const t = (month: number, amount: number, vendor: string) => ({ month, amount, date: null, ref: "", description: "", vendor });
+  const gl = { "6360-8502": [t(9, 60_000, "Al Horgan General Contractor, Inc."), t(9, 20_000, "Al Horgan General Contractor, Inc."), t(9, 975, "J.W. Electrical")] } as any;
+  it("takes only that vendor's bills, that year, and says so", () => {
+    const { off, notes } = oneOffWork("4500", 2026, 10, gl);
+    expect(off["6360-8502"][8]).toBe(80_000);
+    expect(notes["6360-8502"]).toContain("$80,000");
+    expect(oneOffWork("4500", 2027, 10, gl).off).toEqual({});
+    expect(oneOffWork("2300", 2026, 10, gl).off).toEqual({});
   });
 });

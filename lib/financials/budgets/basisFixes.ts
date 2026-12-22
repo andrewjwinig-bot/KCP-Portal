@@ -111,6 +111,31 @@ export function withoutSnowOnLot(r: Reprojection, code: string, cur: Gl): Reproj
   }) })) };
 }
 
+/** A PROJECT DONE THIS YEAR THAT THE NEXT BUDGET DOES NOT REPEAT (owner,
+ *  12/22/26: "Take paving out"). This year's column keeps it — it was spent —
+ *  and only the new year's growth leaves it out. For the one year it was done. */
+export const ONE_OFF_WORK: { code: string; year: number; vendor: RegExp; account: RegExp; label: string }[] = [
+  { code: "4500", year: 2026, vendor: /al horgan/i, account: /^6360-/, label: "Al Horgan paving" },
+];
+const oneOffsOf = (code: string, year: number) => ONE_OFF_WORK.filter((w) => w.code === String(code) && w.year === year);
+export const hasOneOffWork = (code: string, year: number) => oneOffsOf(code, year).length > 0;
+export const isOneOffWork = (code: string, year: number, account: string, vendor: string) =>
+  oneOffsOf(code, year).some((w) => w.account.test(account) && w.vendor.test(vendor));
+
+/** The one-off work posted in the closed months: by account and month, and in words by account. */
+export function oneOffWork(code: string, year: number, through: number, cur: Gl): { off: Record<string, number[]>; notes: Record<string, string> } {
+  const off: Record<string, number[]> = {}, notes: Record<string, string> = {};
+  for (const w of oneOffsOf(code, year)) for (const [acct, txs] of Object.entries(cur)) {
+    if (!w.account.test(acct)) continue;
+    const hits = txs.filter((t) => t.month >= 1 && t.month <= through && w.vendor.test(`${t.vendor ?? ""} ${t.description ?? ""}`));
+    if (!hits.length) continue;
+    for (const t of hits) (off[acct] ??= zeros())[t.month - 1] += t.amount;
+    const said = `leaves out ${year}'s one-time ${w.label}, $${Math.round(hits.reduce((s, t) => s + t.amount, 0)).toLocaleString("en-US")}`;
+    notes[acct] = notes[acct] ? `${notes[acct]} · ${said}` : said;
+  }
+  return { off, notes };
+}
+
 const EXPENSE = /expense/;
 
 /** An ACCOUNT budgeted this year whose spending all posted to another account
