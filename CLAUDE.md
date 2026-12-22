@@ -4402,7 +4402,9 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     10/2026: Buildings 1 / 2 / 4 "should be $40,598 / $42,594 / $53,909"):
     every Bensalem parcel, through `bensalem()` in `assessedTaxes.ts`. The
     county's 2026 sheet reads 29.65 / 23 / 188.9474, which +3% budgeted
-    ~7% more; the owner's figures govern. Nockamixon (2070) still uses the
+    ~7% more; the owner's figures govern. **Kept again 12/22/26** after the 2026 audit
+    showed the actual 2026 bills running ~4% higher (~$30,700 across the offices
+    and Brookwood) — do not raise it as an error. Nockamixon (2070) still uses the
     county sheet's 29.65 + 3%.
   - **Hover the pill for the working; CLICK it for the trail**
     (`SourceBadge.tsx`). The dialog reads as the CALCULATION: three `StatPill`
