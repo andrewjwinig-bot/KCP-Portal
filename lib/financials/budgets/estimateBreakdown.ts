@@ -96,7 +96,7 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
         note: eased ? `Estimate carries ${s.avg ? snowShareText(lineSnowShare({ budget: s.budget, fullBudget: s.full })) : snowShareText(lineSnowShare({ budget: s.budget, fullBudget: s.full })).replace("the 3-year average", "the budget")} (budget $${Math.round(s.full).toLocaleString("en-US")})` : s.avg ? "Budget is the trailing 3-year average" : undefined });
       out.push({ key: `${p}:all`, label: "All other CAM", part: p, priorPool: null, pool: b.expense - s.budget, annual: final - snowYear,
         prior: priorTotal != null ? priorTotal - snowPrior : null,
-        ...(b.other && b.other.budget > 0 ? { pool: b.other.budget, lastPool: b.other.projected, last: (final - snowYear) * b.other.projected / b.other.budget } : {}) });
+        ...(b.other && b.other.budget > 0 ? { pool: b.other.budget, lastPool: b.other.projected, last: (b.year - s.budget * k) * b.other.projected / b.other.budget } : {}) });
       sum = final; priorSum = priorTotal ?? 0;
     } else if (final || priorTotal) {
       const label = p === "cam" ? "Common Area Maintenance" : p === "ins" ? "Property Insurance" : "Real Estate Taxes";

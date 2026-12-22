@@ -162,6 +162,28 @@ describe("a mixed centre (7010) names its snow", () => {
   });
 });
 
+describe("what this year is costing, at a mixed centre", () => {
+  it("is known for every tenant — the pools this year, snow left out", async () => {
+    const { currentCost } = await import("./estimateWhy");
+    loadRetailRecon.mockResolvedValue({ result: { tenants: [{
+      unitRef: "2300-1", name: "Pat's", sqft: 2000, occPct: 1, camPrs: 4, insPrs: 4, retPrs: 4, adminFeePct: 10,
+      camDenom: 50000, insDenom: 50000, retDenom: 50000, camPoolFull: 300000, camPoolEffective: 300000, insPool: 10000, retPool: 100000,
+      camDue: 13200, insDue: 400, retDue: 4000,
+      camSchedule: [{ glAccount: "6370-8502", label: "Snow Removal", amount: 50000, billed: true, nonControllable: true }],
+      adminExcludedLabels: [],
+    }] } });
+    const est = (await estimateReimbursements("2300", 2027, 3, {
+      poolRatios: { cam: 1, ins: 1, ret: 1 }, tenancy: [suite("2300-1")], retThisYear: { retail: 90000 },
+      mixedSnow: { budget: 20000, full: 40000, avg: true, other: { budget: 280000, projected: 266000 } },
+    }))!;
+    const c = currentCost(estimateRows(revenueOf(est, { cam: 900, ins: 30, ret: 300 }), est)[0])!;
+    // CAM: (300,000 × 1.03 − 20,000 snow) × 4% × 1.10 × 95%; INS 10,300 × 4%; RET 90,000 × 4%.
+    const cam = (309_000 - 20_000) * 0.04 * 1.1 * 0.95;
+    expect(Math.abs(c.cost - (cam + 412 + 3_600) / 12)).toBeLessThanOrEqual(1);
+    expect(c.billed).toBe(1_230);
+  });
+});
+
 describe("check 3 — the tie-out to the budget's recovery lines", () => {
   it("ties when the recovery lines are the estimates", async () => {
     const { rows, revenue, sections } = await retailCase();

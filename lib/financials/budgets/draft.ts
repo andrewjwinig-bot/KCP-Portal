@@ -2350,8 +2350,11 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   const officePool = { cam: [0, 0], ins: [0, 0], ret: [0, 0] };
   const snowShare = snowEstimateShare(budgetYear);
   const snowOut = { retail: 0, office: 0 };
-  // The snow in a mixed centre's RETAIL pool, so its tenants' snow is named.
-  const mixedSnow = { budget: 0, full: 0, avg: false, thisYear: 0 };
+  // The snow in EACH of a mixed centre's pools, so its tenants' snow is named
+  // — an office suite was handed the retail pool's (7010-203 read $299 a month
+  // of new snow on an office pool that carries a fraction of it).
+  const newSnow = () => ({ budget: 0, full: 0, avg: false, thisYear: 0 });
+  const mixedSnow = { retail: newSnow(), office: newSnow() };
   for (const sec of sections) {
     for (const l of sec.lines) {
       // A recovery pool is REIMBURSABLE expenses only: the business parks'
@@ -2370,10 +2373,12 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         if (kind === "cam" && /snow/i.test(l.label)) {
           snowOut.retail += sp.retail[0] * (1 - snowShare);
           snowOut.office += sp.office[0] * (1 - snowShare);
-          mixedSnow.full += sp.retail[0];
-          mixedSnow.budget += sp.retail[0] * snowShare;
-          mixedSnow.thisYear += sp.retail[1];
-          mixedSnow.avg ||= l.source === "snow-avg";
+          for (const [m, v] of [[mixedSnow.retail, sp.retail], [mixedSnow.office, sp.office]] as const) {
+            m.full += v[0];
+            m.budget += v[0] * snowShare;
+            m.thisYear += v[1];
+            m.avg ||= l.source === "snow-avg";
+          }
         }
       } else {
         pool[kind][0] += l.total; pool[kind][1] += l.basisTotal;
@@ -2395,6 +2400,8 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   const retAll = pool.ret[0] + officePool.ret[0];
   const retThisYear = taxBills > 0 && retAll > 0 ? taxBills * pool.ret[0] / retAll : pool.ret[1];
   const ratioOf = ([budget, basis]: number[]) => (basis > 0 ? budget / basis : 1);
+  const snowOf = (m: ReturnType<typeof newSnow>, cam: number[]) => m.full > 0
+    ? { budget: m.budget, full: m.full, avg: m.avg, other: { budget: r0(cam[0] - m.full), projected: r0(cam[1] - m.thisYear) } } : null;
   // An ALL-GROSS property (9000) recovers nothing — no estimate is run.
   reimbursementEstimate = isAllGross(meta.propertyCode) ? undefined : (await estimateReimbursements(meta.propertyCode, budgetYear, growthPct, {
     poolRatios: { cam: ratioOf([pool.cam[0] - snowOut.retail, pool.cam[1]]), ins: ratioOf(pool.ins), ret: ratioOf(pool.ret) },
@@ -2416,8 +2423,9 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     retBasisPool: mixed ? undefined : retThisYear,
     // Retail CAM line by line off the reimbursable lines — not at a mixed
     // centre, whose retail pool is an allocation of each line (mixedPools.ts).
-    mixedSnow: mixed && mixedSnow.full > 0 ? { ...mixedSnow, other: { budget: r0(pool.cam[0] - mixedSnow.full), projected: r0(pool.cam[1] - mixedSnow.thisYear) } } : null,
-    retThisYear: retThisYear > 0 ? { retail: retThisYear } : null,
+    mixedSnow: mixed ? snowOf(mixedSnow.retail, pool.cam) : null,
+    officeMixedSnow: mixed ? snowOf(mixedSnow.office, officePool.cam) : null,
+    retThisYear: retThisYear > 0 ? { retail: retThisYear, ...(mixed ? { office: taxBills > 0 && retAll > 0 ? taxBills * officePool.ret[0] / retAll : officePool.ret[1] } : {}) } : null,
     camLines: mixed ? null : sections.filter((sec) => sec.role === "reimbursable-expense").flatMap((sec) => sec.lines.map((l) => ({
       label: l.label, mask: l.mask, glAccounts: l.glAccounts, total: l.total, basisTotal: l.basisTotal,
       snowAvg: l.source === "snow-avg" && !l.typed?.some(Boolean),
