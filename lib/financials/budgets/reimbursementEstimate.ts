@@ -298,6 +298,8 @@ export type EstimateOptions = {
    *  the why (owner, 12/2026: "surprised to see the addition of snow isnt one
    *  of the call outs"). */
   mixedSnow?: { budget: number; full: number; avg: boolean; other?: { budget: number; projected: number } } | null;
+  /** The same for its OFFICE pool — handed to the office tenants' estimate. */
+  officeMixedSnow?: EstimateOptions["mixedSnow"];
   /** THIS year's RET pool, off the year's tax bills (the GL can lag a bill a
    *  lender pays) — what the budget's taxes are compared with in the why. */
   retThisYear?: { retail: number; office?: number } | null;
@@ -347,6 +349,8 @@ export async function estimateReimbursements(
     officeEst = await estimateReimbursements(officeCode, budgetYear, growthPct, {
       ...opts, poolRatios: opts.officePoolRatios ?? opts.poolRatios, onlyUnits: officeUnits,
       retBudgetPool: opts.officeRetBudgetPool ?? null,
+      mixedSnow: opts.officeMixedSnow ?? null, officeMixedSnow: null,
+      retThisYear: opts.retThisYear?.office ? { retail: opts.retThisYear.office } : null,
     });
   }
   const excluded = (ref: string) => (!!officeUnits && officeUnits.has(canon(ref))) || (!!opts.excludeUnits && opts.excludeUnits.has(canon(ref)))
@@ -527,7 +531,7 @@ export async function estimateReimbursements(
             insPool: r0(t.insPool), retPool: r0(t.retPool), retDiscountPct: t.retDiscountPct || 0,
             flatRet: t.flatRet ?? null, capped: !!t.capped, occ: t.occPct > 0 && t.occPct < 1 ? t.occPct : 1,
           },
-          ...(t.grossLease ? {} : { basis: withMixedSnow(retailBasis(t, ratios, rec, cam, insB, opts.retThisYear?.retail), cam ? null : opts.mixedSnow, t) }),
+          ...(t.grossLease ? {} : { basis: withMixedSnow(retailBasis(t, ratios, rec, cam, insB, opts.retThisYear?.retail, pr ? gap : null), cam ? null : opts.mixedSnow, t) }),
         },
       });
     }
@@ -645,8 +649,8 @@ export async function estimateReimbursements(
           admin: rec.camYear - camShare, adminPct: adminFeePct, discountPct: 0, year: rec.camYear,
           capped: camB?.capped || undefined, ...(camB ? { adminBase: camB.adminBase, lines: camB.lines } : {}),
         };
-        if (rec.insYear) basis.ins = { expense: r0(pools.ins), gla: r0(is.gla), sf: r0(row.sqft), prs: is.prs, share: rec.insYear, admin: 0, adminPct: 0, discountPct: 0, year: rec.insYear };
-        if (rec.retYear) basis.ret = { expense: r0(pools.ret), gla: r0(rs.gla), sf: r0(row.sqft), prs: rs.prs, share: retShare, admin: 0, adminPct: 0, discountPct: retDiscountPct, year: rec.retYear };
+        if (rec.insYear) basis.ins = { expense: r0(pools.ins), gla: r0(is.gla), sf: r0(row.sqft), prs: is.prs, share: rec.insYear, admin: 0, adminPct: 0, discountPct: 0, year: rec.insYear, ...(pr && pr.ins > 0 ? { projected: r0(pools.ins / pr.ins) } : {}) };
+        if (rec.retYear) basis.ret = { expense: r0(pools.ret), gla: r0(rs.gla), sf: r0(row.sqft), prs: rs.prs, share: retShare, admin: 0, adminPct: 0, discountPct: retDiscountPct, year: rec.retYear, ...(opts.retThisYear?.retail ? { projected: r0(opts.retThisYear.retail) } : {}) };
         extra.set(rec, { assumed, method: { kind: "new", sqft: row.sqft, assumption: "lease", leaseFrom,
           camPrs: cs.prs, insPrs: is.prs, retPrs: rs.prs, adminFeePct, basis } });
       }
@@ -887,6 +891,8 @@ function retailBasis(
   ratios: PoolRatios, rec: TenantRecovery, cam?: RetailCamResult | null,
   ins?: { budget: number; projected: number } | null,
   retThisYear?: number | null,
+  /** Recon year → this year, where the ratios run on budget pools. */
+  toThisYear?: number | null,
 ): Partial<Record<"cam" | "ins" | "ret", RetailBasis>> {
   let camRatio = ratios.cam;
   const capBites = !!t.capped && t.camCap?.growthPct != null && 1 + t.camCap.growthPct / 100 < camRatio;
@@ -912,7 +918,8 @@ function retailBasis(
     expense: ins.budget, projected: ins.projected, actual: r0(t.insPool), gla: r0(t.insDenom), sf: r0(t.sqft), prs: t.insPrs,
     share: rec.insYear, admin: 0, adminPct: 0, discountPct: 0, year: rec.insYear,
   };
-  else if (rec.insYear) out.ins = cat(t.insPool, ratios.ins, t.insDenom, t.insPrs, rec.insYear);
+  // No insurance line of its own this year: the pool the ratio grows from.
+  else if (rec.insYear) out.ins = cat(t.insPool, ratios.ins, t.insDenom, t.insPrs, rec.insYear, toThisYear ? { projected: r0(t.insPool * toThisYear) } : {});
   if (rec.retYear) {
     if (t.flatRet != null) out.ret = { expense: 0, gla: 0, sf: r0(t.sqft), prs: 0, share: rec.retYear, admin: 0, adminPct: 0, discountPct: 0, year: rec.retYear, flat: true };
     else {
