@@ -77,4 +77,13 @@ describe("a project the next budget does not repeat (4500's September 2026 pavin
     expect(oneOffWork("4500", 2027, 10, gl).off).toEqual({});
     expect(oneOffWork("2300", 2026, 10, gl).off).toEqual({});
   });
+  it("LIK's June bill goes; its other months and the clearing charges stay", () => {
+    const lik = { "8400-8501": [t(5, 1_000, "LIK Management"), t(6, 12_000, "LIK Management"), t(6, 700, "LIK Management-Clearing")] } as any;
+    expect(oneOffWork("2300", 2026, 10, lik).off["8400-8501"]).toEqual([0, 0, 0, 0, 0, 12_000, 0, 0, 0, 0, 0, 0]);
+  });
+  it("a capitalized job's reclass nets out, leaving only what stayed expensed (9510)", () => {
+    const lot = { "6360-8502": [t(7, 21_750, "Associated Paving"), t(7, -21_750, "Recl from 6360-8502 to 1430"), t(7, 6_600, "Associated Paving"), t(3, 1_275, "Associated Paving")] } as any;
+    expect(oneOffWork("9510", 2026, 10, lot).off["6360-8502"][6]).toBe(6_600);
+    expect(oneOffWork("9510", 2026, 10, lot).off["6360-8502"][2]).toBe(0);
+  });
 });
