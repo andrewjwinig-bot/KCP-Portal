@@ -24,6 +24,21 @@ describe("money market interest income", () => {
   });
 });
 
+describe("the U&O discount is not the bank's interest (same GL account)", () => {
+  it("only the City payments, the latest carried to months not posted", async () => {
+    const { uoDiscountMonths } = await import("./interestIncome");
+    const u = uoDiscountMonths([
+      { month: 1, amount: -90, description: "January PHL U&O Pmt" }, { month: 1, amount: -2_100, vendor: "Interest 02/05 Liberty" },
+      { month: 2, amount: -95, description: "February PHL U&O Pmt" },
+    ]);
+    expect(u.months).toEqual([90, ...new Array(11).fill(95)]);
+    expect(u.posted).toBe(185);
+  });
+  it("Revere's line is the money market alone", () => {
+    expect(interestAccountFor("7300")).toMatchObject({ last4: "x8177", rate: 0.03, interestOnly: true });
+  });
+});
+
 describe("rates live on the bank account registry", () => {
   it("Brookwood x6888 at 3.15% and Gray's Ferry x8086 at 3.00%", async () => {
     const { interestAccountFor } = await import("./interestIncome");

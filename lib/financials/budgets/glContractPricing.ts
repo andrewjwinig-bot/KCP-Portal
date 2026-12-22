@@ -45,6 +45,13 @@ export type VendorPricing = {
      *  weekly patrol billed monthly — 4 or 5 weeks a month): priced at its
      *  average month, every charge part of the contract. */
     steady?: boolean };
+  /** Bills a YEAR for a flat, non-monthly vendor. Twelve months hold three
+   *  bills of a twice-a-year job when one posts a month late (LWC's November
+   *  2025 windows posted in December), so it is read off their spacing. */
+  perYear?: number;
+  /** A year-round contract that started inside the window (the elevator
+   *  company since April): its regular bill, all twelve months. */
+  newContract?: number;
   /** Every charge in the window (to tell a one-off repair from the item's work). */
   charges?: { ym: number; amount: number }[];
 };
@@ -109,7 +116,13 @@ export const tokens = (s: string) => s.toLowerCase().replace(/&/g, " ").replace(
  *  vendor text often carries an invoice #, account # or month ("VERIZON
  *  123456789 SEP"), and keyed on every word the same vendor read as a new one
  *  each month, so nothing ever looked like a monthly bill. */
-export const vendorKey = (v: string) => tokens(v).find((t) => !/\d/.test(t)) ?? (tokens(v).join(" ") || v.trim().toLowerCase());
+export const vendorKey = (v: string) => {
+  const k = tokens(v).find((t) => !/\d/.test(t)) ?? (tokens(v).join(" ") || v.trim().toLowerCase());
+  // "TK Elevator Corporation" and "Elevator Construction & Repair Co" are two
+  // companies (the Interplex changed over in April 2026): keyed on "elevator"
+  // alone, one's contract carried the other's repairs.
+  return k === "elevator" ? `${v.trim().split(/\s+/)[0].toLowerCase()} elevator` : k;
+};
 /** The vendor a GL charge names: the parser's vendor, else the description's
  *  lead (a Detailed GL's description is "vendor — memo"). */
 export const vendorOfTx = (t: { vendor?: string; description?: string }) =>
@@ -157,6 +170,9 @@ export function steadyMonthly(billed: [number, number][], throughYm: number): Ve
   return { rate: avg, months, count: inWin.length, perMonth: avg, extras: 0, steady: true };
 }
 
+/** Work that runs all year, so a vendor billing part of it is new, not seasonal. */
+const YEAR_ROUND = /elevator|alarm|security|verizon|comcast|pest|termite|orkin/i;
+
 export function vendorPricing(bills: ContractBill[], throughYm: number): VendorPricing[] {
   const from = throughYm - 11;
   const by = new Map<string, { name: string; months: Map<number, number>; charges: { ym: number; amount: number }[] }>();
@@ -179,12 +195,17 @@ export function vendorPricing(bills: ContractBill[], throughYm: number): VendorP
     const median = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
     const months = new Array(12).fill(false) as boolean[];
     for (const [ym] of billed) months[ym % 12] = true;
+    const span = billed[billed.length - 1][0] - billed[0][0];
+    const perYear = span > 0 && billed.length <= 6 ? Math.min(billed.length, Math.max(1, Math.round((12 * (billed.length - 1)) / span))) : billed.length;
+    const base = regularBill(v.charges, billed.length, amts.reduce((a, b) => a + b, 0)) ?? steadyMonthly(billed, throughYm);
+    const newContract = YEAR_ROUND.test(v.name) && base && !base.steady && base.count >= 5 && base.count < 9 && billed[billed.length - 1][0] >= throughYm - 1 ? base.perMonth : undefined;
     out.push({
+      perYear, ...(newContract ? { newContract } : {}),
       vendor: v.name, bills: billed.length, monthly: billed.length >= 9,
       rate: Math.round((flat ? amts[amts.length - 1] : median) * 100) / 100,
       flat, latestYm: billed[billed.length - 1][0], months,
       total: Math.round(amts.reduce((a, b) => a + b, 0) * 100) / 100,
-      base: regularBill(v.charges, billed.length, amts.reduce((a, b) => a + b, 0)) ?? steadyMonthly(billed, throughYm),
+      base,
       charges: v.charges.filter((c) => c.ym >= from && c.ym <= throughYm),
     });
   }
@@ -197,9 +218,16 @@ export function matchVendor(item: string, vendors: VendorPricing[]): VendorPrici
   const it = tokens(item);
   if (!it.length) return null;
   const want = new Set(it.flatMap((t) => [t, ...(ALIASES[t] ?? [])]));
-  const hits = vendors.filter((v) => tokens(v.vendor).some((t) => want.has(t)));
+  let hits = vendors.filter((v) => tokens(v.vendor).some((t) => want.has(t)));
   if (!hits.length) return null;
-  return hits.sort((a, b) => b.bills * b.rate - a.bills * a.rate)[0];
+  // A vendor that stopped billing six months ago gives way to one still billing.
+  const latest = Math.max(...vendors.map((v) => v.latestYm));
+  const current = hits.filter((v) => v.latestYm > latest - 6);
+  if (current.length) hits = current;
+  // The item that NAMES the vendor ("Kastle Security" → Kastle, not another
+  // security company) comes before one sharing a word of the service.
+  const named = (v: VendorPricing) => (it.includes(vendorKey(v.vendor)) ? 1 : 0);
+  return hits.sort((a, b) => named(b) - named(a) || b.bills * b.rate - a.bills * a.rate)[0];
 }
 
 /** A flat contract billed in season only — every month it skipped falls in
@@ -287,6 +315,10 @@ export const useRegular = (v: VendorPricing) => !!v.base && (!v.flat || v.base.p
 /** A single charge at least this large can be a one-off repair. */
 export const ONE_OFF_MIN = 2500;
 export function pricedItem(prior: number[], v: VendorPricing): { seed: number[]; note: string } {
+  if (v.newContract) {
+    const extras = v.base!.extras >= 1 ? ` · other charges (${usd(Math.round(v.base!.extras))} over the last 12 months) not included` : "";
+    return { seed: new Array(12).fill(Math.round(v.newContract)), note: `From the GL: ${v.vendor} — ${usd(v.newContract)} a month, its regular bill since it started, all year${extras}` };
+  }
   if (useRegular(v)) {
     const b = v.base!;
     // A regular bill beside extra charges: the contract is the regular bill,
@@ -323,10 +355,11 @@ export function pricedItem(prior: number[], v: VendorPricing): { seed: number[];
   const oneOffs = !v.flat && perBill > 0 ? (v.charges ?? []).filter((c) => c.amount >= ONE_OFF_MIN && c.amount > perBill * 3) : [];
   const offTotal = oneOffs.reduce((a, c) => a + c.amount, 0);
   const total = Math.max(0, v.total - offTotal);
-  const annual = v.flat ? v.rate * v.bills : total;
+  const times = v.perYear ?? v.bills;
+  const annual = v.flat ? v.rate * times : total;
   const off = oneOffs.length ? ` · one-off ${oneOffs.map((c) => `${usd(Math.round(c.amount))} (${ymLabel(c.ym)})`).join(", ")} not included — a repair, not this item's usual work` : "";
   const note = v.flat
-    ? `From the GL: ${v.vendor} — ${v.bills} bills in the last 12 months at ${usd(v.rate)} (${latest})`
+    ? `From the GL: ${v.vendor} — ${times} bills ${times === v.bills ? "in the last 12 months" : "a year"} at ${usd(v.rate)} (${latest})`
     : `From the GL: ${v.vendor} — ${usd(Math.round(total))} billed over the last 12 months (${v.bills} bills, amounts vary)${off}`;
   const shape = v.monthly ? new Array(12).fill(true) : prior.map((x) => (x || 0) > 0);
   const on = shape.some(Boolean) ? shape : v.months;

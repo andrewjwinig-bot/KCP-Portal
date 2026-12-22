@@ -137,6 +137,11 @@ export const ONE_OFF_WORK: OneOff[] = [
   { code: "9510", year: 2026, vendor: /reclass (404 cr|tenant floor)/i, account: /^6220-8501/, label: "tenant floor credits" },
   // The flood premium, budgeted on Insurance.
   { code: "9000", year: 2026, vendor: /^\s*LIK Management(?!-Clearing)/i, account: /^6220-/, label: "flood premium posted here", months: [10] },
+  { code: "9000", year: 2026, vendor: /hdl servicing/i, account: /^6220-/, label: "HDL work" }, // (owner: "9000 HDL is one time")
+  { code: "7300", year: 2026, vendor: /ballard spahr/i, account: /^8310-/, label: "Ballard Spahr bill" }, // ("same with 7300")
+  // 2026's lot repairs, where Greg typed 2027's as a Big Project.
+  ...["4060", "4070", "4080"].map((code) => ({ code, year: 2026, vendor: /associated paving/i, account: /^6360-/, label: "lot repairs (2027's are the Big Project)" })),
+  { code: "4900", year: 2026, vendor: /w\/o unsupported|adjust suspense/i, account: /^8/, label: "write-offs", months: [1] },
   // Prior-year write-offs booked January 1.
   { code: "7010", year: 2026, vendor: /write ?off/i, account: /^8/, label: "write-offs", months: [1] },
   { code: "5600", year: 2026, vendor: /write ?off/i, account: /^8/, label: "write-off", months: [1] },
