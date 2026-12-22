@@ -1557,6 +1557,21 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   const scheduleCategory = group === "SC" ? "Shopping Centers" : group === "BP" ? "Office" : null;
   const scheduleRec = scheduleCategory ? await getInPlaceRevenue(budgetYear, scheduleCategory).catch(() => null) : null;
   const lease = await projectLeaseRevenue([meta.propertyCode], budgetYear, assumptions, scheduleRec?.charges ?? null);
+  // GL-ONLY INCOME IS MISCELLANEOUS, NEVER RENT (owner, 12/22/26: Clear
+  // Channel's billboard — "i want it in miscellaneous only … its not a retail
+  // tenant"; glIncome.ts). A source the rent schedule / roll carries (by unit or
+  // by name) comes OFF Rental Income here, before that line is built; its
+  // months are laid on Miscellaneous below, so it is counted once.
+  const movedToMisc = new Map<string, number[]>();
+  for (const src of glIncomeSourcesFor(String(meta.propertyCode))) {
+    const hit = (lease.rows ?? []).filter((row) => row.unitRef === src.unitRef || src.payer.test(row.tenant ?? ""));
+    if (!hit.length) continue;
+    const months = new Array(12).fill(0);
+    for (const row of hit) addInto(months, row.months);
+    lease.rows = lease.rows.filter((row) => !hit.includes(row));
+    lease.rentalMonthly = lease.rentalMonthly.map((v, i) => v - months[i]);
+    if (months.some((v) => Math.abs(v) >= 1)) movedToMisc.set(src.name, months.map(r0));
+  }
   let rentalReplaced = false;
 
   // THE EXPENSES STEP. Real estate taxes, insurance and building maintenance
@@ -2043,52 +2058,53 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     for (const txs of Object.values(cur)) for (const t of txs) through = Math.max(through, t.month);
     for (const src of glSources) {
       const inc = glIncomeOf(src, cur, prev, basisYear, Math.min(12, through));
-      if (!inc) continue;
+      const moved = movedToMisc.get(src.name);
+      if (!inc && !moved) continue;
       const sec = sections.find((x) => x.role === "revenue" && x.lines.some((l) => src.line.test(l.label)));
       const idx = sec?.lines.findIndex((l) => src.line.test(l.label)) ?? -1;
       if (!sec || idx < 0) continue;
       const l = sec.lines[idx];
-      // THE RENT SCHEDULE / ROLL ALREADY BUDGETS IT ON RENTAL INCOME (owner,
-      // 12/22/26: "i think i see it in rental income … it would be double
-      // counted"): matched by unit or by name. Then nothing is added — and what
-      // it posted to Miscellaneous's own accounts this year comes OFF that line,
-      // so the rent is counted once, on Rental Income.
-      const rolled = lease.rows.filter((row) => row.unitRef === src.unitRef || src.payer.test(row.tenant ?? ""));
-      if (rolled.some((row) => sum(row.months) >= 1)) {
-        const own = new Set((l.glAccounts ?? []).filter((a) => /^\d{4}-\d{4}$/.test(a)));
-        const out = new Array(12).fill(0);
-        for (const [a, posted] of Object.entries(inc.postedByAccount)) if (own.has(a)) addInto(out, posted);
-        if (out.some((v) => Math.abs(v) >= 1)) {
-          const subLines = l.subLines?.map((y) => inc.postedByAccount[y.account] && !y.bucket
-            ? { ...y, months: y.months.map((v, i) => r0(v - inc.postedByAccount[y.account][i])), total: r0(sum(y.months) - sum(inc.postedByAccount[y.account])) }
-            : y);
-          const months = l.months.map((v, i) => r0(v - out[i]));
-          sec.lines[idx] = { ...l, months, total: r0(sum(months)), subLines, glIncome: `${src.name} — budgeted on Rental Income` };
-          const subtotal = new Array(12).fill(0);
-          for (const x of sec.lines) addInto(subtotal, x.months);
-          sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
+      const posted = inc?.postedByAccount ?? {};
+      // What it posted this year on Rental Income's accounts moves with it, so
+      // the 26 Reproj column compares like with like on both lines.
+      let fromRent = 0;
+      if (moved) {
+        const rent = sections.flatMap((x) => x.role === "revenue" ? x.lines : []).find((x) => x.source === "leases");
+        if (rent) {
+          for (const a of rent.glAccounts ?? []) fromRent += sum(posted[a] ?? []);
+          rent.basisTotal = r0((rent.basisTotal ?? 0) - fromRent);
         }
-        continue;
       }
       const own = (l.glAccounts ?? []).filter((a) => /^\d{4}-\d{4}$/.test(a));
       // Take this year's posted charges on the line's own accounts out of it.
       const out = new Array(12).fill(0);
       const subs = (l.subLines?.length ? l.subLines : own.length === 1 ? [{ account: own[0], months: l.months.slice(), total: l.total, basisTotal: l.basisTotal ?? 0, typeable: false } as BudgetSubLine] : []).map((y) => {
-        const posted = inc.postedByAccount[y.account];
-        if (!posted || y.bucket) return y;
-        const months = y.months.map((v, i) => r0(v - posted[i]));
-        addInto(out, posted);
+        const p = posted[y.account];
+        if (!p || y.bucket) return y;
+        const months = y.months.map((v, i) => r0(v - p[i]));
+        addInto(out, p);
         return { ...y, months, total: r0(sum(months)) };
       });
-      if (!subs.length) for (const a of own) if (inc.postedByAccount[a]) addInto(out, inc.postedByAccount[a]);
-      const host = (inc.account && own.includes(inc.account)) ? inc.account : own[0];
+      if (!subs.length) for (const a of own) if (posted[a]) addInto(out, posted[a]);
+      const host = (inc?.account && own.includes(inc.account)) ? inc.account : own[0];
+      const ownPosted = own.reduce((t, a) => t + sum(posted[a] ?? []), 0);
+      const rowMonths = moved ?? inc!.months.slice();
       const row: BudgetSubLine = {
-        account: src.name, label: src.name, partOf: host, months: inc.months.slice(), total: r0(sum(inc.months)),
-        basisTotal: 0, typeable: false,
-        note: `From the GL: ${src.name}'s charges, ${inc.window} (${inc.charges} posted${inc.account ? `, on ${inc.account}` : ""}), held flat — the rent roll carries no rent for ${src.unitRef}`,
+        account: src.name, label: src.name, partOf: host, months: rowMonths, total: r0(sum(rowMonths)),
+        basisTotal: r0(fromRent + ownPosted), typeable: false,
+        note: moved
+          ? `From the GL: ${src.name}'s rent as the rent schedule budgets it for ${src.unitRef}, carried here instead of Rental Income — not a retail tenant`
+          : `From the GL: ${src.name}'s charges, ${inc!.window} (${inc!.charges} posted${inc!.account ? `, on ${inc!.account}` : ""}), held flat — the rent roll carries no rent for ${src.unitRef}`,
       };
       const months = l.months.map((v, i) => r0(v - out[i] + row.months[i]));
-      sec.lines[idx] = { ...l, months, total: r0(sum(months)), subLines: [...subs, row], glIncome: src.name, glPriced: row.note, glPricedSince: GL_INCOME_SINCE };
+      sec.lines[idx] = { ...l, months, total: r0(sum(months)), basisTotal: r0((l.basisTotal ?? 0) + fromRent), subLines: [...subs, row], glIncome: src.name, glPriced: row.note, glPricedSince: GL_INCOME_SINCE };
+      // Rental Income lost the moved months: re-total it and its section.
+      if (moved) for (const x of sections) {
+        if (x.role !== "revenue") continue;
+        const st = new Array(12).fill(0);
+        for (const y of x.lines) addInto(st, y.months);
+        x.subtotal = st.map(r0); x.total = r0(sum(st));
+      }
       const subtotal = new Array(12).fill(0);
       for (const x of sec.lines) addInto(subtotal, x.months);
       sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
