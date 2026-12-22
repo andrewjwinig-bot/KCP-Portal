@@ -16,6 +16,7 @@ import { HoverCard } from "@/app/components/HoverCard";
 import LoadingState from "@/app/components/LoadingState";
 import { STEP_LABEL } from "./stepStyles";
 import { RaisePlanCard } from "./RaisePlanCard";
+import { workCompSource } from "@/lib/financials/budgets/insuranceBillBack";
 import { PayrollFlowCard, type Landing } from "./PayrollFlowCard";
 import type { BuildingContext } from "@/lib/financials/budgets/payrollContext";
 import {
@@ -141,6 +142,7 @@ export function PayrollBudget({ year }: { year: number }) {
   const r = doc.rates;
   const setRate = (k: keyof Rates, v: number) => update((d) => ({ ...d, rates: { ...d.rates, [k]: v } }));
   const benefits = a.totals.gross - a.totals.salary;
+  const wcSource = workCompSource(doc);
   const off100 = a.employees.filter((e) => Math.abs(e.allocTotal - 100) > 0.05);
   const tie = Math.abs(a.allocated - a.totals.gross) < 1;
 
@@ -271,7 +273,7 @@ export function PayrollBudget({ year }: { year: number }) {
               <td style={td}>{a.totals.auto ? num0(a.totals.auto / 12) : "—"}</td>
               <td style={td}>{num0(a.totals.fica)}</td><td style={td}>{num0(a.totals.medi)}</td>
               <td style={td}>{num0(a.totals.uc)}</td><td style={td}>{num0(a.totals.futa)}</td>
-              <td style={td}>{num0(a.totals.workComp)}</td><td style={td}>{num0(a.totals.medical)}</td>
+              <td style={td}>{num0(a.totals.workComp)}{wcSource ? "*" : ""}</td><td style={td}>{num0(a.totals.medical)}</td>
               <td style={td} /><td style={td}>{num0(a.totals.k401)}</td>
               <td style={{ ...td, fontWeight: 900 }}>{num0(a.totals.gross)}</td><td style={td} />
             </tr>
@@ -282,6 +284,7 @@ export function PayrollBudget({ year }: { year: number }) {
             id: newId(), name: "", group: "office", salary: 0, uc: 0, futa: true, workComp: 0,
             fringe: { life: 0, dental: 0, ltd: 0, std: 0, vision: 0 }, medicalMonthly: 0, k401Pct: 0, alloc: {},
           }] }))}>+ Add employee</button>
+          {wcSource && <div className="muted small" style={{ marginTop: 8 }}>* {wcSource}</div>}
         </div>
       </div>
 
