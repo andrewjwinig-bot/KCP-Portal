@@ -47,6 +47,7 @@ describe("rates live on the bank account registry", () => {
     expect(interestAccountFor("4500")?.rate).toBe(0.03);
     expect(interestAccountFor("4500")?.fallback.balance).toBe(852_535.25);
     expect(interestOf("x8086", "Liberty Bank")?.rate).toBe(0.03);
-    expect(interestAccountFor("7010")).toBeUndefined();
+    expect(interestAccountFor("7010")?.last4).toBe("x9436");
+    expect(interestAccountFor("9510")).toBeUndefined();
   });
 });

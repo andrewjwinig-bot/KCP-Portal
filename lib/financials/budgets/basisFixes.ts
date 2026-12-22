@@ -141,7 +141,7 @@ export const ONE_OFF_WORK: OneOff[] = [
   { code: "7300", year: 2026, vendor: /ballard spahr/i, account: /^8310-/, label: "Ballard Spahr bill" }, // ("same with 7300")
   // 2026's lot repairs, where Greg typed 2027's as a Big Project.
   ...["4060", "4070", "4080"].map((code) => ({ code, year: 2026, vendor: /associated paving/i, account: /^6360-/, label: "lot repairs (2027's are the Big Project)" })),
-  { code: "4900", year: 2026, vendor: /w\/o unsupported|adjust suspense/i, account: /^8/, label: "write-offs", months: [1] },
+  { code: "4900", year: 2026, vendor: /\bw\/o\b|adjust suspense/i, account: /^8/, label: "write-offs", months: [1] },
   // Prior-year write-offs booked January 1.
   { code: "7010", year: 2026, vendor: /write ?off/i, account: /^8/, label: "write-offs", months: [1] },
   { code: "5600", year: 2026, vendor: /write ?off/i, account: /^8/, label: "write-off", months: [1] },

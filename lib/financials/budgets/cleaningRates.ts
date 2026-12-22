@@ -50,7 +50,9 @@ export const PORTER_SHARE: Record<string, number> = {
  *  cleaning area since those spaces are dark and are not cleaned ever"). */
 // Kor Center C (Polymershapes) has had no cleaning billed since 2019 — the 2026
 // budget carried $29,856 of it, and its NNN tenant would have paid it.
-export const SELF_CLEANING_UNITS = new Set(["3620-110", "3620-310", "40C0-CP"]);
+// Just Children (40B0-1) cleans its own: PBS's bill at Kor Center B is the
+// other suites' SF to the dollar, as it is every other building's in full.
+export const SELF_CLEANING_UNITS = new Set(["3620-110", "3620-310", "40C0-CP", "40B0-1"]);
 
 export const isCleaningProperty = (code: string) => String(code).toUpperCase() in PORTER_SHARE;
 
