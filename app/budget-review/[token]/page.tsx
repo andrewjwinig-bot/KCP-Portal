@@ -17,6 +17,12 @@ async function jsonError(r: Response | null, fallback: string): Promise<string |
   return j?.error ?? fallback;
 }
 
+/** A saved decision comes back as stored, so the row shows it at once. */
+async function savedOrError(r: Response | null, fallback: string) {
+  const j = r ? await r.json().catch(() => ({})) : {};
+  return r && r.ok ? { assumption: j?.assumption ?? null } : { error: String(j?.error ?? fallback) };
+}
+
 export default function BudgetReviewLinkPage() {
   // useParams, not React's use(): this app is on React 18 / Next 14, where
   // use() does not exist and a route's params are a plain object.
@@ -27,7 +33,7 @@ export default function BudgetReviewLinkPage() {
     overview: (group) => fetch(group ? `${base}?group=${group}` : base, { cache: "no-store" }).then((r) => r.json()),
     draft: (key) => fetch(`${base}/draft?key=${encodeURIComponent(key)}`, { cache: "no-store" })
       .then((r) => r.json()).then((j) => (j.missingBasis || j.error ? null : j)),
-    save: async (propertyCode, payload) => jsonError(await fetch(`${base}/leasing`, {
+    save: async (propertyCode, payload) => savedOrError(await fetch(`${base}/leasing`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ propertyCode, ...payload }),
     }).catch(() => null), "Couldn't save that decision."),
     confirm: async (propertyCode, confirmed) => jsonError(await fetch(`${base}/confirm`, {

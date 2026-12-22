@@ -25,7 +25,8 @@ import type { ReimbursementEstimate } from "@/lib/financials/budgets/reimburseme
 import type { RecoveryTie, TenantRevenueRow } from "@/lib/financials/budgets/draft";
 import { STEP_LABEL, SUB_LABEL } from "./stepStyles";
 import { TenantDetailModal } from "./TenantDetailModal";
-import { DecisionPill, DecisionModal, decisionLabel, type LeasingCall, type SavePayload } from "./LeasingDecision";
+import { DecisionPill, DecisionModal, decisionLabel, type LeasingCall, type SavePayload, type SaveResult } from "./LeasingDecision";
+import { callKey, isPending, withSavedCall, withSavedRent, type SavedCalls } from "@/lib/financials/budgets/savedCalls";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const money0 = (n: number) => (n < 0 ? "-" : "") + Math.abs(Math.round(n)).toLocaleString("en-US");
@@ -86,7 +87,7 @@ export type LeasingProps = {
   calls: LeasingCall[];
   owner: { id: string; label: string; group?: string };
   dealCapital: { ti: number; lc: number };
-  onSave: (p: SavePayload) => unknown;
+  onSave: (p: SavePayload) => Promise<SaveResult>;
   error?: string | null;
   /** Extra header content — the owner's sign-off on this property. */
   headerExtra?: React.ReactNode;
@@ -94,7 +95,7 @@ export type LeasingProps = {
 
 const canonRef = (s: string) => String(s ?? "").trim().toUpperCase().replace(/-CU$/, "");
 
-export function RevenueByTenantCard({ rows: allRows, year, fromSchedule, est, tie, rentLine, embedded = false, leasing }: {
+export function RevenueByTenantCard({ rows: draftRows, year, fromSchedule, est, tie, rentLine, embedded = false, leasing: draftLeasing }: {
   rows: TenantRevenueRow[]; year: number; fromSchedule: boolean;
   est?: ReimbursementEstimate; tie: RecoveryTie[]; rentLine?: string;
   embedded?: boolean;
@@ -112,7 +113,22 @@ export function RevenueByTenantCard({ rows: allRows, year, fromSchedule, est, ti
   // The table folds away under its heading (owner, 12/17/26: "make the sub
   // pieces collapsible"); open when the Revenues section is opened.
   const [shown, setShown] = useState(true);
-  if (!allRows.length) return null;
+  // Decisions saved since this draft was built, shown at once — the call, its
+  // pill and the suite's rent — while the budget rebuilds behind them.
+  const [saved, setSaved] = useState<SavedCalls>({});
+  if (!draftRows.length) return null;
+  const onDraft = new Map((draftLeasing?.calls ?? []).map((c) => [canonRef(c.unitRef), c]));
+  const updating = (ref: string) => isPending(saved, ref, onDraft.get(canonRef(ref))?.assumption);
+  const allRows = draftRows.map((r) => withSavedRent(r, onDraft.get(canonRef(r.unitRef)), saved, year));
+  const leasing = draftLeasing && {
+    ...draftLeasing,
+    calls: draftLeasing.calls.map((c) => withSavedCall(c, saved)),
+    onSave: async (p: SavePayload) => {
+      const res = await draftLeasing.onSave(p);
+      if (res) setSaved((was) => ({ ...was, [callKey(p.unitRef)]: res.assumption }));
+      return res;
+    },
+  };
   const callOf = new Map((leasing?.calls ?? []).map((c) => [canonRef(c.unitRef), c]));
   // A lease in place is never a call owed — only expiring, holdover and
   // vacant suites count toward "To decide".
@@ -260,7 +276,7 @@ export function RevenueByTenantCard({ rows: allRows, year, fromSchedule, est, ti
               );
               // A suite needing a call carries its DECIDE / decision pill,
               // which stands in for EXPIRES / HOLDOVER / LEASE-UP.
-              const decision = call && leasing ? <DecisionPill call={call} owner={leasing.owner} onOpen={() => setOpenUnit(call.unitRef)} /> : null;
+              const decision = call && leasing ? <DecisionPill call={call} owner={leasing.owner} onOpen={() => setOpenUnit(call.unitRef)} updating={updating(call.unitRef)} /> : null;
               return (
                 <tr key={r.unitRef + r.tenant} style={nothing ? { opacity: 0.55 } : undefined}>
                   <td style={{ ...td, textAlign: "left", minWidth: 230, whiteSpace: "normal" }}>

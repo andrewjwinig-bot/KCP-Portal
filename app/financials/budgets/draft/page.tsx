@@ -37,7 +37,7 @@ import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { RecoveryCheckCard } from "./RecoveryCheckCard";
 import { EstimatesByPropertyCard } from "./EstimatesByPropertyCard";
 
-import type { LeasingCall, SavePayload } from "./LeasingDecision";
+import type { LeasingCall, SavePayload, SaveResult } from "./LeasingDecision";
 
 // Every expense line carries its own basis (entered, tax +3%, a lease, the
 // recovery estimate); what is left grows by this. Not a knob on the page — a
@@ -173,7 +173,8 @@ export default function BudgetDraftPage() {
           shownFor.current = target;
           if (j.missingBasis) { setDraft(null); setMissingBasis(true); } else { setDraft(j); setMissingBasis(false); }
         })
-        .catch(() => { if (seq === reqSeq.current) { setDraft(null); setMissingBasis(false); } })
+        // A refresh that fails keeps the budget on screen; only a first load clears.
+        .catch(() => { if (seq === reqSeq.current) { if (shownFor.current !== target) setDraft(null); setMissingBasis(false); } })
         .finally(() => { if (seq === reqSeq.current) setLoading(false); });
     }, 250);
     return () => clearTimeout(t);
@@ -388,11 +389,12 @@ export default function BudgetDraftPage() {
   }, []);
   function saveAssumption(payload: SavePayload) {
     pendingSaves.current++;
-    saveChain.current = saveChain.current.then(() => saveAssumptionNow(payload)).catch(() => {}).finally(() => { pendingSaves.current--; });
-    return saveChain.current;
+    const run = saveChain.current.then(() => saveAssumptionNow(payload)).catch(() => null).finally(() => { pendingSaves.current--; });
+    saveChain.current = run;
+    return run;
   }
-  async function saveAssumptionNow(payload: SavePayload) {
-    if (!draft?.leasing) return;
+  async function saveAssumptionNow(payload: SavePayload): Promise<SaveResult> {
+    if (!draft?.leasing) return null;
     setSaveError(null);
     const r = await fetch("/api/financials/budgets/leasing-assumptions", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -401,9 +403,11 @@ export default function BudgetDraftPage() {
     if (!r || !r.ok) {
       const j = r ? await r.json().catch(() => ({})) : {};
       setSaveError(j?.error ?? "Couldn't save that assumption.");
-      return;
+      return null;
     }
+    const j = await r.json().catch(() => ({}));
     setRefreshTick((n) => n + 1);
+    return { assumption: j?.assumption ?? null };
   }
 
   const label = useMemo(() => props.find((p) => p.key === key), [props, key]);

@@ -44,8 +44,8 @@ export async function POST(req: Request) {
     }
     const parsed = leasingDecisionFromBody(b, USERS[user]?.label ?? user);
     if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
-    await setLeasingAssumption(year, propertyCode, parsed.decision);
-    return NextResponse.json({ ok: true });
+    const assumption = await setLeasingAssumption(year, propertyCode, parsed.decision);
+    return NextResponse.json({ ok: true, assumption });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "failed" }, { status: 500 });
   }

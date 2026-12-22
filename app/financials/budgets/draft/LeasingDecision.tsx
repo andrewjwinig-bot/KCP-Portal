@@ -29,6 +29,9 @@ const moneyMo = (n: number) => `$${Math.round(n).toLocaleString("en-US")}/mo`;
 
 export type SavePayload = { unitRef: string; kind: string | null; monthlyRent?: number; rentPsf?: number; tiPsf?: number; lcPct?: number; startMonth?: number; endMonth?: number; termYears?: number };
 
+/** What a save comes back with: the decision as stored (null = cleared), or null when it failed. */
+export type SaveResult = { assumption: LeaseAssumption | null } | null;
+
 /** One suite needing a call. */
 export type LeasingCall = {
   unitRef: string;
@@ -53,13 +56,13 @@ const secLabel: React.CSSProperties = { fontSize: "var(--fs-11)", fontWeight: 70
 const INPLACE_CHOICES = [
   { value: "renew", label: "Renew — rent starts at today's $/SF" },
   { value: "vacate", label: "Vacate — leaves at term end" },
-  { value: "stop", label: "Back out the rent — for a month or the rest of the year" },
+  { value: "stop", label: "Back out the rent — a month or longer" },
   { value: "rent", label: "Set the rent — type the monthly figure" },
 ];
 const CONTRACTED_CHOICES = [
   { value: "keep", label: "Keeps paying — lease in place" },
   { value: "rent", label: "Set the rent — type the monthly figure" },
-  { value: "stop", label: "Back out the rent — for a month or the rest of the year" },
+  { value: "stop", label: "Back out the rent — a month or longer" },
 ];
 const VACANT_CHOICES = [
   { value: "none", label: "Leave vacant" },
@@ -142,12 +145,20 @@ export function decisionLabel(call: LeasingCall): string | null {
 /** The row's pill — DECIDE, or the decision. The window it opens is owned by
  *  the table (so a save that re-projects, or filters the row away, never
  *  closes it mid-edit). */
-export function DecisionPill({ call, owner, onOpen }: {
+export function DecisionPill({ call, owner, onOpen, updating }: {
+  /** Saved, and the budget behind it still rebuilding. */
+  updating?: boolean;
   call: LeasingCall;
   owner: { id: string; label: string; group?: string };
   onOpen: () => void;
 }) {
   const label = decisionLabel(call);
+  if (updating) return (
+    <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(); }} className="muted"
+      style={{ border: "none", background: "none", padding: 0, cursor: "pointer", fontSize: "var(--fs-12)", fontWeight: 600 }}>
+      Saved{label ? `: ${label}` : ""} · updating the budget…
+    </button>
+  );
   // Only a call still OWED carries a pill (amber DECIDE) — the exception. A
   // made call reads off the table itself (the months it fills, and the cell
   // hovers name it), so it is a quiet row action like "Back out" (owner: the
@@ -177,7 +188,7 @@ export function DecisionModal({ call, owner, budgetYear, fromSchedule, onSave, o
   owner: { id: string; label: string; group?: string };
   budgetYear: number;
   fromSchedule: boolean;
-  onSave: (p: SavePayload) => unknown;
+  onSave: (p: SavePayload) => Promise<SaveResult>;
   onClose: () => void;
 }) {
   const { mode, sqft, currentRent, assumption, unitRef } = call;
@@ -208,16 +219,46 @@ export function DecisionModal({ call, owner, budgetYear, fromSchedule, onSave, o
   // Saves in flight — the footer says "Saving…" until they land, so a change
   // is never left looking saved when it is not.
   const [saving, setSaving] = useState(0);
+  const lastSave = useRef<Promise<boolean>>(Promise.resolve(true));
+  const lastSent = useRef("");
   const save = (p: SavePayload) => {
+    // Tabbing through a field that did not change is not another save.
+    const body = JSON.stringify(p);
+    if (body === lastSent.current) return;
+    lastSent.current = body;
+    setFailed(false);
     setSaving((n) => n + 1);
-    Promise.resolve(onSave(p)).finally(() => setSaving((n) => Math.max(0, n - 1)));
+    lastSave.current = Promise.resolve(onSave(p)).then((r) => !!r, () => false).then((ok) => {
+      if (!ok) { lastSent.current = ""; setFailed(true); }
+      return ok;
+    }).finally(() => setSaving((n) => Math.max(0, n - 1)));
   };
+  // DONE CLOSES ONCE EVERYTHING IS SAVED: a figure still waiting out its typing
+  // pause goes now, and a save that fails keeps the window open and says so.
+  const [failed, setFailed] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const unsent = useRef<(() => void) | null>(null);
+  const flush = () => {
+    if (liveTimer.current) { clearTimeout(liveTimer.current); liveTimer.current = null; }
+    const f = unsent.current; unsent.current = null; f?.();
+  };
+  const done = async () => {
+    if (closing) return;
+    flush();
+    if (failed) push();
+    setClosing(true);
+    const ok = await lastSave.current;
+    setClosing(false);
+    if (ok) onClose();
+  };
+  const doneRef = useRef(done);
+  doneRef.current = done;
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") void doneRef.current(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   function push(over: Partial<{ k: string; r: string; ti: string; lc: string; mo: number; t: string; thr: number }> = {}) {
     const k = over.k ?? kind, r = over.r ?? rent, mo = over.mo ?? month, t = over.t ?? term;
@@ -283,11 +324,13 @@ export function DecisionModal({ call, owner, budgetYear, fromSchedule, onSave, o
         set(next);
         if (liveTimer.current) clearTimeout(liveTimer.current);
         if (next === "" || Number.isFinite(Number(next))) {
-          liveTimer.current = setTimeout(() => push({ [field]: next } as Partial<{ r: string; ti: string; lc: string }>), 700);
+          unsent.current = () => push({ [field]: next } as Partial<{ r: string; ti: string; lc: string }>);
+          liveTimer.current = setTimeout(flush, 700);
         }
       }}
       onBlur={() => {
         if (liveTimer.current) { clearTimeout(liveTimer.current); liveTimer.current = null; }
+        unsent.current = null;
         const f = v === "" || !Number.isFinite(Number(v)) ? "" : pct ? String(Number(v)) : Number(v).toFixed(2);
         set(f);
         push({ [field]: f } as Partial<{ r: string; ti: string; lc: string }>);
@@ -296,7 +339,7 @@ export function DecisionModal({ call, owner, budgetYear, fromSchedule, onSave, o
       style={{ width: 110, textAlign: "right" }} />
   );
   const field = (label: string, control: React.ReactNode, note?: React.ReactNode) => (
-    <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", alignItems: "center", gap: 10, padding: "6px 0" }}>
+    <div style={{ display: "grid", gridTemplateColumns: "120px minmax(0, 1fr)", alignItems: "center", gap: 10, padding: "6px 0" }}>
       <span style={secLabel}>{label}</span>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>{control}{note && <span className="muted" style={{ fontSize: "var(--fs-12)" }}>{note}</span>}</div>
     </div>
@@ -310,7 +353,7 @@ export function DecisionModal({ call, owner, budgetYear, fromSchedule, onSave, o
   const tone = contributorTone(owner.id);
 
   const body = (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(15,23,42,0.45)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "80px 16px", overflowY: "auto" }}>
+    <div onClick={() => void done()} style={{ position: "fixed", inset: 0, zIndex: 120, background: "rgba(15,23,42,0.45)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "80px 16px", overflowY: "auto" }}>
       <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Leasing decision for ${unitRef}`}
         style={{ background: "var(--card)", borderRadius: 12, width: "100%", maxWidth: 520, boxShadow: "0 20px 60px rgba(0,0,0,0.35)" }}>
         <div style={{ padding: "14px 18px", borderBottom: "1px solid var(--border)", display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
@@ -320,7 +363,10 @@ export function DecisionModal({ call, owner, budgetYear, fromSchedule, onSave, o
               <code style={{ fontSize: "var(--fs-13)", marginRight: 8 }}>{unitRef}</code>{call.title}
             </div>
           </div>
-          <button type="button" className="btn sm" onClick={onClose}>Done</button>
+          <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+            {failed && <button type="button" className="btn sm" onClick={onClose}>Close Without Saving</button>}
+            <button type="button" className="btn sm" disabled={closing} onClick={() => void done()}>{closing ? "Saving…" : failed ? "Try Again" : "Done"}</button>
+          </div>
         </div>
         <div style={{ padding: "12px 18px", display: "flex", gap: 22, flexWrap: "wrap", borderBottom: "1px solid var(--border)", background: "var(--tint-neutral-faint, rgba(15,23,42,0.025))" }}>
           {fact("SF", sqft > 0 ? sqft.toLocaleString() : "—")}
@@ -330,7 +376,7 @@ export function DecisionModal({ call, owner, budgetYear, fromSchedule, onSave, o
         </div>
         <div style={{ padding: "10px 18px 14px" }}>
           {field("Decision", (
-            <select value={kind} className="select-brand" aria-label="Decision"
+            <select value={kind} className="select-brand" aria-label="Decision" style={{ width: "100%", minWidth: 0 }}
               onChange={(e) => { if (e.target.value) { setKind(e.target.value); push({ k: e.target.value }); } }}>
               {kind === "" && <option value="">Choose…</option>}
               {(mode === "inplace" ? INPLACE_CHOICES : mode === "contracted" ? CONTRACTED_CHOICES : VACANT_CHOICES).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}

@@ -5768,6 +5768,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
 - **Revenue by tenant reads like the Rent Roll**: TENANT first (600 weight,
   a vacancy in muted italics), then the SUITE as a bold brand-coloured code, then its SF (owner), a
   larger row font and rent-roll row height.
+- **A LEASING CALL SHOWS THE MOMENT IT SAVES** (owner, 12/22/26: "i hit done and it didnt save my edits … it should populate live" — it had saved; the table waited for the whole budget to rebuild). The save returns the decision AS STORED and `savedCalls.ts` (pure, pinned by its test) lays it over the table — the call, "Saved: Renew $17.50/SF · updating the budget…", and the suite's rent months — until a draft carrying it lands. **Done waits for every save** (a figure still in its typing pause goes at once); a failed one keeps the window open with Try Again / Close Without Saving. The review link works the same.
 - **EACH SUITE'S LEASING CALL IS ITS OWN DOCUMENT** (`budget-leasing-units/<year>-<code>/<unit>`,
   `leasingAssumptions.ts`; owner: "i refreshed and it was gone … i am losing
   edits"). It was one document per property, rewritten whole on every save,

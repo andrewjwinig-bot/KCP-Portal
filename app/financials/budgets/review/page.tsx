@@ -20,6 +20,12 @@ async function jsonError(r: Response | null, fallback: string): Promise<string |
   return j?.error ?? fallback;
 }
 
+/** A saved decision comes back as stored, so the row shows it at once. */
+async function savedOrError(r: Response | null, fallback: string) {
+  const j = r ? await r.json().catch(() => ({})) : {};
+  return r && r.ok ? { assumption: j?.assumption ?? null } : { error: String(j?.error ?? fallback) };
+}
+
 function RentReview() {
   const params = useSearchParams();
   const { user } = useUser();
@@ -32,7 +38,7 @@ function RentReview() {
     overview: (g) => fetch(`/api/financials/budgets/rent-review?year=${year}&group=${g ?? group}`, { cache: "no-store" }).then((r) => r.json()),
     draft: (key) => fetch(`/api/financials/budgets/draft?key=${encodeURIComponent(key)}&year=${year}&growth=3`, { cache: "no-store" })
       .then((r) => r.json()).then((j) => (j.missingBasis || j.error ? null : j)),
-    save: async (propertyCode, payload) => jsonError(await fetch("/api/financials/budgets/leasing-assumptions", {
+    save: async (propertyCode, payload) => savedOrError(await fetch("/api/financials/budgets/leasing-assumptions", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ year, propertyCode, ...payload }),
     }).catch(() => null), "Couldn't save that decision."),

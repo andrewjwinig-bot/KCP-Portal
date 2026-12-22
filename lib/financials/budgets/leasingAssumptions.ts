@@ -144,7 +144,7 @@ export async function setLeasingAssumption(
   budgetYear: number,
   propertyCode: string,
   a: (Omit<LeaseAssumption, "updatedAt" | "kind"> & { kind: LeaseAssumptionKind | null }),
-): Promise<void> {
+): Promise<LeaseAssumption | null> {
   // Only this suite's document is written — never the property's whole set.
   const at = new Date().toISOString();
   let assumption: LeaseAssumption | null = null;
@@ -162,6 +162,8 @@ export async function setLeasingAssumption(
   }
   const unitDoc: UnitDoc = { unitRef: a.unitRef, assumption, at };
   await storeJSON(UNIT_PREFIX(budgetYear, propertyCode), unitId(a.unitRef), unitDoc);
+  // As stored, so the page can show it before the budget rebuilds (savedCalls.ts).
+  return assumption;
 }
 
 
