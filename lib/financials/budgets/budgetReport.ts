@@ -104,6 +104,7 @@ const SOURCE_WHY: Partial<Record<string, string>> = {
   pool: "payroll budget",
   vacancy: "vacant SF × utilities rate",
   "electric-occ": "electric × occupancy",
+  "tax-pass": "the tenant pays the tax bill",
   condo: "condo budget",
   "prior-budget": "prior budget +3%",
   "snow-avg": "3-year snow average",

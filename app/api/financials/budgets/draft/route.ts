@@ -39,7 +39,7 @@ export async function GET(req: Request) {
     const book = bookById(bookId);
     if (!book || !book.rollsUp) return NextResponse.json({ error: "No roll-up for that book." }, { status: 404 });
     const year = Number(url.searchParams.get("year")) || now.getFullYear() + 1;
-    const growth = Number(url.searchParams.get("growth"));
+    const growth = Number(url.searchParams.get("growth") || 3); // absent = 3%, not 0
     const drafts = await buildBookDrafts(book, year, Number.isFinite(growth) ? growth : 3);
     // A fund that banks through one account opens on that account's imported balance.
     const fundKey = book.sharedBankAccount ? fundLineOf(book.properties[0] ?? "") : null;
@@ -55,7 +55,7 @@ export async function GET(req: Request) {
   }
 
   const year = Number(url.searchParams.get("year")) || now.getFullYear() + 1;
-  const growth = Number(url.searchParams.get("growth"));
+  const growth = Number(url.searchParams.get("growth") || 3); // absent = 3%, not 0
   const growthPct = Number.isFinite(growth) ? growth : 3;
 
   const draft = await buildBudgetDraft(key, year, growthPct);

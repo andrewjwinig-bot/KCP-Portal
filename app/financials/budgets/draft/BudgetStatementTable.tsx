@@ -547,7 +547,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     condo: "Set by the condo budget", vacancy: "Vacant SF at the vacant-space rate", "office-lease": "Suite 4080-400's lease",
     leases: "From the leases and leasing calls", "cam-estimate": "The tenants' recoveries off this budget",
     loans: "The loans' schedules", pool: "The payroll budget", "electric-occ": "The Electric bill at occupancy",
-    bpt: "Business Privilege Tax on revenue", schedule: "Each filing in the month it is paid",
+    bpt: "Business Privilege Tax on revenue", "tax-pass": "The tenant pays the building's tax bill", schedule: "Each filing in the month it is paid",
   };
   const lineTag = (l: Line): SourceTag | undefined => {
     const why = basisComment(l);
@@ -589,6 +589,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
       return `Business Taxes (Bensalem, 2.25 mills on revenue), April ${money0(b.payment)}: ${yy(draft.basisYear)} tax ${money0(b.priorTax)} on ${money0(b.priorRevenue)} − ${money0(b.estimatePaid)} estimate paid + ${yy(draft.budgetYear)} estimate ${money0(b.estimate)}`;
     }
     if (l.source === "prior-budget" && !l.typed?.some(Boolean)) return `+3% over the ${yy(draft.basisYear)} budget, month by month — as the ${yy(draft.basisYear)} workbook built it`;
+    if (l.source === "tax-pass") return l.taxPass;
     if (l.source === "electric-occ") return "Tied to occupancy: each month's Electric bill at that month's occupancy % — moves with the bill and the leasing calls";
     if (l.cleaning && !l.typed?.some(Boolean)) {
       const c = l.cleaning;

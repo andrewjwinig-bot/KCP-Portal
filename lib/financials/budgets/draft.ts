@@ -10,7 +10,7 @@
 // next Phase-1 increments.
 
 import { SHARED_SQFT, LIK_OFFICE_UNIT } from "@/lib/allocated-invoicer/sharedOffice";
-import { assessedTaxInput, reassessmentNote, taxBillsFor } from "./assessedTaxes";
+import { assessedTaxInput, reassessmentNote, taxBillsFor, taxPassThrough } from "./assessedTaxes";
 import "server-only";
 import { loadReprojection } from "@/lib/financials/reprojections/load";
 import { loadT12 } from "@/lib/financials/t12/load";
@@ -141,7 +141,9 @@ export type DraftSource = "reproj-growth" | "reproj-flat" | "leases" | "cam-esti
    *  at "2025 Business Plan grown 3%" (`priorBudgetBasis.ts`). */
   | "prior-budget"
   /** Bensalem Business Privilege Tax, calculated on revenue (`businessTax.ts`). */
-  | "bpt";
+  | "bpt"
+  /** A single tenant reimbursing the building's own tax bill (`taxPassThrough`). */
+  | "tax-pass";
 
 export type BudgetDraftLine = {
   label: string;
@@ -217,6 +219,8 @@ export type BudgetDraftLine = {
   interest?: InterestBudget & { account: string; imported: boolean };
   /** Carries a GL-only income row (glIncome.ts) — e.g. Clear Channel's billboard rent. */
   glIncome?: string;
+  /** How a tax pass-through was figured (source `tax-pass`). */
+  taxPass?: string;
 };
 
 export type BudgetSubLine = {
@@ -2116,6 +2120,19 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
       sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
     }
   }
+  // A single tenant who pays the building's tax bill reimburses THIS budget's
+  // tax, not last year's payment. A typed figure still wins.
+  const pass = taxPassThrough(meta.propertyCode, budgetYear);
+  if (pass) for (const sec of sections) {
+    if (sec.role !== "reimbursement") continue;
+    const i = sec.lines.findIndex((l) => basisForLine(l.label, l.mask) === "ret");
+    if (i < 0) continue;
+    sec.lines[i] = { ...sec.lines[i], months: pass.months.slice(), total: pass.total, source: "tax-pass", taxPass: pass.note, subLines: undefined };
+    const st = new Array(12).fill(0);
+    for (const l of sec.lines) addInto(st, l.months);
+    sec.subtotal = st.map(r0); sec.total = r0(sum(st));
+    break;
+  }
   applyTyped(sections, typedDoc, itemized);
   if (cleaning) for (const sec of sections) sec.lines = sec.lines.map((l) => (isCleaningLine(l.label) && bucketsFor(sec.role, l.label) ? { ...l, cleaning } : l));
   syncRentReimbursement(sections, likOfficeSqft);
@@ -2233,7 +2250,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   const snowShare = snowEstimateShare(budgetYear);
   const snowOut = { retail: 0, office: 0 };
   // The snow in a mixed centre's RETAIL pool, so its tenants' snow is named.
-  const mixedSnow = { budget: 0, full: 0, avg: false };
+  const mixedSnow = { budget: 0, full: 0, avg: false, thisYear: 0 };
   for (const sec of sections) {
     for (const l of sec.lines) {
       // A recovery pool is REIMBURSABLE expenses only: the business parks'
@@ -2254,6 +2271,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
           snowOut.office += sp.office[0] * (1 - snowShare);
           mixedSnow.full += sp.retail[0];
           mixedSnow.budget += sp.retail[0] * snowShare;
+          mixedSnow.thisYear += sp.retail[1];
           mixedSnow.avg ||= l.source === "snow-avg";
         }
       } else {
@@ -2270,6 +2288,11 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     pool.ret[0] = Math.max(0, pool.ret[0] - offPool.budget);
     pool.ret[1] = Math.max(0, pool.ret[1] - offPool.basis);
   }
+  // This year's taxes as BILLED, in the pool tenants share: the estimates' why
+  // compares 2027 with them, not with a GL that lags a lender-paid bill.
+  const taxBills = taxBillsFor(meta.propertyCode, basisYear).reduce((s, b) => s + b.amount, 0) - (offPool?.basis ?? 0);
+  const retAll = pool.ret[0] + officePool.ret[0];
+  const retThisYear = taxBills > 0 && retAll > 0 ? taxBills * pool.ret[0] / retAll : pool.ret[1];
   const ratioOf = ([budget, basis]: number[]) => (basis > 0 ? budget / basis : 1);
   // An ALL-GROSS property (9000) recovers nothing — no estimate is run.
   reimbursementEstimate = isAllGross(meta.propertyCode) ? undefined : (await estimateReimbursements(meta.propertyCode, budgetYear, growthPct, {
@@ -2289,7 +2312,8 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     retBasisPool: mixed ? undefined : pool.ret[1],
     // Retail CAM line by line off the reimbursable lines — not at a mixed
     // centre, whose retail pool is an allocation of each line (mixedPools.ts).
-    mixedSnow: mixed && mixedSnow.full > 0 ? mixedSnow : null,
+    mixedSnow: mixed && mixedSnow.full > 0 ? { ...mixedSnow, other: { budget: r0(pool.cam[0] - mixedSnow.full), projected: r0(pool.cam[1] - mixedSnow.thisYear) } } : null,
+    retThisYear: retThisYear > 0 ? { retail: retThisYear } : null,
     camLines: mixed ? null : sections.filter((sec) => sec.role === "reimbursable-expense").flatMap((sec) => sec.lines.map((l) => ({
       label: l.label, mask: l.mask, glAccounts: l.glAccounts, total: l.total, basisTotal: l.basisTotal,
       snowAvg: l.source === "snow-avg" && !l.typed?.some(Boolean),

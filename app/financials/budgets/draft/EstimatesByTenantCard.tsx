@@ -334,18 +334,20 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
   const mo = (annual: number, p: EstimatePart) => annual / monthsOf(e.why, p);
   // Settled at reconciliation: in the cost, never on the monthly bill.
   const recOnly = (p: EstimatePart) => e.why.find((x) => x.part === p)?.annual != null;
-  const hasPrior = ry != null && rows.some((r) => r.prior != null);
-  const live = rows.filter((r) => !r.struck && (Math.abs(r.annual) >= 0.5 || Math.abs(r.prior ?? 0) >= 0.5))
-    .sort((x, y) => Math.abs(mo(y.annual, y.part) - (y.prior ?? 0) / 12) - Math.abs(mo(x.annual, x.part) - (x.prior ?? 0) / 12));
+  // Beside THIS year's cost (owner, 12/22/26: vs 2025 "just makes it very
+  // confusing"); an office tenant's lines carry none.
+  const hasPrior = rows.some((r) => r.last != null);
+  const live = rows.filter((r) => !r.struck && (Math.abs(r.annual) >= 0.5 || Math.abs(r.last ?? 0) >= 0.5))
+    .sort((x, y) => Math.abs(mo(y.annual, y.part) - (y.last ?? 0) / 12) - Math.abs(mo(x.annual, x.part) - (x.last ?? 0) / 12));
   const struck = rows.filter((r) => r.struck);
   const acct = (label: string) => methodBasis(e.method)?.cam?.lines?.find((l) => l.label === label)?.glAccount;
   const noteOf = (r: BRow) => {
     const label = r.label.replace(/ \*$/, "");
     return notes.find(r.part === "ins" ? "Insurance" : r.part === "ret" ? "Real Estate Taxes" : label, r.part === "cam" ? acct(label) : undefined);
   };
-  const pct = (r: BRow) => (r.priorPool && r.pool != null && r.priorPool > 0 ? ((r.pool - r.priorPool) / r.priorPool) * 100 : null);
+  const pct = (r: BRow) => (r.lastPool && r.pool != null && r.lastPool > 0 ? ((r.pool - r.lastPool) / r.lastPool) * 100 : null);
   const totNow = live.reduce((a, r) => a + mo(r.annual, r.part), 0);
-  const totPrior = live.reduce((a, r) => a + (r.prior ?? 0) / 12, 0);
+  const totPrior = live.reduce((a, r) => a + (r.last ?? 0) / 12, 0);
   // Grouped by category (CAM, INS, RET) so today's bill — one figure per
   // category — sits beside the expenses it covers (owner, 12/2026: "should
   // also have 2026 not just 2025 and 2027").
@@ -361,17 +363,17 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
           <thead style={{ position: "sticky", top: 0, background: "var(--card)", zIndex: 1 }}>
             <tr>
               <th style={{ ...th, textAlign: "left" }}>Expense</th>
-              {hasPrior && <th style={th}>{ry} actual</th>}
-              <th style={th}>{year - 1} now</th>
+              {hasPrior && <th style={th}>{year - 1} cost</th>}
+              <th style={th}>{year - 1} billed</th>
               <th style={th}>{year}</th>
-              {hasPrior && <th style={th}>vs {ry}</th>}
+              {hasPrior && <th style={th}>vs {year - 1}</th>}
             </tr>
           </thead>
           <tbody>
             {groups.map((g) => {
               const nowOf = e.why.find((x) => x.part === g.part)?.now ?? 0;
               const line = (r: BRow, indent: boolean, nowCell: number | null) => {
-                const c = r.prior == null ? null : mo(r.annual, r.part) - r.prior / 12;
+                const c = r.last == null ? null : mo(r.annual, r.part) - r.last / 12;
                 const pc = pct(r);
                 const note = recOnly(r.part) ? [e.quarterly ? "Billed quarterly, not monthly" : "Settled at recon, not billed monthly", noteOf(r)].filter(Boolean).join(" · ") : noteOf(r) ?? r.note;
                 return (
@@ -385,10 +387,10 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
                         </div>
                       )}
                     </td>
-                    {hasPrior && <td style={{ ...td, color: "var(--muted)" }}>{r.prior == null ? "–" : money0(r.prior / 12)}</td>}
+                    {hasPrior && <td style={{ ...td, color: "var(--muted)" }}>{r.last == null ? "–" : money0(r.last / 12)}</td>}
                     <td style={{ ...td, color: "var(--muted)" }}>{nowCell == null ? "" : money0(nowCell)}</td>
                     <td style={{ ...td, fontWeight: 700 }}>{money0(mo(r.annual, r.part))}</td>
-                    {hasPrior && <td style={{ ...td, fontWeight: 700, color: c == null ? "var(--muted)" : tone(c, pctOf(c, r.prior == null ? null : r.prior / 12)) }}>{c == null ? "–" : signed(c)}</td>}
+                    {hasPrior && <td style={{ ...td, fontWeight: 700, color: c == null ? "var(--muted)" : tone(c, pctOf(c, r.last == null ? null : r.last / 12)) }}>{c == null ? "–" : signed(c)}</td>}
                   </tr>
                 );
               };
@@ -397,7 +399,7 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
               // lines under it — today's estimate is one figure per category,
               // so a line has no "now" of its own.
               if (g.rows.length === 1) return line(g.rows[0], false, nowOf);
-              const prior = g.rows.reduce((a, r) => a + (r.prior ?? 0) / 12, 0);
+              const prior = g.rows.reduce((a, r) => a + (r.last ?? 0) / 12, 0);
               const next = g.rows.reduce((a, r) => a + mo(r.annual, r.part), 0);
               return [
                 <tr key={`${g.part}-sub`} style={{ fontWeight: 800, background: "var(--c-f8fafc)" }}>
@@ -421,7 +423,7 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
         </table>
       </div>
       {struck.length > 0 && <div className="muted" style={{ fontSize: "var(--fs-12)" }}>Not charged under this lease: {struck.map((r) => r.label.replace(/ \*$/, "")).join(", ")}.</div>}
-      {hasPrior && <div className="muted" style={{ fontSize: "var(--fs-12)" }}>{ry} = this tenant&rsquo;s share of what each expense actually cost in the {ry} reconciliation.</div>}
+      {hasPrior && <div className="muted" style={{ fontSize: "var(--fs-12)" }}>{year - 1} cost = this tenant&rsquo;s share of what each expense is running this year.</div>}
     </div>
   );
 }

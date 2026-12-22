@@ -133,6 +133,28 @@ export function lastPlMonth(monthly: Record<string, number[]>, upTo = 12): numbe
   return 0;
 }
 
+/** The last month the REPROJECTION may read as actual: `maxPeriodInFile`, less
+ *  trailing months that are only a stub. A GL exported before a month's bills
+ *  are in still carries a stray entry in it (12/22/26: $6 of bank interest at
+ *  1100, dated November), and the whole month then read as posted — November's
+ *  RENT was $0, and every 2027 line grown off the year was a month short. A
+ *  month with fewer than half the income / expense accounts the property's
+ *  usual month posts is not closed; the budget stands in for it. A property
+ *  whose usual month posts under four accounts (dormant land) is not judged. */
+export function lastFullMonth(g: { monthly: Record<string, number[]>; maxPeriodInFile: number } | null | undefined): number {
+  let last = Math.min(12, g?.maxPeriodInFile || 0);
+  if (!g || last < 2) return last;
+  const count = Array.from({ length: 12 }, (_, i) =>
+    Object.entries(g.monthly).filter(([a, nets]) => /^[4-9]/.test(a) && Math.abs(nets?.[i] ?? 0) > 0.005).length);
+  while (last > 1) {
+    const before = count.slice(0, last - 1).sort((a, b) => a - b);
+    const usual = before[Math.floor(before.length / 2)];
+    if (usual < 4 || count[last - 1] * 2 >= usual) break;
+    last--;
+  }
+  return last;
+}
+
 /** First month (1–12) with any activity in a file = where its coverage starts. */
 export function coverageStart(g: AssembleInput): number {
   const max = Math.max(1, Math.min(12, g.maxPeriodInFile || 12));

@@ -140,6 +140,9 @@ export type RetailBasis = {
    *  the budget's snow the estimate carries (and the full budget), and the
    *  recon year's snow — so the breakdown can name it. */
   snow?: { budget: number; full: number; recon: number; adminExcluded: boolean; avg: boolean };
+  /** A mixed centre's pool other than snow: this budget and this year's
+   *  projection, so the rest of its CAM is compared with THIS year too. */
+  other?: { budget: number; projected: number };
 };
 
 export type ReimbTenantEstimate = {
@@ -292,7 +295,10 @@ export type EstimateOptions = {
    *  eased share and the full budget), so each tenant's snow can be NAMED in
    *  the why (owner, 12/2026: "surprised to see the addition of snow isnt one
    *  of the call outs"). */
-  mixedSnow?: { budget: number; full: number; avg: boolean } | null;
+  mixedSnow?: { budget: number; full: number; avg: boolean; other?: { budget: number; projected: number } } | null;
+  /** THIS year's RET pool, off the year's tax bills (the GL can lag a bill a
+   *  lender pays) — what the budget's taxes are compared with in the why. */
+  retThisYear?: { retail: number; office?: number } | null;
 };
 
 /** RET from the reconciled pool to the budget's: budget ÷ recon. */
@@ -519,7 +525,7 @@ export async function estimateReimbursements(
             insPool: r0(t.insPool), retPool: r0(t.retPool), retDiscountPct: t.retDiscountPct || 0,
             flatRet: t.flatRet ?? null, capped: !!t.capped, occ: t.occPct > 0 && t.occPct < 1 ? t.occPct : 1,
           },
-          ...(t.grossLease ? {} : { basis: withMixedSnow(retailBasis(t, ratios, rec, cam, insB), cam ? null : opts.mixedSnow, t) }),
+          ...(t.grossLease ? {} : { basis: withMixedSnow(retailBasis(t, ratios, rec, cam, insB, opts.retThisYear?.retail), cam ? null : opts.mixedSnow, t) }),
         },
       });
     }
@@ -851,7 +857,7 @@ function withMixedSnow(
   const line = t.camSchedule?.find((l) => /snow/i.test(l.label));
   if (line && !line.billed) return b;
   const adminExcluded = !!line && (t.adminExcludedLabels ?? []).some((x) => x.trim().toLowerCase() === line.label.trim().toLowerCase());
-  return { ...b, cam: { ...b.cam, snow: { budget: r0(snow.budget), full: r0(snow.full), recon: r0(line?.amount ?? 0), adminExcluded, avg: snow.avg } } };
+  return { ...b, cam: { ...b.cam, snow: { budget: r0(snow.budget), full: r0(snow.full), recon: r0(line?.amount ?? 0), adminExcluded, avg: snow.avg }, ...(snow.other ? { other: snow.other } : {}) } };
 }
 
 function retailBasis(
@@ -860,6 +866,7 @@ function retailBasis(
     flatRet?: number; capped?: boolean; camCap?: { growthPct: number } },
   ratios: PoolRatios, rec: TenantRecovery, cam?: RetailCamResult | null,
   ins?: { budget: number; projected: number } | null,
+  retThisYear?: number | null,
 ): Partial<Record<"cam" | "ins" | "ret", RetailBasis>> {
   let camRatio = ratios.cam;
   const capBites = !!t.capped && t.camCap?.growthPct != null && 1 + t.camCap.growthPct / 100 < camRatio;
@@ -889,7 +896,7 @@ function retailBasis(
   if (rec.retYear) {
     if (t.flatRet != null) out.ret = { expense: 0, gla: 0, sf: r0(t.sqft), prs: 0, share: rec.retYear, admin: 0, adminPct: 0, discountPct: 0, year: rec.retYear, flat: true };
     else {
-      const b = cat(t.retPool, ratios.ret, t.retDenom, t.retPrs, rec.retYear, { discountPct: t.retDiscountPct || 0 });
+      const b = cat(t.retPool, ratios.ret, t.retDenom, t.retPrs, rec.retYear, { discountPct: t.retDiscountPct || 0, ...(retThisYear ? { projected: r0(retThisYear) } : {}) });
       out.ret = b;
     }
   }

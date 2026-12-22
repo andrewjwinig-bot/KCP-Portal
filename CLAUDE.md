@@ -4789,6 +4789,13 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   and no email step: the owner sends it himself. The page itself is ONE
   component (`RentReviewView`) fed by a `ReviewApi`, so the signed-in page and
   the link cannot drift. Its list comes from `reviewOverview`.
+- **THE SHOPPING-CENTRE BUDGET AUDIT, 12/22/26** (owner: "audit the other shopping centers for budget errors … so i can be confident in the numbers"; read live through `/api/data-audit`). Fixed by rule:
+  - **A stub month is not closed** (`lastFullMonth`, `glAssemble.ts`, read by both reprojection loaders): GLs exported before November's bills were in carried $6–$3,380 of bank interest there, so November (1100: December too) read as posted — its RENT was $0 in the 2026 reprojection and every +3% line of 2027 was built on a short year. A trailing month with under half the property's usual income / expense accounts takes the budget instead.
+  - **A tenant who pays the building's tax bill reimburses THIS budget's tax** (`taxPassThrough`, `assessedTaxes.ts`, source `tax-pass`): 5600, 7300, 8200 the full bill (before our discount), 7200 only over a $1,619,600 base — each rule reproduces 2026's payment to the penny. A typed figure still wins.
+  - **A mid-month rent step exported twice is one rent** (`dropDoubledSteps`, applied on every read of the rent schedule): McDonald's 8200, October 2027 read $37,440.
+  - **A backed-out month is not vacant space** for the utilities line where the tenant's rent resumes (7300's January).
+  - The draft API with no `growth` read 0% (`Number(null)`); absent is 3%. An audit read of a draft must pass `growth=3` anyway, since building a draft keeps its estimates.
+- **THE ESTIMATES' WHY COMPARES WITH THIS YEAR, NEVER 2025** (owner, 12/22/26: "its misleading to indicate it as a reason behind the increase which is over 2026 not 2025"): `BRow.last` / `lastPool` (each CAM line's reprojection, the INS bucket, RET off this year's tax BILLS — `retThisYear`), "vs '26" on every line; an expense down on this year is never listed. When half or more of the change ($25+/mo) is this year's estimate having been set away from this year's cost, one line says so in 2026's figures — "'26 estimate set low (+$290/mo) — '26 is costing $1,840/mo, billed $1,550" (`thisYearGap`; not at 7010, not on a held charge). The window's columns are 2026 cost · 2026 billed · 2027 · vs 2026. This supersedes "vs '25" anywhere below.
 - **BUDGET BUCKETS** (`lineBuckets.ts`) — a few lines are budgeted by KIND of
   spend, as the owner's workbook does: Building / Parking Lot Maint. and
   Landscaping → Contractual · Recurring · Big Projects (non-recoverable

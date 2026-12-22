@@ -9,7 +9,7 @@ import type { EstimateRow } from "./estimatesByTenant";
 // Snow used to be counted twice: whole on its bullet AND inside the catch-up.
 
 const line = (label: string, glAccount: string, actual: number, budget: number, extra: object = {}) =>
-  ({ label, glAccount, actual, projected: null, budget, from: "account", billed: true, adminExcluded: false, ...extra });
+  ({ label, glAccount, actual, projected: actual, budget, from: "account", billed: true, adminExcluded: false, ...extra });
 
 function row(nowCam: number, reconCam: number, nextCam: number, lines: ReturnType<typeof line>[]): EstimateRow {
   const share = lines.reduce((a, l) => a + l.budget, 0) / 10;
@@ -30,7 +30,7 @@ describe("the staff why names the lines (owner, 12/2026: no Catch-up)", () => {
     const e = row(700, 767, 1067, [line("Snow Removal", "6370-8502", 12_000, 12_000), line("Parking Lot Maintenance", "6420-8502", 20_000, 56_000), line("Landscaping", "6380-8502", 60_000, 60_000)]);
     const w = plainWhy(e, 2025).map(whyPlain);
     // Biggest dollar impact first (owner, 12/2026).
-    expect(w[0]).toMatch(/^Parking Lot Maint\. \(\+\$300\/mo vs '25\)/);
+    expect(w[0]).toMatch(/^Parking Lot Maint\. \(\+\$300\/mo vs '26\)/);
     expect(w[1]).toMatch(/^Snow \(\+\$100\/mo\) — new in '27/);
     expect(w.join(" ")).not.toMatch(/Catch-up|All other lines & rounding/);
   });
@@ -38,7 +38,7 @@ describe("the staff why names the lines (owner, 12/2026: no Catch-up)", () => {
   it("no snow: only the named lines — no Catch-up, no remainder", () => {
     const e = row(600, 667, 967, [line("Parking Lot Maintenance", "6420-8502", 20_000, 56_000), line("Landscaping", "6380-8502", 60_000, 60_000)]);
     const w = plainWhy(e, 2025).map(whyPlain);
-    expect(w).toEqual(["Parking Lot Maint. (+$300/mo vs '25)."]);
+    expect(w).toEqual(["Parking Lot Maint. (+$300/mo vs '26)."]);
   });
 
   it("the tenant's version carries no catch-up figures and no rounding line", () => {
@@ -53,23 +53,37 @@ describe("a mixed centre (7010) carries no catch-up", () => {
     const e = { ...row(600, 667, 967, [line("Parking Lot Maintenance", "6420-8502", 20_000, 56_000), line("Landscaping", "6380-8502", 60_000, 60_000)]), unitRef: "7010-12301", portion: "retail" } as EstimateRow;
     const w = plainWhy(e, 2025).map(whyPlain);
     expect(w.join(" ")).not.toMatch(/Catch-up|All other lines & rounding/);
-    expect(w[0]).toBe("Parking Lot Maint. (+$300/mo vs '25).");
+    expect(w[0]).toBe("Parking Lot Maint. (+$300/mo vs '26).");
   });
 });
 
 describe("a charge settled at reconciliation is never read as a monthly change (McDonald's 4500-2851 RET, 12/22/26)", () => {
   const e = row(600, 667, 967, [line("Parking Lot Maintenance", "6420-8502", 20_000, 56_000), line("Landscaping", "6380-8502", 60_000, 60_000)]);
-  (e.method as unknown as { recon: object }).recon = { cam: 8_000, ins: 0, ret: 7_074 };
+  // This year's bill at the tenant's 10%: $7,000.
+  (e.method as any).basis.ret = { expense: 83_140, projected: 70_000, prs: 10, gla: 10_000, sf: 1_000, share: 8_314, admin: 0, adminPct: 0, discountPct: 0, year: 8_314 };
   // Booked as ONE May amount: months = 1.
   e.why.push({ part: "ret", now: 0, recon: 590, next: 0, catchUp: 590, budgetChange: -590, poolPct: null, overridden: false, annual: 8_314, year: 8_314, months: 1 } as never);
 
   it("staff: the monthly lines, then RET by the year", () => {
     expect(plainWhy(e, 2025).map(whyPlain)).toEqual([
-      "Parking Lot Maint. (+$300/mo vs '25).",
-      "RET settled at recon — $8,314/yr vs $7,074 in '25.",
+      "Parking Lot Maint. (+$300/mo vs '26).",
+      "RET settled at recon — $8,314/yr vs $7,000 in '26.",
     ]);
   });
   it("the tenant's PDF never carries it", () => {
     expect(plainWhy(e, 2025, undefined, { tenant: true }).join(" ")).not.toMatch(/recon —|Real Estate Taxes|RET/);
+  });
+});
+
+describe("the why compares with THIS year, never 2025 (owner, 12/22/26)", () => {
+  // Cleaning: 50,810 in 2025, 42,829 this year, 39,761 budgeted — it is DOWN.
+  const e = row(500, 600, 900, [line("Parking Lot Cleaning", "6330-8502", 20_000, 39_761, { projected: 42_829 }), line("Security", "6350-8502", 50_000, 68_239, { projected: 50_000 })]);
+  it("a line down on this year is not a reason for an increase", () => {
+    const w = plainWhy(e, 2025).map(whyPlain);
+    expect(w[0]).toMatch(/^Security \(\+\$152\/mo vs '26\)/);
+    expect(w.join(" ")).not.toMatch(/Cleaning|'25/);
+  });
+  it("says when this year's estimate was set low", () => {
+    expect(plainWhy(e, 2025).map(whyPlain).at(-1)).toBe("'26 estimate set low (+$274/mo) — '26 is costing $774/mo, billed $500.");
   });
 });

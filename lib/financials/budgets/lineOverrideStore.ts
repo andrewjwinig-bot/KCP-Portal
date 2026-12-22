@@ -46,6 +46,9 @@ export const SEEDED_LINE_OVERRIDES: Record<string, LineOverrides> = {
     // Legal & accounting: a new LLC's first full-year return / K-1s and renewals
     // on 8 of 13 leases ending 12/31/2027 — near 1100's $6,939 and 7300's $8,549.
     "Non-Reimbursable Expenses::Legal & Accounting": { months: new Array(12).fill(500), by: "Estimate · first full-year return + 2027 lease renewals (1100 $6,939 · 7300 $8,549)" },
+    // Trash: owned since 9/3/2026, so this year holds two months of it. Solid
+    // Waste Services bills $642 a month (Sep and Oct 2026).
+    "Reimbursable Expenses::Trash Removal": { months: new Array(12).fill(642), by: "From the GL: Solid Waste Services Inc $642 a month", source: "From the GL: Solid Waste Services Inc $642 a month, the latest bill, held flat" },
     // Liability and property come from the bound 26-27 renewal (insuranceRenewal.ts).
     // Flood is TWO policies, both renewing in September: the primary
     // (0006262172, $3,757 from 9/15/2026) and the EXCESS flood (Lloyd's

@@ -74,6 +74,16 @@ const norm = (s: string) => String(s ?? "").toLowerCase()
   .replace(/\(.*?\)/g, " ").replace(/&/g, " and ").replace(/\//g, " and ")
   .replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 
+/** An Insurance bucket's cost THIS year. The buckets are seeded from the bound
+ *  renewal and carry no figure of their own for this year ($0, which read as
+ *  "no liability insurance in 2026"), so the line's projection is split the way
+ *  the renewal splits between liability and property. */
+function bucketThisYear(l: BudgetLineRef, b: { account: string; total: number; basisTotal: number }): number {
+  if (b.basisTotal > 0 || !(l.basisTotal > 0)) return r0(b.basisTotal);
+  const both = (l.subLines ?? []).filter((s) => /^(liability|property)$/i.test(s.account)).reduce((a, s) => a + s.total, 0);
+  return both > 0 ? r0(l.basisTotal * b.total / both) : 0;
+}
+
 /** A lookup from a reconciliation CAM line to its budget-year line. */
 export function camLineBudgetResolver(lines: BudgetLineRef[], opts: { snowShare?: number } = {}) {
   const share = opts.snowShare ?? 1;
@@ -89,7 +99,7 @@ export function camLineBudgetResolver(lines: BudgetLineRef[], opts: { snowShare?
       for (const l of lines) {
         if (!/insurance/i.test(l.label)) continue;
         const b = l.subLines?.find((s) => /^liability$/i.test(s.account));
-        if (b && b.total > 0) return { budget: r0(b.total), projected: r0(b.basisTotal), from: "liability" };
+        if (b && b.total > 0) return { budget: r0(b.total), projected: bucketThisYear(l, b), from: "liability" };
       }
     }
     const spec = String(rl.glAccount ?? "").trim();
@@ -172,7 +182,7 @@ export function insuranceBucketBudget(lines: BudgetLineRef[], bucket: "Property"
   for (const l of lines) {
     if (!/insurance/i.test(l.label)) continue;
     const b = l.subLines?.find((s) => s.account.toLowerCase() === bucket.toLowerCase());
-    if (b && b.total > 0) return { budget: r0(b.total), projected: r0(b.basisTotal) };
+    if (b && b.total > 0) return { budget: r0(b.total), projected: bucketThisYear(l, b) };
   }
   return null;
 }

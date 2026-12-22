@@ -4,7 +4,7 @@ import type { EstimateRow, WhyPart } from "./estimatesByTenant";
 
 // A retail tenant at 10%: CAM lines Snow 60,000 → 60,000, Landscaping 24,000 → 36,000.
 const line = (label: string, actual: number, budget: number) =>
-  ({ label, glAccount: "", actual, projected: null, budget, from: "budget", billed: true, adminExcluded: false });
+  ({ label, glAccount: "", actual, projected: actual, budget, from: "budget", billed: true, adminExcluded: false });
 const method = {
   kind: "retail",
   basis: {
@@ -43,7 +43,7 @@ describe("estimate breakdown", () => {
     // Today $200 a month: $500 short of the recon, the snow share being $500.
     const d = expenseDrivers(method, why(200));
     expect(d[0]).toMatchObject({ label: "Snow Removal", monthly: 500, notInToday: true });
-    expect(driverText(d, 600)).toBe("Snow Removal +$500 (full share — not in today's estimate) · Landscaping +$100 vs recon actual, line up 50%");
+    expect(driverText(d, 600)).toBe("Snow Removal +$500 (full share — not in today's estimate) · Landscaping +$100 vs this year, line up 50%");
   });
 });
 
