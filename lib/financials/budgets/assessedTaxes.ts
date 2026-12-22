@@ -533,14 +533,17 @@ export function taxBillsFor(code: string, year: number): DueBill[] {
  *  penny, on the tax BEFORE our early-payment discount:
  *   5600 USPS        $214,700 × 1.3998% = $3,005.37
  *   7300 K & G       $3,172,500 × 1.3998% = $44,408.66
- *   7200 Leevers     only the increase over a $1,619,600 base: $8,824.34
+ *   7200 Leevers     the full bill (owner, 12/22/26: "they recover the full tax
+ *     bill"): $36,624.37 paid and reimbursed in 2025. 2026's $8,824.34 was also
+ *     all we paid — the $31,495.50 bill less a one-time City credit — and was
+ *     misread here as the increase over a base assessment.
  *   8200 Four Seasons $1,656,600 × 1.3998% = $23,189.09 ($11,391.66 in April,
  *     $11,797.43 in September; the other $10,724 paid in April 2026 was
  *     earlier months' arrears and does not repeat). */
-const TAX_PASS_THROUGH: Record<string, { months: number[]; baseAssessed?: number }> = {
+const TAX_PASS_THROUGH: Record<string, { months: number[] }> = {
   "5600": { months: [3] },
   "7300": { months: [3] },
-  "7200": { months: [3], baseAssessed: 1_619_600 },
+  "7200": { months: [3] },
   "8200": { months: [4, 9] },
 };
 
@@ -552,11 +555,9 @@ export function taxPassThrough(code: string, year: number): TaxPassThrough | nul
   const mills = a.jurisdiction.bills.reduce((s, b) => s + billMills(b), 0);
   const value = a.parcels.filter((p) => p.recoverable).reduce((s, p) => s + (p.assessed ?? 0) * (p.share ?? 1), 0);
   if (value <= 0) return null;
-  const total = Math.round(Math.max(0, value - (rule.baseAssessed ?? 0)) * mills / 1000);
+  const total = Math.round(value * mills / 1000);
   const each = Math.round(total / rule.months.length);
   const months = new Array(12).fill(0);
   rule.months.forEach((m, i) => { months[m - 1] = i === rule.months.length - 1 ? total - each * i : each; });
-  return { months, total, note: rule.baseAssessed
-    ? `The tenant pays the tax over its base assessment: (${usd(value)} − ${usd(rule.baseAssessed)}) × ${(mills / 10).toFixed(4)}%`
-    : `The tenant pays the full tax bill: ${usd(value)} × ${(mills / 10).toFixed(4)}%` };
+  return { months, total, note: `The tenant pays the full tax bill: ${usd(value)} × ${(mills / 10).toFixed(4)}%` };
 }
