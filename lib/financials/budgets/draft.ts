@@ -21,7 +21,7 @@ import { getFeeRows, upsertFeeRow } from "./feeRollupStore";
 import { feeGroups } from "./feeGroups";
 import type { ReprojLine, Reprojection } from "@/lib/financials/reprojections/compute";
 import { listLoans } from "@/lib/debt/storage";
-import { budgetDebt, loansForStatement, FUND_SHELL, fundDebtShares, shareOfDebt, addDebt, type BudgetLoan } from "./debtBudget";
+import { budgetDebt, loansForStatement, FUND_SHELL, fundDebtShares, shareOfDebt, addDebt, renewalNote, type BudgetLoan } from "./debtBudget";
 import { EXPENSE_ROLES, type SectionRole } from "@/lib/financials/operating-statements/types";
 import { projectLeaseRevenue, type ExpiringLease, type VacantUnit, type RentRow, type ContractedLease } from "./leaseRevenue";
 import { getLeasingAssumptions } from "./leasingAssumptions";
@@ -160,6 +160,9 @@ export type BudgetDraftLine = {
   /** A real estate tax line whose property was reassessed UP for the year —
    *  said on the line and carried into the tenants' estimate why. */
   reassessment?: string;
+  /** A debt line whose loan matures in the year: what it is assumed to renew
+   *  at (`renewalNote`). */
+  renewalNote?: string;
   /** Non-reimbursable utilities on vacant space: the rate and the SF by month. */
   vacancy?: VacancyUtilities;
   /** Business-park cleaning: occupied / vacant SF × the PBS rates + porter. */
@@ -1891,13 +1894,14 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     }
   }
   if (debt) {
+    const note = renewalNote(debt.loans);
     const debtLine = (re: RegExp, months: number[]) => {
       for (const sec of sections) {
         if (sec.role !== "debt-service") continue;
         const idx = sec.lines.findIndex((l) => re.test(l.label));
         if (idx < 0) continue;
         const l = sec.lines[idx];
-        sec.lines[idx] = { ...l, months: months.map(r0), total: r0(sum(months)), source: "loans", subLines: undefined };
+        sec.lines[idx] = { ...l, months: months.map(r0), total: r0(sum(months)), source: "loans", subLines: undefined, ...(note ? { renewalNote: note } : {}) };
         return;
       }
     };

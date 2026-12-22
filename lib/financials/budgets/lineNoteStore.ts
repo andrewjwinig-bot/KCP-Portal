@@ -7,6 +7,7 @@
 import "server-only";
 import { getJSON, storeJSON } from "@/lib/storage";
 import { withCurrentLineKeys } from "@/lib/financials/operating-statements/lineRenames";
+import { FIGURE_MOVES, moveNotes } from "./movedFigures";
 
 export type LineNote = { text: string; by: string; at: string };
 export type LineNotes = Record<string, LineNote>;
@@ -26,7 +27,7 @@ const RETIRED: Record<string, (key: string, note: LineNote) => boolean> = {
 
 export async function getLineNotes(budgetYear: number, propertyCode: string): Promise<LineNotes> {
   const id = idFor(budgetYear, propertyCode);
-  const doc = withCurrentLineKeys(propertyCode, ((await getJSON(PREFIX, id)) as LineNotes | null) ?? {});
+  const doc = moveNotes(withCurrentLineKeys(propertyCode, ((await getJSON(PREFIX, id)) as LineNotes | null) ?? {}), FIGURE_MOVES[id]);
   const retired = RETIRED[id];
   const drop = retired ? Object.keys(doc).filter((k) => retired(k, doc[k])) : [];
   if (!drop.length) return doc;

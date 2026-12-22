@@ -6239,6 +6239,18 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   same terms and the Debt service card says so — a budget that silently stops
   paying a mortgage overstates cash flow. No loans on file → the lines keep
   this year's figure.
+  **Brookwood's and Parkwood's 3.50% Liberty loans (both mature 9/1/2027) renew
+  at an ESTIMATED 6.75%, 25-year amortization, from October** (owner, 12/22/26:
+  "put the new estimated rate in … indicate in a note the renewal estimated
+  rate"; `RENEWAL_ASSUMPTIONS` in `debtBudget.ts` — replace the rate and its
+  basis with Liberty's quote; pinned by its test). The note sits on the Interest
+  and Mortgage Amortization lines (`renewalNote`), in the debt working and the
+  Budget Report.
+- **BROOKWOOD'S $250,000 ROOF IS CAPITAL, NOT BUILDING MAINTENANCE** (owner,
+  12/22/26). It was typed under Big Projects, an operating expense;
+  `FIGURE_MOVES` (`movedFigures.ts`, pinned by its test) carries a figure typed
+  before the move, and its note, to its new line — here Capital Improvements'
+  Buildings (1430-0000). A new move is one entry there.
   **The loan-driven lines are LOCKED** (owner: "it just doesn't seem like a
   line that should be a manual input") — `typedLine` ignores any override on
   source `loans`, the grid and line-history popup offer no edit, and change

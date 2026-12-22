@@ -6,6 +6,7 @@ import { getJSON, storeJSON } from "@/lib/storage";
 import { withCurrentLineKeys } from "@/lib/financials/operating-statements/lineRenames";
 import { applyEdit, type LineOverrides } from "./lineOverrides";
 import { condoDraftSeeds2027 } from "./condoBudget2026";
+import { FIGURE_MOVES, moveFigures } from "./movedFigures";
 
 const PREFIX = "budget-line-overrides";
 const idFor = (budgetYear: number, propertyCode: string) => `${budgetYear}-${propertyCode.toUpperCase()}`;
@@ -62,8 +63,15 @@ export const SEEDED_LINE_OVERRIDES: Record<string, LineOverrides> = {
   },
 };
 
+/** The stored typed months, under today's line names and with any figure the
+ *  owner asked to move on its new line. */
+async function readStored(budgetYear: number, propertyCode: string): Promise<LineOverrides> {
+  const id = idFor(budgetYear, propertyCode);
+  return moveFigures(withCurrentLineKeys(propertyCode, ((await getJSON(PREFIX, id)) as LineOverrides | null) ?? {}), FIGURE_MOVES[id]);
+}
+
 export async function getLineOverrides(budgetYear: number, propertyCode: string): Promise<LineOverrides> {
-  const stored = withCurrentLineKeys(propertyCode, ((await getJSON(PREFIX, idFor(budgetYear, propertyCode))) as LineOverrides | null) ?? {});
+  const stored = await readStored(budgetYear, propertyCode);
   return withSeeds(SEEDED_LINE_OVERRIDES[idFor(budgetYear, propertyCode)] ?? {}, stored);
 }
 
@@ -96,7 +104,7 @@ export async function editLineOverride(
   budgetYear: number, propertyCode: string, key: string, month: number | "all", value: number | null | number[], by: string,
 ): Promise<LineOverrides> {
   // Edits the STORED doc only — a seed is never written in, so ↺ hands a seeded key back to its seed.
-  const stored = withCurrentLineKeys(propertyCode, ((await getJSON(PREFIX, idFor(budgetYear, propertyCode))) as LineOverrides | null) ?? {});
+  const stored = await readStored(budgetYear, propertyCode);
   const doc = releaseSeed(applyEdit(stored, key, month, value, by), SEEDED_LINE_OVERRIDES[idFor(budgetYear, propertyCode)] ?? {}, key, month, value, by);
   await storeJSON(PREFIX, idFor(budgetYear, propertyCode), doc);
   return doc;

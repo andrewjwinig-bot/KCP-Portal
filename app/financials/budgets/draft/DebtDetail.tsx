@@ -62,6 +62,11 @@ export function DebtDetail({ debt, year }: { debt: Debt; year: number }) {
                     <span style={{ fontWeight: 700 }}>{l.lender || "Loan"}</span>
                     {l.interestOnly && <span style={{ marginLeft: 6 }}><Pill tone={TONE_NEUTRAL}>Interest Only</Pill></span>}
                     {l.refinanceAssumed && <span style={{ marginLeft: 6 }}><Pill tone={TONE_AMBER}>Refinance Assumed</Pill></span>}
+                    {l.renewal && (
+                      <div className="muted" style={{ fontSize: "var(--fs-12)", marginTop: 2 }}>
+                        Renews at an estimated {l.renewal.ratePct.toFixed(2)}%, {l.renewal.amortYears}-year amortization: {usd(l.renewal.payment)} a month, was {usd(l.renewal.paymentNow)}. Not a quote — {l.renewal.basis}.
+                      </div>
+                    )}
                     {l.share != null && (
                       <div className="muted" style={{ fontSize: "var(--fs-11-5)", marginTop: 2 }}>
                         The fund&rsquo;s loan — this building carries {(l.share * 100).toFixed(1)}% of its interest and principal
@@ -69,7 +74,7 @@ export function DebtDetail({ debt, year }: { debt: Debt; year: number }) {
                       </div>
                     )}
                   </td>
-                  <td style={td}>{l.ratePct.toFixed(3)}%</td>
+                  <td style={td}>{l.ratePct.toFixed(3)}%{l.renewal && <div style={{ fontSize: "var(--fs-12)", color: "var(--c-b45309)" }}>then {l.renewal.ratePct.toFixed(2)}% est.</div>}</td>
                   <td style={{ ...td, color: l.refinanceAssumed ? "var(--c-b45309)" : undefined }}>{l.maturityDate}</td>
                   <td style={td}>{usd(l.balanceStart)}</td>
                   <td style={td}>{usd(l.interest)}</td>
@@ -83,7 +88,7 @@ export function DebtDetail({ debt, year }: { debt: Debt; year: number }) {
       </div>
 
       <div className="muted small" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-        <span>Each loan&apos;s amortization schedule from the Debt Tracker — the lender&apos;s own terms — run month by month through {year}. Change the terms there, not here.{debt.loans.some((l) => l.refinanceAssumed) ? " A loan maturing by year-end is assumed refinanced on the same terms, so the budget keeps paying it." : ""}</span>
+        <span>Each loan&apos;s amortization schedule from the Debt Tracker — the lender&apos;s own terms — run month by month through {year}. Change the terms there, not here.{debt.loans.some((l) => l.refinanceAssumed && !l.renewal) ? " A loan maturing by year-end is assumed refinanced on the same terms, so the budget keeps paying it." : ""}</span>
         <AllowedLink href="/debt" className="btn sm">Open the Debt Tracker</AllowedLink>
       </div>
     </div>
@@ -94,7 +99,7 @@ export function DebtDetail({ debt, year }: { debt: Debt; year: number }) {
 export function DebtIcon({ debt, year, part }: { debt: Debt; year: number; part: "interest" | "principal" }) {
   const [open, setOpen] = useState(false);
   const rows = debt.loans.map((l) => ({
-    label: `${l.lender || "Loan"} · ${l.ratePct.toFixed(3)}%${l.interestOnly ? " · Interest Only" : ""}${l.share != null ? ` · ${(l.share * 100).toFixed(0)}% share` : ""}`,
+    label: `${l.lender || "Loan"} · ${l.ratePct.toFixed(3)}%${l.renewal ? `, then ${l.renewal.ratePct.toFixed(2)}% est.` : ""}${l.interestOnly ? " · Interest Only" : ""}${l.share != null ? ` · ${(l.share * 100).toFixed(0)}% share` : ""}`,
     value: usd(part === "interest" ? l.interest : l.principal),
   }));
   return (
