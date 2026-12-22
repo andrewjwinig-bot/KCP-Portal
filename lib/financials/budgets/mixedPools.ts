@@ -61,3 +61,7 @@ export function splitLine(mc: MixedCenter, kind: PoolKind, l: LineLike): { retai
     office: [(l.total || 0) * s, (l.basisTotal || 0) * s],
   };
 }
+
+/** A mixed centre's office suites by number — Parkwood's second floor
+ *  (201–218), as the NNN Quote reads it (`lib/leasing/nnnQuoteLoad.ts`). */
+export const MIXED_OFFICE_SUITES: Record<string, RegExp> = { "7010": /^2\d\d[A-Z]?$/ };

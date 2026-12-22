@@ -41,7 +41,7 @@ import { SourceIcon, SourceIconButton } from "./SourceIcon";
 import { CleaningRatesEditor } from "./CleaningRatesEditor";
 import { DebtIcon } from "./DebtDetail";
 import { DISTRIBUTIONS_SECTION, DISTRIBUTIONS_LABEL, OPENING_LABEL } from "@/lib/financials/budgets/cashForecast";
-import type { BudgetDraft, BudgetDraftLine, BudgetDraftSection } from "@/lib/financials/budgets/draft";
+import type { Behind, BudgetDraft, BudgetDraftLine, BudgetDraftSection } from "@/lib/financials/budgets/draft";
 import type { SectionRole } from "@/lib/financials/operating-statements/types";
 import { NoteMark, type LineNote } from "./LineNote";
 import { HoverCard, type TipRow } from "@/app/components/HoverCard";
@@ -590,6 +590,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     }
     if (l.source === "prior-budget" && !l.typed?.some(Boolean)) return `+3% over the ${yy(draft.basisYear)} budget, month by month — as the ${yy(draft.basisYear)} workbook built it`;
     if (l.source === "tax-pass") return l.taxPass;
+    if (l.source === "electric-occ" && l.electricRecovery?.paidBack != null) return `The month's office electric (6120-8503) times the ${(l.electricRecovery.paidBack * 100).toFixed(1)}% the office tenants are paying back this year, moved by office occupancy`;
     if (l.source === "electric-occ") return "Tied to occupancy: each month's Electric bill at that month's occupancy % — moves with the bill and the leasing calls";
     if (l.cleaning && !l.typed?.some(Boolean)) {
       const c = l.cleaning;
@@ -838,6 +839,34 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
       ...out.map((t) => ({ label: `Ends · ${nameOf(t)}`, value: `−${sfFmt(t.sqft)} SF`, color: "var(--c-b91c1c)" })),
     ];
   };
+  // WHAT IS IN A ROW GROWN OFF THE GL: this year's invoices for the month.
+  const behindTip = (label: string, y: { behind?: Behind; months: number[]; typed?: boolean[] }) => {
+    const b = y.behind;
+    if (!b || draft.consolidated) return {};
+    return { cellHover: (m: number) => {
+      if (y.typed?.[m] || Math.abs(y.months[m] || 0) < 0.5) return null;
+      const list = b.months[m];
+      const rows: TipRow[] = m >= b.through
+        ? [{ label: "Not posted yet", value: `${draft.basisYear} budget` }]
+        : list.length ? list.map((x) => ({ label: /^\d+ others$/.test(x.vendor) ? x.vendor : vendorDisplayName(x.vendor), value: money0(x.amount) }))
+        : [{ label: "No invoices with a vendor name", value: "–" }];
+      return { title: `${label} · ${MONTHS[m]} ${draft.basisYear}`, rows, footer: { label: `${MONTHS[m]} ${draft.budgetYear} budget`, value: money0(y.months[m]), color: COLOR_BRAND } };
+    } };
+  };
+  const rentHoverOf = (list0: typeof recTenants, title: string) => (m: number | null) => {
+    const amt = (t: (typeof recTenants)[number]) => (m == null ? t.rent.reduce((a, v) => a + (v || 0), 0) : t.rent[m] || 0);
+    const list = list0.filter((t) => Math.abs(amt(t)) >= 0.5).sort((a, b) => amt(b) - amt(a));
+    if (!list.length) return null;
+    const rest = list.slice(TOP);
+    return { title: `${title} · ${m == null ? "year" : MONTHS[m]}`, rows: [
+      ...list.slice(0, TOP).map((t) => ({ label: nameOf(t), value: money0(amt(t)) })),
+      ...(rest.length ? [{ label: `${rest.length} other${rest.length === 1 ? "" : "s"}`, value: money0(rest.reduce((a, t) => a + amt(t), 0)), color: "var(--muted)" }] : []),
+    ] as TipRow[], footer: { label: "Total", value: money0(list.reduce((a, t) => a + amt(t), 0)), color: COLOR_BRAND } };
+  };
+  // A mixed centre (7010): its rent by portion, under Rental income.
+  const PORTIONS = ([["retail", "Retail"], ["office", "Office"]] as const)
+    .map(([k, label]) => ({ k, label, list: recTenants.filter((t) => t.portion === k) }));
+  const mixedCentre = !draft.consolidated && PORTIONS.every((p) => p.list.length);
   const rentHover = (m: number | null) => {
     const amt = (t: (typeof recTenants)[number]) => (m == null ? t.rent.reduce((a, v) => a + (v || 0), 0) : t.rent[m] || 0);
     const list = recTenants.filter((t) => Math.abs(amt(t)) >= 0.5).sort((a, b) => amt(b) - amt(a));
@@ -1062,8 +1091,10 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                           const e = l.electricRecovery;
                           return { cellHover: (m: number) => ({
                             title: `Electric reimbursement · ${MONTHS[m]}`,
-                            rows: [{ label: "Electric bill", value: money0(e.expense[m]) }, { label: "Occupancy", value: `${(e.occupancy[m] * 100).toFixed(1)}%` }],
-                            footer: { label: "Bill at occupancy", value: money0(l.months[m]), color: COLOR_BRAND },
+                            rows: [{ label: e.paidBack != null ? "Office electric (6120-8503)" : "Electric bill", value: money0(e.expense[m]) },
+                              ...(e.paidBack != null ? [{ label: `Tenants pay back (${draft.basisYear})`, value: `${(e.paidBack * 100).toFixed(1)}%` }, { label: "Office occupancy, today", value: `${((e.occupancyToday ?? 0) * 100).toFixed(1)}%` }] : []),
+                              { label: e.paidBack != null ? "Office occupancy" : "Occupancy", value: `${(e.occupancy[m] * 100).toFixed(1)}%` }],
+                            footer: { label: e.paidBack != null ? "Reimbursed" : "Bill at occupancy", value: money0(l.months[m]), color: COLOR_BRAND },
                           }) };
                         }
                         if (l.cleaning) {
@@ -1083,9 +1114,15 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                         if (l.source === "leases" && draft.rentLineLabel && l.label === draft.rentLineLabel && recTenants.length) {
                           return { cellHover: (m: number) => rentHover(m), totalHover: () => rentHover(null) };
                         }
-                        return cat ? { cellHover: recoveryHover(cat), totalHover: recoveryYearHover(cat), onCellClick: rollupProps ? undefined : (m: number) => setMakeupAt({ cat, m }), cellMark: (m: number) => (atReconTotal(cat, m) ? "at recon" : null) } : {};
+                        return cat ? { cellHover: recoveryHover(cat), totalHover: recoveryYearHover(cat), onCellClick: rollupProps ? undefined : (m: number) => setMakeupAt({ cat, m }), cellMark: (m: number) => (atReconTotal(cat, m) ? "at recon" : null) } : behindTip(l.label, l);
                       })()}
                       toggle={subs.length ? { open: isOpen, onToggle: () => setToggled((o) => { const n = new Set(o); if (n.has(key)) n.delete(key); else n.add(key); return n; }) } : undefined} />
+                    {mixedCentre && l.source === "leases" && draft.rentLineLabel && l.label === draft.rentLineLabel && PORTIONS.map((p) => {
+                      const months = MONTHS.map((_, i) => p.list.reduce((a, t) => a + (t.rent[i] || 0), 0));
+                      const tip = rentHoverOf(p.list, `${p.label} rent`);
+                      return <Row key={`${key}~${p.k}`} variant="sub" depth={1} label={p.label} months={months} total={sum(months)} basis={null}
+                        favorableUp cellHover={(m: number) => tip(m)} totalHover={() => tip(null)} />;
+                    })}
                     {isOpen && subs.flatMap((x) => {
                       // A SEEDED bucket (Contractual, Recurring…) and its
                       // items: each reads against last year's budget, and a
@@ -1121,7 +1158,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                             onCommit={typeableY ? (m, v) => onEdit!(sec, l, m, v, y.account) : undefined}
                             onReset={typeableY ? () => onEdit!(sec, l, "all", null, y.account) : undefined}
                             note={onNote && seeded ? { note: notes?.[`${sec.name}::${noteLabel}`], auto: undefined, onOpen: () => onNote(sec, noteLabel) } : undefined}
-                            {...(y.account === "6620-8501" && draft.deals?.length ? { cellHover: (m: number) => dealTip("commission", m), totalHover: () => dealTip("commission", null) } : {})} />
+                            {...(y.account === "6620-8501" && draft.deals?.length ? { cellHover: (m: number) => dealTip("commission", m), totalHover: () => dealTip("commission", null) } : behindTip(`${l.label} · ${y.label ?? subName(y, subs)}`, y))} />
                         );
                       };
                       const bKey = `${key}#${x.account}`;
@@ -1181,6 +1218,18 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     const p = (sf: number) => (sf / totalSf) * 100;
     const up = Math.abs(avgSf - todaySf) < 0.5 ? null : avgSf > todaySf;
     topRows.push(<StatRow key="occ" label="Occupancy %" onLabel={() => setOccOpen(true)} monthTip={occupancyHover} months={occSf.map((v) => pctS(p(v)))} total={pctS(p(avgSf))} basis={pctS(p(todaySf))} change={pts(p(avgSf), p(todaySf))} changeGood={up} />);
+  }
+  if (mixedCentre) for (const g of PORTIONS) {
+    const list = g.list.filter((t) => !t.recoveryOnly && t.sqft > 0);
+    const tot = list.reduce((a, t) => a + t.sqft, 0);
+    if (!(tot > 0)) continue;
+    const occ = MONTHS.map((_, i) => list.reduce((a, t) => a + ((t.rent[i] || 0) > 0.5 ? t.sqft : 0), 0));
+    const avg = sum(occ) / 12;
+    const now = list.reduce((a, t) => a + (t.status === "vacant" || t.status === "lease-up" ? 0 : t.sqft), 0);
+    const p = (sf: number) => (sf / tot) * 100;
+    topRows.push(<StatRow key={`occ-${g.k}`} label={`Occupancy % · ${g.label}`} months={occ.map((v) => pctS(p(v)))} total={pctS(p(avg))} basis={pctS(p(now))}
+      change={pts(p(avg), p(now))} changeGood={Math.abs(avg - now) < 0.5 ? null : avg > now}
+      monthTip={(m) => ({ title: `${g.label} occupancy · ${MONTHS[m]}`, rows: [{ label: "Occupied", value: `${sfFmt(occ[m])} SF` }, { label: "Vacant", value: `${sfFmt(tot - occ[m])} SF` }], footer: { label: `${sfFmt(occ[m])} of ${sfFmt(tot)} SF`, value: pctS(p(occ[m])), color: COLOR_BRAND } })} />);
   }
   // A roll-up of separately banked properties (the shopping centres) has no
   // bank balance: a sum of separate accounts is not a balance anyone holds.
