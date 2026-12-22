@@ -57,7 +57,7 @@ import { applyManagementFee, priorFeeRates } from "./managementFee";
 import { loadInsuranceBill } from "./insuranceBillBackLoad";
 import { allocatedPoliciesRow } from "./insuranceBillBack";
 import { interestAccountFor, interestBudget, isInterestIncomeLine, type InterestBudget } from "./interestIncome";
-import { meterMovesFor, officeElectricRate, withMetersMoved, withoutUnusedLines } from "./basisFixes";
+import { SNOW_ON_LOT, isSnowOnLot, meterMovesFor, officeElectricRate, withoutSnowOnLot, withMetersMoved, withoutUnusedLines } from "./basisFixes";
 import { budgetedIncomeOut, glIncomeOf, glIncomeSourcesFor } from "./glIncome";
 /** Philadelphia's U&O discount income — shares the Interest Income line at a U&O property. */
 const UO_DISCOUNT_ACCOUNT = "9190-8501";
@@ -1519,7 +1519,7 @@ async function applyCondo(sections: BudgetDraftSection[], key: string, propertyC
  *  the four largest and the rest, on every expense row that is "this year
  *  +3%": the base bucket (less the vendors budgeted on rows above it), a plain
  *  line, a GL-account sub-line. */
-function attachInvoices(sections: BudgetDraftSection[], data: ContractBills, basisYear: number, through: number) {
+function attachInvoices(sections: BudgetDraftSection[], data: ContractBills, basisYear: number, through: number, code: string) {
   if (!data || !through) return;
   const TOP = 4;
   const of = (accts: string[], skip: Set<string>): Behind | undefined => {
@@ -1527,7 +1527,7 @@ function attachInvoices(sections: BudgetDraftSection[], data: ContractBills, bas
     for (const b of data.billsFor(accts)) {
       if (Math.floor(b.ym / 12) !== basisYear || skip.has(b.vendor)) continue;
       const m = b.ym % 12;
-      if (m >= through) continue;
+      if (m >= through || accts.some((a) => isSnowOnLot(code, a, m + 1, b.vendor))) continue;
       const hit = months[m].find((x) => x.vendor === b.vendor);
       if (hit) hit.amount += b.amount; else months[m].push({ vendor: b.vendor, amount: b.amount });
     }
@@ -1571,10 +1571,11 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   // This year as it really ran (basisFixes.ts): a meter coded to the wrong
   // account read where it belongs, and no leftover budget nobody has spent.
   const meters = meterMovesFor(String(meta.propertyCode));
-  const r = withoutUnusedLines(meters.length
-    ? withMetersMoved(r0Basis, meters,
-        await assembledTransactions(key, basisYear).catch(() => ({} as Record<string, GlTransaction[]>)),
-        await assembledTransactions(key, basisYear - 1).catch(() => ({} as Record<string, GlTransaction[]>)))
+  const noTx = () => ({} as Record<string, GlTransaction[]>);
+  const fixTx = meters.length || SNOW_ON_LOT.some((x) => x.code === String(meta.propertyCode))
+    ? await Promise.all([assembledTransactions(key, basisYear).catch(noTx), assembledTransactions(key, basisYear - 1).catch(noTx)]) : null;
+  const r = withoutUnusedLines(fixTx
+    ? withoutSnowOnLot(withMetersMoved(r0Basis, meters, fixTx[0], fixTx[1]), String(meta.propertyCode), fixTx[0])
     : r0Basis);
 
   const factor = 1 + (growthPct || 0) / 100;
@@ -2756,7 +2757,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     }
   }
 
-  attachInvoices(sections, contractBills, basisYear, r.actualThroughMonth ?? 0);
+  attachInvoices(sections, contractBills, basisYear, r.actualThroughMonth ?? 0, String(meta.propertyCode));
   // A MIXED centre's suites, office or retail, vacant ones too — the grid
   // splits Occupancy % and Rental income by it (owner, 12/22/26).
   const portionOf = (ref: string) => (officeFloor ? (officeFloor.test(String(ref).split("-").slice(1).join("-")) ? "office" as const : "retail" as const) : undefined);
