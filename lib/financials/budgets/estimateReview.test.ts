@@ -15,7 +15,8 @@ vi.mock("@/lib/rentroll/current", () => ({ resolveCurrentRentroll: async () => n
 
 import { estimateReimbursements, type ReimbursementEstimate } from "./reimbursementEstimate";
 import { estimateRows } from "./estimatesByTenant";
-import { estimateReview, gateOf, inputIssues, recomputeTenant, tenantReview, propertyIssues, propertyNotes, PROPERTY_KEY, type SectionLite } from "./estimateReview";
+import { figuresOf } from "./signedFigures";
+import { estimateReview, gateOf, gateText, inputIssues, recomputeTenant, tenantReview, propertyIssues, propertyNotes, PROPERTY_KEY, type SectionLite } from "./estimateReview";
 import type { TenantRevenueRow } from "./draft";
 
 const flat = (n: number) => new Array(12).fill(n);
@@ -249,6 +250,25 @@ describe("check 3 — the tie-out to the budget's recovery lines", () => {
 });
 
 describe("check 2 — one sign-off per property", () => {
+  it("stands while no tenant's estimate moves, whatever the budget's total does", async () => {
+    const { rows, revenue, sections } = await retailCase();
+    const review = estimateReview(rows, revenue, sections, 2025, "retail");
+    const signed = { [PROPERTY_KEY]: { fp: review.fp!, by: "Drew", at: "2026-12-22", figures: figuresOf(rows) } };
+    // The recovery line gains $20: the fingerprint changes, the estimates do not.
+    const up = sections.map((s) => ({ ...s, lines: s.lines.map((l) => (l.label === "Common Area Maintenance" ? { ...l, total: l.total + 20 } : l)) }));
+    const same = estimateReview(rows, revenue, up, 2025, "retail");
+    expect(same.fp).not.toBe(review.fp);
+    expect(gateOf(same, signed, figuresOf(rows))).toMatchObject({ blocked: false, moved: [] });
+    // A tenant's estimate moves: that tenant is named, old figure to new.
+    const later = rows.map((e, i) => (i ? e : { ...e, next: { ...e.next, cam: e.next.cam + 60, total: e.next.total + 60 } }));
+    const g = gateOf(estimateReview(later, revenue, sections, 2025, "retail"), signed, figuresOf(later));
+    expect(g.moved.map((m) => m.unitRef)).toEqual([rows[0].unitRef]);
+    expect(g.blocked).toBe(true);
+    expect(gateText({ ...g, issues: [] })).toBe("1 estimate changed since the sign-off");
+    // A known problem holds the import, signed or not.
+    expect(gateOf({ ...review, inputs: ["Cleaning: off."] }, signed, figuresOf(rows))).toMatchObject({ blocked: true, issues: ["Cleaning: off."] });
+  });
+
   it("held until signed off, released on these figures, reopened when the budget moves", async () => {
     const { rows, revenue, sections } = await retailCase();
     const review = estimateReview(rows, revenue, sections, 2025, "retail");

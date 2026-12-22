@@ -7,13 +7,14 @@
 
 import { describe, it, expect } from "vitest";
 import { reconcileBuilding } from "./compute";
+import { poolForYear } from "./billedBases";
 import { POOL_4080, TENANTS_4080_2025 } from "./seed/4080";
 
 const YEAR = 2025;
 const near = (a: number, b: number, tol = 5) => Math.abs(a - b) <= tol;
 
 describe("4080 reconciliation — connected from app data", () => {
-  const result = reconcileBuilding(POOL_4080, TENANTS_4080_2025, YEAR);
+  const result = reconcileBuilding(poolForYear(POOL_4080, YEAR), TENANTS_4080_2025, YEAR);
   const byUnit = Object.fromEntries(result.tenants.map((t) => [t.unitRef, t]));
 
   // Workbook Building tab: Op Ex balance (col L) and RET balance (col P).

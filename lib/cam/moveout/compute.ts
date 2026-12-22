@@ -26,6 +26,7 @@ import { reconcileInterimTenant, type InterimReconResult } from "@/lib/cam/offic
 import { type OfficeLeaseConfig } from "@/lib/cam/office/assemble";
 import { getOverrides, mergeConfig } from "@/lib/cam/office/configStore";
 import { getUnitConfigs } from "@/lib/cam/office/unitConfig";
+import { poolForYear } from "@/lib/cam/office/billedBases";
 import { resolveCurrentRentroll } from "@/lib/rentroll/current";
 import { listJSON } from "@/lib/storage";
 import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
@@ -248,9 +249,10 @@ export async function computeMoveoutStatement(
     ytdRawByAccount[account] = s;
   }
 
+  const history = poolForYear(fixture.pool, year);
   const pool = JV_III.has(property)
-    ? fixture.pool
-    : { ...fixture.pool, opexLines: fixture.pool.opexLines.filter((l) => !l.glAccount.startsWith("6990")) };
+    ? history
+    : { ...history, opexLines: history.opexLines.filter((l) => !l.glAccount.startsWith("6990")) };
 
   const cfg = config[unitRef];
   const summedEsc = await sumRentRollEscrow(unitRef, year, startMonth, effectiveThrough, { cam: opexMonth, ret: reTaxMonth });

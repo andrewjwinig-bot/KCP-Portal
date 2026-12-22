@@ -692,7 +692,11 @@ export async function estimateReimbursements(
     const fixtureResets = OFFICE_RECON_FIXTURES[code]?.byYear?.[reconYear]?.resets ?? {};
     const resets = { ...fixtureResets, ...(pr ? await loadBaseYearResets().catch(() => ({})) : {}) };
     const snowEx = pr ? await loadSnowExclusions().catch(() => ({} as Record<string, { effectiveMonth: number; effectiveYear: number }>)) : {};
-    const poolVals = loaded.pool?.values ?? {};
+    // A base year is measured on the BOOKS from 2026 on: the reconciliation's
+    // own pool can carry the figures a closed year was billed on instead
+    // (`lib/cam/office/billedBases.ts`).
+    const poolVals: Record<string, Record<string, number>> = { ...(loaded.pool?.values ?? {}) };
+    for (const [acct, byYear] of Object.entries(OFFICE_RECON_FIXTURES[code]?.pool?.values ?? {})) poolVals[acct] = { ...poolVals[acct], ...byYear };
     const retAccount = loaded.pool?.retAccount;
     const plainOf = (acct: string) => OFFICE_RECON_FIXTURES[code]?.pool?.values?.[acct]?.[String(reconYear)];
     // A lease NEWER than the reconciliation whose terms we read from the lease

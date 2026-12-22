@@ -18,6 +18,7 @@ import { EstimateReviewPanel, EstimateSignoff } from "./EstimateReviewPanel";
 import { SectionHead } from "./SectionHead";
 import { DisplayMenu, MenuSection, CheckRow } from "@/app/components/DisplayMenu";
 import { estimateReview, gateOf, gateText, PROPERTY_KEY, type SectionLite, type Signoffs } from "@/lib/financials/budgets/estimateReview";
+import { figuresOf } from "@/lib/financials/budgets/signedFigures";
 import { createPortal } from "react-dom";
 import { StatPill } from "@/app/components/Pill";
 import { HoverCard } from "@/app/components/HoverCard";
@@ -95,7 +96,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
       .then((r) => (r.ok ? r.json() : null)).then((j) => { if (live && j?.signoffs) setSignoffs(j.signoffs); }).catch(() => {});
     return () => { live = false; };
   }, [year, propertyCode]);
-  const gate = useMemo(() => gateOf(review, signoffs), [review, signoffs]);
+  const gate = useMemo(() => gateOf(review, signoffs, figuresOf(all)), [review, signoffs, all]);
   const signPost = (body: object) => queued(async () => {
     setSignBusy(true); setSignErr(null);
     try {
@@ -144,7 +145,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
         </InfoPopover>}
       summary={<>{money0(tot.now.total)} → {money0(tot.next.total)}/mo · <span style={{ color: tone(tot.change, tot.changePct) }}>{signed(tot.change)}</span> · {tot.tenants} tenants</>}
       status={<EstimateSignoff gate={gate} canSign={canOverride} busy={signBusy} error={signErr}
-        onSign={() => signPost({ key: PROPERTY_KEY, fp: review.fp })}
+        onSign={() => signPost({ key: PROPERTY_KEY, fp: review.fp, figures: figuresOf(all) })}
         onClear={() => signPost({ key: PROPERTY_KEY, clear: true })} />}
       actions={<>
         {shown && (
