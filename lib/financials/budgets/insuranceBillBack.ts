@@ -13,14 +13,17 @@
 //   - Workers comp follows the pay it insures: 6010-8501 for office staff,
 //     6030-8502 (recoverable) for maintenance, 7110-8501 for the marketing
 //     share; The Office Works' direct staff 6030-8502, indirect 6010-8501.
-//   - The corporate policies are LIK's overhead: 6510-8501 Insurance (non-recoverable),
+//   - The corporate policies are LIK's overhead: 6510-8501 Insurance,
 //     non-recoverable.
-//   - LIK keeps its own share (2010) and what has no property to bill
-//     (Eastwick, Middletown) — that line also takes the rounding.
+//   - 2010 (LIK Management) is INVOICED its own share like any property
+//     (owner, 12/22/26: "there should be an invoice for it" — the bill sits on
+//     2000), workers comp on its Payroll & Benefits; its invoice takes the
+//     rounding. Eastwick is 9200. Only a share with no property to bill
+//     (Middletown) is not invoiced.
 //
 // Pure; the route is /api/financials/budgets/payroll/insurance.
 
-import { fundShares, wagesOf, type FundKey, type PayrollBudgetDoc, type PayrollEmployee } from "./payrollBudget";
+import { EASTWICK_CODE, fundShares, wagesOf, type FundKey, type PayrollBudgetDoc, type PayrollEmployee } from "./payrollBudget";
 
 export type BillBackPolicy = {
   id: string;
@@ -83,12 +86,14 @@ export function workCompSource(doc: Pick<PayrollBudgetDoc, "year" | "workCompPre
  *  in what tenants reimburse. */
 export const CORPORATE_ACCOUNT = "6510-8501";
 const ACCT = { office: "6010-8501", maintenance: "6030-8502", marketing: "7110-8501" } as const;
+/** LIK Management carries its payroll on one account, so its workers comp goes there. */
+const LIK_CODE = "2010", LIK_WC_ACCOUNT = "8000-9900";
 
 export type BillBackLine = { policyId: string; line: string; account: string; amount: number };
 export type BillBackProperty = { code: string; lines: BillBackLine[]; total: number; share: number };
 export type BillBackSplit = {
   properties: BillBackProperty[];
-  /** Not invoiced: LIK's own share and what has no property code. */
+  /** Not invoiced: a share with no property code (Middletown). */
   retained: { label: string; amount: number }[];
   retainedTotal: number;
   billed: number;
@@ -124,12 +129,12 @@ function employeeCells(doc: PayrollBudgetDoc, e: PayrollEmployee, amount: number
   add("0800", group, amount * pct("interstate"));
   add("9000", group, amount * pct("butlerMain"));
   const keep = (label: string, v: number) => { if (v) retained[label] = (retained[label] || 0) + v; };
-  keep("LIK Management (2010)", amount * (pct("likOperating") + pct("likOther")));
-  keep("Eastwick (no property code)", amount * pct("eastwick"));
+  add(LIK_CODE, group, amount * (pct("likOperating") + pct("likOther")));
+  add(EASTWICK_CODE, group, amount * pct("eastwick"));
   keep("Middletown (no property code)", amount * pct("middletown"));
   // Anyone allocated short of 100% leaves the rest with LIK.
   const allocated = Object.values(e.alloc ?? {}).reduce((a, v) => a + (v || 0), 0) / 100;
-  if (allocated < 1) keep("LIK Management (2010)", amount * (1 - allocated));
+  if (allocated < 1) add(LIK_CODE, group, amount * (1 - allocated));
 }
 
 /** Every policy split to the properties, to the cent. */
@@ -145,25 +150,29 @@ export function billBackSplit(doc: PayrollBudgetDoc, bill: InsuranceBill): BillB
     total += amt;
     const cells = new Map<string, number>();
     const kept: Record<string, number> = {};
-    if (W > 0) doc.employees.forEach((e, i) => employeeCells(doc, e, (amt * wages[i]) / W, cells, kept));
+    if (!(W > 0)) { retainedBy["No payroll to split by"] = (retainedBy["No payroll to split by"] || 0) + amt; continue; }
+    doc.employees.forEach((e, i) => employeeCells(doc, e, (amt * wages[i]) / W, cells, kept));
     let policyBilled = 0;
-    for (const [key, v] of cells) {
-      const [code, kind] = key.split("|") as [string, keyof typeof ACCT];
-      const cents = Math.round(v * 100) / 100;
-      if (!cents) continue;
-      const account = p.kind === "workComp" ? ACCT[kind] : CORPORATE_ACCOUNT;
+    const put = (code: string, account: string, cents: number) => {
       const lines = byCode.get(code) ?? [];
       const same = lines.find((l) => l.policyId === p.id && l.account === account);
       if (same) same.amount = Math.round((same.amount + cents) * 100) / 100;
       else lines.push({ policyId: p.id, line: p.line, account, amount: cents });
       byCode.set(code, lines);
       policyBilled += cents;
+    };
+    const likAccount = p.kind === "workComp" ? LIK_WC_ACCOUNT : CORPORATE_ACCOUNT;
+    for (const [key, v] of cells) {
+      const [code, kind] = key.split("|") as [string, keyof typeof ACCT];
+      const cents = Math.round(v * 100) / 100;
+      if (!cents) continue;
+      put(code, code === LIK_CODE ? likAccount : p.kind === "workComp" ? ACCT[kind] : CORPORATE_ACCOUNT, cents);
     }
-    // LIK keeps the rest of the policy — its own share and the pennies.
-    const keptTotal = Object.values(kept).reduce((a, v) => a + v, 0);
-    for (const [label, v] of Object.entries(kept)) retainedBy[label] = (retainedBy[label] || 0) + v;
+    let keptTotal = 0;
+    for (const [label, v] of Object.entries(kept)) { const cents = Math.round(v * 100) / 100; retainedBy[label] = (retainedBy[label] || 0) + cents; keptTotal += cents; }
+    // The rounding goes on LIK's own invoice, so billed + not invoiced = the policy.
     const pennies = Math.round((amt - policyBilled - keptTotal) * 100) / 100;
-    if (pennies) retainedBy["LIK Management (2010)"] = (retainedBy["LIK Management (2010)"] || 0) + pennies;
+    if (pennies) put(LIK_CODE, likAccount, pennies);
     billed += policyBilled;
   }
   const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -176,13 +185,7 @@ export function billBackSplit(doc: PayrollBudgetDoc, bill: InsuranceBill): BillB
     .filter((p) => p.total > 0)
     .sort((a, b) => a.code.localeCompare(b.code));
   const retained = Object.entries(retainedBy).map(([label, amount]) => ({ label, amount: r2(amount) })).filter((r) => Math.abs(r.amount) >= 0.01);
-  // The retained lines absorb the rounding, so billed + retained = the invoice.
   const retainedTotal = r2(total - billed);
-  const sumKept = r2(retained.reduce((a, r) => a + r.amount, 0));
-  if (Math.abs(sumKept - retainedTotal) >= 0.01) {
-    const lik = retained.find((r) => r.label.startsWith("LIK")) ?? (retained.push({ label: "LIK Management (2010)", amount: 0 }), retained[retained.length - 1]);
-    lik.amount = r2(lik.amount + retainedTotal - sumKept);
-  }
   return { properties, retained, retainedTotal, billed, total };
 }
 

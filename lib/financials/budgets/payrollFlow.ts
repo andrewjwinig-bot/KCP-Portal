@@ -19,7 +19,7 @@
 //     account elsewhere;
 //   - Interstate (0800), Butler & Main (9000): office / maintenance →
 //     6010-8501 / 6030-8502;
-//   - Eastwick: no property code, so nowhere to land — reported, not dropped.
+//   - Eastwick (9200, `EASTWICK_CODE`): not budgeted — reported, not dropped.
 //
 // Pure: the draft and the payroll page's flow check both read it.
 
@@ -27,7 +27,7 @@ import { allocatePayroll, type PayrollAllocation, type PayrollBudgetDoc } from "
 import type { PoolBlock, PoolEntries } from "./payrollPools";
 
 export type PayrollTarget = {
-  /** Property code, or null where the entity has none (Eastwick). */
+  /** Property code, or null where the entity has none. */
   code: string | null;
   name: string;
   gl: string;

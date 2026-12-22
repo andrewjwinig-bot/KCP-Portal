@@ -13,7 +13,7 @@
 // ~95% is the accepted gap). Pure; the loader is `invoicerAllocation.ts`.
 
 import type { AllocationEmployee, AllocationTable } from "../types";
-import { fundShares, type FundKey, type PayrollBudgetDoc, type PayrollEmployee } from "../financials/budgets/payrollBudget";
+import { EASTWICK_CODE, fundShares, type FundKey, type PayrollBudgetDoc, type PayrollEmployee } from "../financials/budgets/payrollBudget";
 
 /** Pay dates in this year and later take the WHOLE allocation from the
  *  payroll budget; earlier ones read the workbook, filling only anyone it is
@@ -44,7 +44,7 @@ export function samePerson(budgetName: string, otherName: string): boolean {
 }
 
 /** One budget employee's share of each property code (fractions of 1). */
-export function employeeShares(doc: PayrollBudgetDoc, e: PayrollEmployee, eastwickKey = "Eastwick"): Record<string, number> {
+export function employeeShares(doc: PayrollBudgetDoc, e: PayrollEmployee): Record<string, number> {
   const out: Record<string, number> = {};
   const add = (k: string, v: number) => { if (v > 0) out[k] = (out[k] || 0) + v; };
   const pct = (k: keyof PayrollEmployee["alloc"]) => (e.alloc?.[k] || 0) / 100;
@@ -63,7 +63,7 @@ export function employeeShares(doc: PayrollBudgetDoc, e: PayrollEmployee, eastwi
   add("4900", pct("owDirect") + pct("owIndirect"));
   add("0800", pct("interstate"));
   add("9000", pct("butlerMain"));
-  add(eastwickKey, pct("eastwick"));
+  add(EASTWICK_CODE, pct("eastwick"));
   // Middletown: no property code, never invoiced (see the header).
   for (const k of Object.keys(out)) out[k] = Math.round(out[k] * 1e8) / 1e8;
   return out;
@@ -85,14 +85,26 @@ export function entityPools(e: PayrollEmployee): NonNullable<AllocationEmployee[
 
 /** A budget employee as an allocation row, named as the register names them
  *  where they are on it, so the invoicer's own matcher finds them. */
-export function budgetRow(doc: PayrollBudgetDoc, e: PayrollEmployee, registerName?: string, eastwickKey?: string): AllocationEmployee {
-  const top = employeeShares(doc, e, eastwickKey);
+export function budgetRow(doc: PayrollBudgetDoc, e: PayrollEmployee, registerName?: string): AllocationEmployee {
+  const top = employeeShares(doc, e);
   return { name: registerName ?? e.name, recoverable: e.group === "maintenance", top, allocations: top, marketingToGroups: {}, source: "budget", pools: entityPools(e) };
 }
 
-/** The key the workbook uses for Eastwick (a name column, not a code). */
-export function eastwickKeyOf(meta: AllocationTable["propertyMeta"]): string {
-  return Object.keys(meta).find((k) => /eastwick/i.test(k) || /eastwick/i.test(meta[k]?.label ?? "")) ?? "Eastwick";
+/** The workbook's "Eastwick" column is a NAME, not a code — it is 9200. Its
+ *  rows are re-keyed to the code, so the invoice says 9200. Never matched by
+ *  label: 1500 is ALSO called Eastwick, and looking the name up there put
+ *  9200's share of the 12/16/26 payroll on 1500's invoice. */
+export function withEastwickCode(table: AllocationTable, names: Record<string, string> = {}): AllocationTable {
+  const isEastwick = (k: string) => /eastwick/i.test(k) && !/^\s*1500\b/.test(k);
+  const fix = (m: Record<string, number>) => {
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(m ?? {})) { const c = isEastwick(k) ? EASTWICK_CODE : k; out[c] = (out[c] || 0) + v; }
+    return out;
+  };
+  const employees = table.employees.map((e) => { const top = fix(e.top ?? e.allocations); return { ...e, top, allocations: top }; });
+  const propertyMeta = Object.fromEntries(Object.entries(table.propertyMeta).filter(([k]) => !isEastwick(k)));
+  propertyMeta[EASTWICK_CODE] = { code: EASTWICK_CODE, label: names[EASTWICK_CODE] ?? "Eastwick JV XII" };
+  return { ...table, employees, propertyMeta };
 }
 
 type RegisterEmp = { name?: string; employeeId?: string | number };
@@ -102,10 +114,9 @@ type RegisterEmp = { name?: string; employeeId?: string | number };
 export function budgetAllocationTable(
   doc: PayrollBudgetDoc, register: RegisterEmp[], baseMeta: AllocationTable["propertyMeta"] = {}, names: Record<string, string> = {},
 ): AllocationTable {
-  const ek = eastwickKeyOf(baseMeta);
   const employees = doc.employees.map((e) => {
     const r = register.find((p) => p.name && samePerson(e.name, p.name));
-    return budgetRow(doc, e, r?.name, ek);
+    return budgetRow(doc, e, r?.name);
   });
   return { employees, prs: { salaryREC: {}, salaryNR: {} }, propertyMeta: metaFor(employees, baseMeta, names) };
 }
@@ -121,12 +132,11 @@ export function fillFromBudget(
   table: AllocationTable, doc: PayrollBudgetDoc, missing: RegisterEmp[], names: Record<string, string> = {},
   opts: { onlyComplete?: boolean } = {},
 ): { table: AllocationTable; filled: string[] } {
-  const ek = eastwickKeyOf(table.propertyMeta);
   const add: AllocationEmployee[] = [];
   for (const p of missing) {
     const e = p.name ? doc.employees.find((x) => samePerson(x.name, p.name!)) : undefined;
     if (!e) continue;
-    const row = budgetRow(doc, e, p.name, ek);
+    const row = budgetRow(doc, e, p.name);
     // A row replacing a short workbook row must itself reach 100%.
     if (opts.onlyComplete && Math.abs(allocatedTotal(row) - 1) > 0.005) continue;
     add.push(row);

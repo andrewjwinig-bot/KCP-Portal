@@ -30,13 +30,20 @@ describe("the insurance bill-back", () => {
     const sumKept = s.retained.reduce((a, r) => a + r.amount, 0);
     expect(Math.round(sumKept * 100) / 100).toBe(s.retainedTotal);
   });
-  it("keeps LIK's own share and bills the buildings", () => {
-    expect(s.retained.find((r) => r.label.startsWith("LIK"))!.amount).toBeGreaterThan(0);
+  it("invoices LIK's own share and Eastwick (9200), and only Middletown is not invoiced", () => {
+    expect(s.retained.map((r) => r.label)).toEqual(["Middletown (no property code)"]);
+    const lik = s.properties.find((p) => p.code === "2010")!;
+    expect(lik.total).toBeGreaterThan(0);
+    expect(new Set(lik.lines.map((l) => l.account))).toEqual(new Set(["8000-9900", CORPORATE_ACCOUNT]));
+    expect(s.properties.some((p) => p.code === "9200")).toBe(true);
+    const d = doc();
+    const all = billBackSplit({ ...d, employees: d.employees.map((e) => e.alloc.middletown ? { ...e, alloc: { ...e.alloc, middletown: 0, sc: (e.alloc.sc || 0) + e.alloc.middletown } } : e) }, INSURANCE_BILL_SEED);
+    expect(all.retained).toEqual([]);
+    expect(all.billed).toBe(22374.96);
     expect(s.properties.some((p) => p.code === "4080")).toBe(true);
-    expect(s.properties.some((p) => p.code === "2010")).toBe(false);
   });
   it("puts workers comp on the pay accounts and the corporate policies on Other G&A", () => {
-    const lines = s.properties.flatMap((p) => p.lines);
+    const lines = s.properties.filter((p) => p.code !== "2010").flatMap((p) => p.lines);
     expect(lines.filter((l) => l.policyId !== "wc").every((l) => l.account === CORPORATE_ACCOUNT)).toBe(true);
     expect(new Set(lines.filter((l) => l.policyId === "wc").map((l) => l.account))).toEqual(new Set(["6010-8501", "6030-8502", "7110-8501"]));
   });
@@ -58,7 +65,7 @@ describe("each property's budget carries its share of LIK's corporate policies",
     expect(row.note).toMatch(/Out of every tenant pool/);
   });
   it("is nothing where the property is billed nothing", () => {
-    expect(allocatedPoliciesRow(s, INSURANCE_BILL_SEED, "2010")).toBeNull();
+    expect(allocatedPoliciesRow(s, INSURANCE_BILL_SEED, "0900")).toBeNull();
   });
 });
 

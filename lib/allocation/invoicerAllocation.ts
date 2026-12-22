@@ -16,7 +16,7 @@
 import "server-only";
 import { readSecureFile, SECURE_FILES } from "@/lib/secureFiles";
 import { parseAllocationWorkbook } from "./parseAllocationWorkbook";
-import { allocatedTotal, BUDGET_ALLOCATION_FROM, budgetAllocationTable, fillFromBudget } from "./fromPayrollBudget";
+import { allocatedTotal, BUDGET_ALLOCATION_FROM, budgetAllocationTable, fillFromBudget, withEastwickCode } from "./fromPayrollBudget";
 import { makeAllocationMatcher } from "../invoicing/buildInvoices";
 import { payrollDocForBudgets } from "../financials/budgets/payrollFlowLoad";
 import { PROPERTY_DEFS } from "../properties/data";
@@ -41,7 +41,7 @@ export function payYearOf(payDate?: string | null): number {
 const NAMES: Record<string, string> = Object.fromEntries(PROPERTY_DEFS.map((p) => [p.id, p.name]));
 
 async function readWorkbook(): Promise<AllocationTable | null> {
-  try { return parseAllocationWorkbook(await readSecureFile(SECURE_FILES.allocation)); } catch { return null; }
+  try { return withEastwickCode(parseAllocationWorkbook(await readSecureFile(SECURE_FILES.allocation)), NAMES); } catch { return null; }
 }
 
 export async function invoicerAllocation(payDate: string | null | undefined, register: RegisterEmp[]): Promise<{ table: AllocationTable; source: AllocationSource }> {
