@@ -125,7 +125,7 @@ export function InsuranceBillBackCard({ year: yearProp }: { year?: number }) {
       <div className="pills">
         <StatPill label="Invoice total" value={money0(split.total)} />
         <StatPill label="Billed to properties" value={money0(split.billed)} sub={`${split.properties.length} invoices`} total />
-        <StatPill label="LIK keeps" value={money0(split.retainedTotal)} sub="2010's own share" />
+        {split.retainedTotal >= 0.01 && <StatPill label="Not invoiced" value={money0(split.retainedTotal)} sub="No property to bill" />}
       </div>
 
       <div className="card" style={{ padding: 0, overflowX: "auto" }}>
@@ -184,7 +184,7 @@ export function InsuranceBillBackCard({ year: yearProp }: { year?: number }) {
           </tbody>
         </table>
         <div className="muted" style={{ padding: "10px 14px", fontSize: "var(--fs-13)" }}>
-          Each policy is split by the {year} payroll allocation, weighted by pay. Workers&rsquo; comp ({money(wcTotal)}) lands where the salaries it insures do — maintenance on 6030-8502; the corporate policies on 6510-8501 Insurance (non-recoverable), the "Allocated LIK Policies" row in each property's budget. Invoices are payable to LIKM4.
+          Each policy is split by the {year} payroll allocation, weighted by pay. Workers&rsquo; comp ({money(wcTotal)}) lands where the salaries it insures do — maintenance on 6030-8502, LIK Management on 8000-9900; the corporate policies on 6510-8501 Insurance (non-recoverable), the "Allocated LIK Policies" row in each property's budget. Invoices are payable to LIKM4.
         </div>
       </div>
 
@@ -209,7 +209,7 @@ export function InsuranceBillBackCard({ year: yearProp }: { year?: number }) {
               <div className="pills" style={{ marginBottom: 10 }}>
                 <StatPill label="Total" value={money0(confirm.billed)} total />
                 <StatPill label="Invoices" value={String(confirm.properties.length)} />
-                <StatPill label="LIK keeps" value={money0(confirm.retainedTotal)} />
+                {confirm.retainedTotal >= 0.01 && <StatPill label="Not invoiced" value={money0(confirm.retainedTotal)} />}
               </div>
               <div style={{ maxHeight: 320, overflowY: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>

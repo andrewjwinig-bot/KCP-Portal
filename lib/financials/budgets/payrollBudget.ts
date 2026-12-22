@@ -14,7 +14,7 @@
 //   4. BY BUILDING   each entity's share spread over its buildings: salaries &
 //                    wages (6010-8501) and maintenance salaries (6030-8502) on
 //                    their own basis per fund, marketing via the SC / NI / JV
-//                    split, and the misc entities (2010, 0800, 4900, Eastwick).
+//                    split, and the misc entities (2010, 0800, 4900, Eastwick 9200).
 //
 // Which account an employee lands on is their GROUP: the maintenance staff
 // (Loiseau, Masciantonio, Gosik) are Maintenance Salaries 6030-8502 — their SC
@@ -219,6 +219,12 @@ export function fundShares(t: FundTable, basis: "prs" | "alt"): Record<string, n
 
 export type BuildingRow = { code: string; sqft: number; prs: number; altPct: number; office: number; maintenance: number; marketing: number; total: number };
 export type FundAllocation = { fund: FundKey; label: string; office: number; maintenance: number; marketing: number; rows: BuildingRow[] };
+/** The payroll "Eastwick" column is EASTWICK JV XII, 9200 — the development
+ *  land (owner, 12/22/26: "Bill Eastwick to 9200"), as its GL always carried
+ *  it. NOT 1500 Eastwick JV I, the leased building, which takes its share as
+ *  a shopping centre. */
+export const EASTWICK_CODE = "9200";
+
 export type MiscAllocation = { key: string; label: string; code: string | null; annual: number; parts: { label: string; annual: number }[] };
 
 export type PayrollAllocation = {
@@ -276,7 +282,7 @@ export function allocatePayroll(doc: PayrollBudgetDoc): PayrollAllocation {
       parts: [{ label: "Interstate", annual: e.interstate.total }, { label: "Middletown", annual: e.middletown.total }] },
     { key: "4900", label: "The Office Works", code: "4900", annual: e.owDirect.total + e.owIndirect.total,
       parts: [{ label: "Direct", annual: e.owDirect.total }, { label: "Indirect", annual: e.owIndirect.total }] },
-    { key: "eastwick", label: "Eastwick JV", code: null, annual: e.eastwick.total, parts: [] },
+    { key: "eastwick", label: "Eastwick JV XII", code: EASTWICK_CODE, annual: e.eastwick.total, parts: [] },
     { key: "9000", label: "Butler & Main", code: "9000", annual: e.butlerMain.total, parts: [] },
   ];
 
@@ -292,14 +298,14 @@ export type BuildingEmployeeRow = {
 };
 
 /** Every employee's share of one building (a fund row's code) or one misc
- *  entity (2010, 0800, 4900, 9000, "eastwick") — the same arithmetic as
+ *  entity (2010, 0800, 4900, 9000, 9200) — the same arithmetic as
  *  `allocatePayroll`, per employee, so the rows add to that building's row. */
 export function employeesForBuilding(doc: PayrollBudgetDoc, code: string): BuildingEmployeeRow[] {
   const r = doc.rates;
   const fund = (["sc", "niLlc", "jv3"] as FundKey[]).find((f) => doc.funds[f].buildings.some((b) => b.code === code));
   const MISC: Record<string, AllocKey[]> = {
     "2010": ["likOperating", "likOther"], "0800": ["interstate", "middletown"],
-    "4900": ["owDirect", "owIndirect"], eastwick: ["eastwick"], "9000": ["butlerMain"],
+    "4900": ["owDirect", "owIndirect"], [EASTWICK_CODE]: ["eastwick"], "9000": ["butlerMain"],
   };
   const splitTot = sum(Object.values(doc.marketingSplit));
   const out: BuildingEmployeeRow[] = [];

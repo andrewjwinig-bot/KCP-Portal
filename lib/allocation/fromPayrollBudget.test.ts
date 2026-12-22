@@ -1,3 +1,4 @@
+import { withEastwickCode } from "./fromPayrollBudget";
 import { describe, it, expect } from "vitest";
 import { seedPayrollBudget } from "../financials/budgets/payrollBudget";
 import { allocatedTotal, budgetAllocationTable, employeeShares, fillFromBudget, samePerson } from "./fromPayrollBudget";
@@ -69,5 +70,25 @@ describe("the invoicer's allocation from the payroll budget", () => {
     const b = fillFromBudget(wb, doc, harry, {}, { onlyComplete: true });
     expect(b.filled).toEqual([]);
     expect(b.table).toBe(wb);
+  });
+});
+
+describe("Eastwick is 9200, never 1500", () => {
+  const wb: AllocationTable = {
+    employees: [{ name: "Drew Winig", recoverable: false, top: { "1500": 0.01, "Eastwick JV": 0.05 }, allocations: { "1500": 0.01, "Eastwick JV": 0.05 } }],
+    prs: { salaryREC: {}, salaryNR: {} },
+    propertyMeta: { "1500": { code: "1500", label: "Eastwick" }, "Eastwick JV": { code: "Eastwick JV", label: "Eastwick JV" } },
+  };
+  it("re-keys the workbook's name column and leaves 1500 alone", () => {
+    const t = withEastwickCode(wb, { "9200": "Eastwick JV XII" });
+    expect(t.employees[0].allocations).toEqual({ "1500": 0.01, "9200": 0.05 });
+    expect(t.propertyMeta).toEqual({ "1500": { code: "1500", label: "Eastwick" }, "9200": { code: "9200", label: "Eastwick JV XII" } });
+  });
+  it("lands a budget share on 9200 though 1500 is also called Eastwick (12/16/26)", () => {
+    const harry = doc.employees.find((e) => e.id === "feldman-harry")!;
+    const { table } = fillFromBudget(withEastwickCode(wb), doc, [{ name: "FELDMAN, HARRY" }]);
+    const row = table.employees.find((e) => /FELDMAN/.test(e.name))!;
+    expect(row.allocations!["9200"]).toBeCloseTo((harry.alloc.eastwick || 0) / 100, 6);
+    expect(row.allocations!["1500"]).toBeLessThan(0.02);
   });
 });
