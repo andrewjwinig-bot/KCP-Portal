@@ -15,7 +15,7 @@ vi.mock("@/lib/rentroll/current", () => ({ resolveCurrentRentroll: async () => n
 
 import { estimateReimbursements, type ReimbursementEstimate } from "./reimbursementEstimate";
 import { estimateRows } from "./estimatesByTenant";
-import { estimateReview, gateOf, recomputeTenant, tenantReview, propertyIssues, propertyNotes, PROPERTY_KEY, type SectionLite } from "./estimateReview";
+import { estimateReview, gateOf, inputIssues, recomputeTenant, tenantReview, propertyIssues, propertyNotes, PROPERTY_KEY, type SectionLite } from "./estimateReview";
 import type { TenantRevenueRow } from "./draft";
 
 const flat = (n: number) => new Array(12).fill(n);
@@ -135,6 +135,36 @@ describe("check 1 — the independent recompute", () => {
     expect(recomputeTenant(rows[0], undefined).filter((i) => i.severity === "error")).toEqual([]);
     const bad = { ...rows[0], next: { ...rows[0].next, cam: rows[0].next.cam + 20, total: rows[0].next.total + 20 } };
     expect(recomputeTenant(bad, undefined)[0].text).toMatch(/^CAM: estimate is \$\d+\/mo, but \$16,000 over base × 4\.00%/);
+  });
+});
+
+describe("the estimate against the budget's own lines", () => {
+  const office = (over: Record<string, unknown> = {}) => ({ unitRef: "40C0-CP", tenant: "Polymershapes", now: { cam: 3500, ins: 350, ret: 1790, total: 5640 }, next: { cam: 3500, ins: 350, ret: 1990, total: 5840 },
+    why: [], method: { kind: "office", proRataPct: 100, noBaseStop: true, lines: [
+      { label: "Parking Lot Maint.", account: "6360-8502", budget: 1537, base: 0, over: 1537, fromLine: true },
+      { label: "Insurance", account: "6510-8502", budget: 8116, base: 0, over: 8116, fromLine: true },
+    ] }, ...over }) as any;
+  const budget: SectionLite[] = [{ role: "reimbursable-expense", lines: [
+    { label: "Parking Lot Maintenance", mask: "6360-8502", total: 1537 }, { label: "Parking Lot Cleaning", mask: "6330-8502", total: 918 },
+    { label: "Insurance", mask: "6510-8501,6510-8502", total: 8116, subLines: [{ account: "Liability", total: 1930 }] },
+    { label: "Electric", mask: "6120-8502", total: 9000 }, { label: "Real Estate Taxes", mask: "6410-8502", total: 23880 },
+  ] }];
+
+  it("is quiet when every line and category follows the budget (sweeping rides on Parking Lot Maint.)", () => {
+    expect(inputIssues([office()], budget, "office")).toEqual([]);
+  });
+  it("names a line on another figure, one on no estimate, and a category that disappears", () => {
+    const e = office({ next: { cam: 3850, ins: 0, ret: 1990, total: 5840 } });
+    e.method.lines[1] = { ...e.method.lines[1], budget: 10965, fromLine: false };
+    const more: SectionLite[] = [{ ...budget[0], lines: [...budget[0].lines, { label: "Trash Removal", mask: "6270-8502", total: 4200 }] }];
+    expect(inputIssues([e], more, "office")).toEqual([
+      "Insurance: the estimates use $10,965, not the budget's $8,116.",
+      "Trash Removal: $4,200 in the budget is on no tenant's estimate.",
+      "Polymershapes: Insurance is billed $350/mo today and $0 in the estimate.",
+    ]);
+  });
+  it("a tenant who has left is no category change", () => {
+    expect(inputIssues([office({ next: { cam: 0, ins: 0, ret: 0, total: 0 } })], budget, "office")).toEqual([]);
   });
 });
 

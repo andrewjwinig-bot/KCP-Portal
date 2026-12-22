@@ -76,7 +76,10 @@ import { preferredWorkbooks } from "./inForce";
 import { applyEstimateOverrides } from "./estimateOverrides";
 import { getEstimateOverrides } from "./estimateOverrideStore";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
-import { isVacancyUtilitiesLine, resolveRate, monthsAt, sharedRateFor, averageVacantSf, type VacancyUtilities } from "./vacancyUtilities";
+import { isVacancyUtilitiesLine, resolveRate, monthsAt, sharedRateFor, averageVacantSf, rowOccupancy, type VacancyUtilities } from "./vacancyUtilities";
+import { OFFICE_RECON_FIXTURES } from "@/lib/cam/office/registry";
+import { grossUpFactor } from "@/lib/cam/office/glYear";
+import { monthlyOccupancy } from "@/lib/cam/office/glYearLoad";
 import { assembledGl, assembledGlConsolidated, assembledTransactions } from "@/lib/financials/operating-statements/statementStore";
 import { getJSON, listJSON } from "@/lib/storage";
 import { ALLOC_PCT } from "@/lib/properties/data";
@@ -408,7 +411,7 @@ const canonRef = (ref: string) => String(ref ?? "").trim().toUpperCase().replace
  *  spread over several accounts with no split is left out (no guessing) — an
  *  office tenant's line with no account budget falls back to the building
  *  rate. */
-function accountBudgetsOf(sections: BudgetDraftSection[], snowShare = 1, field: "total" | "basisTotal" = "total"): Map<string, number> {
+export function accountBudgetsOf(sections: BudgetDraftSection[], snowShare = 1, field: "total" | "basisTotal" = "total", oneRecoverable = false): Map<string, number> {
   const out = new Map<string, number>();
   const add = (a: string, v: number) => out.set(a, (out.get(a) ?? 0) + (v || 0));
   // The basis (this year's reprojection) is what a base year of this year
@@ -428,6 +431,17 @@ function accountBudgetsOf(sections: BudgetDraftSection[], snowShare = 1, field: 
       const accts = (l.glAccounts ?? []).filter((a) => /^\d{4}-\d{4}$/.test(a));
       if (accts.length === 1) add(accts[0], total);
       else if (!accts.length && /^\d{4}-\d{4}$/.test(l.mask.trim())) add(l.mask.trim(), total);
+      // A reimbursable line budgeted by BUCKET (Insurance: Liability / Property /
+      // Other) over 6510-8501 and -8502 belongs whole to the recoverable one.
+      // Left out, the estimate fell back to last year's premium × the building's
+      // CAM change: 4070 carried $39,838 of insurance against a $28,476 budget.
+      // Its cost THIS year is the policies' 2026 budget, as the grid compares it.
+      else if (oneRecoverable && sec.role === "reimbursable-expense") {
+        const rec = accts.filter((a) => /-8502$/.test(a));
+        const seeded = (l.subLines ?? []).filter((x) => x.bucket === "seeded");
+        const prior = basis && /insurance/i.test(l.label) && seeded.length ? seeded.reduce((a, x) => a + (x.prior ?? 0), 0) : 0;
+        if (rec.length === 1) add(rec[0], prior > 0 ? prior : total);
+      }
     }
   }
   return out;
@@ -2410,6 +2424,13 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   const ratioOf = ([budget, basis]: number[]) => (basis > 0 ? budget / basis : 1);
   const snowOf = (m: ReturnType<typeof newSnow>, cam: number[]) => m.full > 0
     ? { budget: m.budget, full: m.full, avg: m.avg, other: { budget: r0(cam[0] - m.full), projected: r0(cam[1] - m.thisYear) } } : null;
+  // OFFICE lines grossed up to 95%: the budget year's factor off the leasing
+  // calls' own occupancy, this year's off its monthly rent rolls.
+  const officeGross = OFFICE_RECON_FIXTURES[String(meta.propertyCode).toUpperCase()];
+  const grossUp = officeGross ? {
+    budget: lease.hasData ? grossUpFactor(String(meta.propertyCode).toUpperCase(), rowOccupancy(lease.rows ?? [])) : null,
+    thisYear: grossUpFactor(String(meta.propertyCode).toUpperCase(), await monthlyOccupancy(String(meta.propertyCode), basisYear).catch(() => [])),
+  } : null;
   // An ALL-GROSS property (9000) recovers nothing — no estimate is run.
   reimbursementEstimate = isAllGross(meta.propertyCode) ? undefined : (await estimateReimbursements(meta.propertyCode, budgetYear, growthPct, {
     poolRatios: { cam: ratioOf([pool.cam[0] - snowOut.retail, pool.cam[1]]), ins: ratioOf(pool.ins), ret: ratioOf(pool.ret) },
@@ -2421,13 +2442,14 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     tenancy: lease.hasData ? lease.rows : undefined,
     statementBilling: stmtBilling,
     // Only the ESTIMATE reads these; the budget's lines stay the full figure.
-    accountBudgets: accountBudgetsOf(sections, snowShare),
+    accountBudgets: accountBudgetsOf(sections, snowShare, "total", !mixed),
     // An office tenant whose base year is THIS year is measured against its
     // reprojection, account by account — and RET off this year's tax BILLS:
     // Liberty pays the Bensalem bills from escrow and the books catch up only in
     // December, so the GL read 4080's 2026 taxes as $33,005 against $157,657 of
     // bills and billed CIMPLIFI (base year 2026) for a tax that is going DOWN.
-    accountBasis: accountBudgetsOf(sections, 1, "basisTotal"),
+    accountBasis: accountBudgetsOf(sections, 1, "basisTotal", !mixed),
+    grossUp,
     retBasisPool: mixed ? undefined : retThisYear,
     // Retail CAM line by line off the reimbursable lines — not at a mixed
     // centre, whose retail pool is an allocation of each line (mixedPools.ts).

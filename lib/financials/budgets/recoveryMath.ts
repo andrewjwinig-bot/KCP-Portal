@@ -31,9 +31,11 @@ export type RetailTenantIn = {
 /** One Op Ex line of an office tenant's schedule. `budget` is the line's own
  *  budget-year figure (the draft's GL account, on the tenant's gross-up basis);
  *  without it the line is its recon-year actual × the building's Op Ex change. */
-export type OfficeLineIn = { label?: string; account?: string; actual: number; baseCost: number; budget?: number };
+export type OfficeLineIn = { label?: string; account?: string; actual: number; baseCost: number; budget?: number; grossedUp?: boolean };
 /** The line-by-line working behind an office tenant's Op Ex. */
-export type OfficeLineOut = { label: string; account: string; budget: number; base: number; over: number; fromLine: boolean };
+export type OfficeLineOut = { label: string; account: string; budget: number; base: number; over: number; fromLine: boolean;
+  /** Figured as if the building were 95% occupied, base year and budget alike. */
+  grossedUp?: boolean };
 
 export type OfficeTenantIn = {
   unitRef: string; name: string; sqft: number;
@@ -120,7 +122,7 @@ export function officeRecovery(t: OfficeTenantIn, ratio: PoolRatios, months: boo
   const lines = (t.opexLines ?? []).map((l) => {
     const budget = l.budget ?? l.actual * ratio.cam;
     const base = t.noBaseStop ? 0 : l.baseCost;
-    return { label: l.label ?? l.account ?? "", account: l.account ?? "", budget: r0(budget), base: r0(base), over: r0(Math.max(0, budget - base)), fromLine: l.budget != null };
+    return { label: l.label ?? l.account ?? "", account: l.account ?? "", budget: r0(budget), base: r0(base), over: r0(Math.max(0, budget - base)), fromLine: l.budget != null, ...(l.grossedUp ? { grossedUp: true } : {}) };
   });
   const opexIncrease = !lines.length
     ? Math.max(0, opexBudget - opexBase)
@@ -134,6 +136,14 @@ export function officeRecovery(t: OfficeTenantIn, ratio: PoolRatios, months: boo
     camYear, insYear: 0, retYear,
     cam: spread(camYear, months), ins: new Array(12).fill(0), ret: spread(retYear, months),
   };
+}
+
+/** Take `insYear` out of an office recovery's CAM and show it as INS. */
+export function splitInsurance(r: TenantRecovery, insYear: number): void {
+  r.insYear = Math.min(insYear, r.camYear);
+  r.camYear -= r.insYear;
+  r.cam = spread(r.camYear, r.months);
+  r.ins = spread(r.insYear, r.months);
 }
 
 /**

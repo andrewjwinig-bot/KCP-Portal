@@ -26,6 +26,17 @@ export function grossUpFactor(code: string, monthlyOccupancy: number[]): number 
   return Math.round((0.95 / avg) * 1000) / 1000;
 }
 
+/** The GL accounts behind one schedule line. The workbooks kept sweeping
+ *  (6330) and lot repairs (6360) on ONE "Parking Lot Maint." line, under
+ *  whichever account the building used. The accountant is moving sweeping to
+ *  6330 (12/2026), and a schedule naming only 6360 would stop recovering it. */
+export function scheduleAccounts(account: string, schedule: string[]): string[] {
+  const m = /^(6330|6360)-(\d{4})$/.exec(account);
+  if (!m) return [account];
+  const twin = `${m[1] === "6330" ? "6360" : "6330"}-${m[2]}`;
+  return schedule.includes(twin) ? [account] : [account, twin];
+}
+
 export type GlYearSource = {
   year: number;
   /** account → the year's GL total, for every schedule line and RET. */

@@ -12,7 +12,7 @@ import { capexByLabelAny } from "@/lib/cam/retail/capex";
 import type { EstimateRow } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
 import { methodBasis } from "@/lib/financials/budgets/methodBasis";
-import { officeWhy, officeTenantWhy } from "./officeWhy";
+import { officeWhy, officeTenantWhy, officeNotedLines } from "./officeWhy";
 
 type NoteSub = { account: string; label?: string; total?: number; months?: number[]; items?: NoteSub[] };
 type NoteLine = { label: string; glAccounts?: string[]; mask?: string; subLines?: NoteSub[]; reassessment?: string };
@@ -214,24 +214,21 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   // Only that part's expense lines go; the base-year reset and any other part
   // that does rise stay.
   const heldSet = new Set(heldParts.map((w) => w.part));
-  const office = e.method?.kind === "office";
   const partOfLine = (w: string): EstimatePart | null => {
     const t = whyPlain(w);
     if (!/\/mo\b/.test(t)) return null;
     if (/^(RET|Real Estate Taxes)\b/.test(t)) return "ret";
-    if (/^(INS|Insurance)\b/.test(t)) return office ? "cam" : "ins";
+    if (/^(INS|Insurance)\b/.test(t)) return e.method?.kind === "office" && !e.method.insSeparate ? "cam" : "ins";
     return "cam";
   };
-  const rest = body.lines.filter((w) => !(standing && w === e.reason)).filter((w) => {
-    const part = partOfLine(w);
-    return !(part && heldSet.has(part));
-  });
+  const notHeld = (w: string) => { const part = partOfLine(w); return !(part && heldSet.has(part)); };
+  const rest = body.lines.filter((w) => !(standing && w === e.reason)).filter(notHeld);
   if (opts?.tenant) {
     // An office tenant pays over its base year: the PDF says how, and which
     // expenses — never a catch-up to the recon year.
     if (e.method?.kind === "office" && !e.overridden && ry != null) {
       const o = officeTenantWhy(e.method, ry + 2);
-      return [...lead, ...(o ? [o] : []), ...rest.filter((w) => / — /.test(w) && !/^Base year reset/.test(whyPlain(w)))];
+      return [...lead, ...(o ? [o] : []), ...officeNotedLines(e.method, ry + 2, notes).filter(notHeld)];
     }
     const gap = note || standing ? null : catchUpNote(e, ry, opts);
     return [...lead, ...(gap ? [gap] : []), ...rest];
@@ -308,7 +305,7 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
   // nothing for a reason that has nothing to do with its base (no rent).
   if (m?.kind === "office" && ry != null) {
     const lines = officeWhy(m, ry + 2, notes);
-    const stopsForRent = e.next.total < 0.5 && lines.some((l) => /\/mo /.test(l));
+    const stopsForRent = e.next.total < 0.5 && lines.some((l) => /\/mo[ );]/.test(l));
     if (lines.length && !stopsForRent) return { lines, shown: null, whole: 0 };
   }
   if (!e.now || e.now.total < 0.5 || e.next.total < 0.5 || Math.abs(e.change) < 1) return only(e.reason);

@@ -55,6 +55,20 @@ export function vacantSfToday(rows: RentRow[]): number {
   return suites(rows).reduce((a, r) => a + (r.status === "vacant" || r.status === "lease-up" ? r.sqft : 0), 0);
 }
 
+/** Each budget month's occupancy (0–1) off the draft's rent rows: a suite is
+ *  occupied in a month it pays rent, as Occupancy % reads. */
+export function rowOccupancy(rows: RentRow[]): number[] {
+  const by = new Map<string, { sqft: number; months: number[] }>();
+  for (const r of rows) {
+    if (!(r.sqft > 0) || r.rentOnly) continue;
+    const k = String(r.unitRef).trim().toUpperCase(), hit = by.get(k);
+    if (hit) hit.months = hit.months.map((v, i) => v + (r.months[i] || 0));
+    else by.set(k, { sqft: r.sqft, months: r.months.slice() });
+  }
+  const all = [...by.values()], total = all.reduce((a, s) => a + s.sqft, 0);
+  return total > 0 ? Array.from({ length: 12 }, (_, i) => all.reduce((a, s) => a + ((s.months[i] || 0) > 0.5 ? s.sqft : 0), 0) / total) : [];
+}
+
 /** The property's AVERAGE vacant SF over a year's months, read off the
  *  monthly rent-roll snapshots (each month the newest roll at or before it;
  *  a month before any roll is left out, never back-filled). The denominator

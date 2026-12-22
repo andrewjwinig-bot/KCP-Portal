@@ -10,7 +10,7 @@ import { rollAsOf } from "@/lib/rentroll/current";
 import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
 import { markPendingCloseOuts } from "@/lib/rentroll/pendingCloseOuts";
 import { occupancyOf } from "@/lib/properties/portfolioGroups";
-import { grossUpFactor, needsGlYear, poolWithGlYear, type GlYearSource } from "./glYear";
+import { grossUpFactor, needsGlYear, poolWithGlYear, scheduleAccounts, type GlYearSource } from "./glYear";
 import type { OfficeExpensePool } from "./types";
 
 /** First year read from the GL (2025 and earlier are the workbooks'). */
@@ -41,7 +41,8 @@ export async function officeGlYear(code: string, pool: OfficeExpensePool, year: 
   const gl = await assembledGl(code, year).catch(() => null);
   if (!gl) return null;
   const byAccount: Record<string, number> = {};
-  for (const l of pool.opexLines) { const v = glAnnualForSpec(gl, l.glAccount); if (v != null) byAccount[l.glAccount] = v; }
+  const schedule = pool.opexLines.map((l) => l.glAccount);
+  for (const l of pool.opexLines) { const v = glAnnualForSpec(gl, scheduleAccounts(l.glAccount, schedule).join(",")); if (v != null) byAccount[l.glAccount] = v; }
   const ret = glAnnualForSpec(gl, pool.retAccount);
   if (ret != null) byAccount[pool.retAccount] = ret;
   let through = 0;

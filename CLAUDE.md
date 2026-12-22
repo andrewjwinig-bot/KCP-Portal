@@ -4933,6 +4933,37 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   my eye more"; `changeTone.ts`, pinned by its test): green / red only past
   ±3.0% as shown, on every line and total card; a figure from $0 keeps its
   colour.
+- **OFFICE ESTIMATES FOLLOW THE BUDGET'S OWN LINES** (owner, 12/22/26: "its
+  not good that problems are still turning up when weve audited and gone
+  through all these so many times"). Four fixes, and the check that would have
+  caught them:
+  - **A grossed-up line (cleaning, management fee at 95%) is its budget × 95% ÷
+    the BUDGET year's occupancy** (`grossUp`, `rowOccupancy` off the leasing
+    calls; this year's off its rent rolls), never 2025's factor — the budget
+    already carries the fuller building, so 4080's cleaning read $256K, not $232K.
+  - **Insurance is the budget's figure** (`accountBudgetsOf`'s `oneRecoverable`):
+    the line is budgeted by bucket over 6510-8501 / -8502 and had fallen back to
+    last year's premium × the building's CAM change (4070: $39,838 against a
+    $28,476 budget). Not at mixed 7010.
+  - **Parking Lot Maint. takes sweeping (6330) AND repairs (6360)**
+    (`scheduleAccounts`, `lib/cam/office/glYear.ts`) unless the schedule lists
+    both — the accountant is moving sweeping to 6330 (12/2026), and NI LLC's
+    schedule names only 6360. The 2026 recon off the GL and the back-test read
+    it the same way.
+  - **A tenant billed insurance on its own line keeps it** (`insSeparate`, the
+    rent roll's Other Expense; owner: "not changing the estimate categories when
+    we shouldnt" — Polymershapes 40C0-CP, the only one). Its CAM and INS are held
+    at today's billing TOGETHER.
+  - **`inputIssues`** (`estimateReview.ts`, in the sign-off's known problems):
+    an estimate line on another figure than the budget's, a reimbursable budget
+    line on no tenant's estimate, a charge billed today that the estimate drops.
+    The recompute check re-runs the estimate's own math, so a wrong INPUT passed it.
+- **AN OFFICE WHY SAYS THE BASE AND THE COST BEHIND EACH LINE** (owner,
+  12/22/26: "a little more specific … the base years have so many variables and
+  years and sub expenses its hard to keep track"): "Base year '23 · 1.54% share",
+  then "Cleaning (+$33/mo) — $207K in '23, $232K in '27 (+12%), both at 95%
+  occupied". It replaces "over '23 base". STAFF SCREENS ONLY: the tenant's PDF
+  takes `officeNotedLines` — the expense and its note, never the building's cost.
 - **NO PARAGRAPH OF KEY UNDER THE GRID** (owner: "way too much text … nobody
   is going to read this"). The legend is ONE quiet ⓘ "How to read the grid"
   with a short hover; each line's own icon explains the line. Don't grow it
