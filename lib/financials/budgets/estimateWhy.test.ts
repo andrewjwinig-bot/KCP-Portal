@@ -159,6 +159,17 @@ describe("a charge held flat lists no increases under it", () => {
       { part: "ret", now: 0, recon: 0, next: 20, catchUp: 0, budgetChange: 20, poolPct: null, overridden: false, year: 240, months: 12 },
     ],
   } as unknown as EstimateRow;
+  it("CAM and a separately billed insurance, held together, read as one figure", () => {
+    const e = { ...r, method: { ...office, insSeparate: true }, why: [
+      { part: "cam", now: 3500, recon: 0, next: 3500, held: 2390, catchUp: 0, budgetChange: 0, poolPct: null, overridden: false, year: 42000, months: 12 },
+      { part: "ins", now: 350, recon: 0, next: 350, held: 675, catchUp: 0, budgetChange: 0, poolPct: null, overridden: false, year: 4200, months: 12 },
+    ] } as unknown as EstimateRow;
+    expect(plainWhy(e, 2025).map(whyPlain)[0]).toBe("Held at '26 CAM + INS ($3,850/mo; budget $3,065/mo)");
+  });
+  it("a note typed as a list reads as one sentence", () => {
+    const ix = budgetNoteIndex([{ name: "Reimbursable Expenses", lines: [{ label: "Building Maintenance", mask: "6220-8502" }] }] as any, { "Reimbursable Expenses::Building Maintenance": { text: "Alarm panel\nHall paint\n Rear stair  tower" } });
+    expect(ix.find("Building Maintenance")).toBe("Alarm panel, Hall paint, Rear stair tower");
+  });
   it("keeps the hold, the reset and the part that rises; drops the CAM lines", () => {
     const lines = plainWhy(r, 2025).map(whyPlain);
     expect(lines[0]).toMatch(/^Held at '26 CAM \(\$120\/mo; budget \$110\/mo\)$/);

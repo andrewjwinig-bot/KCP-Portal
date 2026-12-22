@@ -63,7 +63,9 @@ export function budgetNoteIndex(sections: NoteSection[] | undefined, notes: Reco
   }
   return {
     find(label: string, glAccount?: string): string | null {
-      return (glAccount && byAcct.get(glAccount)) || byLabel.get(norm(label)) || null;
+      const t = (glAccount && byAcct.get(glAccount)) || byLabel.get(norm(label)) || null;
+      // A note typed as a list, one item to a line, reads as one sentence.
+      return t ? t.trim().replace(/\s*\n+\s*/g, ", ").replace(/ {2,}/g, " ") : null;
     },
   };
 }
@@ -202,10 +204,15 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   // A charge held flat at today's billing says so first (owner, 12/17/26).
   const heldParts = e.overridden ? [] : e.why.filter((w) => w.held != null);
   const short: Record<EstimatePart, string> = { cam: "CAM", ins: "INS", ret: "RET" };
+  // CAM and a separately billed insurance are held TOGETHER, so they read as one
+  // figure — "INS held at $350; budget $675" alone looks under-billed.
+  const together = e.method?.kind === "office" && !!e.method.insSeparate ? heldParts.filter((w) => w.part !== "ret") : [];
+  const heldGroups = [...(together.length ? [together] : []), ...heldParts.filter((w) => !together.includes(w)).map((w) => [w])];
+  const total = (g: typeof heldParts, f: (w: (typeof heldParts)[number]) => number) => Math.round(g.reduce((n, w) => n + f(w), 0)).toLocaleString("en-US");
   const held = !heldParts.length ? null : opts?.tenant
     ? `Your ${heldParts.map((w) => PART_NAME[w.part]).join(" and ")} estimate${heldParts.length > 1 ? "s stay" : " stays"} at the current monthly amount.`
     // "Held at '26 CAM ($120/mo; budget $110/mo)" (owner, 12/17/26).
-    : `Held at ${ry != null ? `'${String(ry + 1).slice(-2)}` : "today's"} ${heldParts.map((w) => `${short[w.part]} ($${Math.round(w.next).toLocaleString("en-US")}/mo; budget $${Math.round(w.held!).toLocaleString("en-US")}/mo)`).join(", ")}`;
+    : `Held at ${ry != null ? `'${String(ry + 1).slice(-2)}` : "today's"} ${heldGroups.map((g) => `${g.map((w) => short[w.part]).join(" + ")} ($${total(g, (w) => w.next)}/mo; budget $${total(g, (w) => w.held!)}/mo)`).join(", ")}`;
   const lead = [...(note ? [note] : []), ...(held ? [held] : []), ...(stand ? [stand] : [])];
   const body = whyOf(e, ry, notes);
   // The one-line reason for such a tenant only repeats the standing sentence.
