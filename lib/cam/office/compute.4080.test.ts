@@ -17,10 +17,14 @@ describe("4080 reconciliation — connected from app data", () => {
   const byUnit = Object.fromEntries(result.tenants.map((t) => [t.unitRef, t]));
 
   // Workbook Building tab: Op Ex balance (col L) and RET balance (col P).
+  // EXCEPT 102 and 217, whose base year is 2022: the workbook's 2022 column was
+  // a budget with no occupancy entered (balances $5,077.84 and $190.25), so they
+  // are held to the 2022 books here (owner, 12/22/26). Each is worked by hand
+  // below, off the books, not copied from the engine.
   const expectedOpex: Record<string, number> = {
-    "4080-100": 485.13, "4080-102": 5077.84, "4080-107": 497.92, "4080-109": -1202.14,
+    "4080-100": 485.13, "4080-102": 1621.95, "4080-107": 497.92, "4080-109": -1202.14,
     "4080-111": 406.07, "4080-117": 2200.14, "4080-207": 0, "4080-209": -106.51,
-    "4080-210": -2753.83, "4080-215": -544.16, "4080-217": 190.25, "4080-219": -4086.72,
+    "4080-210": -2753.83, "4080-215": -544.16, "4080-217": -2226.54, "4080-219": -4086.72,
     "4080-305": 7601.00, "4080-400": -1252.83, "4080-401": -44685.51,
   };
   const expectedRet: Record<string, number> = {
@@ -57,8 +61,23 @@ describe("4080 reconciliation — connected from app data", () => {
     }
   });
 
-  it("building totals tie to Building row 40 (±$10)", () => {
-    expect(near(result.totals.opexBalance, -38173.34, 10)).toBe(true);
+  it("the 2022-base tenants pay their share of what 2025 ran over the 2022 books", () => {
+    // 12/31/2022 trial balance, column 4080; 57.04% average occupancy (status reports).
+    const f22 = 0.95 / (875091 / 12 / 127848);
+    const over =
+      (211156 - 182900) + // building maintenance
+      (26691 - 17810) + // trash
+      (POOL_4080.values["6370-8502"]["2025"] - 15314) + // snow
+      (71737 - 54933) + // insurance
+      (234228 - 122306.73 * f22); // cleaning at 95%
+    // water, salaries, parking, security, landscaping and the fee ran under 2022.
+    expect(near(byUnit["4080-102"].opexAmountDue, 0.0296 * over, 1)).toBe(true);
+    expect(near(byUnit["4080-217"].opexAmountDue, 0.0207 * over, 1)).toBe(true);
+  });
+
+  it("building totals tie to Building row 40, less the 2022 correction (±$10)", () => {
+    const corrected = 5077.84 - 1621.95 + (190.25 + 2226.54);
+    expect(near(result.totals.opexBalance, -38173.34 - corrected, 10)).toBe(true);
     expect(near(result.totals.retBalance, 32175.32, 10)).toBe(true);
   });
 });

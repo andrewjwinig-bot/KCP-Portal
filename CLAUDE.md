@@ -8019,7 +8019,25 @@ The user has repeatedly flagged data living in the wrong place / pages drifting.
   Expense History page reads the totals.) Worked example: 40C0's 2025 Security
   was Parking Lot Maint.'s $2,756 copied down and is $1,952 — fixed in the seed
   precisely so the History page, which base-year stops are computed from, stops
-  reporting the wrong figure. **ESCROW is the exception and IS editable on the
+  reporting the wrong figure. **BUILDING 8's 2022 BASE YEAR IS THE YEAR-END BOOKS** (owner,
+  12/22/26: "Correct 2022 base year"): the team's 2024 and 2025 billing
+  workbooks carried one budget as both 2022 and 2023, and 2022's occupancy was
+  never entered, so 2025 costs grossed up to 95% were billed over a base that was
+  not. Each 2022 line is 4080's column of the 12/31/2022 trial balance, its
+  occupancy the twelve 2022 leasing status reports (57.0%). The 2025 recon as
+  re-run now reads LOWER than the statements sent: Reliant Care 4080-102 $2,822
+  (billed $6,278), BEK Trans 4080-217 $1,973 (billed $4,390); on 2024 the same
+  books would have billed them $660 and $462 more. **CHECKED AGAINST THE BOOKS
+  BY BUILDING**: Buildings 1 / 2 / 4 tie for 2021–2024 and Buildings 5, 7 and Kor B
+  for 2022–2024 (insurance a few hundred dollars aside); NI LLC's 2024 ties, and
+  2020 but for cleaning, which the workbook lowered on purpose (Building 8's
+  formula takes $56,299 out). NOT corrected, each
+  in the tenant's favour (about $4,400 a year in all; the owner's call): 4060's
+  2022 (210, 211) and 2023 salaries / snow (205, 207, 401), 4080's 2023 (100,
+  107, 111, 117, 305), 40A0's 2023 (205). Not checked: NI LLC 2021 by building,
+  and 2019 and older. `lib/rentroll/baseYearExpenses.test.ts` fails when a year
+  repeats the one before it or a 95% line does not follow its own occupancy.
+  **ESCROW is the exception and IS editable on the
   page in any year** (`configStore.ts` office / `escrowStore.ts` retail — the
   inline Escrow cells on the Building Summary), because escrow is "what was
   actually billed" and staff correct it at recon time; it does not appear in
