@@ -5089,8 +5089,12 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
       but is never in the budget's figures. **Apply** sets the salary and
       moves the raise to `raisePlan.applied` — the RECORD (owner: "it just
       disappears without tracing"): employee, raise, salary before → after,
-      when and who, listed as **Applied raises** on the card, each with an
-      Undo that puts the salary back and returns the raise to the plan. A BONUS is wages for FICA / Medicare /
+      when and who, each with an Undo that puts the salary back and returns the
+      raise to the plan. **Raises Set** on the card is EVERY raise from last
+      year to this one, read off the two years' salaries (`raiseRecord`, the
+      GET's `prior`; owner: "once a raise is set it should remain in the raise
+      plan") — applied, typed into the salary, or applied before the record
+      existed — with who got none and who is new named under it. A BONUS is wages for FICA / Medicare /
       FUTA but not the 401(k) match, and is never applied —
       `PayrollEmployee.bonus` exists only for the plan's math.
   - **IT FEEDS EVERY PROPERTY'S DRAFT** (`payrollFlow.ts` →

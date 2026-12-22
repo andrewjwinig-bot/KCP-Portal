@@ -20,7 +20,7 @@ import { PayrollFlowCard, type Landing } from "./PayrollFlowCard";
 import type { BuildingContext } from "@/lib/financials/budgets/payrollContext";
 import {
   ALLOC_COLUMNS, FRINGE, GROUP_GL, allocatePayroll, employeeCost, spreadWorkComp, allocTotal, monthly10, entityDollars, fundShares, employeesForBuilding,
-  type PayrollBudgetDoc, type PayrollEmployee, type FundKey, type AllocKey, type FringeKey, type Rates,
+  type PayrollBudgetDoc, type PayrollEmployee, type PriorSalaries, type FundKey, type AllocKey, type FringeKey, type Rates,
 } from "@/lib/financials/budgets/payrollBudget";
 
 const money0 = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toLocaleString("en-US");
@@ -87,6 +87,7 @@ export function PayrollBudget({ year }: { year: number }) {
   const [sqftLockedAt, setSqftLockedAt] = useState<string | null>(null);
   const [context, setContext] = useState<Record<string, BuildingContext>>({});
   const [landing, setLanding] = useState<Landing | null>(null);
+  const [prior, setPrior] = useState<PriorSalaries | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   // The allocation table reads as % (typed) or $ (gross × %, read-only).
@@ -106,7 +107,7 @@ export function PayrollBudget({ year }: { year: number }) {
     setDoc(null); setError(null);
     fetch(`/api/financials/budgets/payroll?year=${year}`, { cache: "no-store" })
       .then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j?.error ?? "Couldn't load the payroll budget."); return j; })
-      .then((j) => { setDoc(j.doc); setSeeded(!!j.seeded); setSqftLockedAt(j.sqftLockedAt ?? null); setContext(j.context ?? {}); setLanding(j.landing ?? null); })
+      .then((j) => { setDoc(j.doc); setSeeded(!!j.seeded); setSqftLockedAt(j.sqftLockedAt ?? null); setContext(j.context ?? {}); setLanding(j.landing ?? null); setPrior(j.prior ?? null); })
       .catch((e) => setError(e.message));
   }, [year]);
 
@@ -159,7 +160,7 @@ export function PayrollBudget({ year }: { year: number }) {
         <StatPill label="Gross payroll" value={money0(a.totals.gross)} total />
       </div>
 
-      <RaisePlanCard doc={doc} context={context}
+      <RaisePlanCard doc={doc} context={context} prior={prior}
         onPlan={(raisePlan) => update((d) => ({ ...d, raisePlan }))}
         onApply={(index, id, salary) => update((d) => {
           const emp = d.employees.find((e) => e.id === id);

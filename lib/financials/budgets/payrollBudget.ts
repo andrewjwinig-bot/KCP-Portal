@@ -408,6 +408,48 @@ export function raisePlanImpact(doc: PayrollBudgetDoc, raises: RaiseTest[]): Rai
   };
 }
 
+/** Last year's salaries — what this year's raises are measured from. */
+export type PriorSalaries = { year: number; employees: { id: string; name: string; salary: number }[] };
+
+export type RaiseRecordRow = {
+  employeeId: string; name: string;
+  before: number; after: number; change: number;
+  /** Fully loaded change: pay + taxes + 401(k). */
+  cost: number;
+  /** Applied from the plan: the entries behind it, oldest first, with their
+   *  place in `raisePlan.applied`. Empty where the salary was typed. */
+  applied: (AppliedRaise & { index: number })[];
+};
+
+/**
+ * EVERY RAISE FROM LAST YEAR TO THIS ONE, read off the two years' salaries —
+ * so a raise stays on the Raise Plan however it was set: applied from the
+ * plan, typed into the salary, or applied before the plan kept a record.
+ * Someone not on last year's payroll is a new hire, not a raise.
+ */
+export function raiseRecord(doc: PayrollBudgetDoc, prior: PriorSalaries | null): { rows: RaiseRecordRow[]; unchanged: string[]; added: string[] } {
+  const key = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
+  const byId = new Map((prior?.employees ?? []).map((p) => [p.id, p]));
+  const byName = new Map((prior?.employees ?? []).filter((p) => key(p.name)).map((p) => [key(p.name), p]));
+  const log = (doc.raisePlan?.applied ?? []).map((a, index) => ({ ...a, index }));
+  const rows: RaiseRecordRow[] = [], unchanged: string[] = [], added: string[] = [];
+  for (const e of doc.employees) {
+    const applied = log.filter((a) => a.employeeId === e.id);
+    const was = byId.get(e.id) ?? byName.get(key(e.name));
+    const before = was ? was.salary : applied[0]?.salaryBefore;
+    if (before == null) { if (prior && e.name) added.push(e.name); continue; }
+    const after = e.salary || 0, change = after - before;
+    if (Math.abs(change) < 1 && !applied.length) { if (e.name) unchanged.push(e.name); continue; }
+    const cost = employeeCost(e, doc.rates).gross - employeeCost({ ...e, salary: before }, doc.rates).gross;
+    rows.push({ employeeId: e.id, name: e.name || was?.name || "", before, after, change, cost, applied });
+  }
+  // A raise given to someone since taken off the roster is still on the record.
+  for (const a of log) if (!doc.employees.some((e) => e.id === a.employeeId)) {
+    rows.push({ employeeId: a.employeeId, name: a.name, before: a.salaryBefore, after: a.salaryAfter, change: a.salaryAfter - a.salaryBefore, cost: 0, applied: [a] });
+  }
+  return { rows, unchanged, added };
+}
+
 /** One raise — the plan of one. */
 export function raiseImpact(doc: PayrollBudgetDoc, t: RaiseTest) {
   if (!doc.employees.some((e) => e.id === t.employeeId)) return null;

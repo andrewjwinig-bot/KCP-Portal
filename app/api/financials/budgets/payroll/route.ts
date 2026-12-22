@@ -45,9 +45,14 @@ export async function GET(req: Request) {
   const user = await budgetUser();
   if (!canSeePayroll(user)) return NextResponse.json({ error: "The payroll budget is restricted." }, { status: 403 });
   const year = yearOf(new URL(req.url).searchParams.get("year")) ?? new Date().getFullYear() + 1;
-  const [{ doc, seeded }, workbooks, { sqft, lockedAt }] = await Promise.all([getPayrollBudget(year), listBudgets().catch(() => []), sqftForYear(year)]);
+  const [{ doc, seeded }, workbooks, { sqft, lockedAt }, last] = await Promise.all([
+    getPayrollBudget(year), listBudgets().catch(() => []), sqftForYear(year),
+    // Last year's salaries: what this year's raises are measured from. 2026 is the first year on file.
+    year > 2026 ? getPayrollBudget(year - 1).catch(() => null) : null,
+  ]);
+  const prior = last ? { year: year - 1, employees: last.doc.employees.map((e) => ({ id: e.id, name: e.name, salary: e.salary || 0 })) } : null;
   const withSqft = withRollSqft(doc, sqft);
-  return NextResponse.json({ doc: withSqft, seeded, sqftLockedAt: lockedAt, context: payrollContextFrom(workbooks, year), landing: await flowOf(withSqft) });
+  return NextResponse.json({ doc: withSqft, seeded, sqftLockedAt: lockedAt, context: payrollContextFrom(workbooks, year), landing: await flowOf(withSqft), prior });
 }
 
 export async function PUT(req: Request) {

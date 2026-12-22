@@ -16,7 +16,8 @@ import { X } from "lucide-react";
 //
 // The plan is SAVED with the payroll budget (so it can be worked over days)
 // but is never in the budget's figures: a raise reaches the budget only when
-// it is Applied, which sets the salary and takes it off the plan. A bonus is
+// it is Applied, which sets the salary and moves it to Raises Set — every raise
+// from last year to this one (`raiseRecord`), which never empties. A bonus is
 // what-if only — the budget carries salaries.
 
 import { useEffect, useMemo, useState } from "react";
@@ -25,8 +26,8 @@ import { th, thL, td, tdL } from "@/app/components/tableStyles";
 import { HoverCard } from "@/app/components/HoverCard";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import {
-  ALLOC_COLUMNS, DEFAULT_POOL, GROUP_GL, raisePlanImpact,
-  type PayrollBudgetDoc, type RaisePlan, type RaiseTest, type RaiseImpactRow,
+  ALLOC_COLUMNS, DEFAULT_POOL, GROUP_GL, raisePlanImpact, raiseRecord,
+  type AppliedRaise, type PayrollBudgetDoc, type PriorSalaries, type RaisePlan, type RaiseTest, type RaiseImpactRow,
 } from "@/lib/financials/budgets/payrollBudget";
 import type { BuildingContext } from "@/lib/financials/budgets/payrollContext";
 
@@ -34,6 +35,7 @@ const money0 = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toL
 const signed = (n: number) => (Math.abs(n) < 0.5 ? "–" : `${n > 0 ? "+" : "−"}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`);
 const UP = "var(--c-b45309)";
 const NAME = new Map(PROPERTY_DEFS.map((p) => [p.id, p.name]));
+const appliedOn = (a: AppliedRaise) => `${a.at ? new Date(a.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Applied"}${a.by ? ` · ${a.by.charAt(0).toUpperCase()}${a.by.slice(1).toLowerCase()}` : ""}`;
 const KIND_LABEL: Record<RaiseTest["kind"], string> = { pct: "Raise %", dollar: "Raise $", bonus: "Bonus $" };
 const band: React.CSSProperties = { background: "var(--tint-brand-bg, rgba(11,74,125,0.07))", fontWeight: 800 };
 const topRule: React.CSSProperties = { borderTop: "2px solid var(--border)" };
@@ -49,9 +51,11 @@ function Amount({ value, onSave, width = 90, ariaLabel, money }: { value: number
     onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }} />;
 }
 
-export function RaisePlanCard({ doc, context, onPlan, onApply, onUndo }: {
+export function RaisePlanCard({ doc, context, prior, onPlan, onApply, onUndo }: {
   doc: PayrollBudgetDoc;
   context: Record<string, BuildingContext>;
+  /** Last year's salaries — what the raises are measured from. */
+  prior: PriorSalaries | null;
   onPlan: (plan: RaisePlan) => void;
   /** Apply raise `index`: set the employee's salary and take it off the plan. */
   onApply: (index: number, employeeId: string, salary: number) => void;
@@ -59,8 +63,13 @@ export function RaisePlanCard({ doc, context, onPlan, onApply, onUndo }: {
   onUndo: (index: number) => void;
 }) {
   const plan: RaisePlan = doc.raisePlan ?? { pool: DEFAULT_POOL, raises: [] };
-  const applied = plan.applied ?? [];
-  const [open, setOpen] = useState(plan.raises.length > 0 || applied.length > 0);
+  const record = useMemo(() => raiseRecord(doc, prior), [doc, prior]);
+  const hasRecord = record.rows.length > 0;
+  const fromYear = prior?.year ?? doc.year - 1;
+  const setPay = record.rows.reduce((s, r) => s + r.change, 0);
+  const setBefore = record.rows.reduce((s, r) => s + r.before, 0);
+  const setCost = record.rows.reduce((s, r) => s + r.cost, 0);
+  const [open, setOpen] = useState(plan.raises.length > 0 || hasRecord);
   const setRaise = (i: number, patch: Partial<RaiseTest>) => onPlan({ ...plan, raises: plan.raises.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const addRaise = () => {
     const free = doc.employees.find((e) => !plan.raises.some((r) => r.employeeId === e.id)) ?? doc.employees[0];
@@ -109,8 +118,8 @@ export function RaisePlanCard({ doc, context, onPlan, onApply, onUndo }: {
       <div className="card" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", flexWrap: "wrap" }}>
         <span style={{ fontWeight: 800, fontSize: 15 }}>Raise Plan</span>
         <span className="muted small" style={{ flex: 1 }}>Test the year&rsquo;s raises — what they really cost after tenant recoveries, and where it lands. Nothing reaches the budget until you apply it.</span>
-        {applied.length > 0 && <span className="muted small">{applied.length} applied</span>}
-        <button type="button" className="btn sm" onClick={plan.raises.length || applied.length ? () => setOpen(true) : addRaise}>{plan.raises.length ? `Open · ${plan.raises.length} raise${plan.raises.length === 1 ? "" : "s"} ▸` : applied.length ? "Open ▸" : "+ Plan a raise"}</button>
+        {hasRecord && <span className="muted small">{record.rows.length} set · {signed(setPay)}</span>}
+        <button type="button" className="btn sm" onClick={plan.raises.length || hasRecord ? () => setOpen(true) : addRaise}>{plan.raises.length ? `Open · ${plan.raises.length} raise${plan.raises.length === 1 ? "" : "s"} ▸` : hasRecord ? "Open" : "+ Plan a raise"}</button>
       </div>
     );
   }
@@ -119,20 +128,23 @@ export function RaisePlanCard({ doc, context, onPlan, onApply, onUndo }: {
     <div className="card" style={{ padding: 0 }}>
       <div style={{ padding: "12px 14px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <span style={{ fontWeight: 800, fontSize: 15 }}>Raise Plan</span>
-        <Pill tone={TONE_NEUTRAL}>Not in the budget until applied</Pill>
+        {plan.raises.length > 0 && <Pill tone={TONE_NEUTRAL}>{plan.raises.length} not in the budget until applied</Pill>}
         <span style={{ flex: 1 }} />
         <button type="button" className="btn sm" onClick={() => setOpen(false)}>Close</button>
       </div>
 
       <div className="pills" style={{ padding: "0 14px 12px" }}>
-        <StatPill label="Raises" value={money0(pay)} sub={`${plan.raises.length} raise${plan.raises.length === 1 ? "" : "s"}`} />
+        {hasRecord && <StatPill label="Raises Set" value={signed(setPay)} sub={`${record.rows.length} employee${record.rows.length === 1 ? "" : "s"} · ${signed(setCost)}/yr with taxes & 401(k)`} />}
+        {plan.raises.length > 0 && <>
+        <StatPill label="Planned Raises" value={money0(pay)} sub={`${plan.raises.length} raise${plan.raises.length === 1 ? "" : "s"}`} />
         <StatPill label="Cost / yr" value={money0(cost)} sub={`incl. ${money0(cost - pay)} taxes & 401(k)`} total={!recoverable} />
         {recoverable && <StatPill label="Net of recoveries" value={money0(cost - recovered)} sub={`${money0(recovered)} back from tenants`} total />}
+        </>}
       </div>
 
       {/* The raises */}
       <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        {plan.raises.length > 0 && <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr>
             <th style={thL}>Employee</th><th style={thL}>Raise</th><th style={th}>Amount</th>
             <th style={th}>Equals</th><th style={th}>Salary now</th><th style={th}>New salary</th>
@@ -180,7 +192,7 @@ export function RaisePlanCard({ doc, context, onPlan, onApply, onUndo }: {
                   </td>
                   <td style={{ ...td, whiteSpace: "nowrap" }}>
                     {oe && t.kind !== "bonus" && (
-                      <button type="button" className="btn sm" title="Set the salary in the budget and take this off the plan"
+                      <button type="button" className="btn sm" title="Set the salary in the budget and record the raise"
                         onClick={() => { if (window.confirm(`Set ${emp!.name}'s ${doc.year} salary to ${money0(oe.after.salary)}?`)) onApply(i, t.employeeId, oe.after.salary); }}>Apply</button>
                     )}{" "}
                     <button type="button" className="btn sm" aria-label="Remove raise" onClick={() => onPlan({ ...plan, raises: plan.raises.filter((_, j) => j !== i) })}><X size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} /></button>
@@ -189,45 +201,66 @@ export function RaisePlanCard({ doc, context, onPlan, onApply, onUndo }: {
               );
             })}
           </tbody>
-        </table>
+        </table>}
         <div style={{ padding: "8px 14px" }}>
           <button type="button" className="btn sm" onClick={addRaise}>+ Add raise</button>
         </div>
       </div>
 
-      {/* The record: every raise APPLIED — kept, so what each employee was
-          given stays traceable after it reaches the budget (owner). */}
-      {applied.length > 0 && (
+      {/* The record: EVERY raise from last year to this one, read off the two
+          years' salaries, so a raise set stays here however it was set (owner). */}
+      {hasRecord && (
         <div style={{ overflowX: "auto", borderTop: "1px solid var(--border)" }}>
           <div style={{ padding: "10px 14px 4px", fontSize: "var(--fs-11)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted)" }}>
-            Applied raises · {money0(applied.reduce((s, r) => s + (r.salaryAfter - r.salaryBefore), 0))} added to {doc.year} salaries
+            Raises Set · {fromYear} to {doc.year}
           </div>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr>
-              <th style={thL}>Employee</th><th style={thL}>Raise</th><th style={th}>Salary before</th><th style={th}>Salary after</th>
-              <th style={th}>Change</th><th style={th}>%</th><th style={thL}>Applied</th><th style={th} />
+              <th style={thL}>Employee</th><th style={th}>{fromYear} Salary</th><th style={th}>{doc.year} Salary</th>
+              <th style={th}>Raise</th><th style={th}>%</th><th style={th}>Cost / yr</th><th style={thL}>Set</th><th style={th} />
             </tr></thead>
             <tbody>
-              {applied.map((r, i) => {
-                const d = r.salaryAfter - r.salaryBefore;
+              {record.rows.map((r) => {
+                const last = r.applied[r.applied.length - 1];
                 return (
-                  <tr key={`${r.employeeId}-${r.at}-${i}`}>
+                  <tr key={`${r.employeeId}-${last?.index ?? "typed"}`}>
                     <td style={{ ...tdL, fontWeight: 600 }}>{r.name}</td>
-                    <td style={tdL}>{r.kind === "pct" ? `${r.amount}%` : r.kind === "dollar" ? `${money0(r.amount)}` : "Bonus"}</td>
-                    <td style={td}>{money0(r.salaryBefore)}</td>
-                    <td style={{ ...td, fontWeight: 700 }}>{money0(r.salaryAfter)}</td>
-                    <td style={td}>{money0(d)}</td>
-                    <td style={td}>{r.salaryBefore > 0 ? `${((d / r.salaryBefore) * 100).toFixed(1)}%` : "–"}</td>
-                    <td style={{ ...tdL, color: "var(--muted)" }}>{r.at ? new Date(r.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "–"}{r.by ? ` · ${r.by.charAt(0).toUpperCase()}${r.by.slice(1).toLowerCase()}` : ""}</td>
+                    <td style={td}>{money0(r.before)}</td>
+                    <td style={{ ...td, fontWeight: 700 }}>{money0(r.after)}</td>
+                    <td style={td}>{signed(r.change)}</td>
+                    <td style={td}>{r.before > 0 ? `${((r.change / r.before) * 100).toFixed(1)}%` : "–"}</td>
+                    <td style={td}>{signed(r.cost)}</td>
+                    <td style={{ ...tdL, color: "var(--muted)" }}>
+                      {last ? (
+                        <HoverCard title={`${r.name} · raises applied`} rows={r.applied.map((a) => ({ label: `${appliedOn(a)} · ${a.kind === "pct" ? `${a.amount}%` : money0(a.amount)}`, value: `${money0(a.salaryBefore)} to ${money0(a.salaryAfter)}` }))}>{appliedOn(last)}</HoverCard>
+                      ) : "Salary typed"}
+                    </td>
                     <td style={td}>
-                      <button type="button" className="btn sm" title="Put the salary back and return the raise to the plan"
-                        onClick={() => { if (window.confirm(`Undo ${r.name}'s raise? Their ${doc.year} salary goes back to ${money0(r.salaryBefore)}.`)) onUndo(i); }}>Undo</button>
+                      {last && doc.employees.some((e) => e.id === r.employeeId) && (
+                        <button type="button" className="btn sm" title="Put the salary back and return the raise to the plan"
+                          onClick={() => { if (window.confirm(`Undo ${r.name}'s raise? Their ${doc.year} salary goes back to ${money0(last.salaryBefore)}.`)) onUndo(last.index); }}>Undo</button>
+                      )}
                     </td>
                   </tr>
                 );
               })}
+              <tr style={{ fontWeight: 800 }}>
+                <td style={{ ...tdL, ...topRule }}>Total</td>
+                <td style={{ ...td, ...topRule }}>{money0(setBefore)}</td>
+                <td style={{ ...td, ...topRule }}>{money0(setBefore + setPay)}</td>
+                <td style={{ ...td, ...topRule }}>{signed(setPay)}</td>
+                <td style={{ ...td, ...topRule }}>{setBefore > 0 ? `${((setPay / setBefore) * 100).toFixed(1)}%` : "–"}</td>
+                <td style={{ ...td, ...topRule }}>{signed(setCost)}</td>
+                <td style={{ ...tdL, ...topRule }} /><td style={{ ...td, ...topRule }} />
+              </tr>
             </tbody>
           </table>
+          {(record.unchanged.length > 0 || record.added.length > 0) && (
+            <div className="muted small" style={{ padding: "8px 14px" }}>
+              {record.unchanged.length > 0 && <div>No raise: {record.unchanged.join(" · ")}</div>}
+              {record.added.length > 0 && <div>New in {doc.year}: {record.added.join(" · ")}</div>}
+            </div>
+          )}
         </div>
       )}
 
