@@ -64,7 +64,7 @@ export const UNIQUE_BANK_ACCOUNTS: UniqueBankAccount[] = [
   { bank: "Liberty Bank", key: "LB 4500 (0110-0000)",      last4: "x0598", accountName: "Grays Ferry Partners LP", propertyCode: "4500" },
   { bank: "Liberty Bank", key: "LB 2010 (0250-0000) MM",   last4: "x8276", accountName: "LIK Management (SD) MM", propertyCode: "2010", interest: { rate: 0.03, asOf: "2026-12-01", source: "Mgmt Fees on Interest workbook, 2026" } },
   { bank: "Liberty Bank", key: "LB 4500 (0250-0000) MM",   last4: "x8086", accountName: "Grays Ferry Partners LP  MM", propertyCode: "4500", interest: { rate: 0.03, asOf: "2026-12-21", source: "Liberty Account Details (Business Money Market Special)", balance: 852_535.25 } },
-  { bank: "Liberty Bank", key: "LB 7300 (0250-0000) MM",   last4: "x8177", accountName: "Revere Partnership  MM", propertyCode: "7300", interest: { rate: 0.03, asOf: "2026-12-01", source: "Mgmt Fees on Interest workbook, 2026" } },
+  { bank: "Liberty Bank", key: "LB 7300 (0250-0000) MM",   last4: "x8177", accountName: "Revere Partnership  MM", propertyCode: "7300", interest: { rate: 0.03, asOf: "2026-12-22", source: "Liberty Account Details (Business Money Market Special)", balance: 833_781.60 } },
 ];
 
 /** An account's interest rate on file, by bank + last four (null where none). */

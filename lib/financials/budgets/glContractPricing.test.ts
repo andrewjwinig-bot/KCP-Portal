@@ -355,3 +355,24 @@ describe("an item's vendor learned at the other buildings", () => {
     expect(learn.seen).toEqual({ verizon: "verizon" });
   });
 });
+
+describe("the office buildings' contracts (audit, 12/22/26)", () => {
+  const thru = ymOf(2026, 11);
+  const b = (vendor: string, y: number, m: number, amount: number): ContractBill => ({ vendor, ym: ymOf(y, m), amount });
+  it("a twice-a-year job is two bills though three posted inside twelve months", () => {
+    const [v] = vendorPricing([b("LWC Services Inc", 2025, 12, 7_799), b("LWC Services Inc", 2026, 4, 7_812), b("LWC Services Inc", 2026, 11, 7_812)], thru);
+    const seed = pricedItem([0, 0, 0, 5_000, 0, 0, 0, 0, 0, 5_000, 0, 0], v).seed;
+    expect(seed.reduce((a, x) => a + x, 0)).toBe(15_624);
+  });
+  it("the new elevator company's contract runs all year, without the repairs or the old company", () => {
+    const now = [5, 6, 7, 8, 9, 10, 11].map((m) => b("Elevator Construction & Repair Co", 2026, m, 318));
+    const vs = vendorPricing([...now, b("Elevator Construction & Repair Co", 2026, 9, 11_000), b("TK Elevator Corporation", 2026, 1, 3_781), b("TK Elevator Corporation", 2026, 4, 3_781)], thru);
+    const v = matchVendor("Elevator Service", vs)!;
+    expect(v.vendor).toMatch(/^Elevator Construction/);
+    expect(pricedItem(new Array(12).fill(1_000), v).seed).toEqual(new Array(12).fill(318));
+  });
+  it("Kastle Security is Kastle, not another security company", () => {
+    const vs = vendorPricing([...Array.from({ length: 11 }, (_, i) => b("Kastle Security Systems", 2026, i + 1, 753)), b("Electronic Security Solutions", 2026, 5, 2_909), b("Electronic Security Solutions", 2026, 6, 18_141)], thru);
+    expect(matchVendor("Kastle Security", vs)?.vendor).toMatch(/^Kastle/);
+  });
+});

@@ -48,7 +48,9 @@ export const PORTER_SHARE: Record<string, number> = {
  *  for 3620 excludes ISD Renal, who is responsible for cleaning their own
  *  space"; owner, 12/21/26: "remove suites 3620-110 and 3620-310 from
  *  cleaning area since those spaces are dark and are not cleaned ever"). */
-export const SELF_CLEANING_UNITS = new Set(["3620-110", "3620-310"]);
+// Kor Center C (Polymershapes) has had no cleaning billed since 2019 — the 2026
+// budget carried $29,856 of it, and its NNN tenant would have paid it.
+export const SELF_CLEANING_UNITS = new Set(["3620-110", "3620-310", "40C0-CP"]);
 
 export const isCleaningProperty = (code: string) => String(code).toUpperCase() in PORTER_SHARE;
 

@@ -250,9 +250,12 @@ export function estimateRows(rows: TenantRevenueRow[], est?: ReimbursementEstima
     const heldFrom: Partial<Record<EstimatePart, number>> = {};
     const stays = !r.stopped && (r.rent.some((v) => (v || 0) > 0) || !!r.recoveryOnly);
     if (now && stays && !FOLLOWS_BUDGET_DOWN.has(r.unitRef) && !isBilledQuarterly(r.unitRef)) {
+      // An office tenant's insurance is INSIDE its CAM: today's separate
+      // insurance charge is held within CAM, never beside it (Polymershapes).
+      const insInCam = r.method?.kind === "office" && next.ins === 0 && now.ins > 0;
       for (const p of ESTIMATE_PARTS) {
-        if (r.overridden?.[p] || annual[p] != null) continue;
-        const today = r0(now[p]);
+        if (r.overridden?.[p] || annual[p] != null || (insInCam && p === "ins")) continue;
+        const today = r0(now[p] + (insInCam && p === "cam" ? now.ins : 0));
         if (today > 0 && next[p] < today) { heldFrom[p] = next[p]; next[p] = today; }
       }
     }

@@ -56,7 +56,7 @@ import { accountMatchesMask } from "@/lib/financials/operating-statements/mask";
 import { applyManagementFee, priorFeeRates } from "./managementFee";
 import { loadInsuranceBill } from "./insuranceBillBackLoad";
 import { allocatedPoliciesRow } from "./insuranceBillBack";
-import { interestAccountFor, interestBudget, isInterestIncomeLine, type InterestBudget } from "./interestIncome";
+import { interestAccountFor, interestBudget, uoDiscountMonths, isInterestIncomeLine, type InterestBudget } from "./interestIncome";
 import { SNOW_ON_LOT, hasOneOffWork, isOneOffWork, isSnowOnLot, oneOffWork, meterMovesFor, officeElectricRate, withoutSnowOnLot, withMetersMoved, withoutUnusedLines } from "./basisFixes";
 import { budgetedIncomeOut, glIncomeOf, glIncomeSourcesFor } from "./glIncome";
 /** Philadelphia's U&O discount income — shares the Interest Income line at a U&O property. */
@@ -815,7 +815,7 @@ async function loadContractBills(key: string, basisYear: number, closed?: number
  *  figure and its vendor pricing), so nothing is counted twice. After the
  *  reclass the bills sit on `to` already and this finds nothing to move. */
 export const MISCODED_VENDORS: { vendor: RegExp; name: string; from: RegExp; to: RegExp; why: string }[] = [
-  { vendor: /wrightstown/i, name: "Wrightstown General Contractor", from: /parking lot maint/i, to: /parking lot clean/i, why: "parking lot sweeping posted to Parking Lot Maintenance" },
+  { vendor: /wrightstown|roma power/i, name: "Wrightstown / Roma Power Sweeping", from: /parking lot maint/i, to: /parking lot clean/i, why: "parking lot sweeping posted to Parking Lot Maintenance" },
 ];
 
 export function applyVendorMoves(sections: BudgetDraftSection[], data: ContractBills): ContractBills {
@@ -2288,6 +2288,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   const ia = interestAccountFor(String(meta.propertyCode));
   if (ia) {
     const bal = await loadBalances().then((d) => Object.values(d.accounts).find((a) => a.last4 === ia.last4 && a.bank === ia.bank)).catch(() => undefined);
+    const uoNow = uoDiscountMonths((await assembledTransactions(key, basisYear).catch(() => ({} as Record<string, GlTransaction[]>)))[UO_DISCOUNT_ACCOUNT] ?? []);
     const ib = interestBudget(bal?.balance ?? ia.fallback.balance, bal?.asOf ?? ia.fallback.asOf, budgetYear, ia.rate);
     for (const sec of sections) {
       if (sec.role !== "revenue" || !sec.lines.some((l) => isInterestIncomeLine(l.label))) continue;
@@ -2297,10 +2298,8 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         // Philadelphia's U&O DISCOUNT income (9190-8501) shares the line at a
         // U&O property (4500): it is not the money market's, so it stays as
         // its own row and the interest goes on the line's other account.
-        const uo = (l.subLines ?? []).find((y) => y.account === UO_DISCOUNT_ACCOUNT)
-          ?? ((l.glAccounts ?? []).length && (l.glAccounts ?? []).every((a) => a === UO_DISCOUNT_ACCOUNT)
-            ? { account: UO_DISCOUNT_ACCOUNT, months: l.months.slice(), total: l.total, basisTotal: l.basisTotal ?? 0, typeable: false } as BudgetSubLine
-            : undefined);
+        const uo = !ia.interestOnly && uoNow.months.some((v) => v)
+          ? { account: UO_DISCOUNT_ACCOUNT, months: uoNow.months, total: r0(sum(uoNow.months)), basisTotal: uoNow.posted, typeable: false } as BudgetSubLine : undefined;
         if (!uo || !(uo.months ?? []).some((v) => Math.abs(v) >= 1)) {
           return { ...l, months: ib.months.slice(), total: r0(sum(ib.months)), source: "interest" as DraftSource, subLines: undefined, typed: undefined, interest };
         }
@@ -2308,7 +2307,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         const own = (l.subLines ?? []).find((y) => y.account === acct);
         const intRow: BudgetSubLine = {
           account: acct, label: `Interest (${ia.bank.replace(/ Bank$/, "")} ${ia.last4})`, name: own?.name,
-          months: ib.months.slice(), total: r0(sum(ib.months)), basisTotal: own?.basisTotal ?? 0, typeable: false,
+          months: ib.months.slice(), total: r0(sum(ib.months)), basisTotal: r0((l.basisTotal ?? 0) - uoNow.posted), typeable: false,
           note: `Calculated: the money market at ${(ia.rate * 100).toFixed(2)}%`,
         };
         const uoRow: BudgetSubLine = { ...uo, label: uo.label ?? "U&O Discount Income", typeable: false, typed: undefined };

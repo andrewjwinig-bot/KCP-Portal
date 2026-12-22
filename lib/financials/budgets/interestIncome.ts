@@ -11,6 +11,8 @@
 import { UNIQUE_BANK_ACCOUNTS } from "@/lib/bank-rec/accounts";
 
 export type InterestAccount = {
+  /** The line is the bank interest alone. */
+  interestOnly?: boolean;
   /** Statement / budget key of the property. */
   code: string;
   bank: string;
@@ -26,9 +28,12 @@ export type InterestAccount = {
 /** The ONE money market whose interest is a property's Interest Income — its
  *  rate and the balance the bank showed live on the bank account registry
  *  (`interest` in `lib/bank-rec/accounts.ts`), never here. */
-export const INTEREST_INCOME_ACCOUNTS: { code: string; last4: string }[] = [
+export const INTEREST_INCOME_ACCOUNTS: { code: string; last4: string; interestOnly?: boolean }[] = [
   { code: "2300", last4: "x6888" }, // Brookwood, Liberty Business Money Market Special 3.15%
   { code: "4500", last4: "x8086" }, // Gray's Ferry, Liberty Business Money Market Special 3.00%
+  // Revere, 3.00% (owner, 12/22/26: "only show interest on this income" — its
+  // $32-a-month U&O discount is left off).
+  { code: "7300", last4: "x8177", interestOnly: true },
 ];
 
 export function interestAccountFor(code: string): InterestAccount | undefined {
@@ -36,11 +41,26 @@ export function interestAccountFor(code: string): InterestAccount | undefined {
   const acct = e && UNIQUE_BANK_ACCOUNTS.find((a) => a.last4 === e.last4);
   if (!e || !acct?.interest) return undefined;
   return {
+    ...(e.interestOnly ? { interestOnly: true } : {}),
     code: e.code, bank: acct.bank, last4: acct.last4,
     name: `${acct.accountName.replace(/\s+/g, " ").trim()} (${acct.bank.replace(/ Bank$/, "")} ${acct.last4})`,
     rate: acct.interest.rate,
     fallback: { balance: acct.interest.balance ?? 0, asOf: acct.interest.asOf },
   };
+}
+
+/** The U&O DISCOUNT inside 9190-8501, by month: only the City payment's own
+ *  entries ("October PHL U&O Pmt"). The bank's interest posts to the SAME
+ *  account ("Interest 10/05 Liberty X8086"), so taking the whole account as
+ *  the discount counted Gray's Ferry's interest twice. A month not posted yet
+ *  takes the latest one's figure. */
+export function uoDiscountMonths(txs: { month: number; amount: number; vendor?: string; description?: string }[]): { months: number[]; posted: number } {
+  const months = new Array(12).fill(0) as number[];
+  let last = 0;
+  for (const t of txs) if (t.month >= 1 && t.month <= 12 && /U\s*&\s*O/i.test(`${t.vendor ?? ""} ${t.description ?? ""}`)) { months[t.month - 1] -= t.amount; last = Math.max(last, t.month); }
+  const posted = Math.round(months.reduce((a, v) => a + v, 0));
+  for (let i = last; last && i < 12; i++) months[i] = months[last - 1];
+  return { months: months.map((v) => Math.round(v)), posted };
 }
 
 /** An Interest Income line (revenue), by its name. */
