@@ -69,8 +69,9 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
           note: billed.some((l) => l.adminExcluded) ? "Not charged on every line" : undefined });
       }
       if (b.capped) out.push({ key: `${p}:cap`, label: "Controllable CAM cap", part: p, priorPool: null, pool: b.expense - tot, annual: 0, prior: null, note: "Already taken off each line above" });
-    } else if (m?.kind === "office" && p === "cam" && m.lines?.length) {
+    } else if (m?.kind === "office" && (p === "cam" || (p === "ins" && m.insSeparate)) && m.lines?.length) {
       for (const l of m.lines) {
+        if (m.insSeparate && /insurance/i.test(l.label) !== (p === "ins")) continue;
         const v = l.over > 0 ? (l.over * m.proRataPct) / 100 : 0;
         sum += v;
         out.push({ key: `${p}:${l.label}`, label: `${l.label}${l.fromLine ? "" : " *"}`, part: p,

@@ -18,7 +18,8 @@ vi.mock("@/lib/cam/office/loadResult", () => ({
   loadOfficeRecon: (...a: any[]) => loadOfficeRecon(...a),
   loadBaseYearResets: () => resets(), loadSnowExclusions: () => snow(),
 }));
-vi.mock("@/lib/rentroll/current", () => ({ resolveCurrentRentroll: async () => null }));
+const roll = vi.fn(async (): Promise<any> => null);
+vi.mock("@/lib/rentroll/current", () => ({ resolveCurrentRentroll: () => roll() }));
 
 import { estimateReimbursements, effectiveBase } from "./reimbursementEstimate";
 import { officeWhy, officeTenantWhy } from "./officeWhy";
@@ -53,7 +54,7 @@ const run = async (t: Record<string, unknown>, extra: Record<string, unknown> = 
   return est.tenants[0];
 };
 
-beforeEach(() => { resets.mockResolvedValue({}); snow.mockResolvedValue({}); });
+beforeEach(() => { resets.mockResolvedValue({}); snow.mockResolvedValue({}); roll.mockResolvedValue(null); });
 
 describe("the base year in the budget year", () => {
   it("a reset before the budget year moves the base whole; one inside it blends by month", () => {
@@ -99,6 +100,37 @@ describe("the base year in the budget year", () => {
     expect(t.retAnnual).toBe(100);
   });
 
+  it("a grossed-up line is its budget at the BUDGET year's occupancy, not the recon year's factor", async () => {
+    pool.values["6250-8502"] = { 2019: 50000, 2022: 55000, 2025: 60000 } as any;
+    pool.values["6250-8502-95"] = { 2019: 80000, 2022: 90000, 2025: 98400 } as any;
+    const t = tenant({ opexLines: [{ glAccount: "6250-8502-95", label: "Cleaning (95%)", actual: 98400, baseCost: 80000 }] });
+    const extra = { accountBudgets: new Map([["6250-8502", 66000]]), grossUp: { budget: 1.5, thisYear: 1.6 }, accountBasis: new Map([["6250-8502", 62000]]) };
+    const m = (await run(t, extra)).method as any;
+    // $66,000 × 1.5 = $99,000 at 95%, $19,000 over the $80,000 base.
+    expect(m.lines[0]).toMatchObject({ budget: 99000, base: 80000, over: 19000, grossedUp: true });
+    // This year the same way: $62,000 × 1.6 = $99,200, $19,200 over base × 10%.
+    expect(m.thisYear.cam).toBe(1920);
+    expect(officeWhy(m, 2027)[1]).toBe("**Cleaning** (+$158/mo) — $80K in '19, $99K in '27 (+24%), both at 95% occupied.");
+  });
+
+  it("sweeping on its own account still counts in Parking Lot Maint.", async () => {
+    const t = tenant({ opexLines: [{ glAccount: "6360-8502", label: "Parking Lot Maint.", actual: 10000, baseCost: 6000 }] });
+    const m = (await run(t, { accountBudgets: new Map([["6360-8502", 8000], ["6330-8502", 3000]]) })).method as any;
+    expect(m.lines[0]).toMatchObject({ budget: 11000, over: 5000, fromLine: true });
+  });
+
+  it("a tenant billed insurance on its own line keeps it — out of CAM, the total unchanged", async () => {
+    const lines = [{ glAccount: "6220-8502", label: "Building Maintenance", actual: 60000, baseCost: 40000 }, { glAccount: "6510-8502", label: "Insurance", actual: 9000, baseCost: 0 }];
+    const extra = { accountBudgets: new Map([["6220-8502", 66000], ["6510-8502", 8000]]) };
+    roll.mockResolvedValue(null);
+    const together = await run(tenant({ opexLines: lines }), extra);
+    expect([together.camAnnual, together.insAnnual]).toEqual([3400, 0]);
+    roll.mockResolvedValue({ properties: [{ propertyCode: "4070", units: [{ unitRef: "4070-1", occupantName: "Acme", sqft: 2000, otherMonth: 350 }] }] });
+    const apart = await run(tenant({ opexLines: lines }), extra);
+    expect([apart.camAnnual, apart.insAnnual]).toEqual([2600, 800]);
+    expect(apart.method).toMatchObject({ insSeparate: true });
+  });
+
   it("a base year of the budget year recovers nothing", async () => {
     const t = await run(tenant({ baseYear: 2027 }));
     expect(t.camAnnual + t.retAnnual).toBe(0);
@@ -117,9 +149,10 @@ describe("the why names the lines over base — no catch-up", () => {
     const t = await run(tenant(), { retBudgetPool: 43000 });
     const lines = officeWhy(t.method as any, 2027);
     expect(lines).toEqual([
-      "**Building Maint.** (+$217/mo over '19 base).",
-      "**RET** (+$108/mo over '19 base).",
-      "**Snow Removal** (+$100/mo over '19 base).",
+      "**Base year '19** · 10% share",
+      "**Building Maint.** (+$217/mo) — $40K in '19, $66K in '27 (+65%).",
+      "**RET** (+$108/mo) — $30K in '19, $43K in '27 (+43%).",
+      "**Snow Removal** (+$100/mo) — $10K in '19, $22K in '27 (+120%), at half the 3-yr avg.",
     ]);
     expect(lines.join(" ")).not.toMatch(/catch-up|vs '25/);
   });
@@ -128,9 +161,17 @@ describe("the why names the lines over base — no catch-up", () => {
     resets.mockResolvedValue({ "4070-1": { resetDate: "2025-07-01", originalBaseYear: 2019, newBaseYear: 2025 } });
     const t = await run(tenant(), { accountBudgets: new Map([["6220-8502", 58000], ["6370-8502", 19000]]), retBudgetPool: 39000 });
     expect(officeWhy(t.method as any, 2027)).toEqual([
-      "**Base year reset 7/25 from '19 to '25**",
+      "**Base year reset 7/25 from '19 to '25** · 10% share",
       "Every line at or under its '25 base — nothing to recover.",
     ]);
+  });
+
+  it("the tenant's PDF never carries the building's cost — only the expense and its note", async () => {
+    const { officeNotedLines } = await import("./officeWhy");
+    const t = await run(tenant(), { retBudgetPool: 43000 });
+    const notes = { find: (l: string) => (/Building/.test(l) ? "$31,000 for the alarm panel" : null) };
+    expect(officeNotedLines(t.method as any, 2027, notes)).toEqual(["**Building Maint.** (+$217/mo) — $31,000 for the alarm panel."]);
+    expect(officeWhy(t.method as any, 2027, notes)[1]).toBe("**Building Maint.** (+$217/mo) — $40K in '19, $66K in '27 (+65%); $31,000 for the alarm panel.");
   });
 
   it("the tenant's PDF says how, and the expenses doing most of it", async () => {

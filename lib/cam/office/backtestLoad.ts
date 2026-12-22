@@ -17,7 +17,7 @@ import { reconcileBuilding } from "./compute";
 import { OFFICE_RECON_FIXTURES } from "./registry";
 import { officeReconInputs } from "./loadResult";
 import { monthlyOccupancy } from "./glYearLoad";
-import { grossUpFactor, poolWithGlYear } from "./glYear";
+import { grossUpFactor, poolWithGlYear, scheduleAccounts } from "./glYear";
 import { compareLines, compareTenants, ties, workbookFactor, type BacktestBuilding } from "./backtest";
 
 export async function backtestOffice(code: string, year: number): Promise<BacktestBuilding | null> {
@@ -32,7 +32,8 @@ export async function backtestOffice(code: string, year: number): Promise<Backte
   if (gl) for (const nets of Object.values(gl.monthly) as number[][]) nets.forEach((n, i) => { if (n) through = Math.max(through, i + 1); });
   const glByAccount: Record<string, number> = {};
   if (gl) {
-    for (const l of inputs.pool.opexLines) glByAccount[l.glAccount] = glAnnualForSpec(gl, l.glAccount) ?? 0;
+    const schedule = inputs.pool.opexLines.map((l) => l.glAccount);
+    for (const l of inputs.pool.opexLines) glByAccount[l.glAccount] = glAnnualForSpec(gl, scheduleAccounts(l.glAccount, schedule).join(",")) ?? 0;
     glByAccount[inputs.pool.retAccount] = glAnnualForSpec(gl, inputs.pool.retAccount) ?? 0;
   }
   const occ = await monthlyOccupancy(code, year).catch(() => [] as number[]);

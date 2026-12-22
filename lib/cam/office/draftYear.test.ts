@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { draftOfficeYear, carriedExclusion } from "./draftYear";
-import { grossUpFactor, poolWithGlYear, needsGlYear } from "./glYear";
+import { grossUpFactor, poolWithGlYear, needsGlYear, scheduleAccounts } from "./glYear";
 import { OFFICE_RECON_FIXTURES } from "./registry";
 import type { DraftTenant } from "../draftYear";
 
@@ -40,6 +40,13 @@ describe("draftOfficeYear — the 2026 office recon year off its rent rolls", ()
 });
 
 describe("glYear — a year's expenses off the GL", () => {
+  it("one Parking Lot line takes sweeping (6330) and repairs (6360) unless the schedule lists both", () => {
+    expect(scheduleAccounts("6360-8502", ["6360-8502", "6220-8502"])).toEqual(["6360-8502", "6330-8502"]);
+    expect(scheduleAccounts("6330-8502", ["6330-8502"])).toEqual(["6330-8502", "6360-8502"]);
+    expect(scheduleAccounts("6360-8502", ["6360-8502", "6330-8502"])).toEqual(["6360-8502"]);
+    expect(scheduleAccounts("6220-8502", ["6220-8502"])).toEqual(["6220-8502"]);
+  });
+
   it("the gross-up is 95% ÷ the average occupancy; 40C0 never grosses", () => {
     expect(grossUpFactor("4070", [0.66, 0.68])).toBe(1.418);
     expect(grossUpFactor("40C0", [0.5])).toBe(1);

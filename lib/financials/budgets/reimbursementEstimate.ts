@@ -27,6 +27,7 @@ import { OFFICE_RECON_FIXTURES } from "@/lib/cam/office/registry";
 import { loadRetailRecon } from "@/lib/cam/retail/loadResult";
 import { loadOfficeRecon, loadBaseYearResets, loadSnowExclusions } from "@/lib/cam/office/loadResult";
 import { snowExclusionFraction } from "@/lib/cam/office/compute";
+import { scheduleAccounts } from "@/lib/cam/office/glYear";
 import { resolveCurrentRentroll } from "@/lib/rentroll/current";
 import { currentUnitRef } from "@/lib/cam/unitRenames";
 import { getCategoryDenominator, isTenantExcluded } from "@/lib/cam/propertyRules";
@@ -36,7 +37,7 @@ import { getUnitConfig } from "@/lib/cam/office/unitConfig";
 import { capexFor, capexAmountIn, capexByLabel, sharesCapex, excludedByLease } from "@/lib/cam/retail/capex";
 import type { LeaseAssumption } from "./leasingAssumptions";
 import {
-  retailRecovery, officeRecovery, retailLeaseUp, retailProRata, monthsBetween, totalRecoveries,
+  retailRecovery, officeRecovery, splitInsurance, retailLeaseUp, retailProRata, monthsBetween, totalRecoveries,
   type PoolRatios, type TenantRecovery,
 } from "./recoveryMath";
 
@@ -94,6 +95,9 @@ export type ReimbMethod =
        *  this year, for the year (this year's reprojection by line, RET off this
        *  year's tax bills; snow included, as an office estimate carries it). */
       thisYear?: { cam: number; ret: number };
+      /** Billed insurance as its own charge today, so its estimate is too: the
+       *  insurance line is INS, not CAM. */
+      insSeparate?: boolean;
       /** A lease NEWER than the reconciliation whose terms are read from the
        *  lease itself (`OFFICE_LEASE_TERMS`) — no recon year of its own, so
        *  `recon` is zero and means nothing. */
@@ -286,6 +290,12 @@ export type EstimateOptions = {
   /** The same, for THIS year's reprojection — what an office tenant whose
    *  base year is this year is measured against, account by account. */
   accountBasis?: Map<string, number> | null;
+  /** 95% ÷ average occupancy (`grossUpFactor`), the budget year's and this
+   *  year's. A grossed-up line (management fee, cleaning) is its budget × THIS —
+   *  never the recon year's factor: the budget already carries the year's own
+   *  occupancy, so 2025's factor counted a fuller building twice (4080's 2027
+   *  cleaning read $256K at 95% instead of $232K). */
+  grossUp?: { budget: number | null; thisYear: number | null } | null;
   /** This year's reprojected RET pool — the RET base of such a tenant. */
   retBasisPool?: number | null;
   /** The draft's REIMBURSABLE expense lines. With them a retail tenant's CAM is
@@ -373,11 +383,11 @@ export async function estimateReimbursements(
   const roll = pr ? await resolveCurrentRentroll().catch(() => null) : null;
   // The office part of a mixed centre ("7010O") is on the roll as the building.
   const rollCode = String((retail as { pool?: { propertyCode?: string } } | undefined)?.pool?.propertyCode ?? code).toUpperCase();
-  const rollUnits = new Map<string, { isVacant: boolean; leaseTo: string | null; leaseFrom: string | null; sqft: number }>();
+  const rollUnits = new Map<string, { isVacant: boolean; leaseTo: string | null; leaseFrom: string | null; sqft: number; other: number }>();
   for (const p of roll?.properties ?? []) {
     if (String(p.propertyCode).toUpperCase() !== rollCode) continue;
     for (const u of p.units ?? []) {
-      rollUnits.set(canon(u.unitRef), { isVacant: !!u.isVacant || !u.occupantName, leaseTo: u.leaseTo ?? null, leaseFrom: u.leaseFrom ?? null, sqft: u.sqft || 0 });
+      rollUnits.set(canon(u.unitRef), { isVacant: !!u.isVacant || !u.occupantName, leaseTo: u.leaseTo ?? null, leaseFrom: u.leaseFrom ?? null, sqft: u.sqft || 0, other: Number((u as { otherMonth?: number }).otherMonth) || 0 });
     }
   }
   const rows = new Map<string, SuiteTenancy>();
@@ -729,10 +739,17 @@ export async function estimateReimbursements(
       // or later): nothing over it to recover.
       const baseUnknown = !t.noBaseStop && base.parts.length > 0 && base.parts.every((p) => p.year > reconYear + 1);
       const fraction = snowExclusionFraction(snowEx[t.unitRef], budgetYear);
+      // One schedule line can be fed by two GL accounts (`scheduleAccounts`).
+      const schedule = (t.opexLines ?? []).map((l) => String(l.glAccount).replace(/-95$/, ""));
+      const amountOf = (map: Map<string, number> | null | undefined, acct: string): number | undefined => {
+        const have = scheduleAccounts(acct, schedule).filter((a) => map?.has(a));
+        return have.length ? have.reduce((a, k) => a + (map!.get(k) ?? 0), 0) : undefined;
+      };
       // This year's cost of a line: its reprojection, on the tenant's basis.
       const lineThisYear = (account: string, actual: number) => {
         const acct = account.replace(/-95$/, "");
-        const basis = opts.accountBasis?.get(acct), plain = plainOf(acct);
+        const basis = amountOf(opts.accountBasis, acct), plain = plainOf(acct);
+        if (basis != null && acct !== account && opts.grossUp?.thisYear) return basis * opts.grossUp.thisYear;
         return basis != null && plain != null && plain > 0 ? actual * (basis / plain)
           : basis != null && acct === account ? basis
           : actual * gap;
@@ -762,15 +779,17 @@ export async function estimateReimbursements(
       const retBase = t.noBaseStop ? 0 : base.parts.reduce((a, p) => a + p.weight * retBaseAt(p.year), 0);
       const opexLines = (t.opexLines ?? []).map((l) => {
         // The line's own budget-year figure: the draft's budget for its GL
-        // account, scaled onto the tenant's basis (a grossed-up tenant's
-        // "-95" line moves by the same factor as the plain account).
+        // account; a grossed-up tenant's "-95" line is that budget taken to
+        // 95% off the BUDGET year's own occupancy (`grossUp`).
         const acct = String(l.glAccount).replace(/-95$/, "");
-        const budget = opts.accountBudgets?.get(acct);
+        const budget = amountOf(opts.accountBudgets, acct);
         const plain = plainOf(acct);
+        const grossedUp = acct !== l.glAccount;
         const lineBudget = budget == null ? undefined
+          : grossedUp && opts.grossUp?.budget ? budget * opts.grossUp.budget
           : plain != null && plain > 0 ? l.actual * (budget / plain)
           : acct === l.glAccount ? budget : undefined;
-        return { label: l.label, account: acct, actual: l.actual, baseCost: lineBase(String(l.glAccount), l.actual, l.label, lineBudget ?? l.actual * ratios.cam), budget: lineBudget };
+        return { label: l.label, account: acct, actual: l.actual, baseCost: lineBase(String(l.glAccount), l.actual, l.label, lineBudget ?? l.actual * ratios.cam), budget: lineBudget, ...(grossedUp ? { grossedUp: true } : {}) };
       });
       const opexBaseTotal = opexLines.length ? opexLines.reduce((a, l) => a + l.baseCost, 0) : (t.opexBaseTotal ?? 0);
       const rec = officeRecovery({
@@ -783,6 +802,14 @@ export async function estimateReimbursements(
         aggregateBaseYear: t.aggregateBaseYear,
         baseUnknown,
       }, ratios, months, baseUnknown && !note ? `Base year ${base.year} — nothing to recover until ${(base.year ?? budgetYear) + 1}` : note);
+      // INSURANCE STAYS THE CHARGE IT IS TODAY (owner, 12/22/26: "not changing
+      // the estimate categories when we shouldnt"). Office insurance is inside
+      // CAM, except for a tenant billed it on its own line (Polymershapes,
+      // 40C0-CP: $350/mo): its share of the insurance line comes out of CAM.
+      const billsIns = (rollUnits.get(canon(t.unitRef))?.other ?? 0) > 0;
+      const insLine = billsIns && !t.aggregateBaseYear ? (rec.opexDetail ?? []).filter((l) => /insurance/i.test(l.label)) : [];
+      const insYear = Math.round(insLine.reduce((a, l) => a + l.over, 0) * (t.proRataPct || 0) / 100);
+      if (insYear > 0) splitInsurance(rec, insYear);
       // What this year is costing the tenant, against the base in force THIS
       // year (a reset later than that has not moved it yet).
       const thisYear = opts.accountBasis && (t.opexLines?.length ?? 0) > 0 ? (() => {
@@ -804,7 +831,7 @@ export async function estimateReimbursements(
         opexBaseTotal,
         ret: { budget: retActual * ratios.ret, base: retBase },
       };
-      recs.push(rec); extra.set(rec, { assumed, method: { ...method, ...(rec.opexDetail ? { lines: rec.opexDetail } : {}), ...(thisYear ? { thisYear } : {}), check } as ReimbMethod });
+      recs.push(rec); extra.set(rec, { assumed, method: { ...method, ...(rec.opexDetail ? { lines: rec.opexDetail } : {}), ...(thisYear ? { thisYear } : {}), ...(insYear > 0 ? { insSeparate: true } : {}), check } as ReimbMethod });
     }
     // A lease newer than the reconciliation — or an office lease-up — has the
     // budget year (or a year after the recon) as its base year: no increase to

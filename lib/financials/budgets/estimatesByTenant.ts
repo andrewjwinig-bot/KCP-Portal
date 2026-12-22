@@ -253,6 +253,12 @@ export function estimateRows(rows: TenantRevenueRow[], est?: ReimbursementEstima
       // An office tenant's insurance is INSIDE its CAM: today's separate
       // insurance charge is held within CAM, never beside it (Polymershapes).
       const insInCam = r.method?.kind === "office" && next.ins === 0 && now.ins > 0;
+      // Billed insurance on its own line: CAM and INS are one Op Ex cost split in
+      // two, so they are held together — CAM is not held up while INS rises.
+      if (r.method?.kind === "office" && r.method.insSeparate && !r.overridden?.cam && !r.overridden?.ins
+        && next.cam + next.ins < now.cam + now.ins) {
+        for (const p of ["cam", "ins"] as const) if (next[p] !== now[p]) { heldFrom[p] = next[p]; next[p] = r0(now[p]); }
+      }
       for (const p of ESTIMATE_PARTS) {
         if (r.overridden?.[p] || annual[p] != null || (insInCam && p === "ins")) continue;
         const today = r0(now[p] + (insInCam && p === "cam" ? now.ins : 0));
@@ -337,7 +343,7 @@ function reasonCore(r: TenantRevenueRow, now: Estimates | null, recon: Estimates
   // no rent keeps the rent reason below.
   if (m?.kind === "office" && reconYear != null) {
     const lines = officeWhy(m, reconYear + 2).map((l) => l.replace(/\*\*([^*]+)\*\*/g, "$1"));
-    const stopsForRent = next.total === 0 && lines.some((l) => /\/mo /.test(l));
+    const stopsForRent = next.total === 0 && lines.some((l) => /\/mo[ );]/.test(l));
     if (lines.length && !stopsForRent) return lines.join(" ").replace(/\.$/, "");
   }
   if (!now || now.total === 0) {

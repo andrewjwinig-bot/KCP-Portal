@@ -28,6 +28,7 @@ import { basisForLine } from "@/lib/financials/operating-statements/rentCheck";
 import type { EstimateRow } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
 import { reconStanding, speculative } from "./estimateWhy";
+import { scheduleAccounts } from "@/lib/cam/office/glYear";
 
 export type ReviewSeverity = "error" | "review";
 export type ReviewItem = { kind: string; severity: ReviewSeverity; text: string };
@@ -186,7 +187,12 @@ export function recomputeTenant(e: EstimateRow, sections?: SectionLite[], reconY
       const lines = m.lines ?? [];
       if (lines.length) {
         // Recomputed from each line's budget and base — not the engine's "over".
-        const inc = m.noBaseStop || k.aggregate
+        const isIns = (l: { label: string }) => !!m.insSeparate && /insurance/i.test(l.label);
+        if (m.insSeparate) {
+          const ins = lines.filter(isIns).reduce((a, l) => a + Math.max(0, l.budget - (m.noBaseStop ? 0 : l.base)), 0);
+          compare("ins", ins * share, `${usd(ins)} over base × ${pct(m.proRataPct)}`);
+        }
+        const inc = m.insSeparate ? lines.filter((l) => !isIns(l)).reduce((a, l) => a + Math.max(0, l.budget - (m.noBaseStop ? 0 : l.base)), 0) : m.noBaseStop || k.aggregate
           ? Math.max(0, lines.reduce((a, l) => a + l.budget, 0) - (m.noBaseStop ? 0 : k.opexBaseTotal))
           : lines.reduce((a, l) => a + Math.max(0, l.budget - l.base), 0);
         compare("cam", inc * share, `${usd(inc)} over base × ${pct(m.proRataPct)}`);
@@ -254,7 +260,8 @@ export function estimateTie(rows: EstimateRow[], revenue: RevenueLite[], section
   const parts: TiePart[] = [];
   for (const p of PARTS) {
     // Office recovers insurance inside CAM — no line of its own to tie to.
-    if (p === "ins" && kind !== "retail") continue;
+    // Unless a tenant is billed it on its own (`insSeparate`).
+    if (p === "ins" && kind !== "retail" && !revenue.some((r) => sum(r.ins) > 0.5)) continue;
     let budget = 0, lines = 0;
     for (const s of sections ?? []) {
       if (s.role !== "revenue" && s.role !== "reimbursement") continue;
@@ -322,16 +329,61 @@ export function tieText(t: TiePart): string {
   return t.ties ? `${head}${Math.abs(t.unexplained) >= 1 ? ` (${usd(t.unexplained)} from splitting the line)` : ""} — ties.` : `${head} + ${usd(t.unexplained)} NOT EXPLAINED — doesn't tie.`;
 }
 
+/** CHECK 4 — THE ESTIMATE AGAINST THE BUDGET, LINE BY LINE AND CATEGORY BY
+ *  CATEGORY (owner, 12/22/26: "its not good that problems are still turning up
+ *  when weve audited and gone through all these so many times"). Check 1 re-runs
+ *  the estimate's own math, so an estimate built on the WRONG INPUT passed it:
+ *  office insurance on last year's premium instead of the budget's, parking lot
+ *  sweeping on no tenant's bill, insurance folded into CAM for a tenant billed it
+ *  separately. This one reads the budget's own lines. */
+export function inputIssues(rows: EstimateRow[], sections: SectionLite[] | undefined, kind: "retail" | "office" | undefined): string[] {
+  const out: string[] = [];
+  const shown = rows.filter((e) => !speculative(e));
+  if (kind === "office" && sections?.length) {
+    const seen = new Map<string, { label: string; budget: number; fromLine: boolean }>();
+    for (const e of shown) if (e.method?.kind === "office") for (const l of e.method.lines ?? []) {
+      const k = l.account, hit = seen.get(k);
+      if (!hit || (!l.grossedUp && !l.fromLine)) seen.set(k, { label: l.label, budget: l.budget, fromLine: l.fromLine });
+    }
+    const schedule = [...seen.keys()];
+    const covered = new Set(schedule.flatMap((a) => scheduleAccounts(a, schedule)));
+    if (schedule.length) for (const s of sections) {
+      if (s.role !== "reimbursable-expense") continue;
+      for (const l of s.lines) {
+        // Electric is billed back on its own line, and RET has its own estimate.
+        if (Math.abs(l.total) < 100 || /electric|real\s*estate\s*tax/i.test(l.label)) continue;
+        const subs = (l.subLines ?? []).filter((x) => ACCT.test(x.account)).map((x) => x.account);
+        const accts = subs.length ? subs : (l.glAccounts ?? []).filter((a) => ACCT.test(a)).length ? (l.glAccounts ?? []).filter((a) => ACCT.test(a)) : String(l.mask ?? "").split(",").map((x) => x.trim()).filter((a) => ACCT.test(a));
+        if (!accts.length) continue;
+        if (!accts.some((a) => covered.has(a))) { out.push(`${l.label}: ${usd(l.total)} in the budget is on no tenant's estimate.`); continue; }
+        const off = accts.map((a) => seen.get(a)).find((x) => x && !x.fromLine);
+        if (off) out.push(`${l.label}: the estimates use ${usd(off.budget)}, not the budget's ${usd(l.total)}.`);
+      }
+    }
+  }
+  // A charge billed today that the estimate drops while the tenant still pays.
+  for (const e of shown) {
+    if (!e.now || !(e.next.total > 0)) continue;
+    for (const p of PARTS) {
+      const w = e.why.find((x) => x.part === p);
+      if (e.now[p] >= 1 && e.next[p] < 1 && !w?.overridden && w?.annual == null) out.push(`${e.tenant || e.unitRef}: ${NAME[p]} is billed ${usd(e.now[p])}/mo today and $0 in the estimate.`);
+    }
+  }
+  return out;
+}
+
 /** The whole review for a property: any tenant whose check failed, the
- *  tie-out, and `fp` — every estimate shown, so a sign-off covers them all. */
-export type EstimateReview = { tenants: TenantReview[]; tie: EstimateTie; fp?: string };
+ *  estimates against the budget's own lines (`inputs`), the tie-out, and `fp`
+ *  — every estimate shown, so a sign-off covers them all. */
+export type EstimateReview = { tenants: TenantReview[]; tie: EstimateTie; fp?: string; inputs?: string[] };
 export function estimateReview(rows: EstimateRow[], revenue: RevenueLite[], sections: SectionLite[] | undefined, ry: number | null, kind: "retail" | "office" | undefined): EstimateReview {
   const shown = rows.filter((e) => !speculative(e));
   const tenants = shown.map((e) => tenantReview(e, ry, sections)).filter((t) => t.items.length || t.notes?.length);
   const tie = estimateTie(rows, revenue, sections, kind);
   const fp = hash([...shown].sort((x, y) => x.unitRef.localeCompare(y.unitRef))
     .map((e) => `${e.unitRef}:${r0(e.next.cam)}:${r0(e.next.ins)}:${r0(e.next.ret)}`).join("|") + "#" + tie.fp);
-  return { tenants, tie, fp };
+  const inputs = inputIssues(rows, sections, kind);
+  return { tenants, tie, fp, ...(inputs.length ? { inputs } : {}) };
 }
 
 /** What is actually wrong, one specific line each — empty on a normal
@@ -339,6 +391,7 @@ export function estimateReview(rows: EstimateRow[], revenue: RevenueLite[], sect
 export function propertyIssues(review: EstimateReview): string[] {
   const out: string[] = [];
   for (const t of review.tenants) for (const i of t.items) out.push(`${t.tenant || t.unitRef}: ${i.text}`);
+  out.push(...(review.inputs ?? []));
   return out;
 }
 
