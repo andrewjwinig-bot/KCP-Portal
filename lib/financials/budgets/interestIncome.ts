@@ -34,6 +34,7 @@ export const INTEREST_INCOME_ACCOUNTS: { code: string; last4: string; interestOn
   // Revere, 3.00% (owner, 12/22/26: "only show interest on this income" — its
   // $32-a-month U&O discount is left off).
   { code: "7300", last4: "x8177", interestOnly: true },
+  { code: "7010", last4: "x9436" }, // Parkwood, Liberty 3.00% (December read $76 off this year's budget)
 ];
 
 export function interestAccountFor(code: string): InterestAccount | undefined {
