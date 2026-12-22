@@ -29,6 +29,10 @@ export const SEEDED_LINE_OVERRIDES: Record<string, LineOverrides> = {
   "2027-2010": {
     "Expenses::Outside Consultants": OUTSIDE_CONSULTANTS,
     "Expenses::Outside Consultants#@line": OUTSIDE_CONSULTANTS,
+    // Insurance: 2026's $600 a month "Liab" is the SAME coverage as the row the
+    // bill-back adds, "Allocated LIK Policies" (owner, 12/22/26: "take out the
+    // $7,236 liab thats the same policy") — budgeted once, on that row.
+    "Expenses::Insurance#Liability/Liab": { months: new Array(12).fill(0), by: "Same policies as Allocated LIK Policies — budgeted there" },
   },
   // The JV III condo (PIIICO): its 2026 budget +3%, line by line (condoBudget2026.ts).
   "2027-PIIICO": condoDraftSeeds2027(),
