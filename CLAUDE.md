@@ -4917,6 +4917,17 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   — the basis on its hover, as plain left-aligned text; a computed tax reads as FIGURES (assessed value, tax rate, discount, each bill's month, the tax), never the method paragraph — the taxing bodies and rates are behind the ⓘ. The basis is no longer the row's auto comment: the
   note mark is left for people's notes (and the reassessment / capex / typed-
   over-as-a-whole callouts).
+- **EMPTY ROWS ARE HIDDEN ON THE DRAFT, AT EVERY PROPERTY** (owner, 12/22/26:
+  "clean up fully blank rows across the entire portfolio"; `emptyRows.ts`,
+  pure, pinned by its test) — the "Empty rows · Hide / Show" setting Operating
+  Statements, Reprojections and Budgets carry, in the grid's Display menu,
+  hidden by default. A line, row or item is empty at $0 in the budget, this year
+  AND last year's budget, judged property by property (the parks' non-reimbursable
+  Management Fee, Bad Debt, and Liability / Property / Other beside Allocated LIK
+  Policies go; The Office Works keeps its $472). A line with a note stays, as do
+  Capital Improvements and a recoverable line's Big Projects, where a plan is
+  typed. Display only: it still publishes and adds up. Don't drop a line in
+  `draft.ts` just because it is blank.
 - **NO PARAGRAPH OF KEY UNDER THE GRID** (owner: "way too much text … nobody
   is going to read this"). The legend is ONE quiet ⓘ "How to read the grid"
   with a short hover; each line's own icon explains the line. Don't grow it

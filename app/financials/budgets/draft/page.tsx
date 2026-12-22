@@ -8,6 +8,7 @@ import { BudgetStatementTable, growthOnNothing } from "./BudgetStatementTable";
 import { RevenueByTenantCard } from "./RevenueByTenantCard";
 import { EstimatesByTenantCard } from "./EstimatesByTenantCard";
 import { SectionHead } from "./SectionHead";
+import { DisplayMenu, ToggleRow } from "@/app/components/DisplayMenu";
 import { BudgetKpis } from "./BudgetKpis";
 import LoadingState from "@/app/components/LoadingState";
 import { scaleToTotal, spreadEvenly } from "@/lib/financials/budgets/lineOverrides";
@@ -126,6 +127,7 @@ export default function BudgetDraftPage() {
       }).catch(() => {});
   }, []);
 
+  const [hideEmpty, setHideEmpty] = useState(true);
   const [refreshTick, setRefreshTick] = useState(0);
   // The line whose history is open. Clicking a line is how you argue its
   // number from its own five years rather than from last year plus a percent.
@@ -538,10 +540,12 @@ export default function BudgetDraftPage() {
           <SectionHead id="step-expenses" title={`Expenses & review — the ${draft.budgetYear} budget`}
             summary={draft.consolidated
               ? <>The sum of {draft.consolidated.properties.length} properties · click a line for its split by property</>
-              : <>Click a month or the Budget total to type it · <b>Accept</b> keeps a keyed line as shown</>} />
+              : <>Click a month or the Budget total to type it · <b>Accept</b> keeps a keyed line as shown</>}
+            actions={<DisplayMenu><ToggleRow label="Empty rows" left="Hide" right="Show" active={hideEmpty ? "left" : "right"} onLeft={() => setHideEmpty(true)} onRight={() => setHideEmpty(false)} /></DisplayMenu>} />
           {editError && <StatusBanner tone="danger" title="That change didn’t save">{editError}</StatusBanner>}
           <BudgetStatementTable
             draft={draft}
+            hideEmpty={hideEmpty}
             onEdit={draft.lineEditScope && !draft.consolidated ? editLine : undefined}
             canType={(section, label) => scopeAllowsLine(draft.lineEditScope ?? null, section, label)}
             notes={draft.notes}
