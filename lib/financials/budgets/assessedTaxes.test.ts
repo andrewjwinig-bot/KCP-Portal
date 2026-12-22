@@ -201,7 +201,7 @@ describe("a single tenant paying the building's tax bill (12/22/26)", () => {
     const { taxPassThrough } = await import("./assessedTaxes");
     expect(taxPassThrough("5600", 2027)).toMatchObject({ total: 4297 }); // was $3,005 carried flat
     expect(taxPassThrough("5600", 2027)!.months[2]).toBe(4297);
-    expect(taxPassThrough("7200", 2027)).toMatchObject({ total: 10195 });
+    expect(taxPassThrough("7200", 2027)).toMatchObject({ total: 32866 }); // the full bill, $2,347,900 × 1.3998%
     const ts = taxPassThrough("8200", 2027)!;
     expect(ts.total).toBe(23655); // not 2026's $33,913, a third of it arrears
     expect([ts.months[3], ts.months[8]]).toEqual([11828, 11827]);
