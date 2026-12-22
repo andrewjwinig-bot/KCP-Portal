@@ -18,6 +18,8 @@
 // Without pools (no draft to read them from) it falls back to the old
 // behaviour: last recon × the growth % for each year since.
 
+import { MIXED_OFFICE_SUITES } from "./mixedPools";
+export { MIXED_OFFICE_SUITES };
 import "server-only";
 import { getOrEmptyCamConfig } from "@/lib/cam/configStorage";
 import { RETAIL_RECON_FIXTURES } from "@/lib/cam/retail/registry";
@@ -193,10 +195,6 @@ export type SuiteTenancy = {
  * paying recoveries when it stops paying rent, a renewal or hold carries on.
  * A month is ASSUMED where its rent is.
  */
-/** A mixed centre's office suites by number — Parkwood's second floor
- *  (201–218), as the NNN Quote reads it (`lib/leasing/nnnQuoteLoad.ts`). */
-export const MIXED_OFFICE_SUITES: Record<string, RegExp> = { "7010": /^2\d\d[A-Z]?$/ };
-
 export function tenancyMonths(t: SuiteTenancy): { months: boolean[]; assumed: boolean[] } {
   const on = t.months.map((v) => Math.abs(v) > 0.005);
   const first = on.indexOf(true);

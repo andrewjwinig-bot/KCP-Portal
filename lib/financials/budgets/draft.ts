@@ -25,6 +25,7 @@ import { budgetDebt, loansForStatement, FUND_SHELL, fundDebtShares, shareOfDebt,
 import { EXPENSE_ROLES, type SectionRole } from "@/lib/financials/operating-statements/types";
 import { projectLeaseRevenue, type ExpiringLease, type VacantUnit, type RentRow, type ContractedLease } from "./leaseRevenue";
 import { getLeasingAssumptions } from "./leasingAssumptions";
+import { MIXED_OFFICE_SUITES } from "./mixedPools";
 import { estimateReimbursements, type ReimbursementEstimate } from "./reimbursementEstimate";
 import { isAllGross, ALL_GROSS_NOTE } from "./grossProperties";
 import { expenseInputKindOf, resolveKind, splitAcrossLines, type ExpenseInputKind, type ExpenseInput } from "./expenseInputs";
@@ -56,6 +57,7 @@ import { applyManagementFee, priorFeeRates } from "./managementFee";
 import { loadInsuranceBill } from "./insuranceBillBackLoad";
 import { allocatedPoliciesRow } from "./insuranceBillBack";
 import { interestAccountFor, interestBudget, isInterestIncomeLine, type InterestBudget } from "./interestIncome";
+import { meterMovesFor, officeElectricRate, withMetersMoved, withoutUnusedLines } from "./basisFixes";
 import { budgetedIncomeOut, glIncomeOf, glIncomeSourcesFor } from "./glIncome";
 /** Philadelphia's U&O discount income — shares the Interest Income line at a U&O property. */
 const UO_DISCOUNT_ACCOUNT = "9190-8501";
@@ -163,7 +165,9 @@ export type BudgetDraftLine = {
   /** Business-park cleaning: occupied / vacant SF × the PBS rates + porter. */
   cleaning?: CleaningBudget;
   /** Office Electric reimbursement's working: occupancy and the bill, by month. */
-  electricRecovery?: { occupancy: number[]; expense: number[] };
+  electricRecovery?: { occupancy: number[]; expense: number[]; paidBack?: number; occupancyToday?: number };
+  /** This year's invoices behind each month of a figure grown off the GL. */
+  behind?: Behind;
   /** The Bensalem Business Privilege Tax working, where calculated. */
   businessTax?: BusinessTax;
   /** The GL accounts the reprojection found on this line — what Publish to
@@ -223,6 +227,11 @@ export type BudgetDraftLine = {
   taxPass?: string;
 };
 
+/** This year's invoices behind each month (largest first, then "n others"):
+ *  what a row grown off the GL is made of. Months after `through` are not
+ *  posted yet — this year's budget stands in. */
+export type Behind = { through: number; months: { vendor: string; amount: number }[][] };
+
 export type BudgetSubLine = {
   /** The GL account — or, on a bucketed line, the BUCKET name. */
   account: string;
@@ -255,6 +264,7 @@ export type BudgetSubLine = {
    *  the payroll budget's Auto Allowance, inside the salary account it is
    *  billed on. It publishes folded into that account. */
   partOf?: string;
+  behind?: Behind;
   /** An item priced from a GL vendor's bills — clicking it opens that
    *  vendor's charges (glContractPricing.ts). */
   vendor?: string;
@@ -763,13 +773,15 @@ export const KNOWN_CONTRACTS: { vendor: RegExp; line: RegExp }[] = [
  *  line's Contractual / Recurring items (its dollars stay in the line's
  *  reprojection; reclass it in Skyline). */
 export const NOT_A_CONTRACTOR = /\b(llp|law|lawyers?|legal|attorneys?|esq(uire)?|cpas?|accountants?|accounting|eisner\w*|insurance|bank|appraisal)\b/i;
-async function loadContractBills(key: string, basisYear: number): Promise<ContractBills> {
+async function loadContractBills(key: string, basisYear: number, closed?: number): Promise<ContractBills> {
   const [cur, prev] = await Promise.all([
     assembledTransactions(key, basisYear).catch(() => ({} as Record<string, GlTransaction[]>)),
     assembledTransactions(key, basisYear - 1).catch(() => ({} as Record<string, GlTransaction[]>)),
   ]);
   let through = 0;
   for (const txs of Object.values(cur)) for (const t of txs) through = Math.max(through, t.month);
+  // A month holding only stray entries is not a month billed (lastFullMonth).
+  if (closed) through = Math.min(through, closed);
   if (!through) return null;
   const billsFor = (accts: Iterable<string>) => {
     const bills: ContractBill[] = [];
@@ -1501,6 +1513,48 @@ async function applyCondo(sections: BudgetDraftSection[], key: string, propertyC
   return fees;
 }
 
+/** WHAT IS IN A ROW GROWN OFF THE GL (owner, 12/22/26: "is there a way to know
+ *  what is in the recurring hardcoded numbers? … in 7010 for february parking
+ *  lot maint recurring is 35K with no info"). Each month's invoices this year,
+ *  the four largest and the rest, on every expense row that is "this year
+ *  +3%": the base bucket (less the vendors budgeted on rows above it), a plain
+ *  line, a GL-account sub-line. */
+function attachInvoices(sections: BudgetDraftSection[], data: ContractBills, basisYear: number, through: number) {
+  if (!data || !through) return;
+  const TOP = 4;
+  const of = (accts: string[], skip: Set<string>): Behind | undefined => {
+    const months: Behind["months"] = Array.from({ length: 12 }, () => []);
+    for (const b of data.billsFor(accts)) {
+      if (Math.floor(b.ym / 12) !== basisYear || skip.has(b.vendor)) continue;
+      const m = b.ym % 12;
+      if (m >= through) continue;
+      const hit = months[m].find((x) => x.vendor === b.vendor);
+      if (hit) hit.amount += b.amount; else months[m].push({ vendor: b.vendor, amount: b.amount });
+    }
+    if (!months.some((x) => x.length)) return undefined;
+    return { through, months: months.map((list) => {
+      const s = list.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).map((x) => ({ ...x, amount: r0(x.amount) }));
+      if (s.length <= TOP + 1) return s;
+      const rest = s.slice(TOP);
+      return [...s.slice(0, TOP), { vendor: `${rest.length} others`, amount: r0(rest.reduce((a, x) => a + x.amount, 0)) }];
+    }) };
+  };
+  const GL = /^\d{4}-\d{4}$/;
+  for (const sec of sections) {
+    if (!EXPENSE_ROLE_SET.has(sec.role) || sec.role === "capital") continue;
+    sec.lines = sec.lines.map((l) => {
+      const accts = (l.glAccounts ?? []).filter((a) => GL.test(a));
+      if (!l.subLines?.length) return l.source === "reproj-growth" && accts.length && !l.glPriced ? { ...l, behind: of(accts, new Set()) } : l;
+      const priced = new Set(l.subLines.flatMap((x) => [x.vendor, ...(x.items ?? []).map((i) => i.vendor)]).filter(Boolean) as string[]);
+      return { ...l, subLines: l.subLines.map((x) => {
+        if (/^The (line's|rest of the line)/.test(x.note ?? "")) return { ...x, behind: of(accts, priced) };
+        if (GL.test(x.account) && l.source === "reproj-growth" && !x.note) return { ...x, behind: of([x.account], new Set()) };
+        return x;
+      }) };
+    });
+  }
+}
+
 export async function buildBudgetDraft(key: string, budgetYear: number, growthPct: number): Promise<BudgetDraft | null> {
   const d = await buildDraftCore(key, budgetYear, growthPct);
   // Keep this building's fee for 2010's roll-up, which reads the kept rows.
@@ -1513,7 +1567,15 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   const loaded = await loadReprojection(key, basisYear);
   if (!loaded) return null;
   const { meta } = loaded;
-  const r = isKormanHomes(meta.propertyCode, key) ? blanketReimbursements(loaded.reprojection) : loaded.reprojection;
+  const r0Basis = isKormanHomes(meta.propertyCode, key) ? blanketReimbursements(loaded.reprojection) : loaded.reprojection;
+  // This year as it really ran (basisFixes.ts): a meter coded to the wrong
+  // account read where it belongs, and no leftover budget nobody has spent.
+  const meters = meterMovesFor(String(meta.propertyCode));
+  const r = withoutUnusedLines(meters.length
+    ? withMetersMoved(r0Basis, meters,
+        await assembledTransactions(key, basisYear).catch(() => ({} as Record<string, GlTransaction[]>)),
+        await assembledTransactions(key, basisYear - 1).catch(() => ({} as Record<string, GlTransaction[]>)))
+    : r0Basis);
 
   const factor = 1 + (growthPct || 0) / 100;
   // THE GROWTH BASIS. Every property grows off this year's reprojection
@@ -2001,7 +2063,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
   if (sections.some((sec) => sec.lines.some((l) => isWaterLine(l.label)))) {
     applyWaterT12(sections, await t12Basis(key, basisYear, r.actualThroughMonth).catch(() => null), factor);
   }
-  const contractBills = applyVendorMoves(sections, await loadContractBills(key, basisYear).catch(() => null));
+  const contractBills = applyVendorMoves(sections, await loadContractBills(key, basisYear, r.actualThroughMonth).catch(() => null));
   applyStablePricing(sections, contractBills);
   // THE SHARED LEASING & MAINTENANCE OFFICE (sharedOfficeBudget.ts): billed to
   // every property's Other G&A by the Allocated Expenses each month, so it is
@@ -2061,7 +2123,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     let through = 0;
     for (const txs of Object.values(cur)) for (const t of txs) through = Math.max(through, t.month);
     for (const src of glSources) {
-      const inc = glIncomeOf(src, cur, prev, basisYear, Math.min(12, through));
+      const inc = glIncomeOf(src, cur, prev, basisYear, Math.min(r.actualThroughMonth || 12, through));
       const moved = movedToMisc.get(src.name);
       if (!inc && !moved) continue;
       const sec = sections.find((x) => x.role === "revenue" && x.lines.some((l) => src.line.test(l.label)));
@@ -2162,6 +2224,32 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         if (!v) return l;
         const months = monthsAt(v.rate, v.sf);
         return { ...l, months, total: r0(sum(months)), source: "vacancy" as DraftSource, subLines: undefined, typed: undefined, vacancy: v };
+      });
+      const subtotal = new Array(12).fill(0);
+      for (const l of sec.lines) addInto(subtotal, l.months);
+      sec.subtotal = subtotal.map(r0); sec.total = r0(sum(subtotal));
+    }
+  }
+  // PARKWOOD'S OFFICE TENANTS pay back the OFFICE electric (6120-8503), so
+  // their reimbursement is a function of it (owner, 12/22/26: "shouldnt be hard
+  // coded"): the month's budgeted bill × the share they pay back this year ×
+  // the office occupancy against today's. They are sub-metered, so the share
+  // is measured, not their square footage — vacant suites draw little.
+  const officeFloor = MIXED_OFFICE_SUITES[String(meta.propertyCode)];
+  const officeRows = officeFloor ? (lease.rows ?? []).filter((x) => officeFloor.test(String(x.unitRef).split("-").slice(1).join("-"))) : [];
+  const officeRate = officeRows.length ? officeElectricRate(r, "6120-8503", (l) => /electric.*office/i.test(l)) : null;
+  if (officeRate != null) {
+    const bill = sections.flatMap((s) => s.lines).flatMap((l) => l.subLines ?? []).find((x) => x.account === "6120-8503")?.months;
+    const occ = occupancyByMonth(officeRows);
+    const sf = officeRows.reduce((a, x) => a + (x.sqft || 0), 0);
+    const today = sf > 0 ? officeRows.filter((x) => x.status !== "vacant" && x.status !== "lease-up").reduce((a, x) => a + (x.sqft || 0), 0) / sf : 0;
+    if (bill && today > 0) for (const sec of sections) {
+      if (sec.role !== "reimbursement") continue;
+      sec.lines = sec.lines.map((l) => {
+        if (!/electric.*office/i.test(l.label)) return l;
+        const months = bill.map((v, i) => r0((v || 0) * Math.min(1, officeRate * occ[i] / today)));
+        return { ...l, months, total: r0(sum(months)), source: "electric-occ" as DraftSource, subLines: undefined, typed: undefined,
+          electricRecovery: { occupancy: occ, expense: bill.slice(), paidBack: officeRate, occupancyToday: today } };
       });
       const subtotal = new Array(12).fill(0);
       for (const l of sec.lines) addInto(subtotal, l.months);
@@ -2668,6 +2756,10 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
     }
   }
 
+  attachInvoices(sections, contractBills, basisYear, r.actualThroughMonth ?? 0);
+  // A MIXED centre's suites, office or retail, vacant ones too — the grid
+  // splits Occupancy % and Rental income by it (owner, 12/22/26).
+  const portionOf = (ref: string) => (officeFloor ? (officeFloor.test(String(ref).split("-").slice(1).join("-")) ? "office" as const : "retail" as const) : undefined);
   const tenantRevenue0 = lease.hasData ? withStatementBilling(combineTenantRevenue(lease.rows ?? [], reimbursementEstimate), stmtBilling) : undefined;
   // ALL-GROSS: no tenant is billed — or estimated — any recovery, so CAM
   // Estimates by Tenant lists none (today's CAM / INS / RET read $0; rent kept).
@@ -2678,7 +2770,7 @@ async function buildDraftCore(key: string, budgetYear: number, growthPct: number
         billing: r.billing ? { ...r.billing, cam: 0, ins: 0, ret: 0, stmt: undefined } : r.billing,
         computed: undefined, overridden: undefined, atRecon: undefined,
       } : r)
-    : tenantRevenue0;
+    : officeFloor ? tenantRevenue0?.map((x) => ({ ...x, portion: portionOf(x.unitRef) })) : tenantRevenue0;
   return {
     cash,
     propertyCode: meta.propertyCode,
