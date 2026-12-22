@@ -46,6 +46,7 @@ import type { SectionRole } from "@/lib/financials/operating-statements/types";
 import { NoteMark, type LineNote } from "./LineNote";
 import { HoverCard, type TipRow } from "@/app/components/HoverCard";
 import { negativeLines } from "@/lib/financials/budgets/negativeLines";
+import { rowIsEmpty, staysWhenEmpty } from "@/lib/financials/budgets/emptyRows";
 import { snowYearsText } from "@/lib/financials/budgets/snowAverage";
 import { recoveryCategory, recoveryMakeup, tenantLabel, SPEC_TENANT, CATEGORY_LABEL, type RecoveryCategory } from "@/lib/financials/budgets/recoveryMakeup";
 import { RecoveryMakeupModal } from "./RecoveryMakeupModal";
@@ -496,8 +497,10 @@ function RollupCard({ label, months, total, basis, favorableUp, tip }: {
   );
 }
 
-export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, onNote, canType, onOpenPayroll, onRefresh, onVendor }: {
+export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, onNote, canType, onOpenPayroll, onRefresh, onVendor, hideEmpty = true }: {
   draft: BudgetDraft;
+  /** Leave out rows with nothing in the budget, this year or last (`emptyRows.ts`). */
+  hideEmpty?: boolean;
   /** Re-reads the draft — after a shared input (the cleaning rates) changes. */
   onRefresh?: () => void;
   /** Opens the 2010 LIK Payroll budget — only for a viewer who may see it. */
@@ -517,6 +520,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
   onEdit?: (sec: BudgetDraftSection, line: Line, month: number | "all" | "accept", value: number | null, account?: string, propertyCode?: string) => void;
 }) {
   const [edit, setEdit] = useState<EditAt>(null);
+  const seenRows = useRef<{ at: string; keys: Set<string> }>({ at: "", keys: new Set() });
   // The draft's own comment on a GROWN line — where the "+3%" pill used to
   // say it. Only while it is still true: nothing typed and something to grow.
   const yy = (y: number) => String(y);
@@ -1017,8 +1021,23 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
   );
 
 
+  // EMPTY ROWS are left out (the page's Display menu shows them). One that had
+  // a figure when it was drawn stays until another property is opened, so
+  // clearing a cell never pulls the row out from under the cursor.
+  const seenAt = `${draft.propertyCode}-${draft.budgetYear}`;
+  if (seenRows.current.at !== seenAt) seenRows.current = { at: seenAt, keys: new Set() };
+  const noted = Object.keys(notes ?? {});
+  const shows = (key: string, blank: boolean, stays: boolean) => {
+    // A note on the row, or on anything under it, keeps it.
+    const empty = blank && !noted.some((k) => k === key || k.startsWith(`${key}#`));
+    if (!empty) seenRows.current.keys.add(key);
+    return !hideEmpty || !empty || stays || seenRows.current.keys.has(key);
+  };
+
   const section = (sec: BudgetDraftSection, favorableUp: boolean, subtotal = true) => {
-    const secSubs = sec.lines.filter((l) => l.subLines?.length).map((l) => `${sec.name}::${l.label}`);
+    const visible = sec.lines.filter((l) => !l.condoPaid && shows(`${sec.name}::${l.label}`, rowIsEmpty(l), staysWhenEmpty(sec.role, l.label)));
+    if (!visible.length && !sec.lines.some((l) => l.condoPaid)) return null;
+    const secSubs = visible.filter((l) => l.subLines?.length).map((l) => `${sec.name}::${l.label}`);
     const secOpen = secSubs.length > 0 && secSubs.every(isOpenKey);
     const setSec = (o: boolean) => setToggled((t) => { const n = new Set(t); for (const k of secSubs) { if (o) n.add(k); else n.delete(k); } return n; });
     return (
@@ -1037,10 +1056,11 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
             <Colgroup />
             {head}
             <tbody>
-              {sec.lines.filter((l) => !l.condoPaid).map((l) => {
+              {visible.map((l) => {
                 const key = `${sec.name}::${l.label}`;
-                const subs = l.subLines ?? [];
-                const viaSubs = subs.some((x) => x.typeable);
+                const allSubs = l.subLines ?? [];
+                const viaSubs = allSubs.some((x) => x.typeable);
+                const subs = allSubs.filter((x) => shows(`${key}#${x.account}`, rowIsEmpty(x), staysWhenEmpty(sec.role, x.label ?? x.account, true)));
                 // A line budgeted through its sub-lines is their SUM — typed there, not here.
                 // A recovery line IS Step 3 — each tenant's share under their CAM
                 // methodology — so it is changed there, never typed over here.
@@ -1185,10 +1205,11 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                         const name = it.label ?? subName(it, subs);
                         return [rowFor({ ...it, label: `${x.label ?? subName(x, subs)} · ${it.vendor ? vendorDisplayName(name) : name}` }, 1)];
                       }
-                      const hasItems = !!x.items?.length;
+                      const items = (x.items ?? []).filter((it) => shows(`${key}#${it.account}`, rowIsEmpty(it), false));
+                      const hasItems = items.length > 0;
                       const bOpen = openBuckets.has(bKey);
                       const toggleB = hasItems ? { open: bOpen, onToggle: () => setOpenBuckets((o) => { const n = new Set(o); if (n.has(bKey)) n.delete(bKey); else n.add(bKey); return n; }) } : undefined;
-                      return [rowFor(x, 1, toggleB), ...(hasItems && bOpen ? x.items!.map((it) => rowFor(it, 2)) : [])];
+                      return [rowFor(x, 1, toggleB), ...(hasItems && bOpen ? items.map((it) => rowFor(it, 2)) : [])];
                     })}
                   </Fragment>
                 );
