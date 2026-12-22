@@ -4912,7 +4912,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   priced from vendor bills; an items line when its items are), **Calc** (a
   formula: fee, cleaning, BPT, taxes, leases, recoveries, loans, payroll, snow
   average…), **+3%** (amber — a stand-in, not a real input), **Flat**, **Typed**
-  — the basis on its hover. The basis is no longer the row's auto comment: the
+  — the basis on its hover, as plain left-aligned text; a computed tax reads as FIGURES (assessed value, tax rate, discount, each bill's month, the tax), never the method paragraph — the taxing bodies and rates are behind the ⓘ. The basis is no longer the row's auto comment: the
   note mark is left for people's notes (and the reassessment / capex / typed-
   over-as-a-whole callouts).
 - **NO PARAGRAPH OF KEY UNDER THE GRID** (owner: "way too much text … nobody

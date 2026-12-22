@@ -556,6 +556,21 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
     // it. Only the amber "Entered" pill (typed over the computed figure) is typed.
     const src = l.inputSource;
     if (src && src.pill !== "Entered" && !l.lineOverride && !(l.typed?.some(Boolean) && !l.subLines?.length)) {
+      // A computed tax reads as its figures, never as the method paragraph
+      // (owner, 12/22/26: "simpler and easier to read at a glance"); each
+      // taxing body and its rate is behind the info icon.
+      const f = src.formula;
+      if (f) {
+        const saved = Math.round((f.assessed * f.mills) / 1000) - f.tax;
+        return { kind: "calc", why: src.bills?.some((b) => b.levies.some((x) => !x.adopted)) ? `Estimated rates: last adopted +3%` : "",
+          rows: [
+            { label: "Assessed value", value: money0(f.assessed) },
+            { label: "Tax rate", value: `${(f.mills / 10).toFixed(3)}%` },
+            ...(f.discountPct && saved > 0 ? [{ label: `${f.discountPct}% early-pay discount`, value: `(${money0(saved)})` }] : []),
+            ...((src.bills?.length ?? 0) > 1 ? src.bills!.map((b) => ({ label: `Due ${b.month}`, value: money0(b.tax) })) : []),
+          ],
+          total: { label: src.bills?.length === 1 ? `Due ${src.bills[0].month}` : `${draft.budgetYear} tax`, value: money0(f.tax) } };
+      }
       return { kind: "calc", why: why ?? src.method ?? src.title };
     }
     if (l.lineOverride || l.source === "entered" || (l.typed?.some(Boolean) && !l.subLines?.length)) return { kind: "typed", why: "Typed in the grid — Reset hands it back" };
@@ -1420,14 +1435,17 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
   );
 }
 
-type SourceTag = { kind: "gl" | "calc" | "growth" | "flat" | "typed"; why: string };
+type SourceTag = { kind: "gl" | "calc" | "growth" | "flat" | "typed"; why: string;
+  /** The working as figures, where there is one; `why` is then a short note under it. */
+  rows?: { label: string; value: string }[]; total?: { label: string; value: string } };
 const TAG_TEXT: Record<SourceTag["kind"], string> = { gl: "GL", calc: "Calc", growth: "+3%", flat: "Flat", typed: "Typed" };
 const TAG_TITLE: Record<SourceTag["kind"], string> = { gl: "From the GL", calc: "Calculated", growth: "Grown 3%", flat: "Carried flat", typed: "Typed" };
 /** GL brand, a +3% amber (a stand-in, not a real input), the rest quiet. */
 function SourceTagPill({ tag }: { tag: SourceTag }) {
   const tone = tag.kind === "gl" ? TONE_BLUE : tag.kind === "growth" ? TONE_AMBER : TONE_NEUTRAL;
   return (
-    <HoverCard title={TAG_TITLE[tag.kind]} width={300} rows={[]} footer={{ label: "Basis", value: tag.why }}>
+    <HoverCard title={TAG_TITLE[tag.kind]} width={300} rows={tag.rows ?? []} footer={tag.total ? { ...tag.total, color: COLOR_BRAND } : undefined}
+      body={tag.why ? <div className={tag.rows ? "muted" : undefined} style={{ fontSize: "var(--fs-13)", lineHeight: 1.45, marginTop: tag.rows ? 8 : 0 }}>{tag.why}</div> : undefined}>
       <span style={{ cursor: "default", display: "inline-flex" }}><Pill tone={tone}>{TAG_TEXT[tag.kind]}</Pill></span>
     </HoverCard>
   );
