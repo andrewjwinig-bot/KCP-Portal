@@ -526,38 +526,49 @@ export function taxBillsFor(code: string, year: number): DueBill[] {
 
 // ─── Tenants who pay the building's own tax bill ───
 
-/** SINGLE-TENANT CENTRES WHOSE TENANT REIMBURSES THE TAX BILL ITSELF (owner,
- *  12/22/26: "we should reimb full RET amount from this tenant, no?"). They are
- *  on no CAM reconciliation, so the recovery was carried flat from this year
- *  while the tax moved. Each rule reproduces the tenant's 2026 payment to the
- *  penny, on the tax BEFORE our early-payment discount:
- *   5600 USPS        $214,700 × 1.3998% = $3,005.37
- *   7300 K & G       $3,172,500 × 1.3998% = $44,408.66
- *   7200 Leevers     the full bill (owner, 12/22/26: "they recover the full tax
- *     bill"): $36,624.37 paid and reimbursed in 2025. 2026's $8,824.34 was also
- *     all we paid — the $31,495.50 bill less a one-time City credit — and was
- *     misread here as the increase over a base assessment.
- *   8200 Four Seasons $1,656,600 × 1.3998% = $23,189.09 ($11,391.66 in April,
- *     $11,797.43 in September; the other $10,724 paid in April 2026 was
- *     earlier months' arrears and does not repeat). */
+/** SINGLE-TENANT CENTRES WHOSE TENANT REIMBURSES THE TAX WE PAY (owner,
+ *  12/22/26: "it should be calc'd 100% of the RET expense"). They are on no CAM
+ *  reconciliation, so the recovery was carried flat while the tax moved. It is
+ *  100% of the budget's own Real Estate Taxes expense, in the months the tenant
+ *  pays it: whatever that line says, typed or computed.
+ *   5600 USPS · 7300 K & G · 7200 Leevers — once, in March
+ *   8200 Four Seasons — its parcel only (McDonald's pays its own bill to the
+ *     City), half in April and half in September
+ *  7200's 2026 payment of $8,824.34 was the $31,495.50 bill less a $22,671.16
+ *  credit for 2023–2025 overpayments, not a share: 2025's $36,624.37 came back
+ *  whole. */
 const TAX_PASS_THROUGH: Record<string, { months: number[] }> = {
   "5600": { months: [3] },
   "7300": { months: [3] },
   "7200": { months: [3] },
   "8200": { months: [4, 9] },
 };
+/** A reimbursement typed before the calculation went in gives way to it. */
+export const PASS_THROUGH_SINCE = "2026-12-22T18:00:00Z";
+
+/** Single-tenant centres whose tenant also reimburses the building's PROPERTY
+ *  insurance, monthly (owner, 12/22/26: "liability INS goes into the CAM pool
+ *  but property insurance goes into the INS pool"). On no reconciliation, so it
+ *  was carried flat from this year — 7200 has billed $191.25 a month since at
+ *  least January 2025 — while the premium moved. */
+const INSURANCE_PASS_THROUGH = new Set(["7200"]);
+
+/** The reimbursement for the year's property premium: billed in equal months. */
+export function insurancePassThrough(code: string, propertyPremium: number): TaxPassThrough | null {
+  if (!INSURANCE_PASS_THROUGH.has(String(code).toUpperCase()) || !(propertyPremium > 0)) return null;
+  const total = Math.round(propertyPremium), each = Math.round(total / 12);
+  const months = new Array(12).fill(each);
+  months[11] = total - each * 11;
+  return { months, total, note: `The tenant reimburses the building's property insurance, ${usd(total)} this year. Liability is a CAM cost, not in this.` };
+}
 
 export type TaxPassThrough = { months: number[]; total: number; note: string };
-export function taxPassThrough(code: string, year: number): TaxPassThrough | null {
+export function taxPassThrough(code: string, taxExpense: number): TaxPassThrough | null {
   const rule = TAX_PASS_THROUGH[String(code).toUpperCase()];
-  const a = ASSESSED_TAXES.find((x) => x.year === year && x.code === String(code).toUpperCase());
-  if (!rule || !a) return null;
-  const mills = a.jurisdiction.bills.reduce((s, b) => s + billMills(b), 0);
-  const value = a.parcels.filter((p) => p.recoverable).reduce((s, p) => s + (p.assessed ?? 0) * (p.share ?? 1), 0);
-  if (value <= 0) return null;
-  const total = Math.round(value * mills / 1000);
+  if (!rule || !(taxExpense > 0)) return null;
+  const total = Math.round(taxExpense);
   const each = Math.round(total / rule.months.length);
   const months = new Array(12).fill(0);
   rule.months.forEach((m, i) => { months[m - 1] = i === rule.months.length - 1 ? total - each * i : each; });
-  return { months, total, note: `The tenant pays the full tax bill: ${usd(value)} × ${(mills / 10).toFixed(4)}%` };
+  return { months, total, note: `The tenant reimburses 100% of the real estate taxes we pay, ${usd(total)} this year.` };
 }

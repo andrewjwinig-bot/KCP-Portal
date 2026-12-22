@@ -196,15 +196,24 @@ describe("reassessmentNote — a big RET increase from a reassessment says so", 
   });
 });
 
-describe("a single tenant paying the building's tax bill (12/22/26)", () => {
-  it("2027: 5600 and 8200 the full bill, 7200 the increase over its base", async () => {
+describe("a single tenant reimbursing the building's own bills (12/22/26)", () => {
+  it("is 100% of the tax expense, in the months it is paid", async () => {
     const { taxPassThrough } = await import("./assessedTaxes");
-    expect(taxPassThrough("5600", 2027)).toMatchObject({ total: 4297 }); // was $3,005 carried flat
-    expect(taxPassThrough("5600", 2027)!.months[2]).toBe(4297);
-    expect(taxPassThrough("7200", 2027)).toMatchObject({ total: 32866 }); // the full bill, $2,347,900 × 1.3998%
-    const ts = taxPassThrough("8200", 2027)!;
-    expect(ts.total).toBe(23655); // not 2026's $33,913, a third of it arrears
-    expect([ts.months[3], ts.months[8]]).toEqual([11828, 11827]);
-    expect(taxPassThrough("4500", 2027)).toBeNull();
+    for (const [code, tax] of [["5600", 4254], ["7200", 32537], ["7300", 54064]] as const) {
+      const p = taxPassThrough(code, tax)!;
+      expect(p.total).toBe(tax);
+      expect(p.months[2]).toBe(tax);
+    }
+    // Four Seasons pays its parcel in two halves.
+    const fs = taxPassThrough("8200", 23419)!;
+    expect([fs.months[3], fs.months[8], fs.total]).toEqual([11710, 11709, 23419]);
+    expect(taxPassThrough("4500", 187329)).toBeNull();
+    expect(taxPassThrough("7300", 0)).toBeNull();
+  });
+  it("7200 pays the property premium too, in equal months; nobody else does", async () => {
+    const { insurancePassThrough } = await import("./assessedTaxes");
+    const ins = insurancePassThrough("7200", 2592)!;
+    expect([ins.total, ins.months[0], ins.months.reduce((a, b) => a + b, 0)]).toEqual([2592, 216, 2592]);
+    expect(insurancePassThrough("7300", 410)).toBeNull();
   });
 });
