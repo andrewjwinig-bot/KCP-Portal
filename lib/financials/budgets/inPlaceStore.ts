@@ -10,6 +10,7 @@ import "server-only";
 import { getJSON, storeJSON, deleteJSON } from "@/lib/storage";
 import type { InPlaceCharge } from "./inPlaceRevenue";
 import type { InPlaceChanges } from "./inPlaceDiff";
+import { dropDoubledSteps } from "./inPlaceDerive";
 export { monthlyForProperty, unitsNeedingAssumption } from "./inPlaceDerive";
 
 const PREFIX = "financials-budgets-inplace";
@@ -41,7 +42,8 @@ export async function saveInPlaceRevenue(rec: InPlaceRevenueRecord): Promise<voi
 }
 
 export async function getInPlaceRevenue(year: number, category: string): Promise<InPlaceRevenueRecord | null> {
-  return (await getJSON(PREFIX, idFor(year, category))) as InPlaceRevenueRecord | null;
+  const rec = (await getJSON(PREFIX, idFor(year, category))) as InPlaceRevenueRecord | null;
+  return rec?.charges ? { ...rec, charges: dropDoubledSteps(rec.charges) } : rec;
 }
 
 export async function deleteInPlaceRevenue(year: number, category: string): Promise<boolean> {

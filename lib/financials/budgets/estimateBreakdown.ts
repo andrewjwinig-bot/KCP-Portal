@@ -18,6 +18,11 @@ export type BRow = {
   priorPool: number | null; pool: number | null;
   /** The tenant's part of it, a year: on this budget, and on the recon year's actual. */
   annual: number; prior: number | null;
+  /** THIS year (the one being billed): the expense's projected cost, and the
+   *  tenant's part of it. What the WHY compares with (owner, 12/22/26: "its
+   *  confusing when you like compare vs 2025 … the increase … is over 2026").
+   *  Null where this year is not known by line. */
+  lastPool?: number | null; last?: number | null;
   struck?: boolean; note?: string;
 };
 
@@ -44,17 +49,20 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
       for (const l of b.lines) {
         const v = l.billed ? l.budget * scale * share : 0;
         const pv = l.billed ? l.actual * share : 0;
+        const lv = l.projected == null ? null : l.billed ? l.projected * scale * share : 0;
         sum += v; priorSum += pv;
         out.push({ key: `${p}:${l.label}`, label: `${l.label}${l.from === "ratio" ? " *" : ""}`, part: p,
-          priorPool: l.actual, pool: l.budget, annual: v, prior: pv,
+          priorPool: l.actual, pool: l.budget, annual: v, prior: pv, lastPool: l.projected, last: lv,
           struck: !l.billed, note: !l.billed ? "Excluded by lease" : l.fullBudget != null ? `Estimate carries ${l.from === "snow-avg" ? snowShareText(lineSnowShare(l)) : snowShareText(lineSnowShare(l)).replace("the 3-year average", "the budget")} (budget $${Math.round(l.fullBudget).toLocaleString("en-US")})` : l.from === "snow-avg" ? "Budget is the trailing 3-year average" : undefined });
       }
       if (b.adminPct && (Math.abs(b.admin) >= 0.5)) {
         const priorBase = billed.filter((l) => !l.adminExcluded).reduce((a, l) => a + l.actual, 0);
         const pv = (b.adminPct / 100) * share * priorBase;
+        const feeOn = billed.filter((l) => !l.adminExcluded);
+        const lv = feeOn.some((l) => l.projected == null) ? null : (b.adminPct / 100) * share * scale * feeOn.reduce((a, l) => a + (l.projected ?? 0), 0);
         sum += b.admin; priorSum += pv;
         out.push({ key: `${p}:admin`, label: `Administrative fee ${b.adminPct}%`, part: p,
-          priorPool: null, pool: null, annual: b.admin, prior: pv,
+          priorPool: null, pool: null, annual: b.admin, prior: pv, last: lv,
           note: billed.some((l) => l.adminExcluded) ? "Not charged on every line" : undefined });
       }
       if (b.capped) out.push({ key: `${p}:cap`, label: "Controllable CAM cap", part: p, priorPool: null, pool: b.expense - tot, annual: 0, prior: null, note: "Already taken off each line above" });
@@ -81,14 +89,16 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
       const k = (b.prs / 100) * (1 + (s.adminExcluded ? 0 : (b.adminPct || 0)) / 100);
       const snowYear = s.budget * k, snowPrior = s.recon * k;
       const eased = s.full > s.budget + 0.5;
-      out.push({ key: `${p}:snow`, label: "Snow Removal", part: p, priorPool: s.recon, pool: s.budget, annual: snowYear, prior: priorTotal != null ? snowPrior : null,
+      out.push({ key: `${p}:snow`, label: "Snow Removal", part: p, priorPool: s.recon, pool: s.budget, annual: snowYear, prior: priorTotal != null ? snowPrior : null, last: null,
         note: eased ? `Estimate carries ${s.avg ? snowShareText(lineSnowShare({ budget: s.budget, fullBudget: s.full })) : snowShareText(lineSnowShare({ budget: s.budget, fullBudget: s.full })).replace("the 3-year average", "the budget")} (budget $${Math.round(s.full).toLocaleString("en-US")})` : s.avg ? "Budget is the trailing 3-year average" : undefined });
       out.push({ key: `${p}:all`, label: "All other CAM", part: p, priorPool: null, pool: b.expense - s.budget, annual: final - snowYear,
-        prior: priorTotal != null ? priorTotal - snowPrior : null });
+        prior: priorTotal != null ? priorTotal - snowPrior : null,
+        ...(b.other && b.other.budget > 0 ? { pool: b.other.budget, lastPool: b.other.projected, last: (final - snowYear) * b.other.projected / b.other.budget } : {}) });
       sum = final; priorSum = priorTotal ?? 0;
     } else if (final || priorTotal) {
       const label = p === "cam" ? "Common Area Maintenance" : p === "ins" ? "Property Insurance" : "Real Estate Taxes";
       out.push({ key: `${p}:all`, label, part: p, priorPool: b?.actual ?? null, pool: b ? b.expense : null, annual: final, prior: priorTotal,
+        lastPool: b?.projected ?? null, last: b?.projected != null ? b.projected * (b.prs / 100) * (1 - (b.discountPct || 0) / 100) : null,
         note: b?.flat ? "Own parcel — a fixed amount" : w.annual ? "Collected at reconciliation, not monthly" : undefined });
       sum = final; priorSum = priorTotal ?? 0;
     }
@@ -140,6 +150,8 @@ export function expenseDrivers(m: EstimateRow["method"], why: WhyPart[]): Driver
   // the monthly bill moved.
   const atRecon = new Set(why.filter((w) => w.annual != null).map((w) => w.part));
   const out: Driver[] = [];
+  // Against THIS year wherever it is known by line; a kept or office basis
+  // that carries none has no line to name.
   const pools = new Map<Driver, { pool: number; prior: number }>();
   const snow = rows.find((r) => r.part === "cam" && SNOW.test(r.label) && !r.struck && r.prior != null);
   // The 2026 SHOPPING-CENTRE estimates were set with Snow Removal (6370-8502)
@@ -153,18 +165,43 @@ export function expenseDrivers(m: EstimateRow["method"], why: WhyPart[]): Driver
   // line against the recon year; any gap shows as the catch-up.
   const snowOut = !!snow && m?.kind === "retail";
   for (const r of rows) {
-    if (r.prior == null || r.struck || atRecon.has(r.part)) continue;
+    if (r.struck || atRecon.has(r.part)) continue;
     if (/cap, occupancy|recovery-ratio/.test(r.label)) continue;
     const isSnow = snowOut && r === snow;
-    const monthly = isSnow ? r.annual / months(r.part) : r.annual / months(r.part) - r.prior / 12;
-    if (Math.abs(monthly) < 1) continue;
-    const pct = r.priorPool && r.pool != null && r.priorPool > 0 ? ((r.pool - r.priorPool) / r.priorPool) * 100 : null;
     const capex = methodBasis(m)?.[r.part]?.lines?.find((l) => l.label === r.label.replace(/ \*$/, ""))?.from === "capex";
+    // Billed for the first time — or, billed at year-end until now, first in
+    // the MONTHLY estimate: its whole share is new to the bill.
     const newCapex = capex && !(r.priorPool && r.priorPool > 0);
+    const whole = isSnow || newCapex;
+    if (!whole && r.last == null) continue;
+    const monthly = whole ? r.annual / months(r.part) : r.annual / months(r.part) - r.last! / 12;
+    if (Math.abs(monthly) < 1) continue;
+    const pct = r.lastPool && r.pool != null && r.lastPool > 0 ? ((r.pool - r.lastPool) / r.lastPool) * 100 : null;
     out.push({ label: r.label.replace(/ \*$/, ""), part: r.part, monthly, notInToday: isSnow || undefined, newCapex: newCapex || undefined, ...(isSnow ? { catchUp: (r.prior ?? 0) / 12 } : {}), poolPct: pct });
-    pools.set(out[out.length - 1], { pool: r.pool ?? 0, prior: r.priorPool ?? 0 });
+    pools.set(out[out.length - 1], { pool: r.pool ?? 0, prior: r.lastPool ?? 0 });
   }
   return mergeReclassPairs(out, pools).sort((a, b) => Math.abs(b.monthly) - Math.abs(a.monthly));
+}
+
+/** What the tenant's share of THIS year's costs runs a month against what the
+ *  current estimate bills — the part of a change no 2027 line explains (the
+ *  estimate itself was set low, or high). Snow and a new capital project are
+ *  left out: the current estimate never carried them and each is named whole.
+ *  Null when any line's cost this year is not known, or a cap applies. */
+export function thisYearGap(m: EstimateRow["method"], why: WhyPart[]): { cost: number; billed: number; gap: number } | null {
+  const basis = methodBasis(m);
+  if (m?.kind !== "retail" || !basis || basis.cam?.capped) return null;
+  let cost = 0, billed = 0;
+  for (const w of why) if (w.annual == null) billed += w.now;
+  for (const r of breakdownRows(m, why)) {
+    if (r.struck || why.find((w) => w.part === r.part)?.annual != null) continue;
+    if (/cap, occupancy|recovery-ratio/.test(r.label) || SNOW.test(r.label)) continue;
+    const line = basis[r.part]?.lines?.find((l) => l.label === r.label.replace(/ \*$/, ""));
+    if (line?.from === "capex" && !(r.priorPool && r.priorPool > 0)) continue;
+    if (r.last == null) return null;
+    cost += r.last / 12;
+  }
+  return { cost, billed, gap: cost - billed };
 }
 
 /** Lines a charge is RECLASSED between (owner, 12/21/26, Brookwood: "a lot
@@ -203,6 +240,6 @@ export function driverText(drivers: Driver[], change: number): string | null {
   return pick.map((d) => {
     if (d.notInToday) return `${d.label} ${sgn(d.monthly)} (full share — not in today's estimate)`;
     const pct = d.poolPct != null && Math.abs(d.poolPct) >= 1 ? `, line ${d.poolPct >= 0 ? "up" : "down"} ${Math.abs(d.poolPct).toFixed(0)}%` : "";
-    return `${d.label} ${sgn(d.monthly)} vs recon actual${pct}`;
+    return `${d.label} ${sgn(d.monthly)} vs this year${pct}`;
   }).join(" · ");
 }

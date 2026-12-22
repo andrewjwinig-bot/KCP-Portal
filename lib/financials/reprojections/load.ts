@@ -7,6 +7,7 @@ import type { ReprojMeta } from "./reprojExport";
 import { getMapping } from "@/lib/financials/operating-statements/mappingStore";
 import { resolvePropertyBudget } from "@/lib/financials/operating-statements/budgetCrosswalk";
 import { assembledGlConsolidated, getNotesBundle } from "@/lib/financials/operating-statements/statementStore";
+import { lastFullMonth } from "@/lib/financials/operating-statements/glAssemble";
 import { glKeysFor } from "@/lib/financials/cash-analysis/funds";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { getReprojOverrides } from "./overrideStore";
@@ -25,12 +26,12 @@ export async function loadReprojection(key: string, year: number): Promise<{ rep
     year,
     glMonthly: stored?.monthly ?? {},
     budgetLines: (budget?.lines ?? []).map((l) => ({ glAccount: l.glAccount, months: l.months })),
-    actualThroughMonth: stored?.maxPeriodInFile ?? 0,
+    actualThroughMonth: lastFullMonth(stored),
     // Typed-over projected months flow everywhere this loader feeds — the
     // downloads and the budget draft's reprojection column included.
     overrides: await getReprojOverrides(key, year).catch(() => ({})),
   });
   reprojection.accountNames = stored?.names ?? {};
-  const { notes } = await getNotesBundle(key, year, stored?.maxPeriodInFile || 1);
+  const { notes } = await getNotesBundle(key, year, lastFullMonth(stored) || 1);
   return { reprojection, meta: { propertyCode: mapping.propertyCode, propertyName, year, budgetYear: budget?.budgetYear ?? null }, notes };
 }

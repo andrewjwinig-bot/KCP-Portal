@@ -49,3 +49,31 @@ export function unitsNeedingAssumption(rec: InPlaceRevenueRecord | null, propert
   }
   return out.sort((a, b) => a.monthsCovered - b.monthsCovered || a.unitRef.localeCompare(b.unitRef));
 }
+
+/** A MID-MONTH RENT STEP IS EXPORTED TWICE: Skyline schedules the old rent and
+ *  the new one for the month the step falls in, both dated the 1st (McDonald's
+ *  8200-2801, October 2027: $18,000 and $19,440 read as $37,440). Where one
+ *  month of a unit's charge code carries exactly the amount billed the month
+ *  before AND exactly the one billed the month after, they are one rent
+ *  changing, not two charges: the month keeps the old rent and the new one
+ *  starts the month after. */
+export function dropDoubledSteps<T extends { propertyCode: string; unitRef: string; chargeCode: string; glAccount: string; month: number; amount: number }>(charges: T[]): T[] {
+  const by = new Map<string, T[]>();
+  for (const c of charges) {
+    const k = [c.propertyCode, c.unitRef, c.chargeCode, c.glAccount].join("|").toUpperCase();
+    (by.get(k) ?? by.set(k, []).get(k)!).push(c);
+  }
+  const drop = new Set<T>();
+  const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
+  for (const list of by.values()) {
+    const at = (m: number) => list.filter((c) => c.month === m);
+    for (let m = 2; m <= 11; m++) {
+      const [a, b, n] = [at(m - 1), at(m), at(m + 1)];
+      if (a.length !== 1 || b.length !== 2 || n.length !== 1 || same(a[0].amount, n[0].amount)) continue;
+      const next = b.find((c) => same(c.amount, n[0].amount));
+      const old = b.find((c) => c !== next && same(c.amount, a[0].amount));
+      if (next && old) drop.add(next);
+    }
+  }
+  return drop.size ? charges.filter((c) => !drop.has(c)) : charges;
+}

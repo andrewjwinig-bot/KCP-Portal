@@ -5,7 +5,7 @@ import type { EstimateRow } from "./estimatesByTenant";
 
 // A synthetic retail tenant — the same shape the CAM Estimates card holds.
 const line = (label: string, glAccount: string, actual: number, budget: number, from = "account") =>
-  ({ label, glAccount, actual, projected: null, budget, from, billed: true, adminExcluded: false });
+  ({ label, glAccount, actual, projected: actual, budget, from, billed: true, adminExcluded: false });
 const method = {
   kind: "retail",
   basis: { cam: { expense: 128_000, gla: 10_000, sf: 1_000, prs: 10, share: 12_800, admin: 0, adminPct: 0, discountPct: 0, year: 12_800,
@@ -38,7 +38,7 @@ describe("the Why, as a tenant reads it — increases downplayed", () => {
       .toBe("Snow Removal — a portion now included in the monthly estimate.");
     expect(tenantWhy("Snow Removal — a portion now included in the monthly estimate."))
       .toBe("Snow Removal — a portion now included in the monthly estimate.");
-    expect(tenantWhy("Parking Lot Maint. (+$377/mo vs '25) — $25,000 for new parking lot expansion."))
+    expect(tenantWhy("Parking Lot Maint. (+$377/mo vs '26) — $25,000 for new parking lot expansion."))
       .toBe("Parking Lot Maintenance — budgeted for new parking lot expansion.");
     const once = tenantWhy("Parking Lot Maintenance (+$377/mo) — $25,000 Big Projects in Jul: new parking lot expansion.");
     expect(tenantWhy(once)).toBe(once);
@@ -120,7 +120,7 @@ describe("tenantWhy spells snow out", () => {
 
 describe("tenantWhy — RET reads in full for a tenant", () => {
   it("RET → Real Estate Taxes", () => {
-    expect(tw("RET (+$60/mo vs '25) — budgeted for the 2027 reassessment.")).toMatch(/^Real Estate Taxes/);
-    expect(tw("INS (+$12/mo vs '25).")).toMatch(/^Insurance/);
+    expect(tw("RET (+$60/mo vs '26) — budgeted for the 2027 reassessment.")).toMatch(/^Real Estate Taxes/);
+    expect(tw("INS (+$12/mo vs '26).")).toMatch(/^Insurance/);
   });
 });

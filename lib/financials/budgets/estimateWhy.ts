@@ -7,7 +7,7 @@
 // else the engine's one-line reason. Pure.
 
 import { lineSnowShare, snowShareText } from "./snowAverage";
-import { expenseDrivers } from "./estimateBreakdown";
+import { breakdownRows, expenseDrivers, thisYearGap } from "./estimateBreakdown";
 import { capexByLabelAny } from "@/lib/cam/retail/capex";
 import type { EstimateRow } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
@@ -240,7 +240,22 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
   // remainder (owner, 12/2026: catch-up lines "arent specific to what the
   // change is and i can compare to 2025 right there … that will clean it up
   // more too"). The window's 2025 / 2026 / 2027 tiles show the gap itself.
-  return [...lead, ...rest, ...(body.shown != null ? atReconLines(e, ry, notes) : [])];
+  return [...lead, ...rest, ...lowEstimateLine(e, ry), ...(body.shown != null ? atReconLines(e, ry, notes) : [])];
+}
+
+/** When most of the change is that THIS year's estimate was set away from what
+ *  this year is costing, say so, in this year's figures: "'26 estimate set low
+ *  (+$290/mo) — '26 is costing $1,840/mo, billed $1,550". Without it a tenant
+ *  up $475 read only "Snow (+$92/mo)" once the lines compared with 2026. Not
+ *  the old 2025 catch-up. Never at a mixed centre (owner), nor for a held
+ *  charge. */
+function lowEstimateLine(e: EstimateRow, ry: number | null): string[] {
+  if (ry == null || e.overridden || !e.now || e.now.total < 0.5 || e.next.total < 0.5) return [];
+  if (e.portion || e.unitRef.startsWith("7010") || e.why.some((w) => w.held != null)) return [];
+  const g = thisYearGap(e.method, e.why);
+  if (!g || Math.sign(g.gap) !== Math.sign(e.change) || Math.abs(g.gap) < 25 || Math.abs(g.gap) < Math.abs(e.change) / 2) return [];
+  const yy = `'${String(ry + 1).slice(-2)}`;
+  return [`**${yy} estimate set ${g.gap > 0 ? "low" : "high"}** (${g.gap > 0 ? "+" : "−"}${usd0(g.gap)}/mo) — ${yy} is costing ${usd0(g.cost)}/mo, billed ${usd0(g.billed)}.`];
 }
 
 /** A charge settled at reconciliation is not in the monthly change, so it is
@@ -249,9 +264,8 @@ export function plainWhy(e: EstimateRow, ry: number | null, notes?: ReturnType<t
 function atReconLines(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budgetNoteIndex>): string[] {
   if (e.quarterly) return [];
   return e.why.filter((w) => w.annual).map((w) => {
-    const due = e.method?.kind === "retail" ? e.method.recon?.[w.part] : null;
-    const occ = e.method?.kind === "retail" && e.method.reconOcc && e.method.reconOcc > 0 ? e.method.reconOcc : 1;
-    const was = due && ry != null ? ` vs ${usd0(due / occ)} in '${String(ry).slice(-2)}` : "";
+    const last = breakdownRows(e.method, e.why).filter((r) => r.part === w.part && !r.struck && (r.annual || r.last));
+    const was = ry != null && last.length && last.every((r) => r.last != null) ? ` vs ${usd0(last.reduce((a, r) => a + r.last!, 0))} in '${String(ry + 1).slice(-2)}` : "";
     const note = w.part === "cam" ? null : notes?.find(w.part === "ins" ? "Insurance" : "Real Estate Taxes");
     return `**${w.part.toUpperCase()}** settled at recon — ${usd0(w.annual!)}/yr${was}${note ? `; ${trim(note)}` : ""}.`;
   });
@@ -291,7 +305,7 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
   // to smallest") — snow and a new capital project are always IN the few,
   // but take their place by size.
   const drivers = [...lead, ...others].sort((a, b) => Math.abs(b.monthly) - Math.abs(a.monthly));
-  if (!drivers.length) return only(e.reason);
+  if (!drivers.length) return thisYearGap(m, e.why) ? { lines: [], shown: 0, whole: 0 } : only(e.reason);
   const acctOf = (label: string) => methodBasis(m)?.cam?.lines?.find((l) => l.label === label)?.glAccount;
   const usd = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString("en-US")}`;
   const out = drivers.map((d) => {
@@ -340,7 +354,7 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
     // Short (owner, 12/2026: "you can just say RET", "INS too", "Maint."); the tenant's
     // PDF reads them back in full (`tenantWhy`).
     const what = `**${d.part === "ret" ? "RET" : d.part === "ins" ? "INS" : name.replace(/\bMaintenance\b/, "Maint.")}**`;
-    return `${what} (${mo(d.monthly)} vs ${ry != null ? yy(ry) : "last actual"})${tail}.`;
+    return `${what} (${mo(d.monthly)} vs ${ry != null ? yy(ry + 1) : "this year"})${tail}.`;
   });
   return { lines: out, shown: drivers.reduce((a, d) => a + d.monthly, 0), whole: lead.length };
 }

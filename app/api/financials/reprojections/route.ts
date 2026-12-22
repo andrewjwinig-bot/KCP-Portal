@@ -3,6 +3,7 @@ import { reproject } from "@/lib/financials/reprojections/compute";
 import { monthlyStatements, getMapping } from "@/lib/financials/operating-statements/mappingStore";
 import { resolvePropertyBudget } from "@/lib/financials/operating-statements/budgetCrosswalk";
 import { assembledGlConsolidated, listGls, mergeAccountNames, getNotesBundle } from "@/lib/financials/operating-statements/statementStore";
+import { lastFullMonth } from "@/lib/financials/operating-statements/glAssemble";
 import { glKeysFor } from "@/lib/financials/cash-analysis/funds";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
 import { getReprojOverrides } from "@/lib/financials/reprojections/overrideStore";
@@ -76,7 +77,7 @@ export async function GET(req: Request) {
     year,
     glMonthly: stored?.monthly ?? {},
     budgetLines,
-    actualThroughMonth: stored?.maxPeriodInFile ?? 0,
+    actualThroughMonth: lastFullMonth(stored),
     overrides: await getReprojOverrides(key, year).catch(() => ({})),
   });
   // Label the unbudgeted accounts with their GL account name, falling back to
@@ -89,7 +90,7 @@ export async function GET(req: Request) {
 
   // Surface the latest actual month's operating-statement notes on the matching
   // reprojection line (notes are per-month; show the most recent month's).
-  const { notes, sources } = await getNotesBundle(key, year, stored?.maxPeriodInFile || 1);
+  const { notes, sources } = await getNotesBundle(key, year, lastFullMonth(stored) || 1);
   const noteSources: Record<string, "user" | "ai"> = {};
   for (const lk of Object.keys(notes)) noteSources[lk] = sources[lk] ?? "ai";
 

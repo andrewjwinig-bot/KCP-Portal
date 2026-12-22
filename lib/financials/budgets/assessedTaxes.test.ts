@@ -195,3 +195,16 @@ describe("reassessmentNote — a big RET increase from a reassessment says so", 
     expect(reassessmentNote("8200", 2027)).toBeNull();
   });
 });
+
+describe("a single tenant paying the building's tax bill (12/22/26)", () => {
+  it("2027: 5600 and 8200 the full bill, 7200 the increase over its base", async () => {
+    const { taxPassThrough } = await import("./assessedTaxes");
+    expect(taxPassThrough("5600", 2027)).toMatchObject({ total: 4297 }); // was $3,005 carried flat
+    expect(taxPassThrough("5600", 2027)!.months[2]).toBe(4297);
+    expect(taxPassThrough("7200", 2027)).toMatchObject({ total: 10195 });
+    const ts = taxPassThrough("8200", 2027)!;
+    expect(ts.total).toBe(23655); // not 2026's $33,913, a third of it arrears
+    expect([ts.months[3], ts.months[8]]).toEqual([11828, 11827]);
+    expect(taxPassThrough("4500", 2027)).toBeNull();
+  });
+});
