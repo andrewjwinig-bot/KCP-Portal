@@ -76,3 +76,17 @@ export function glIncomeOf(
     : `${MON[through]} ${yy(basisYear - 1)} – ${MON[through - 1]} ${yy(basisYear)}`;
   return { months: months.map((v) => Math.round(v)), postedByAccount, account, window, charges };
 }
+
+/** The part of a line's NOT-YET-POSTED months that is this same income. Those
+ *  months are this year's BUDGET, which carries it on the line already, and no
+ *  posted charge takes it out — with November posted, December showed the
+ *  billboard twice (owner, 12/22/26). A month within 15% of the income is
+ *  taken whole (last year's rate on it); a larger one gives up the income and
+ *  keeps the rest; a smaller one is other money and stays. */
+export function budgetedIncomeOut(line: number[], income: number[], actualThrough: number): number[] {
+  return line.map((v, i) => {
+    const x = income[i] ?? 0;
+    if (i < actualThrough || x < 1 || v < x * 0.85) return 0;
+    return v <= x * 1.15 ? v : x;
+  });
+}
