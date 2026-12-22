@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { budgetDebt, loansForStatement } from "./debtBudget";
+import { budgetDebt, loansForStatement, renewalNote } from "./debtBudget";
+import { BROOKWOOD_2300_LOAN } from "@/lib/debt/amortization";
 import type { Loan } from "@/lib/debt/amortization";
 
 const base: Loan = {
@@ -26,6 +27,22 @@ describe("budget-year debt service", () => {
     expect(d.interest.every((m) => Math.abs(m - 10_000) <= 1)).toBe(true); // 2M × 6% / 12, all year
     expect(d.principal.every((m) => m === 0)).toBe(true);
     expect(d.loans[0].refinanceAssumed).toBe(true);
+  });
+
+  it("a maturing loan with a renewal rate takes it from the month after maturity", () => {
+    const d = budgetDebt([BROOKWOOD_2300_LOAN], 2027, { loan_brookwood: { ratePct: 6, amortYears: 25, basis: "test" } })!;
+    const same = budgetDebt([BROOKWOOD_2300_LOAN], 2027, {})!;
+    expect(d.interest.slice(0, 9)).toEqual(same.interest.slice(0, 9));       // through the 9/1 maturity
+    const bal = 4_125_519 - same.principal.slice(0, 9).reduce((a, b) => a + b, 0);
+    expect(Math.abs(d.interest[9] - (bal * 0.06) / 12)).toBeLessThan(20);
+    const pay = d.loans[0].renewal!.payment;
+    for (const m of [9, 10, 11]) expect(Math.abs(d.interest[m] + d.principal[m] - pay)).toBeLessThanOrEqual(1);
+    // The year after opens on the renewed loan's own balance, all at the new rate.
+    const next = budgetDebt([BROOKWOOD_2300_LOAN], 2028, { loan_brookwood: { ratePct: 6, amortYears: 25, basis: "test" } })!;
+    expect(Math.abs(next.loans[0].balanceStart - d.loans[0].balanceEnd)).toBeLessThanOrEqual(1);
+    expect(Math.abs(next.interest[0] + next.principal[0] - pay)).toBeLessThanOrEqual(1);
+    expect(renewalNote(d.loans)).toMatch(/matures 9\/1\/2027: renewal estimated at 6\.00% \(3\.50% now\), 25-year amortization, from Oct/);
+    expect(renewalNote(same.loans)).toBeUndefined();
   });
 
   it("routes a holding-entity loan to its fund statement", () => {

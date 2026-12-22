@@ -1060,7 +1060,7 @@ export function BudgetStatementTable({ draft, badgeFor, onLine, onEdit, notes, o
                       onLabel={() => onLine(sec, l)} favorableUp={favorableUp}
                       typed={viaSubs ? (l.lineOverride ? l.typed : undefined) : typedInput ? new Array(12).fill(true) : l.typed}
                       onAccept={typeable && keyed && !entered && !subs.length ? () => onEdit!(sec, l, "accept", null) : undefined}
-                      note={onNote ? { note: notes?.[key], auto: [l.lineOverride ? "Typed over as a whole — the rows under it no longer add to it (↺ to hand it back)" : (l as unknown as { reassessment?: string }).reassessment ? basisComment(l) : undefined, capexCallout(l)].filter(Boolean).join(" ") || undefined, onOpen: () => onNote(sec, l.label) } : undefined}
+                      note={onNote ? { note: notes?.[key], auto: [l.lineOverride ? "Typed over as a whole — the rows under it no longer add to it (↺ to hand it back)" : (l as unknown as { reassessment?: string }).reassessment ? basisComment(l) : undefined, (l as unknown as { renewalNote?: string }).renewalNote, capexCallout(l)].filter(Boolean).join(" ") || undefined, onOpen: () => onNote(sec, l.label) } : undefined}
                       rowKey={typeable || overridable ? key : undefined} edit={edit} setEdit={typeable || overridable ? setEdit : undefined}
                       onCommit={typeable ? (m, v) => onEdit!(sec, l, m, v) : overridable ? (m, v) => onEdit!(sec, l, m, v, ovAcct) : undefined}
                       onReset={typeable && (!subs.length || l.lineOverride) ? () => onEdit!(sec, l, "all", null) : overridable && l.lineOverride ? () => onEdit!(sec, l, "all", null, ovAcct) : undefined}

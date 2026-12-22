@@ -9,13 +9,51 @@
 // FUND statement, the same mapping the Cash Sheet uses.
 //
 // A loan that MATURES before or during the budget year is assumed refinanced
-// on the same terms — the budget keeps paying it — and says so, because a
+// — at the rate in RENEWAL_ASSUMPTIONS where one is set, else on the same terms
+// — the budget keeps paying it — and says so, because a
 // budget that silently stops paying a mortgage in June overstates cash flow by
 // the rest of the year's debt service.
 //
 // Pure — no storage — so it is tested directly.
 
 import { buildSchedule, type Loan } from "@/lib/debt/amortization";
+
+/** What a maturing loan is assumed to renew at (owner, 12/22/26: "put the new
+ *  estimated rate in … indicate in a note the renewal estimated rate"). An
+ *  ESTIMATE until the lender quotes: replace `ratePct` / `basis` with the quote,
+ *  and once it closes key the new loan's terms in the Debt Tracker and drop it. */
+export type RenewalAssumption = { ratePct: number; amortYears: number; basis: string };
+const LIBERTY_2027_RENEWAL: RenewalAssumption = {
+  ratePct: 6.75, amortYears: 25,
+  basis: "5-year Treasury about 4.85% (12/8/26) plus about 1.9% bank spread; Butler & Main's loan closed at 6.55% in Sep 2026",
+};
+export const RENEWAL_ASSUMPTIONS: Record<string, RenewalAssumption> = {
+  loan_brookwood: LIBERTY_2027_RENEWAL,
+  loan_parkwood: LIBERTY_2027_RENEWAL,
+};
+
+type Row = { date: string; interest: number; principal: number; openingBalance: number; closingBalance: number };
+
+/** The loan's schedule to maturity, then the renewed loan's: the balloon
+ *  balance re-amortized at the assumed rate, first payment the month after. */
+function withRenewal(loan: Loan, rows: Row[], r: RenewalAssumption): { rows: Row[]; payment: number } {
+  const own = rows.filter((x) => x.date <= loan.maturityDate);
+  let balance = own.length ? own[own.length - 1].closingBalance : loan.anchorBalance;
+  const rate = r.ratePct / 100 / 12, n = r.amortYears * 12;
+  const payment = (balance * rate) / (1 - Math.pow(1 + rate, -n));
+  const [y0, m0, d0] = loan.maturityDate.split("-").map(Number);
+  const out = own.slice();
+  for (let i = 1; i <= n; i++) {
+    const k = m0 - 1 + i;
+    const interest = balance * rate, principal = Math.min(balance, payment - interest);
+    out.push({
+      date: `${y0 + Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, "0")}-${String(d0).padStart(2, "0")}`,
+      interest, principal, openingBalance: balance, closingBalance: balance - principal,
+    });
+    balance -= principal;
+  }
+  return { rows: out, payment };
+}
 
 /** Loans whose `property` is the holding entity → the statement that carries them. */
 export const LOAN_TO_STATEMENT: Record<string, string> = { "3600": "PJV3", "4000": "PNIPLX" };
@@ -33,6 +71,9 @@ export type BudgetLoan = {
   principal: number;
   /** Matures before or during the budget year — refinance assumed. */
   refinanceAssumed: boolean;
+  /** The rate and payment it is assumed to renew at, from the month after
+   *  maturity — absent when it is carried on the same terms. */
+  renewal?: { ratePct: number; amortYears: number; payment: number; paymentNow: number; basis: string };
   /** A FUND's loan carried by one of its buildings: that building's share
    *  (0–1) — interest and principal here are already the share. */
   share?: number;
@@ -53,13 +94,16 @@ export function loansForStatement(loans: Loan[], key: string, propertyCode?: str
 }
 
 /** The budget year's debt service for one statement, or null with no loans. */
-export function budgetDebt(loans: Loan[], year: number): DebtBudget | null {
+export function budgetDebt(loans: Loan[], year: number, renewals: Record<string, RenewalAssumption> = RENEWAL_ASSUMPTIONS): DebtBudget | null {
   if (!loans.length) return null;
   const interest = new Array(12).fill(0);
   const principal = new Array(12).fill(0);
   const out: BudgetLoan[] = [];
   for (const loan of loans) {
-    const rows = buildSchedule(loan, `${year}-01-01`);
+    const refinanceAssumed = loan.maturityDate < `${year + 1}-01-01`;
+    const assumed = refinanceAssumed ? renewals[loan.id] : undefined;
+    const renewed = assumed ? withRenewal(loan, buildSchedule(loan, `${year}-01-01`), assumed) : null;
+    const rows: Row[] = renewed?.rows ?? buildSchedule(loan, `${year}-01-01`);
     const monthlyRate = loan.annualRatePct / 100 / 12;
     const byMonth = new Map<number, { interest: number; principal: number; closing: number; opening: number }>();
     for (const r of rows) {
@@ -71,7 +115,6 @@ export function budgetDebt(loans: Loan[], year: number): DebtBudget | null {
     const before = rows.filter((r) => r.date < `${year}-01-01`);
     let balance = before.length ? before[before.length - 1].closingBalance : loan.anchorBalance;
     const start = balance;
-    const refinanceAssumed = loan.maturityDate < `${year + 1}-01-01`;
     let li = 0, lp = 0;
     for (let m = 0; m < 12; m++) {
       const row = byMonth.get(m);
@@ -93,10 +136,23 @@ export function budgetDebt(loans: Loan[], year: number): DebtBudget | null {
       id: loan.id, lender: loan.lender, ratePct: loan.annualRatePct, interestOnly: loan.interestOnly,
       maturityDate: loan.maturityDate, balanceStart: r0(start), balanceEnd: r0(balance),
       interest: r0(li), principal: r0(lp), refinanceAssumed,
+      ...(assumed && renewed ? { renewal: { ...assumed, payment: r0(renewed.payment), paymentNow: r0(loan.scheduledPayment) } } : {}),
     });
   }
   // Whole dollars that add back to the loans' totals.
   return { interest: interest.map(r0), principal: principal.map(r0), loans: out };
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** The note on the debt lines: what a maturing loan is budgeted to renew at. */
+export function renewalNote(loans: BudgetLoan[]): string | undefined {
+  const out = loans.filter((l) => l.renewal).map((l) => {
+    const r = l.renewal!;
+    const [y, m, d] = l.maturityDate.split("-").map(Number);
+    return `Loan matures ${m}/${d}/${y}: renewal estimated at ${r.ratePct.toFixed(2)}% (${l.ratePct.toFixed(2)}% now), ${r.amortYears}-year amortization, from ${MONTHS[m % 12]} — payment about $${r.payment.toLocaleString("en-US")}/mo, was $${r.paymentNow.toLocaleString("en-US")}. Estimate, not a quote: ${r.basis}.`;
+  });
+  return out.length ? out.join(" ") : undefined;
 }
 
 export const debtTotal = (d: DebtBudget) => sum(d.interest) + sum(d.principal);

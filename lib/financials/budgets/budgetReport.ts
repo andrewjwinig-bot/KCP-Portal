@@ -120,6 +120,7 @@ function whyOf(sec: BudgetDraftSection, l: BudgetDraftLine, notes?: LineNotes | 
   const text = (n as { text?: string } | undefined)?.text?.trim();
   if (text) return text;
   if (l.reassessment) return l.reassessment;
+  if (l.renewalNote) return l.renewalNote;
   if (l.inputKind === "ret") return "tax bills on the assessed values";
   if (l.inputKind === "insurance") return "insurance renewal";
   if (l.glPriced) return "priced off the GL's vendor bills";
