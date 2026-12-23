@@ -13,6 +13,7 @@ import { SectionHead } from "./SectionHead";
 import { Pill, TONE_AMBER } from "@/app/components/Pill";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import { estimateRows } from "@/lib/financials/budgets/estimatesByTenant";
+import { speculative } from "@/lib/financials/budgets/estimateWhy";
 import type { TenantRevenueRow } from "@/lib/financials/budgets/draft";
 import type { LockTotals } from "@/lib/financials/budgets/estimateLock";
 
@@ -31,7 +32,8 @@ export function EstimatesByPropertyCard({ rows, properties, year, locks, onOpen 
   onOpen: (code: string) => void;
 }) {
   const list = useMemo(() => {
-    const est = estimateRows(rows);
+    // The tenants its own tab totals: no vacant suite, no one not in yet.
+    const est = estimateRows(rows).filter((e) => !speculative(e));
     return properties.map((p) => {
       const l = locks?.[p.code.toUpperCase()];
       if (l) return { ...p, ...l, locked: true, change: l.next - l.now, pct: l.now > 0.5 ? ((l.next - l.now) / l.now) * 100 : null };

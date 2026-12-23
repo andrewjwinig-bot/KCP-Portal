@@ -15,7 +15,8 @@ vi.mock("@/lib/rentroll/current", () => ({ resolveCurrentRentroll: async () => n
 
 import { estimateReimbursements, type ReimbursementEstimate } from "./reimbursementEstimate";
 import { estimateRows } from "./estimatesByTenant";
-import { figuresOf } from "./signedFigures";
+import { figuresOf, type SignedFigure } from "./signedFigures";
+import { speculative } from "./estimateWhy";
 import { estimateReview, gateOf, gateText, inputIssues, recomputeTenant, tenantReview, propertyIssues, propertyNotes, PROPERTY_KEY, type SectionLite } from "./estimateReview";
 import type { TenantRevenueRow } from "./draft";
 
@@ -279,6 +280,35 @@ describe("check 2 — one sign-off per property", () => {
     const g = gateOf(moved, signed);
     expect(g.blocked).toBe(true);
     expect(g.stale?.by).toBe("Drew");
+  });
+
+  it("a tenant not in yet coming off the estimates keeps the sign-off; any other tenant leaving reopens it", async () => {
+    const { rows, revenue, sections } = await retailCase();
+    const zero = { cam: 0, ins: 0, ret: 0, total: 0 };
+    const late = { ...rows[0], unitRef: "2300-1879", tenant: "Tropical Smoothie Cafe", now: zero, next: { cam: 485, ins: 30, ret: 265, total: 780 }, starts: 7 };
+    const gate = (now: typeof rows, figures: SignedFigure[]) => {
+      const rv = estimateReview(now, revenue, sections, 2025, "retail");
+      return { rv, g: gateOf(rv, { [PROPERTY_KEY]: { fp: "then", by: "Drew", at: "2026-12-22", figures } }, figuresOf(now.filter((e) => !speculative(e)))) };
+    };
+    const signed = figuresOf([...rows, late]);
+    const { rv, g } = gate([...rows, late], signed);
+    expect(rv.notIn).toEqual(["2300-1879"]);
+    expect(g.moved).toEqual([]);
+    expect(g.signoff?.by).toBe("Drew");
+    // A sign-off kept with no names (12/22/26) goes by the unit.
+    expect(gate([...rows, late], signed.map(({ tenant: _t, ...f }) => f)).g.signoff?.by).toBe("Drew");
+    // Someone else gone, beside the same tenant not in yet.
+    const gone = gate([...rows, late], [...signed, { unitRef: "2300-9", tenant: "Gone LLC", cam: 200, ins: 0, ret: 0 }]).g;
+    expect(gone.signoff).toBeNull();
+    expect(gone.moved.map((x) => [x.unitRef, x.to])).toEqual([["2300-9", null]]);
+    // The tenant signed off in that suite LEFT, replaced by one not in yet…
+    const was = figuresOf([...rows, { ...late, tenant: "Old Bagel Shop" }]);
+    expect(gate([...rows, late], was).g.moved.map((x) => x.tenant)).toEqual(["Old Bagel Shop"]);
+    // …or by an assumed lease-up of the empty suite, which is no tenant at all.
+    const leaseUp = { ...late, tenant: "Lease-up (assumed)", method: { kind: "leaseup" } } as unknown as typeof late;
+    const empty = gate([...rows, leaseUp], was);
+    expect(empty.rv.notIn).toBeUndefined();
+    expect(empty.g.moved.map((x) => x.tenant)).toEqual(["Old Bagel Shop"]);
   });
 
   it("a tie-out that fails is named, specifically", async () => {

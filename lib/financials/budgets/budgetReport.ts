@@ -14,6 +14,9 @@ import type { BudgetDraft, BudgetDraftLine, BudgetDraftSection } from "./draft";
 import type { SectionRole } from "@/lib/financials/operating-statements/types";
 import { keepRowsOf, type KeptTenant } from "./keptEstimates";
 import { reviewFlag } from "./estimateReviewSummary";
+import { billedAtLock } from "./estimateLock";
+import { notInOf } from "./estimateReview";
+import { estimateRows } from "./estimatesByTenant";
 import type { LineNotes } from "./lineNoteStore";
 
 const REVENUE: SectionRole[] = ["revenue", "reimbursement"];
@@ -192,7 +195,7 @@ function rentEvents(d: BudgetDraft): RentEvent[] {
  *  will be billed, whatever the budget has done since. */
 function estimateSummary(d: BudgetDraft, locked?: KeptTenant[] | null): EstimateSummary | null {
   if (!d.tenantRevenue?.length || !d.reimbursementEstimate) return null;
-  const tenants = locked ?? keepRowsOf(d, (d.notes ?? undefined) as LineNotes | undefined);
+  const tenants = locked ? billedAtLock(locked, notInOf(estimateRows(d.tenantRevenue, d.reimbursementEstimate))) : keepRowsOf(d, (d.notes ?? undefined) as LineNotes | undefined);
   if (!tenants.length) return null;
   let up = 0, down = 0, flat = 0, now = 0, next = 0;
   const callouts: EstimateCallout[] = [];

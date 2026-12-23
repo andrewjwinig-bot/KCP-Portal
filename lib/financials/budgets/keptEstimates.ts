@@ -31,7 +31,7 @@ import { rollShowsImport } from "./estimateImportCheck";
 import { estimateSupportOf, type EstimateSupport } from "./estimateSupportPdf";
 import { estimateReview, gateOf, gateText, PROPERTY_KEY, type EstimateReview, type SectionLite, type Signoffs } from "./estimateReview";
 import { figuresOf, type MovedTenant } from "./signedFigures";
-import { newLock, type EstimateLock } from "./estimateLock";
+import { billedAtLock, newLock, type EstimateLock } from "./estimateLock";
 
 type Money = { cam: number; ins: number; ret: number; total: number };
 export type KeptTenant = {
@@ -87,8 +87,8 @@ export function keepRowsOf(draft: Pick<BudgetDraft, "tenantRevenue" | "reimburse
   // The property's snow line's 3-year average, for the PDF's standing note.
   const snowAverage = (draft.sections ?? []).flatMap((sec) => (sec.lines ?? []) as { snowAverage?: Parameters<typeof estimateSupportOf>[1]["snowAverage"] }[])
     .find((l) => l.snowAverage)?.snowAverage ?? null;
-  // Vacant suites and assumed lease-ups carry no estimate today — they are
-  // speculative, so they are neither shown nor imported (owner).
+  // Vacant suites, assumed lease-ups and tenants not in yet are billed nothing
+  // on January 1, so they are neither shown nor imported (owner).
   return rows.filter((e) => !speculative(e)).map((e) => {
     const skip = undefined as string | undefined;
     return {
@@ -178,15 +178,17 @@ export async function markExported(year: number, code: string, by: string): Prom
   return next;
 }
 
-/** Note on each lock the rent roll that shows Skyline billing it. */
+/** Note on each lock the rent roll that shows Skyline billing it. `kept` says
+ *  who is not in yet — not in the import, so not looked for on the roll. */
 export async function markSeen(year: number, locks: Record<string, EstimateLock>,
   rollFor: (code: string) => { month: string; units: { unitRef: string; opexMonth?: number; reTaxMonth?: number }[] } | null,
+  kept: Record<string, KeptProperty> = {},
 ): Promise<Record<string, EstimateLock>> {
   const out: Record<string, EstimateLock> = {};
   for (const [code, lock] of Object.entries(locks)) {
     const roll = lock.seen ? null : rollFor(code);
     if (!roll) continue;
-    const billed = lock.tenants.map((t) => ({ unitRef: t.unitRef, charges: t.charges, now: t.now ? { cam: t.now.cam, ret: t.now.ret } : null }));
+    const billed = billedAtLock(lock.tenants, kept[code]?.review).map((t) => ({ unitRef: t.unitRef, charges: t.charges, now: t.now ? { cam: t.now.cam, ret: t.now.ret } : null }));
     if (!rollShowsImport(billed, roll.units)) continue;
     const [y, m] = roll.month.split("-").map(Number);
     const next = { ...lock, seen: `${new Date(y, m - 1, 1).toLocaleString("en-US", { month: "short" })} ${y} rent roll` };

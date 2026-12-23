@@ -384,12 +384,20 @@ function whyOf(e: EstimateRow, ry: number | null, notes?: ReturnType<typeof budg
   return { lines: out, shown: drivers.reduce((a, d) => a + d.monthly, 0), whole: lead.length };
 }
 
-/** A vacant suite or an assumed lease-up — no tenant is billed an estimate
- *  for it, so it stays off the estimates and the Skyline import (owner: "there
- *  are none on vacant suites … theyre speculative and we really care about
- *  the current tenants charges"). */
-export function speculative(e: Pick<EstimateRow, "method" | "tenant" | "assumed" | "now">): boolean {
-  if (e.method?.kind === "leaseup") return true;
-  if (!e.tenant?.trim() || /^vacant\b/i.test(e.tenant)) return true;
+/** No tenant in the suite: vacant, or an assumed lease-up of it. */
+export const vacantSuite = (e: Pick<EstimateRow, "method" | "tenant">): boolean =>
+  e.method?.kind === "leaseup" || !e.tenant?.trim() || /^vacant\b/i.test(e.tenant);
+
+/** Nobody to bill on January 1 — a vacant suite, an assumed lease-up, or a
+ *  tenant NOT IN YET (`starts`: billed nothing today and budgeted only from
+ *  later in the year, whether the lease is assumed or signed). Off the
+ *  estimates, their totals and every Skyline import (owner: "there are none on
+ *  vacant suites … theyre speculative and we really care about the current
+ *  tenants charges"). `starts` is what catches a tenant the rent roll already
+ *  names: it bills them $0, so `now` is zeros, not null. Never judged on
+ *  `now.total` alone — a tenant settled at reconciliation (USPS, 4500-3005) is
+ *  billed $0 today too, and stays. */
+export function speculative(e: Pick<EstimateRow, "method" | "tenant" | "assumed" | "now" | "starts">): boolean {
+  if (vacantSuite(e) || e.starts != null) return true;
   return !!e.assumed && !e.now;
 }

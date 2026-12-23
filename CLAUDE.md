@@ -4465,7 +4465,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
 - **Keying a figure IS completing it.** A saved input ticks its contribution
   on the Expenses step (`deriveContributions`' `entered` map); there is no
   separate tick to remember.
-- **EVERY SECTION OF THE DRAFT PAGE HAS ONE HEADER, OUTSIDE ITS CARD** (owner, 12/17/26: "make sure the section headers are consistent … revenues is out of the card but CAM Estimates by Tenant is inside the box"; "its very long and busy"; `SectionHead.tsx`): the 14px caps title, a chevron where it collapses, an (i) for the how-to, a one-line muted summary while collapsed, a status in words, the actions on the right — never a title inside a box. Revenues, CAM Estimates by Tenant / by Property and the Recovery Check OPEN COLLAPSED (summary: imported when / today → year and the change / within range); Expenses & review is the grid and always open; Condo Fees opens on the condo's own tab, collapsed on a building's. **The estimates' sign-off is IN the header** (`EstimateSignoff`: "Not signed off" + Looks good — sign off / "Signed off by Drew · Dec 17" + Reopen); only problems and the recovery-line notes show inside the card. Display switches (PRS, assumed lease-ups; Revenue by Tenant's Show / Amounts / Leases) are ONE Display menu each; "To decide" shows only while a call is owed. A new section takes `SectionHead`.
+- **EVERY SECTION OF THE DRAFT PAGE HAS ONE HEADER, OUTSIDE ITS CARD** (owner, 12/17/26: "make sure the section headers are consistent … revenues is out of the card but CAM Estimates by Tenant is inside the box"; "its very long and busy"; `SectionHead.tsx`): the 14px caps title, a chevron where it collapses, an (i) for the how-to, a one-line muted summary while collapsed, a status in words, the actions on the right — never a title inside a box. Revenues, CAM Estimates by Tenant / by Property and the Recovery Check OPEN COLLAPSED (summary: imported when / today → year and the change / within range); Expenses & review is the grid and always open; Condo Fees opens on the condo's own tab, collapsed on a building's. **The estimates' sign-off is IN the header** (`EstimateSignoff`: "Not signed off" + Looks good — sign off / "Signed off by Drew · Dec 17" + Reopen); only problems and the recovery-line notes show inside the card. Display switches (PRS, not in yet; Revenue by Tenant's Show / Amounts / Leases) are ONE Display menu each; "To decide" shows only while a call is owed. A new section takes `SectionHead`.
 - **THE KPI ROW CARRIES NNN / SF** (`BudgetKpis`, between Operating
   expenses and NOI; owner: "how much each tenant will pay in addition to their
   base rent"): the budget's recoverable pools (`reimbursementEstimate.pools` —
@@ -5374,17 +5374,38 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   `.doc-chip` with the document ICON ONLY (owner: "the standard was just the
   document icon"; the name on hover via `icon-tip`) — on both this
   page and the budget's CAM Estimates card. Export → the master import
-  (`masterChargeImport.ts`): the team's workbook Upload layout — Tenant Name |
-  Unit -CU | Seq 2/3/4 | Code | "<year> CAM Estimate" | M | 1/1 | blank |
-  amount — NO header, each property's CAM then INS then RET, $0 lines off; a
-  MACHINE IMPORT, never themed. A clock banner says to end the prior year's
-  charges first. **Vacant suites and assumed lease-ups are SPECULATIVE**
-  (`speculative` in `estimateWhy.ts`; owner: "there are none on vacant suites
-  … we really care about the current tenants charges"): never on this page or
-  in any import, and hidden on the budget's CAM Estimates card behind a "Show
-  n assumed lease-ups" tick (out of its totals either way). It replaced the
-  office-only page that read one reconciliation. Pinned by
-  `masterChargeImport.test.ts`.
+  (`masterChargeImport.ts`): the team's workbook Upload box — Unit -CU |
+  Seq 2/3/4 | Code | "<year> CAM Estimate" | M | 1/1 | blank | amount — NO
+  header, each property's CAM then INS then RET, $0 lines off; a MACHINE
+  IMPORT, never themed. **THE UNIT IS COLUMN A**: Skyline reads the first field
+  as the unit. There is no Tenant Name column — it sat outside the workbook's
+  box as a label, and exporting it put every field one column off (fixed
+  12/23/26). **The Skyline steps are ON THE PAGE** (`SkylineLoadSteps.tsx`;
+  owner: "add these instructions to the ESTIMATES page"): stop the prior year's
+  charges, import, confirm — open until a rent roll shows Skyline billing every
+  property shown (`locked.seen`; a sign-off alone does not fold them).
+  **Estimates always shows in the sidebar under CAM** (owner, 12/23/26), not
+  only while in CAM Reconciliation. **WHOEVER IS NOT IN THE SPACE ON JANUARY 1
+  GETS NO 1/1 ESTIMATE** (`speculative` in `estimateWhy.ts`; owner: "there are
+  none on vacant suites … we really care about the current tenants charges"):
+  a vacant suite, an assumed lease-up, and a tenant **NOT IN YET** — `starts`
+  on the row (`estimatesByTenant.ts`): billed nothing today and budgeted only
+  from a month after January, the lease assumed or signed. Tropical Smoothie
+  (2300-1879), named on the January 2027 roll at $0 and budgeted from August,
+  was exported from 1/1: the roll names them, so `now` is zeros, not null.
+  Never judge on `now.total` alone — a tenant settled at reconciliation (USPS)
+  and a new lease budgeted from January (Salem 4060-500) are billed $0 today
+  and stay. Never on this page, in a total or in any import; hidden on the
+  budget's CAM Estimates card behind "n not in yet", where the row reads
+  "starts Aug, not billed until then"; their charges are added in Skyline when
+  the lease begins. Coming off never reopens a sign-off (`notIn` on
+  `EstimateReview`, `isNotIn`) and reaches a property ALREADY LOCKED with them
+  (`billedAtLock`, wherever a lock is read — the lock itself is not changed).
+  Matched by unit AND name: a tenant replaced by one not in yet, or by an
+  assumed lease-up of their suite, has LEFT and still reopens it. It replaced
+  the office-only page that read one reconciliation. Pinned by
+  `masterChargeImport.test.ts`, `estimatesByTenant.test.ts`,
+  `estimateReview.test.ts` and `estimateLock.test.ts`.
   **THE REVIEW SUMMARY is the meeting / ownership copy** (owner, 12/2026:
   "scan for big changes and why … sort each property by biggest change … ready
   to share with ownership"; `estimateReviewSummary.ts`, pinned by its test):
@@ -5611,7 +5632,8 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     after the suite (`metaOf` — no amber badge line; owner: it "doesnt fit any
     of the formatting guidelines"), beside "renewal assumed from <Mon>" (a
     renewal call past the lease's end — it read "assumed lease" under Hunan
-    Wok) / "assumed lease-up" / "billed quarterly", and the why leads with one
+    Wok) / "starts <Mon>, not billed until then" (not in yet) / "assumed
+    lease-up" / "billed quarterly", and the why leads with one
     line — "New tenant — CAM 4.62% · RET 4.62% · 10% admin per lease" —
     whenever its lease began, and NOTHING ELSE: no line is measured "vs '25"
     for a tenant who was not there in 2025 (owner: "thats so dumb they

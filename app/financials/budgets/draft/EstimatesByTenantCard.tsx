@@ -19,7 +19,7 @@ import { SectionHead } from "./SectionHead";
 import { DisplayMenu, MenuSection, CheckRow } from "@/app/components/DisplayMenu";
 import { estimateReview, gateOf, gateText, PROPERTY_KEY, type SectionLite, type Signoffs } from "@/lib/financials/budgets/estimateReview";
 import { figuresOf } from "@/lib/financials/budgets/signedFigures";
-import { layLock, type EstimateLock, type LockedRow } from "@/lib/financials/budgets/estimateLock";
+import { billedAtLock, layLock, type EstimateLock, type LockedRow } from "@/lib/financials/budgets/estimateLock";
 import { createPortal } from "react-dom";
 import { StatPill } from "@/app/components/Pill";
 import { StatusBanner } from "@/app/components/StatusBanner";
@@ -78,8 +78,8 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
   const [showPrs, setShowPrs] = useState(false);
   const [shown, setShown] = useState(false);
   const every = useMemo(() => estimateRows(rows, est), [rows, est]);
-  // Vacant suites and assumed lease-ups are speculative — hidden unless asked
-  // for, and never in the Skyline import (owner).
+  // Vacant suites and tenants not in yet are billed nothing on January 1 —
+  // hidden unless asked for, and never in the Skyline import (owner).
   const specCount = useMemo(() => every.filter(speculative).length, [every]);
   const liveRows = useMemo(() => every.filter((e) => !speculative(e)), [every]);
   // Signed off is LOCKED (`estimateLock.ts`): the locked figures are what this
@@ -163,14 +163,14 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
           <DisplayMenu badge={shownCount || undefined}>
             <MenuSection label="Show">
               <CheckRow label="Each tenant's share (PRS)" checked={showPrs} onChange={setShowPrs} />
-              {specCount > 0 && <CheckRow label={`${specCount} assumed lease-up${specCount === 1 ? "" : "s"} (not in totals or import)`} checked={showSpec} onChange={setShowSpec} />}
+              {specCount > 0 && <CheckRow label={`${specCount} not in yet (not in totals or import)`} checked={showSpec} onChange={setShowSpec} />}
             </MenuSection>
           </DisplayMenu>
         )}
         <DownloadMenu items={[
           { label: "Skyline import (.csv)", disabled: held,
             description: held ? `Held — ${gateText(gate)}` : `Monthly CAM / INS / RET charges, effective 1/1/${year} · ${lock ? "locked" : "reviewed"}`,
-            onClick: () => save(new Blob([chargeRowsToCSV(lock ? lock.tenants.flatMap((t) => t.charges) : skylineEstimateRows(all, year))], { type: "text/csv;charset=utf-8" }), `${propertyCode}_${year}_Estimates_Skyline.csv`) },
+            onClick: () => save(new Blob([chargeRowsToCSV(lock ? billedAtLock(lock.tenants, review).flatMap((t) => t.charges) : skylineEstimateRows(all, year))], { type: "text/csv;charset=utf-8" }), `${propertyCode}_${year}_Estimates_Skyline.csv`) },
           { label: "Tenant backup (PDF)", description: `Every tenant: 3-year history and the main changes (no expense breakdown)`,
             onClick: () => downloadSupport(all) },
           { label: "Review workbook (.xlsx)", description: "Every tenant, with the why",
@@ -297,12 +297,14 @@ function PrsTotal({ rows, part }: { rows: EstimateRow[]; part: EstimatePart }) {
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** The words after the suite: new tenant, a renewal / lease-up assumed, or
- *  billed by the quarter. */
+/** The words after the suite: new tenant, not in yet and from when, a renewal /
+ *  lease-up assumed, or billed by the quarter. */
 function metaOf(e: EstimateRow, ry: number | null): string {
   const parts: string[] = [];
   if (reconStanding(e, ry) || !e.now) parts.push("new tenant");
-  if (e.assumed) parts.push(e.status === "lease-up" || e.status === "vacant" ? "assumed lease-up" : `renewal assumed from ${MON[e.assumedFrom ?? 0]}`);
+  const leaseUp = e.status === "lease-up" || e.status === "vacant";
+  if (e.assumed && (leaseUp || e.starts == null)) parts.push(leaseUp ? "assumed lease-up" : `renewal assumed from ${MON[e.assumedFrom ?? 0]}`);
+  if (e.starts != null) parts.push(`starts ${MON[e.starts]}, not billed until then`);
   if (e.quarterly) parts.push("billed quarterly");
   return parts.length ? ` · ${parts.join(" · ")}` : "";
 }
