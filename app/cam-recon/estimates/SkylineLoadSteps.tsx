@@ -87,7 +87,7 @@ export function SkylineLoadSteps({ year, totals, done }: {
                   ["Report Destination", "Preview"],
                 ]} />
               </li>
-              <li>Preview. Every line should be the right code, a {year - 1} amount and a 12/31/{year - 1} stop date, with no tenant missing. Then accept.</li>
+              <li>Preview. Every line should be the right code, a {year - 1} amount and a 12/31/{year - 1} stop date, with no tenant missing. The stop can miss a charge that was entered by hand, so compare against the rent roll and stop any it missed on the tenant&rsquo;s own charge schedule. Then accept.</li>
               <li>Repeat for <strong>INS</strong> and <strong>RET</strong>, and for each property group.</li>
             </Part>
             <Part n={2} title={`Import the ${year} Charges`}>
@@ -104,11 +104,13 @@ export function SkylineLoadSteps({ year, totals, done }: {
                 ]} />
               </li>
               <li>The Good Records report should list <strong>{check}</strong>, with no exceptions. Only then answer Yes to import, and only once: a second import bills everyone twice.</li>
+              <li>If Skyline crashes, export the unit charges (step 3) to see whether any {year} charges got in before you try again. Then import from another computer: the file is usually not the problem.</li>
             </Part>
             <Part n={3} title="Confirm It Worked">
               <li>Open <Path parts={["Other Modules", "Data Export", "Unit Charges"]} /> and export current occupants to Excel, earliest to latest dates.</li>
               <li>No {year - 1} CAM, INS or RET line should have a blank stop date.</li>
               <li>Each tenant should have one {year} line per charge, starting 1/1/{year}.</li>
+              <li>Before the January statements go out, look through them for a CAM, INS or RET charge that isn&rsquo;t labelled {year}, or one billed twice. An old charge with a different description is easy to miss.</li>
               <li>Import the January {year} rent roll on the Rent Roll page. Each property here then reads &ldquo;in Skyline&rdquo;.</li>
             </Part>
           </div>
