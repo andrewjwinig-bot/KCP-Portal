@@ -93,8 +93,8 @@ export function SkylineLoadSteps({ year, totals, done }: {
             <Part n={2} title={`Import the ${year} Charges`}>
               <li>On this page: Export, Master Skyline import (.xlsx). Don&rsquo;t add a header row or move a column: the unit must stay in column A.</li>
               <li>Open <Path parts={["Other Modules", "Data Import", "Unit Charges"]} />.</li>
-              <li>Choose the saved Tenant Monthly setup. If it is gone, number the fields: Seq. Num. 1, Charge Code 2, Description 3, Freq. 4, Start Date 5, Stop Date 6, Amount 7.</li>
-              <li>Apply, then set:
+              <li>Choose the saved Tenant Monthly setup. If it is gone, number the fields: Seq. Num. 1, Charge Code 2, Description 3, Freq. 4, Start Date 5, Stop Date 6, Amount 7. Leave Charge Type blank. The unit is not on the screen: Skyline reads it from column A.</li>
+              <li>Save, then set:
                 <Settings rows={[
                   ["Import File Type", "Excel"],
                   ["File to Import From", "The master import"],
