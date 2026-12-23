@@ -1,10 +1,13 @@
 // THE MASTER TENANT CHARGE IMPORT — every property's monthly CAM / INS / RET
 // estimates in ONE file for Skyline (owner, 12/2026: "all properties can be on
-// one master tenant charge import file"). The layout of the "Upload:" block in
-// the team's ESTIMATED CAM Billings workbooks: Tenant Name | Unit (<ref>-CU) |
-// Sequence (2 CAM / 3 INS / 4 RET) | Charge Code | "<year> CAM Estimate" | M |
-// effective 1/1 | end date blank | monthly amount — NO header row, vacancies
-// and $0 lines left off, each property's CAM rows, then INS, then RET.
+// one master tenant charge import file"). The BORDERED "Upload:" box in the
+// team's ESTIMATED CAM Billings workbooks: Unit (<ref>-CU) | Sequence (2 CAM /
+// 3 INS / 4 RET) | Charge Code | "<year> CAM Estimate" | M | effective 1/1 |
+// end date blank | monthly amount — NO header row, vacancies and $0 lines left
+// off, each property's CAM rows, then INS, then RET. THE UNIT IS COLUMN A:
+// Skyline reads the first field as the Unit Reference Number (Anton's "How to
+// import charges"). The workbooks' Tenant Name sits OUTSIDE the box, a label
+// for the reader; it was exported as column A until 12/23/26, one column off.
 // A MACHINE IMPORT — never theme it. Pure; built in the browser.
 
 import { newWorkbook } from "@/lib/excel/theme";
@@ -30,7 +33,7 @@ const mdy = (iso: string) => { const [y, m, d] = iso.split("-"); return `${Numbe
 const q = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
 export function masterCsv(rows: MasterRow[]): string {
-  return rows.map((r) => [q(r.tenant), r.unit, r.seq, r.code, q(r.description), r.freq, mdy(r.effective), r.end, r.amount.toFixed(2)].join(",")).join("\n");
+  return rows.map((r) => [r.unit, r.seq, r.code, q(r.description), r.freq, mdy(r.effective), r.end, r.amount.toFixed(2)].join(",")).join("\n");
 }
 
 export async function masterXlsx(rows: MasterRow[]): Promise<ArrayBuffer> {
@@ -38,9 +41,9 @@ export async function masterXlsx(rows: MasterRow[]): Promise<ArrayBuffer> {
   const ws = wb.addWorksheet("Upload");
   for (const r of rows) {
     const [y, m, d] = r.effective.split("-").map(Number);
-    ws.addRow([r.tenant, r.unit, r.seq, r.code, r.description, r.freq, new Date(Date.UTC(y, m - 1, d)), r.end || null, r.amount]);
+    ws.addRow([r.unit, r.seq, r.code, r.description, r.freq, new Date(Date.UTC(y, m - 1, d)), r.end || null, r.amount]);
   }
-  ws.getColumn(7).numFmt = "m/d/yyyy";
-  ws.getColumn(9).numFmt = "0.00";
+  ws.getColumn(6).numFmt = "m/d/yyyy";
+  ws.getColumn(8).numFmt = "0.00";
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }
