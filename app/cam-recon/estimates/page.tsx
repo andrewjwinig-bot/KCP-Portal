@@ -26,9 +26,10 @@ import { CurrentEstimate } from "@/app/components/CurrentEstimate";
 import LoadingState from "@/app/components/LoadingState";
 import { th, thL, td, tdL } from "@/app/components/tableStyles";
 import type { KeptProperty, KeptTenant } from "@/lib/financials/budgets/keptEstimates";
-import { liveDrift } from "@/lib/financials/budgets/keptDrift";
+import { addedSince, driftOf, estimatesYear } from "@/lib/financials/budgets/estimateLock";
 import { PROPERTY_KEY } from "@/lib/financials/budgets/estimateReview";
 import { figuresOf, movedText } from "@/lib/financials/budgets/signedFigures";
+import { UnlockButton } from "@/app/financials/budgets/draft/UnlockButton";
 import { isBudgetAuthor } from "@/lib/financials/budgets/contributors";
 import { useUser } from "@/app/components/UserProvider";
 import { masterCsv, masterRows, masterXlsx } from "@/lib/financials/budgets/masterChargeImport";
@@ -68,7 +69,7 @@ async function downloadSupport(ts: KeptTenant[], name: string) {
 }
 
 export default function CamEstimatesPage() {
-  const year = new Date().getFullYear() + 1;
+  const year = estimatesYear();
   const [props, setProps] = useState<Prop[] | null>(null);
   const [book, setBook] = useState("all");
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -118,8 +119,8 @@ export default function CamEstimatesPage() {
   const [signBusy, setSignBusy] = useState(false);
   const { user } = useUser();
   const canSign = isBudgetAuthor(user.id);
-  /** Record what a master import carried ("exported" — the rent roll that
-   *  bills it locks the property), or reopen a locked one ("unlock"). */
+  /** Note that a master import carried these locked figures ("exported"), or
+   *  reopen a property's sign-off ("unlock"). */
   const setLock = async (codes: string[], action: "exported" | "unlock") => {
     if (!codes.length) return;
     setLockBusy(true);
@@ -156,8 +157,10 @@ export default function CamEstimatesPage() {
         body: JSON.stringify({ year, code: p.code, key: PROPERTY_KEY, fp: p.kept!.review!.fp, figures: figuresOf(p.kept!.tenants) }),
       }).then((r) => r.ok).catch(() => false);
       if (!ok) { failed.push(p.code); continue; }
-      setProps((all) => all?.map((q) => (q.code === p.code && q.kept ? { ...q, kept: { ...q.kept, gate: { blocked: false, text: "" } } } : q)) ?? all);
     }
+    // The sign-off locked them: read them back as locked.
+    const j = await fetch(`/api/cam-recon/estimates?year=${year}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (j?.properties) setProps(j.properties);
     setSignBusy(false);
     setErrors(failed.length ? [`Couldn't save the sign-off for ${failed.join(", ")} — try again.`] : []);
   };
@@ -165,7 +168,7 @@ export default function CamEstimatesPage() {
   /** Download the master import and remember what it carried. */
   const exportImport = async (file: () => Promise<BlobPart> | BlobPart, name: string, type: string) => {
     save(await file(), name, type);
-    await setLock(unlocked.map((p) => p.code), "exported");
+    await setLock(ready.filter((p) => p.kept!.locked).map((p) => p.code), "exported");
   };
 
   if (!props) return <main><LoadingState status="Loading estimates" /></main>;
@@ -176,7 +179,7 @@ export default function CamEstimatesPage() {
     <main style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <PageHeader
         title="CAM / RET Estimates"
-        info={<>Every office building and shopping centre&rsquo;s monthly CAM, insurance and tax estimate per tenant: {year - 1} is what each tenant is billed today, {year} is its budget&rsquo;s. Export builds ONE Skyline charge import for every property shown — no header row, vacant suites, assumed lease-ups and $0 lines left off, effective 1/1/{year}. Figures follow each property&rsquo;s budget draft (rebuilt every time this page opens) until they are imported: once a {year} rent roll bills the CAM and RET the master import carried, that property LOCKS at the imported figures, and any later budget change shows beside them.</>}
+        info={<>Every office building and shopping centre&rsquo;s monthly CAM, insurance and tax estimate per tenant: {year - 1} is what each tenant is billed today, {year} is its budget&rsquo;s. Export builds ONE Skyline charge import for every property shown — no header row, vacant suites, assumed lease-ups and $0 lines left off, effective 1/1/{year}. Figures follow each property&rsquo;s budget draft until it is signed off. Signing off LOCKS that property&rsquo;s estimates: the import carries the locked figures, and a later budget change only shows beside them. Unlock reopens the sign-off. Once a {year} rent roll bills the import, the property reads &ldquo;In Skyline&rdquo;.</>}
         pickers={
           <HeaderSelect value={book} onChange={setBook} displayLabel={book === "all" ? "All Properties" : book} ariaLabel="Properties">
             <option value="all">All Properties</option>
@@ -202,7 +205,7 @@ export default function CamEstimatesPage() {
               <span className="spin-dot" aria-hidden /> Updating from the budgets · {progress!.done} of {progress!.total}
             </span>
           : <MetaLine at={oldest ?? null} label="From the budgets">
-              {lockedCount > 0 && <> · {lockedCount} of {ready.length} imported to Skyline</>}
+              {lockedCount > 0 && <> · {lockedCount} of {ready.length} locked</>}
               {missing.length ? <> · {missing.length} without a budget</> : null}
             </MetaLine>}
       >
@@ -266,24 +269,13 @@ export default function CamEstimatesPage() {
                       <td style={{ ...td, fontWeight: 700 }}>{num(pn)}</td>
                       <td style={{ ...td, fontWeight: 700 }}>{num(px)}</td>
                       <td style={{ ...td, fontWeight: 700, color: tone(px - pn, pctOf(px - pn, pn)) }}>{signed(px - pn)}</td>
-                      <td style={tdL} className="muted" onClick={(e) => p.kept!.locked && e.stopPropagation()}>
+                      <td style={{ ...tdL, whiteSpace: "normal", minWidth: 260 }} className="muted" onClick={(e) => p.kept!.locked && e.stopPropagation()}>
                         {p.kept.locked
-                          ? <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "var(--text)", fontWeight: 600 }}>
-                                <Lock size={16} strokeWidth={1.75} aria-hidden /> Imported to Skyline{p.kept.locked.seen ? ` · seen on the ${p.kept.locked.seen}` : ""}
-                              </span>
-                              {(() => { const n = ts.filter((t) => liveDrift(p.kept!, t) != null).length;
-                                return n ? <span style={{ color: "var(--c-b45309)" }}>· budget changed for {n}</span> : null; })()}
-                              <button type="button" className="text-link" disabled={lockBusy} onClick={() => setLock([p.code], "unlock")}>Unlock</button>
-                            </span>
+                          ? <LockStatus p={p.kept} busy={lockBusy} onUnlock={canSign ? () => setLock([p.code], "unlock") : undefined} />
                           : pending.has(p.code) ? "Updating…"
-                          : p.kept.exported
-                            ? (() => { const moved = changedSinceExport(p.kept!);
-                                return <span>Exported {when(p.kept.exported.at)} by {titleName(p.kept.exported.by)} · locks when the {year} rent roll bills it
-                                  {moved > 0 && <span style={{ color: "var(--c-b45309)" }}> · budget changed for {moved} since — export again</span>}</span>; })()
-                            : p.kept.gate?.blocked
-                              ? <span style={{ color: "var(--c-b54708)", fontWeight: 600 }}>{p.kept.gate.text.replace(/^./, (c) => c.toUpperCase())}</span>
-                              : `Following the budget · reviewed · ${when(p.kept.at)}`}
+                          : p.kept.gate?.blocked
+                            ? <span style={{ color: "var(--c-b54708)", fontWeight: 600 }}>{p.kept.gate.text.replace(/^./, (c) => c.toUpperCase())}</span>
+                            : `Following the budget · reviewed · ${when(p.kept.at)}`}
                       </td>
                       <td style={{ ...td, paddingRight: 16, whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
                         {ts.some((t) => t.support) && (
@@ -298,7 +290,7 @@ export default function CamEstimatesPage() {
                       </td>
                     )}
                   </tr>
-                  {isOpen && ts.map((t) => <TenantRow key={t.unitRef + t.tenant} t={t} year={year} drift={p.kept ? liveDrift(p.kept, t) : null} />)}
+                  {isOpen && ts.map((t) => <TenantRow key={t.unitRef + t.tenant} t={t} year={year} drift={p.kept?.locked ? driftOf(t, p.kept.live?.tenants) : null} />)}
                 </Fragment>
               );
             })}
@@ -344,11 +336,29 @@ function HeldRow({ p, busy, onSign }: { p: Prop; busy: boolean; onSign?: () => v
   );
 }
 
-/** Tenants whose estimate the budget has moved since the master import was
- *  downloaded — that file no longer matches, so it should be exported again. */
-function changedSinceExport(p: KeptProperty): number {
-  const was = new Map((p.exported?.tenants ?? []).map((t) => [`${t.unitRef}|${t.tenant}`, t.next.total]));
-  return p.tenants.filter((t) => { const w = was.get(`${t.unitRef}|${t.tenant}`); return w == null || Math.abs(w - t.next.total) >= 1; }).length;
+/** A locked property's one line: signed off by whom, whether the import has
+ *  gone out and Skyline bills it, and what the budget has moved since. */
+function LockStatus({ p, busy, onUnlock }: { p: KeptProperty; busy: boolean; onUnlock?: () => void }) {
+  const l = p.locked!;
+  const moved = p.tenants.filter((t) => driftOf(t, p.live?.tenants) != null).length;
+  const added = addedSince(p.tenants, p.live?.tenants);
+  const amber = { color: "var(--c-b45309)" } as const;
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <HoverCard title="Locked estimates" rows={[
+        { label: "Signed off", value: `${titleName(l.by)} · ${when(l.at)}` },
+        { label: "Import downloaded", value: l.exported ? when(l.exported.at) : "Not yet" },
+        { label: "Billed in Skyline", value: l.seen ?? "Not seen yet" }]}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <Lock size={16} strokeWidth={1.75} aria-hidden style={{ color: "var(--c-067647)", flexShrink: 0 }} />
+          <span><b style={{ color: "var(--text)", fontWeight: 600 }}>Locked</b> · {titleName(l.by)} {new Date(l.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · {l.seen ? "in Skyline" : l.exported ? "in the import" : "not in an import yet"}</span>
+        </span>
+      </HoverCard>
+      {moved > 0 && <span style={amber}>· budget changed for {moved}</span>}
+      {added.length > 0 && <span style={amber}>· not in the import: {added.map((a) => a.tenant).join(", ")}</span>}
+      {onUnlock && <UnlockButton link busy={busy} onUnlock={onUnlock} />}
+    </span>
+  );
 }
 
 function TenantRow({ t, year, drift }: { t: KeptTenant; year: number; drift: number | null }) {
@@ -364,7 +374,7 @@ function TenantRow({ t, year, drift }: { t: KeptTenant; year: number; drift: num
       <td style={{ ...td, fontWeight: 700 }}>
         <HoverCard title={`${t.tenant} · ${year}`} rows={split(t.next)}>{num(t.next.total)}</HoverCard>
         {drift != null && (
-          <HoverCard title="Budget changed since import" rows={[{ label: "Imported", value: money0(t.next.total) }, { label: "Budget now", value: money0(drift) }]}
+          <HoverCard title="Budget changed since the lock" rows={[{ label: "Locked", value: money0(t.next.total) }, { label: "Budget now", value: money0(drift) }]}
             footer={{ label: "Difference", value: signed(drift - t.next.total) }}>
             <div style={{ fontSize: "var(--fs-12)", fontWeight: 600, color: "var(--c-b45309)" }}>budget {num(drift)}</div>
           </HoverCard>

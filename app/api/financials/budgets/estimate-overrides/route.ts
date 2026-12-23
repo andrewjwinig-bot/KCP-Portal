@@ -3,6 +3,8 @@ import { budgetUser } from "@/lib/financials/budgets/currentUser";
 import { isBudgetAuthor } from "@/lib/financials/budgets/contributors";
 import { setEstimateOverride } from "@/lib/financials/budgets/estimateOverrideStore";
 import { ESTIMATE_PARTS, type EstimateOverride } from "@/lib/financials/budgets/estimateOverrides";
+import { getSignoffs } from "@/lib/financials/budgets/estimateSignoffStore";
+import { lockFor } from "@/lib/financials/budgets/keptEstimates";
 import { USERS } from "@/lib/users";
 
 export const runtime = "nodejs";
@@ -23,6 +25,7 @@ export async function POST(req: Request) {
   const code = String(b?.propertyCode ?? "").trim().toUpperCase();
   const unitRef = String(b?.unitRef ?? "").trim();
   if (!Number.isInteger(year) || !code || !unitRef) return NextResponse.json({ error: "year, propertyCode and unitRef are required" }, { status: 400 });
+  if (await lockFor(year, code, await getSignoffs(year, code))) return NextResponse.json({ error: "These estimates are signed off and locked. Unlock the property to change one." }, { status: 409 });
   if (b?.clear === true) {
     await setEstimateOverride(year, code, unitRef, null);
     return NextResponse.json({ ok: true, cleared: true });

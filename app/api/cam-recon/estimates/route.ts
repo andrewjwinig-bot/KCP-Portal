@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { buildBudgetDraft } from "@/lib/financials/budgets/draft";
 import { budgetBooks } from "@/lib/financials/budgets/books";
 import { getLineNotes } from "@/lib/financials/budgets/lineNoteStore";
-import { getKeptEstimates, keepEstimates, keptGate, lockImported, markExported, setLocked, type KeptProperty } from "@/lib/financials/budgets/keptEstimates";
-import { getSignoffs } from "@/lib/financials/budgets/estimateSignoffStore";
+import { ensureLock, getKeptEstimates, getLocks, keepEstimates, keptGate, lockFor, markExported, markSeen, unlock, type KeptProperty } from "@/lib/financials/budgets/keptEstimates";
+import { estimatesYear, withLock, type EstimateLock } from "@/lib/financials/budgets/estimateLock";
+import { PROPERTY_KEY } from "@/lib/financials/budgets/estimateReview";
+import { getSignoffs, setSignoff } from "@/lib/financials/budgets/estimateSignoffStore";
+import { isBudgetAuthor } from "@/lib/financials/budgets/contributors";
 import { listJSON } from "@/lib/storage";
 import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
 import type { RentRollData } from "@/lib/rentroll/parseRentRollExcel";
@@ -21,10 +24,13 @@ export const maxDuration = 300;
 // year's — kept per property by keptEstimates.ts.
 //   GET  ?year=          → the properties, each with its kept estimates (or none yet)
 //   POST { year, code }  → build that property's budget draft and keep its estimates
+// A property signed off is LOCKED at what was signed (`estimateLock.ts`): its
+// figures here are the lock's, whatever the budget does since.
 //   POST { year, action: "exported", codes } → the master import was downloaded;
-//        keep what it carried. A later rent roll for the budget year that bills
-//        it LOCKS the property (checked on every GET — `lockImported`).
-//   POST { year, action: "unlock", codes } → back to following the budget
+//        noted on each lock. A rent roll for the budget year that bills it is
+//        noted too ("in Skyline" — checked on every GET, `markSeen`).
+//   POST { year, action: "unlock", codes } → reopen the sign-off and follow the
+//        budget again (Drew / Alison / admin)
 
 const BOOKS = ["shopping-centers", "jv3", "ni-llc"] as const;
 
@@ -49,18 +55,29 @@ async function budgetYearRolls(year: number) {
   };
 }
 
+/** A property as the page shows it: locked figures over the budget's, and the
+ *  gate. */
+function view(k: KeptProperty, lock: EstimateLock | null, signoffs: Awaited<ReturnType<typeof getSignoffs>>): KeptProperty {
+  const { exported: _exported, ...row } = withLock(k, lock);
+  return { ...row, gate: keptGate(row, signoffs) };
+}
+
 export async function GET(req: Request) {
-  const year = Number(new URL(req.url).searchParams.get("year")) || new Date().getFullYear() + 1;
+  const year = Number(new URL(req.url).searchParams.get("year")) || estimatesYear();
   const kept = await getKeptEstimates(year).catch(() => ({} as Awaited<ReturnType<typeof getKeptEstimates>>));
-  // Imported into Skyline? The budget-year rent roll says so — lock it.
-  const waiting = Object.values(kept).some((r) => r.exported && !r.locked);
-  if (waiting) Object.assign(kept, await lockImported(year, kept, await budgetYearRolls(year)).catch(() => ({})));
-  // The review gate (`estimateReview.ts`): each property's flagged tenants and
-  // tie-out against its sign-offs — the master import is held while any is open.
-  const withGate = async (k: KeptProperty | null) => (k ? { ...k, gate: keptGate(k, await getSignoffs(year, k.code).catch(() => ({}))) } : null);
+  // Locks that can't be read are an error, never "nothing is locked".
+  const locks = await getLocks(year);
+  // Skyline bills it? The budget-year rent roll says so.
+  if (Object.values(locks).some((l) => !l.seen)) Object.assign(locks, await markSeen(year, locks, await budgetYearRolls(year)).catch(() => ({})));
+  const shown = async (k: KeptProperty | null) => {
+    if (!k) return null;
+    const signoffs = await getSignoffs(year, k.code).catch(() => ({}));
+    const lock: EstimateLock | null = locks[k.code.toUpperCase()] ?? await ensureLock(k, signoffs);
+    return view(k, lock, signoffs);
+  };
   return NextResponse.json({
     year,
-    properties: await Promise.all(properties().map(async (p) => ({ ...p, kept: await withGate((kept as Record<string, KeptProperty>)[p.code.toUpperCase()] ?? null) }))),
+    properties: await Promise.all(properties().map(async (p) => ({ ...p, kept: await shown((kept as Record<string, KeptProperty>)[p.code.toUpperCase()] ?? null) }))),
   });
 }
 
@@ -74,14 +91,25 @@ export async function POST(req: Request) {
     const codes: string[] = Array.isArray(b?.codes) ? b.codes.map(String).filter((c: string) => known.has(c)) : [];
     if (!codes.length) return NextResponse.json({ error: "No properties to " + b.action + "." }, { status: 400 });
     const by = USERS[user]?.label ?? user;
-    const kept: Record<string, unknown> = {};
-    for (const c of codes) kept[c] = b.action === "exported" ? await markExported(year, c, by) : await setLocked(year, c, null);
-    return NextResponse.json({ kept });
+    if (b.action === "unlock") {
+      if (!isBudgetAuthor(user)) return NextResponse.json({ error: "Only Drew, Alison or admin can unlock the estimates." }, { status: 403 });
+      // The sign-off first: a lock with none is only stale, a sign-off with no
+      // lock would be locked again.
+      for (const c of codes) { await setSignoff(year, c, PROPERTY_KEY, null); await unlock(year, c); }
+    } else await Promise.all(codes.map((c) => markExported(year, c, by)));
+    const rows = await getKeptEstimates(year);
+    const locks = await getLocks(year);
+    return NextResponse.json({ kept: Object.fromEntries(await Promise.all(codes.map(async (c) => {
+      const row = rows[c.toUpperCase()];
+      return [c, row ? view(row, locks[c.toUpperCase()] ?? null, await getSignoffs(year, c)) : null];
+    }))) });
   }
   if (!year || !properties().some((p) => p.code === code)) return NextResponse.json({ error: "year and a property code are required" }, { status: 400 });
   const draft = await buildBudgetDraft(code, year, 3);
   if (!draft) return NextResponse.json({ error: `No ${year - 1} figures to build ${code}'s ${year} budget from.` }, { status: 404 });
   const notes = await getLineNotes(year, draft.propertyCode).catch(() => ({}));
   const kept = await keepEstimates(draft, notes);
-  return NextResponse.json({ kept: kept ? { ...kept, gate: keptGate(kept, await getSignoffs(year, kept.code).catch(() => ({}))) } : null });
+  if (!kept) return NextResponse.json({ kept: null });
+  const signoffs = await getSignoffs(year, kept.code).catch(() => ({}));
+  return NextResponse.json({ kept: view(kept, await lockFor(year, kept.code, signoffs), signoffs) });
 }

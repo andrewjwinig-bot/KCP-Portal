@@ -334,7 +334,7 @@ export async function loadDataHealth(now = new Date()): Promise<{ checks: Health
       const kept = Object.values(await getKeptEstimates(budgetYear));
       const items: HealthCheck["items"] = [];
       for (const p of kept) {
-        if (p.locked || !p.review) continue;
+        if (!p.review) continue;
         const issues = [...propertyIssues(p.review), ...propertyNotes(p.review)];
         if (issues.length) items.push({ label: `${p.code} · ${p.name}`, detail: issues.slice(0, 3).join(" · ") + (issues.length > 3 ? ` · +${issues.length - 3} more` : "") });
       }

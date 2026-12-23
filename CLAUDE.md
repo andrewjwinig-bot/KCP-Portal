@@ -5350,24 +5350,27 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   property each time it opens (`POST /api/cam-recon/estimates`, three at a
   time, "Updating from the budgets · n of m"), showing the kept figures at
   once. No Build / Refresh button (owner: "why do i have to 'build' cam
-  estimates it should trickle down from budget"). **LOCKED ONCE IMPORTED INTO
-  SKYLINE — AUTOMATICALLY** (owner: "it should lock once i import it into
-  skyline"). The portal can't see Skyline, but it sees what Skyline bills:
-  downloading the master import records what it carried per property
-  (`markExported`, `POST … { action: "exported", codes }` → `exported`, kept
-  through rebuilds by `mergeKept`), and every GET checks each exported,
-  unlocked property against its newest rent roll dated in the budget year
-  (`lockImported` / `rollShowsImport`, `estimateImportCheck.ts`): when 80% of
-  the tenants whose CAM (seq 2 → Operating Expense) or RET (seq 4 → Real
-  Estate Tax) MOVED are billed what was exported, the property LOCKS at the
-  EXPORTED figures ("Imported to Skyline · seen on the Jan 2027 rent roll"). A
-  roll still billing last year's estimates never matches. An exported,
-  unlocked property whose budget has moved since reads "budget changed for n
-  since — export again". A later build keeps a locked property's tenants and
-  records only the budget's figure now (`live`), shown amber under the
-  tenant's estimate ("budget 650", `liveDrift` in `keptDrift.ts`); **Unlock**
-  sends it back to following the budget. No lock button. Pinned by
-  `keptEstimates.test.ts` and `estimateImportCheck.test.ts`. A row's PDF is the
+  estimates it should trickle down from budget"). **SIGNED OFF IS LOCKED**
+  (owner, 12/23/26: "i signed off on all properties estimates so they should
+  be locked since thats whats getting imported to skyline"; `estimateLock.ts`,
+  pure, pinned by its test). A property's sign-off locks its tenants'
+  estimates, charges, reasons and backup in a document of ITS OWN
+  (`budget-estimate-locks/<year>-<code>`, `ensureLock` in `keptEstimates.ts`):
+  a budget rebuild only ever writes the kept row, so no rebuild and no failed
+  read (a lock read THROWS) can move or drop it. A sign-off with a Skyline
+  import downloaded since locks THAT FILE'S figures. The page, the master
+  import, the budget's CAM Estimates card and its import, the book roll-up and
+  the Budget Report all read the lock; what the budget gives now shows amber
+  beside it ("budget 650", `driftOf`), a tenant added since is named as not in
+  the import, and a locked estimate cannot be set by hand (409). The BUDGET'S
+  recovery lines still follow the budget. **Unlock** (Drew / Alison / admin,
+  asked first) reopens the sign-off and keeps a copy of the lock
+  (`…-locks-released`). Downloading the import stamps each lock
+  (`markExported`); the budget year's rent roll billing it (80% of the tenants
+  whose CAM / RET moved, `rollShowsImport`) stamps it "in Skyline"
+  (`markSeen`). The page stays on the year being imported until July
+  (`estimatesYear`) — "next year" dropped it on January 1. Pinned by
+  `estimateLock.test.ts`, `keptEstimates.test.ts`, `estimateImportCheck.test.ts`. A row's PDF is the
   `.doc-chip` with the document ICON ONLY (owner: "the standard was just the
   document icon"; the name on hover via `icon-tip`) — on both this
   page and the budget's CAM Estimates card. Export → the master import
@@ -5661,7 +5664,7 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
     review label (its recon standing line stays). **7010 carries no Catch-up
     bullet** (nor the "All other lines & rounding" remainder): a mixed centre
     is estimated on the pool's change, so the catch-up is no specific edit
-    (owner; `portion` on the row). A locked (imported) property is not gated.
+    (owner; `portion` on the row). A locked (signed off) property is not gated — signing off locks it (`estimateLock.ts`), so the "moved since" rule only speaks for a sign-off that has no lock.
     **7010 NAMES ITS SNOW** (owner: "surprised to see the addition of snow
     isnt one of the call outs"): a mixed centre is estimated on the pool's
     change, so its CAM was one row; `mixedSnow` (the snow in the retail pool,
