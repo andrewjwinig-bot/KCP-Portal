@@ -19,16 +19,19 @@ describe("the master tenant charge import", () => {
     const rows = masterRows(props);
     expect(rows.map((r) => `${r.unit}/${r.code}`)).toEqual(["2300-1817-CU/CAM", "2300-1847-CU/CAM", "2300-1817-CU/INS", "2300-1817-CU/RET", "4500-2851-CU/CAM"]);
   });
-  it("no header row; tenant names quoted where they need it", () => {
+  it("no header row; the unit leads and no tenant name rides in the file", () => {
     const csv = masterCsv(masterRows(props)).split("\n");
-    expect(csv[0]).toBe("M&T Bank,2300-1817-CU,2,CAM,2027 CAM Estimate,M,1/1/2027,,1145.00");
-    expect(csv[1].startsWith('"Crafty Crab, Inc",')).toBe(true);
+    expect(csv[0]).toBe("2300-1817-CU,2,CAM,2027 CAM Estimate,M,1/1/2027,,1145.00");
+    expect(csv.every((l) => l.split(",").length === 8)).toBe(true);
+    expect(csv.join()).not.toContain("Crafty Crab");
   });
   it("the workbook's row 1 is data", async () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await masterXlsx(masterRows(props)));
     const r1 = wb.worksheets[0].getRow(1).values as unknown[];
-    expect(r1[1]).toBe("M&T Bank");
-    expect(r1[9]).toBe(1145);
+    expect(r1[1]).toBe("2300-1817-CU");
+    expect(r1[2]).toBe(2);
+    expect(r1[8]).toBe(1145);
+    expect(r1.length).toBe(9); // ExcelJS rows are 1-based: eight columns
   });
 });

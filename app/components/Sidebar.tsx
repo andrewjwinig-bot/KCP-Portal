@@ -405,11 +405,13 @@ const NAV = [
     ),
   },
   {
+    // Always listed (owner, 12/23/26: "should be visible on the sidebar"), not
+    // only while in CAM Reconciliation.
     label: "Estimates",
     href: "/cam-recon/estimates",
     external: false,
-    indent: true,
-    showFor: "/cam-recon",
+    indent: false,
+    showFor: null as string | null,
     groupId: "cam",
     icon: (
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

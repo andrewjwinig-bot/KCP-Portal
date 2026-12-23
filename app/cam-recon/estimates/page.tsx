@@ -21,6 +21,7 @@ import { MetaLine, titleName } from "@/app/components/LastImported";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
 import { StatPill } from "@/app/components/Pill";
 import { StatusBanner } from "@/app/components/StatusBanner";
+import { SkylineLoadSteps } from "./SkylineLoadSteps";
 import { HoverCard } from "@/app/components/HoverCard";
 import { CurrentEstimate } from "@/app/components/CurrentEstimate";
 import LoadingState from "@/app/components/LoadingState";
@@ -217,9 +218,8 @@ export default function CamEstimatesPage() {
         </div>
       </PageHeader>
 
-      <StatusBanner tone="warning" icon="clock" title={`Before importing: stop each tenant's ${year - 1} CAM, INS and RET charges in Skyline`}>
-        End them 12/31/{year - 1}, then import the master file — otherwise {year} bills on top of {year - 1}.
-      </StatusBanner>
+      <SkylineLoadSteps year={year} done={!updating && ready.length > 0 && unlocked.length === 0}
+        totals={!updating && rows.length ? { charges: rows.length, monthly: rows.reduce((a, r) => a + r.amount, 0) } : null} />
 
       {!updating && held.length > 0 && (
         <StatusBanner tone="warning" title={`${held.length} propert${held.length === 1 ? "y" : "ies"} to sign off`}
