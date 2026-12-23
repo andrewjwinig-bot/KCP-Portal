@@ -10,7 +10,7 @@
 // Pure and client-safe. Pinned by `estimateLock.test.ts`.
 
 import { sameTenant } from "@/lib/leasing/confirmedMoveouts";
-import { gateOf, PROPERTY_KEY, type Signoff, type Signoffs } from "./estimateReview";
+import { gateOf, isNotIn, notInOf, PROPERTY_KEY, type NotIn, type Signoff, type Signoffs } from "./estimateReview";
 import { figuresOf } from "./signedFigures";
 import { ESTIMATE_JUMP_MIN_DOLLARS, ESTIMATE_JUMP_PCT } from "./estimateJump";
 import { speculative } from "./estimateWhy";
@@ -47,12 +47,18 @@ export function newLock(row: KeptProperty, signoffs: Signoffs | null | undefined
   return { code: row.code, year: row.year, by: s.by, at: s.at, tenants, ...(file ? { exported: file } : {}) };
 }
 
+/** The locked tenants to bill on January 1: one NOT IN YET (`starts`) is left
+ *  out wherever a lock is read, even when it was locked before that rule
+ *  (Tropical Smoothie, 2300-1879). The lock and its sign-off are not touched. */
+export const billedAtLock = <T extends { unitRef: string; tenant: string }>(tenants: T[], notIn: NotIn | null | undefined): T[] =>
+  notIn?.notIn?.length ? tenants.filter((t) => !isNotIn(notIn, t)) : tenants;
+
 /** A kept property as the pages show it: the locked figures, with the budget's
  *  own beside them (`live`). */
 export function withLock(row: KeptProperty, lock: EstimateLock | null | undefined): KeptProperty {
   if (!lock) return row;
   return {
-    ...row, tenants: lock.tenants,
+    ...row, tenants: billedAtLock(lock.tenants, row.review),
     locked: { at: lock.at, by: lock.by, ...(lock.seen ? { seen: lock.seen } : {}), ...(lock.exported ? { exported: lock.exported } : {}) },
     live: { at: row.at, tenants: row.tenants.map((t) => ({ unitRef: t.unitRef, tenant: t.tenant, total: t.next.total })) },
   };
@@ -78,13 +84,14 @@ export function addedSince(tenants: { unitRef: string; tenant: string }[], live:
 /** The budget card's rows with the lock laid over them: the locked figures,
  *  reasons and backup, `drift` where the budget has moved, a tenant who has
  *  left the budget kept (the import still bills them), and — last — anyone
- *  `added` since. Assumed lease-ups pass through: they are never locked. */
+ *  `added` since. Whoever is not in yet passes through (`speculative`). */
 export type LockedRow = EstimateRow & { drift?: number | null; added?: boolean; lockedWhy?: string[]; lockedSupport?: EstimateSupport };
 export function layLock(rows: EstimateRow[], lock: Pick<EstimateLock, "tenants"> | null | undefined): LockedRow[] {
   if (!lock) return rows;
   const real = rows.filter((e) => !speculative(e));
   const live = real.map((e) => ({ unitRef: e.unitRef, tenant: e.tenant, total: e.next.total }));
-  const out: LockedRow[] = lock.tenants.map((t) => {
+  const locked = billedAtLock(lock.tenants, notInOf(rows));
+  const out: LockedRow[] = locked.map((t) => {
     const e = real.find((x) => same(x, t));
     const base: EstimateRow = e ?? { unitRef: t.unitRef, tenant: t.tenant, sqft: t.sqft, status: "contracted", now: t.now, recon: t.recon ?? null, next: t.next, change: t.change, changePct: t.changePct, why: [], reason: "", jump: null, assumed: false, overridden: t.overridden };
     const why = (["cam", "ins", "ret"] as const).flatMap((part) => {
@@ -100,20 +107,22 @@ export function layLock(rows: EstimateRow[], lock: Pick<EstimateLock, "tenants">
       drift: driftOf(t, live), lockedWhy: t.why, ...(t.support ? { lockedSupport: t.support } : {}),
     };
   });
-  const added = addedSince(lock.tenants, live);
+  const added = addedSince(locked, live);
   return [...out, ...real.filter((e) => added.some((a) => same(a, e))).map((e) => ({ ...e, added: true })), ...rows.filter(speculative)];
 }
 
-/** One property's locked estimates added up, for the book's roll-up. */
+/** One property's locked estimates added up, for the book's roll-up. `rows` are
+ *  its estimate rows now, to leave out whoever is not in yet. */
 export type LockTotals = { tenants: number; now: number; next: number; jumps: number };
-export function lockTotals(lock: Pick<EstimateLock, "tenants">): LockTotals {
+export function lockTotals(lock: Pick<EstimateLock, "tenants">, rows: EstimateRow[] = []): LockTotals {
+  const tenants = billedAtLock(lock.tenants, notInOf(rows));
   const jump = (t: KeptTenant) => {
     const now = t.now?.total ?? 0, d = t.next.total - now;
     return now > 0.5 && t.next.total > 0.5 && d >= ESTIMATE_JUMP_MIN_DOLLARS && (d / now) * 100 >= ESTIMATE_JUMP_PCT;
   };
   return {
-    tenants: lock.tenants.length, jumps: lock.tenants.filter(jump).length,
-    now: lock.tenants.reduce((a, t) => a + (t.now?.total ?? 0), 0), next: lock.tenants.reduce((a, t) => a + t.next.total, 0),
+    tenants: tenants.length, jumps: tenants.filter(jump).length,
+    now: tenants.reduce((a, t) => a + (t.now?.total ?? 0), 0), next: tenants.reduce((a, t) => a + t.next.total, 0),
   };
 }
 

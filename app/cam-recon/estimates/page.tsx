@@ -180,7 +180,7 @@ export default function CamEstimatesPage() {
     <main style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <PageHeader
         title="CAM / RET Estimates"
-        info={<>Every office building and shopping centre&rsquo;s monthly CAM, insurance and tax estimate per tenant: {year - 1} is what each tenant is billed today, {year} is its budget&rsquo;s. Export builds ONE Skyline charge import for every property shown — no header row, vacant suites, assumed lease-ups and $0 lines left off, effective 1/1/{year}. Figures follow each property&rsquo;s budget draft until it is signed off. Signing off LOCKS that property&rsquo;s estimates: the import carries the locked figures, and a later budget change only shows beside them. Unlock reopens the sign-off. Once a {year} rent roll bills the import, the property reads &ldquo;In Skyline&rdquo;.</>}
+        info={<>Every office building and shopping centre&rsquo;s monthly CAM, insurance and tax estimate per tenant: {year - 1} is what each tenant is billed today, {year} is its budget&rsquo;s. Export builds ONE Skyline charge import for every property shown — no header row; vacant suites, tenants not in until later in the year and $0 lines left off; effective 1/1/{year}. Figures follow each property&rsquo;s budget draft until it is signed off. Signing off LOCKS that property&rsquo;s estimates: the import carries the locked figures, and a later budget change only shows beside them. Unlock reopens the sign-off. Once a {year} rent roll bills the import, the property reads &ldquo;In Skyline&rdquo;.</>}
         pickers={
           <HeaderSelect value={book} onChange={setBook} displayLabel={book === "all" ? "All Properties" : book} ariaLabel="Properties">
             <option value="all">All Properties</option>
@@ -218,7 +218,7 @@ export default function CamEstimatesPage() {
         </div>
       </PageHeader>
 
-      <SkylineLoadSteps year={year} done={!updating && ready.length > 0 && unlocked.length === 0}
+      <SkylineLoadSteps year={year} done={!updating && ready.length > 0 && ready.every((p) => p.kept!.locked?.seen)}
         totals={!updating && rows.length ? { charges: rows.length, monthly: rows.reduce((a, r) => a + r.amount, 0) } : null} />
 
       {!updating && held.length > 0 && (

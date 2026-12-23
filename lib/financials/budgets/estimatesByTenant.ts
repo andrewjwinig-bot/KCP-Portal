@@ -99,6 +99,10 @@ export type EstimateRow = {
   /** The first month (0-based) carried by a leasing assumption — a renewal
    *  past the lease's end, or an assumed lease-up. */
   assumedFrom?: number;
+  /** NOT IN YET: billed nothing today and budgeted only from this month
+   *  (0-based, after January). Not in the space on January 1, so no 1/1
+   *  estimate and no place in a Skyline import (`speculative`). */
+  starts?: number;
 };
 
 const r0 = (n: number) => Math.round(n || 0);
@@ -224,6 +228,17 @@ export function jumpFor(r: TenantRevenueRow): EstimateJump | null {
   return estimateJump({ cam: off.has("cam") ? z : r.cam, ins: off.has("ins") ? z : r.ins, ret: off.has("ret") ? z : r.ret, billing: now });
 }
 
+/** The month a tenant billed nothing today starts being billed, when that is
+ *  after January — Tropical Smoothie (2300-1879), named on the January 2027
+ *  roll with no lease dates and budgeted from August, was exported to Skyline
+ *  from 1/1 (owner, 12/23/26). One settled at reconciliation has no monthly
+ *  estimate (`next.total` 0), so its one May entry is never a start. */
+function startsAfterJanuary(r: Pick<TenantRevenueRow, EstimatePart>, now: Estimates | null, next: Estimates): number | null {
+  if (!(next.total > 0) || (now && now.total > 0)) return null;
+  const first = r.cam.findIndex((_, i) => ESTIMATE_PARTS.some((p) => Math.abs(r[p][i] || 0) >= 0.5));
+  return first > 0 ? first : null;
+}
+
 export function estimateRows(rows: TenantRevenueRow[], est?: ReimbursementEstimate | null): EstimateRow[] {
   const out: EstimateRow[] = [];
   const reconYear = est?.reconYear;
@@ -301,6 +316,7 @@ export function estimateRows(rows: TenantRevenueRow[], est?: ReimbursementEstima
     }).filter((w) => w.now || w.next || w.recon);
 
     const change = next.total - (now?.total ?? 0);
+    const starts = startsAfterJanuary(r, now, next);
     out.push({
       unitRef: r.unitRef, tenant: r.tenant, sqft: r.sqft, portion: r.portion, status: r.status, method: r.method,
       now, recon, next, change,
@@ -310,6 +326,7 @@ export function estimateRows(rows: TenantRevenueRow[], est?: ReimbursementEstima
       ...(anyAnnual ? { annual } : {}),
       assumed: r.assumed.some(Boolean),
       ...(r.assumed.some(Boolean) ? { assumedFrom: r.assumed.findIndex(Boolean) } : {}),
+      ...(starts != null ? { starts } : {}),
       ...(isBilledQuarterly(r.unitRef) ? { quarterly: true } : {}),
       overridden: !!r.overridden && Object.values(r.overridden).some(Boolean),
       overrideNote: r.overrideNote,

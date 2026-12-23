@@ -68,7 +68,7 @@ export async function GET(req: Request) {
   // Locks that can't be read are an error, never "nothing is locked".
   const locks = await getLocks(year);
   // Skyline bills it? The budget-year rent roll says so.
-  if (Object.values(locks).some((l) => !l.seen)) Object.assign(locks, await markSeen(year, locks, await budgetYearRolls(year)).catch(() => ({})));
+  if (Object.values(locks).some((l) => !l.seen)) Object.assign(locks, await markSeen(year, locks, await budgetYearRolls(year), kept).catch(() => ({})));
   const shown = async (k: KeptProperty | null) => {
     if (!k) return null;
     const signoffs = await getSignoffs(year, k.code).catch(() => ({}));

@@ -18,6 +18,7 @@ import { getLineNotes } from "@/lib/financials/budgets/lineNoteStore";
 import { buildBookDrafts } from "@/lib/financials/budgets/bookDrafts";
 import { getLocks, keepEstimates } from "@/lib/financials/budgets/keptEstimates";
 import { lockTotals } from "@/lib/financials/budgets/estimateLock";
+import { estimateRows } from "@/lib/financials/budgets/estimatesByTenant";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,7 +50,11 @@ export async function GET(req: Request) {
     if (!all) return NextResponse.json({ missingBasis: true, key: `book:${bookId}`, year, basisYear: year - 1 }, { status: 200 });
     // Properties signed off show their locked estimates on the roll-up too.
     const locks = await getLocks(year).catch(() => ({}));
-    const estimateLocks = Object.fromEntries(Object.entries(locks).map(([code, l]) => [code, lockTotals(l)]));
+    const rowsOf = new Map(drafts.map((d) => [d.propertyCode.toUpperCase(), d]));
+    const estimateLocks = Object.fromEntries(Object.entries(locks).map(([code, l]) => {
+      const d = rowsOf.get(code);
+      return [code, lockTotals(l, d ? estimateRows(d.tenantRevenue ?? [], d.reimbursementEstimate) : [])];
+    }));
     return NextResponse.json({ ...all, estimateLocks, notes: {}, canEditLines: false, lineEditScope: null });
   }
 

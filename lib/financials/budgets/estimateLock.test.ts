@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { addedSince, driftOf, estimatesYear, layLock, lockTenants, lockTotals, newLock, withLock } from "./estimateLock";
+import { addedSince, billedAtLock, driftOf, estimatesYear, layLock, lockTenants, lockTotals, newLock, withLock } from "./estimateLock";
 import { PROPERTY_KEY, type EstimateReview } from "./estimateReview";
 import { figuresOf } from "./signedFigures";
 import { masterRows } from "./masterChargeImport";
@@ -60,6 +60,36 @@ describe("the pages read the lock, with the budget beside it", () => {
   });
   it("adds up for the roll-up", () => {
     expect(lockTotals(lock)).toEqual({ tenants: 2, now: 1000, next: 1235, jumps: 1 });
+  });
+});
+
+describe("a tenant locked before it was known to start later in the year (Tropical Smoothie, 2300-1879)", () => {
+  const zero = money(0);
+  const lock = { code: "2300", year: 2027, by: "DREW", at: "2026-12-22T02:43:00Z", tenants: [kept("2300-1", "Acme", 600), kept("2300-1879", "Tropical Smoothie Cafe", 780, 0)] };
+  const late: EstimateRow = { ...row("2300-1879", "Tropical Smoothie Cafe", 780), now: zero, assumed: true, starts: 7 };
+  const notIn = { notIn: ["2300-1879"], notInNames: ["Tropical Smoothie Cafe"] };
+  const live = prop([kept("2300-1", "Acme", 600)]);
+  const p = { ...live, review: { ...live.review!, ...notIn } };
+
+  it("comes off the page and the import; the lock and the sign-off stay", () => {
+    const before = structuredClone(lock);
+    const shown = withLock(p, lock);
+    expect(masterRows([shown]).map((r) => r.unit)).toEqual(["2300-1-CU"]);
+    expect(shown.locked).toMatchObject({ by: "DREW" });
+    expect(addedSince(shown.tenants, shown.live!.tenants)).toEqual([]);
+    expect(lock).toEqual(before);
+  });
+  it("comes off the budget's card, its import and the roll-up", () => {
+    const rows = [row("2300-1", "Acme", 600), late];
+    const out = layLock(rows, lock);
+    expect(out.map((e) => [e.tenant, e.drift ?? null])).toEqual([["Acme", null], ["Tropical Smoothie Cafe", null]]);
+    expect(out[1].starts).toBe(7);
+    expect(lockTotals(lock, rows)).toMatchObject({ tenants: 1, next: 600 });
+    expect(billedAtLock(lock.tenants, notIn).flatMap((t) => t.charges)).toHaveLength(1);
+  });
+  it("a DIFFERENT locked tenant in that suite is kept: the import still bills them", () => {
+    const other = { ...lock, tenants: [kept("2300-1879", "Old Bagel Shop", 500)] };
+    expect(withLock(p, other).tenants.map((t) => t.tenant)).toEqual(["Old Bagel Shop"]);
   });
 });
 

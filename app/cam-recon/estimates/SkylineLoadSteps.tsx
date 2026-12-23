@@ -91,7 +91,7 @@ export function SkylineLoadSteps({ year, totals, done }: {
               <li>Repeat for <strong>INS</strong> and <strong>RET</strong>, and for each property group.</li>
             </Part>
             <Part n={2} title={`Import the ${year} Charges`}>
-              <li>On this page: Export, Master Skyline import (.xlsx). Don&rsquo;t add a header row or move a column: the unit must stay in column A.</li>
+              <li>On this page: Export, Master Skyline import (.xlsx). Don&rsquo;t add a header row or move a column: the unit must stay in column A. Vacant suites are left out, and so is a tenant who starts later in the year: add their charges in Skyline when the lease begins.</li>
               <li>Open <Path parts={["Other Modules", "Data Import", "Unit Charges"]} />.</li>
               <li>Choose the saved Tenant Monthly setup. If it is gone, number the fields: Seq. Num. 1, Charge Code 2, Description 3, Freq. 4, Start Date 5, Stop Date 6, Amount 7. Leave Charge Type blank. The unit is not on the screen: Skyline reads it from column A.</li>
               <li>Save, then set:
@@ -109,7 +109,7 @@ export function SkylineLoadSteps({ year, totals, done }: {
               <li>Open <Path parts={["Other Modules", "Data Export", "Unit Charges"]} /> and export current occupants to Excel, earliest to latest dates.</li>
               <li>No {year - 1} CAM, INS or RET line should have a blank stop date.</li>
               <li>Each tenant should have one {year} line per charge, starting 1/1/{year}.</li>
-              <li>Import the January {year} rent roll on the Rent Roll page. Each property here then reads Imported to Skyline and locks.</li>
+              <li>Import the January {year} rent roll on the Rent Roll page. Each property here then reads &ldquo;in Skyline&rdquo;.</li>
             </Part>
           </div>
         </div>

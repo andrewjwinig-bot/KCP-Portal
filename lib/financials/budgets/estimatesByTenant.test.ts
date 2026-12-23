@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import ExcelJS from "exceljs";
 import { estimateRows, estimateTotals, skylineEstimateRows, currentBilling, round5 } from "./estimatesByTenant";
+import { speculative } from "./estimateWhy";
 import { buildEstimatesXlsx } from "./estimatesExport";
 import { applyEstimateOverrides, seededEstimateOverrides } from "./estimateOverrides";
 import { chargeRowsToCSV } from "@/lib/cam/office/exports";
@@ -181,6 +182,53 @@ describe("no new monthly charges for an existing tenant", () => {
   });
   it("a new lease starts its estimates", () => {
     expect(rows.find((x) => x.unitRef === "4500-2893")!.next.cam).toBe(250);
+  });
+});
+
+describe("a tenant not in the space on January 1 (Tropical Smoothie, 2300-1879)", () => {
+  const from = (month: number, v: number) => m(v).map((x, i) => (i >= month ? x : 0));
+  const zero = { cam: 0, ins: 0, ret: 0 };
+  const one = (o: any) => estimateRows([row(o)] as any, est)[0];
+  const importOf = (r: any) => chargeRowsToCSV(skylineEstimateRows([r].filter((e) => !speculative(e)), 2027));
+  const recon = retail({ cam: 6304, ins: 243, ret: 3172 });
+
+  it("on the roll billed $0, assumed from August: starts in August, not estimated or imported", () => {
+    const r = one({ unitRef: "2300-1879", tenant: "Tropical Smoothie Cafe", status: "holdover", rent: from(7, 2880), cam: from(7, 485), ins: from(7, 29), ret: from(7, 267),
+      assumed: m(0).map((_, i) => i >= 7), billing: zero, method: recon });
+    // The roll names the tenant, so today is zeros, not null — what `!e.now` missed.
+    expect(r.now).toEqual({ cam: 0, ins: 0, ret: 0, total: 0 });
+    expect(r.next).toEqual({ cam: 485, ins: 30, ret: 265, total: 780 });
+    expect(r.starts).toBe(7);
+    expect(speculative(r)).toBe(true);
+    expect(importOf(r)).not.toContain("2300-1879");
+  });
+  it("a SIGNED lease from August is not in yet either", () => {
+    for (const billing of [zero, undefined]) {
+      const r = one({ unitRef: "2300-1", rent: from(7, 3000), cam: from(7, 300), billing, method: { kind: "new", sqft: 1000, assumption: "nnn" } });
+      expect(r.assumed).toBe(false);
+      expect(r.starts).toBe(7);
+      expect(speculative(r)).toBe(true);
+    }
+  });
+  it("billed today, budgeted from August: stays", () => {
+    const r = one({ unitRef: "2300-2", rent: from(7, 3000), cam: from(7, 300), billing: { cam: 280, ins: 0, ret: 0 }, assumed: m(0).map((_, i) => i >= 7), method: recon });
+    expect(r.starts).toBeUndefined();
+    expect(speculative(r)).toBe(false);
+  });
+  it("billed nothing today but budgeted from January: stays (Salem Financial, 4060-500)", () => {
+    const r = one({ unitRef: "4060-500", tenant: "Salem Financial, Inc.", cam: m(897), billing: zero,
+      method: { kind: "office", newLease: true, proRataPct: 18.02, baseYear: 2026, recon: null, lines: [] } });
+    expect(r.next.total).toBe(895);
+    expect(r.starts).toBeUndefined();
+    expect(speculative(r)).toBe(false);
+    expect(importOf(r)).toContain("4060-500-CU");
+  });
+  it("settled at reconciliation, landed in May: unchanged (USPS, 4500-3005)", () => {
+    const r = one({ unitRef: "4500-3005", tenant: "USPS", ret: m(0).map((_, i) => (i === 4 ? 3552 : 0)), billing: zero,
+      method: retail({ cam: 0, ins: 0, ret: 3080 }, { escrow: { cam: 0, ins: 0, ret: 0 } }) });
+    expect(r.starts).toBeUndefined();
+    expect(speculative(r)).toBe(false);
+    expect(r.annual).toEqual({ ret: 3552 });
   });
 });
 

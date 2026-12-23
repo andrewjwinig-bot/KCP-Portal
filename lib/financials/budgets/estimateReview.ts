@@ -28,7 +28,8 @@
 import { basisForLine } from "@/lib/financials/operating-statements/rentCheck";
 import type { EstimateRow } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
-import { reconStanding, speculative } from "./estimateWhy";
+import { reconStanding, speculative, vacantSuite } from "./estimateWhy";
+import { sameTenant } from "@/lib/leasing/confirmedMoveouts";
 import { scheduleAccounts } from "@/lib/cam/office/glYear";
 import { movedSince, signedFiguresOf, type MovedTenant, type SignedFigure } from "./signedFigures";
 
@@ -396,7 +397,33 @@ export function inputIssues(rows: EstimateRow[], sections: SectionLite[] | undef
 /** The whole review for a property: any tenant whose check failed, the
  *  estimates against the budget's own lines (`inputs`), the tie-out, and `fp`
  *  — every estimate shown, so a sign-off covers them all. */
-export type EstimateReview = { tenants: TenantReview[]; tie: EstimateTie; fp?: string; inputs?: string[] };
+export type EstimateReview = {
+  tenants: TenantReview[]; tie: EstimateTie; fp?: string; inputs?: string[];
+  /** Unit refs of the tenants NOT IN YET (`starts`) — on the roll, budgeted
+   *  only from later in the year, so off the estimates. */
+  notIn?: string[];
+  /** Their names, in the same order: a unit alone cannot say who left it. */
+  notInNames?: string[];
+};
+export type NotIn = Pick<EstimateReview, "notIn" | "notInNames">;
+
+/** The tenants not in yet. A vacant suite's assumed lease-up is not one: no one
+ *  was ever signed off there, so a signed figure on its unit is a tenant who
+ *  LEFT, and must say so. */
+export function notInOf(rows: EstimateRow[]): NotIn {
+  const xs = rows.filter((e) => e.starts != null && !vacantSuite(e));
+  return xs.length ? { notIn: xs.map((e) => e.unitRef), notInNames: xs.map((e) => e.tenant) } : {};
+}
+/** Is this signed or locked tenant one of them? By unit AND name — a tenant
+ *  replaced by one not in yet has left. A figure kept with no name (the
+ *  12/22/26 sign-offs) goes by its unit. */
+export function isNotIn(n: NotIn | null | undefined, t: { unitRef: string; tenant?: string }): boolean {
+  const i = (n?.notIn ?? []).findIndex((u) => u.toUpperCase() === t.unitRef.toUpperCase());
+  if (i < 0) return false;
+  const name = n!.notInNames?.[i];
+  return !t.tenant || !name || t.tenant === name || sameTenant(t.tenant, name);
+}
+
 export function estimateReview(rows: EstimateRow[], revenue: RevenueLite[], sections: SectionLite[] | undefined, ry: number | null, kind: "retail" | "office" | undefined): EstimateReview {
   const shown = rows.filter((e) => !speculative(e));
   const tenants = shown.map((e) => tenantReview(e, ry, sections)).filter((t) => t.items.length || t.notes?.length);
@@ -404,7 +431,7 @@ export function estimateReview(rows: EstimateRow[], revenue: RevenueLite[], sect
   const fp = hash([...shown].sort((x, y) => x.unitRef.localeCompare(y.unitRef))
     .map((e) => `${e.unitRef}:${r0(e.next.cam)}:${r0(e.next.ins)}:${r0(e.next.ret)}`).join("|") + "#" + tie.fp);
   const inputs = inputIssues(rows, sections, kind);
-  return { tenants, tie, fp, ...(inputs.length ? { inputs } : {}) };
+  return { tenants, tie, fp, ...(inputs.length ? { inputs } : {}), ...notInOf(rows) };
 }
 
 /** What is actually wrong, one specific line each — empty on a normal
@@ -447,12 +474,13 @@ export type Gate = {
   blocked: boolean;
 };
 /** `figures` are the estimates shown now: a sign-off stands until one of them
- *  has really moved from what was signed, never because the budget's total did.
+ *  has really moved from what was signed, never because the budget's total did,
+ *  nor because a tenant not in yet came off the estimates (`notIn`).
  *  A known problem holds the import whatever was signed. */
 export function gateOf(review: EstimateReview, signoffs: Signoffs | null | undefined, figures?: SignedFigure[]): Gate {
   const s = (signoffs ?? {})[PROPERTY_KEY] ?? null;
   const same = !!s && !!review.fp && s.fp === review.fp;
-  const signed = s && !same && figures ? signedFiguresOf(s) : null;
+  const signed = s && !same && figures ? signedFiguresOf(s)?.filter((f) => !isNotIn(review, f)) ?? null : null;
   const moved = signed ? movedSince(signed, figures!) : [];
   const ok = same || (!!signed && moved.length === 0);
   const issues = propertyIssues(review);
