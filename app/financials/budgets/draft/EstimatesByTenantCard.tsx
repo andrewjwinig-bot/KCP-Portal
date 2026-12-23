@@ -19,8 +19,10 @@ import { SectionHead } from "./SectionHead";
 import { DisplayMenu, MenuSection, CheckRow } from "@/app/components/DisplayMenu";
 import { estimateReview, gateOf, gateText, PROPERTY_KEY, type SectionLite, type Signoffs } from "@/lib/financials/budgets/estimateReview";
 import { figuresOf } from "@/lib/financials/budgets/signedFigures";
+import { layLock, type EstimateLock, type LockedRow } from "@/lib/financials/budgets/estimateLock";
 import { createPortal } from "react-dom";
 import { StatPill } from "@/app/components/Pill";
+import { StatusBanner } from "@/app/components/StatusBanner";
 import { HoverCard } from "@/app/components/HoverCard";
 import { CurrentEstimate } from "@/app/components/CurrentEstimate";
 import { DownloadMenu } from "@/app/components/DownloadMenu";
@@ -71,7 +73,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
   queued: <T>(fn: () => Promise<T>) => Promise<T>;
   onSaved: () => void;
 }) {
-  const [open, setOpen] = useState<EstimateRow | null>(null);
+  const [open, setOpen] = useState<LockedRow | null>(null);
   const [showSpec, setShowSpec] = useState(false);
   const [showPrs, setShowPrs] = useState(false);
   const [shown, setShown] = useState(false);
@@ -79,8 +81,15 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
   // Vacant suites and assumed lease-ups are speculative — hidden unless asked
   // for, and never in the Skyline import (owner).
   const specCount = useMemo(() => every.filter(speculative).length, [every]);
-  const all = useMemo(() => every.filter((e) => !speculative(e)), [every]);
-  const listed = showSpec ? every : all;
+  const liveRows = useMemo(() => every.filter((e) => !speculative(e)), [every]);
+  // Signed off is LOCKED (`estimateLock.ts`): the locked figures are what this
+  // card shows and imports, the budget's own beside them where it has moved.
+  const [lock, setLock] = useState<EstimateLock | null>(null);
+  const laid = useMemo(() => layLock(every, lock), [every, lock]);
+  const all = useMemo(() => laid.filter((e) => !e.added && !speculative(e)), [laid]);
+  const listed = showSpec ? laid : laid.filter((e) => !speculative(e));
+  const drifted = all.filter((e) => e.drift != null).length;
+  const added = laid.filter((e) => e.added);
   const tot = useMemo(() => estimateTotals(all), [all]);
   const ry = est?.reconYear ?? null;
   const noteIndex = useMemo(() => budgetNoteIndex(sections, notes), [sections, notes]);
@@ -93,10 +102,11 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
   useEffect(() => {
     let live = true;
     fetch(`/api/financials/budgets/estimate-signoffs?year=${year}&code=${encodeURIComponent(propertyCode)}`)
-      .then((r) => (r.ok ? r.json() : null)).then((j) => { if (live && j?.signoffs) setSignoffs(j.signoffs); }).catch(() => {});
+      .then((r) => (r.ok ? r.json() : null)).then((j) => { if (live && j?.signoffs) { setSignoffs(j.signoffs); setLock(j.lock ?? null); } }).catch(() => {});
     return () => { live = false; };
   }, [year, propertyCode]);
-  const gate = useMemo(() => gateOf(review, signoffs, figuresOf(all)), [review, signoffs, all]);
+  const gate = useMemo(() => gateOf(review, signoffs, figuresOf(liveRows)), [review, signoffs, liveRows]);
+  const held = !lock && gate.blocked;
   const signPost = (body: object) => queued(async () => {
     setSignBusy(true); setSignErr(null);
     try {
@@ -106,6 +116,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.error ?? "Couldn't save the sign-off.");
       setSignoffs(j.signoffs ?? {});
+      setLock(j.lock ?? null);
     } catch (x) { setSignErr(x instanceof Error ? x.message : "Couldn't save the sign-off."); }
     finally { setSignBusy(false); }
   });
@@ -117,15 +128,15 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
     a.href = url; a.download = name; a.click();
     URL.revokeObjectURL(url);
   };
-  const why = (e: EstimateRow) => plainWhy(e, ry, noteIndex);
+  const why = (e: LockedRow) => e.lockedWhy ?? plainWhy(e, ry, noteIndex);
   // The property's snow line's 3-year average, for the PDF's standing note.
   const snowAverage = (sections ?? []).flatMap((sec) => sec.lines as { snowAverage?: { years: { year: number; from?: string; total: number }[]; average: number } }[])
     .find((l) => l.snowAverage)?.snowAverage ?? null;
-  const supportOf = (e: EstimateRow) => estimateSupportOf(e, { year, reconYear: ry, propertyName, propertyCode, notes: noteIndex, snowAverage });
+  const supportOf = (e: LockedRow) => e.lockedSupport ?? estimateSupportOf(e, { year, reconYear: ry, propertyName, propertyCode, notes: noteIndex, snowAverage });
   const today = () => new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   /** One tenant's backup, or every tenant a section each — what to hand a
    *  tenant who asks why their estimate moved. */
-  const downloadSupport = async (list: EstimateRow[]) => {
+  const downloadSupport = async (list: LockedRow[]) => {
     const blob = await estimateSupportPdf(list.map(supportOf), today());
     const one = list.length === 1 ? list[0] : null;
     save(blob, one ? `${one.unitRef} ${one.tenant || "Tenant"} ${year} CAM estimate.pdf` : `${propertyCode} ${year} CAM estimates - tenant backup.pdf`);
@@ -144,8 +155,8 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
           Estimates are rounded to the nearest $5.
         </InfoPopover>}
       summary={<>{money0(tot.now.total)} → {money0(tot.next.total)}/mo · <span style={{ color: tone(tot.change, tot.changePct) }}>{signed(tot.change)}</span> · {tot.tenants} tenants</>}
-      status={<EstimateSignoff gate={gate} canSign={canOverride} busy={signBusy} error={signErr}
-        onSign={() => signPost({ key: PROPERTY_KEY, fp: review.fp, figures: figuresOf(all) })}
+      status={<EstimateSignoff gate={gate} lock={lock} canSign={canOverride} busy={signBusy} error={signErr}
+        onSign={() => signPost({ key: PROPERTY_KEY, fp: review.fp, figures: figuresOf(liveRows) })}
         onClear={() => signPost({ key: PROPERTY_KEY, clear: true })} />}
       actions={<>
         {shown && (
@@ -157,9 +168,9 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
           </DisplayMenu>
         )}
         <DownloadMenu items={[
-          { label: "Skyline import (.csv)", disabled: gate.blocked,
-            description: gate.blocked ? `Held — ${gateText(gate)}` : `Monthly CAM / INS / RET charges, effective 1/1/${year} · reviewed`,
-            onClick: () => save(new Blob([chargeRowsToCSV(skylineEstimateRows(all, year))], { type: "text/csv;charset=utf-8" }), `${propertyCode}_${year}_Estimates_Skyline.csv`) },
+          { label: "Skyline import (.csv)", disabled: held,
+            description: held ? `Held — ${gateText(gate)}` : `Monthly CAM / INS / RET charges, effective 1/1/${year} · ${lock ? "locked" : "reviewed"}`,
+            onClick: () => save(new Blob([chargeRowsToCSV(lock ? lock.tenants.flatMap((t) => t.charges) : skylineEstimateRows(all, year))], { type: "text/csv;charset=utf-8" }), `${propertyCode}_${year}_Estimates_Skyline.csv`) },
           { label: "Tenant backup (PDF)", description: `Every tenant: 3-year history and the main changes (no expense breakdown)`,
             onClick: () => downloadSupport(all) },
           { label: "Review workbook (.xlsx)", description: "Every tenant, with the why",
@@ -174,7 +185,14 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
         <StatPill label="Change vs today" value={signed(tot.change)} sub={pctS(tot.changePct)} accent={tone(tot.change, tot.changePct)} />
       </div>
 
-      <EstimateReviewPanel gate={gate} />
+      {lock ? (drifted > 0 || added.length > 0) && (
+        <div style={{ margin: "0 16px 10px" }}>
+          <StatusBanner compact tone="info" title="The budget has changed since these were locked">
+            {[drifted ? `${drifted} tenant${drifted === 1 ? "" : "s"} would be estimated differently now, shown in amber` : "",
+              added.length ? `${added.map((e) => e.tenant).join(", ")} ${added.length === 1 ? "is" : "are"} not in the import` : ""].filter(Boolean).join(" · ")}. Unlock to follow the budget again.
+          </StatusBanner>
+        </div>
+      ) : <EstimateReviewPanel gate={gate} />}
 
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -214,7 +232,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
       )}
 
       {open && (
-        <OverrideModal e={open} why={why(open)} year={year} ry={ry} propertyCode={propertyCode} queued={queued} canOverride={canOverride} notes={noteIndex}
+        <OverrideModal e={open} why={why(open)} year={year} ry={ry} propertyCode={propertyCode} queued={queued} canOverride={canOverride && !lock} locked={!!lock} notes={noteIndex}
           onDownload={() => downloadSupport([open])}
           onClose={() => setOpen(null)} onSaved={() => { setOpen(null); onSaved(); }} />
       )}
@@ -289,7 +307,7 @@ function metaOf(e: EstimateRow, ry: number | null): string {
   return parts.length ? ` · ${parts.join(" · ")}` : "";
 }
 
-function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why: string[]; year: number; ry: number | null; showPrs?: boolean; onOpen: () => void; onPdf: () => void }) {
+function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: LockedRow; why: string[]; year: number; ry: number | null; showPrs?: boolean; onOpen: () => void; onPdf: () => void }) {
   const split = (x: EstimateRow["next"] | null) => x ? (["cam", "ins", "ret"] as const).filter((p) => Math.abs(x[p]) >= 0.5)
     .map((p) => ({ label: LABEL[p], value: money0(x[p]) })) : [];
   const atRecon = (["cam", "ins", "ret"] as const).filter((p) => e.annual?.[p]);
@@ -299,7 +317,7 @@ function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why
         <div style={{ fontWeight: 600 }}>{e.tenant || "Spec tenant"}{e.overridden && <span style={{ color: "var(--brand)", fontWeight: 700, fontSize: "var(--fs-12)" }}> · set by hand</span>}</div>
         {/* One muted meta line, status in words (owner: the amber "New"
             line "doesnt fit any of the formatting guidelines"). */}
-        <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code style={SUITE}>{e.unitRef}</code>{metaOf(e, ry)}</div>
+        <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code style={SUITE}>{e.unitRef}</code>{metaOf(e, ry)}{e.added && <span style={{ color: UP }}> · added since the lock, not in the import</span>}</div>
       </td>
       {showPrs && PARTS.map((p) => <td key={p} style={td} onClick={(ev) => ev.stopPropagation()}><PrsCell e={e} part={p} /></td>)}
       {ry != null && <td style={{ ...td, color: "var(--muted)" }}>{e.recon && e.recon.total >= 0.5
@@ -311,6 +329,7 @@ function Row({ e, why, year, ry, showPrs, onOpen, onPdf }: { e: EstimateRow; why
           : { label: `${LABEL[p]} at reconciliation`, value: `${money0(e.annual![p]!)} in May` }))]}>
           {Math.abs(e.next.total) < 0.5 ? "–" : money0(e.next.total)}
         </HoverCard>
+        {e.drift != null && <div style={{ fontSize: "var(--fs-12)", fontWeight: 600, color: UP }}>budget {money0(e.drift)}</div>}
       </td>
       <td style={{ ...td, fontWeight: 700, color: tone(e.change, e.changePct) }}>
         {signed(e.change)}{e.changePct != null && Math.abs(e.change) >= 0.5 && <div style={{ fontSize: "var(--fs-12)", fontWeight: 600 }}>{pctS(e.changePct)}</div>}
@@ -431,8 +450,10 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
 }
 
 /** Set a tenant's monthly estimate by hand — with the reason the tenant will be given. */
-function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, notes, onDownload, onClose, onSaved }: {
-  e: EstimateRow; why: string[]; year: number; ry: number | null; propertyCode: string; canOverride: boolean; notes: ReturnType<typeof budgetNoteIndex>;
+function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, locked, notes, onDownload, onClose, onSaved }: {
+  /** Signed off: the figures are read-only until the property is unlocked. */
+  locked?: boolean;
+  e: LockedRow; why: string[]; year: number; ry: number | null; propertyCode: string; canOverride: boolean; notes: ReturnType<typeof budgetNoteIndex>;
   /** The tenant's backup PDF — the 3-year history, the why and the breakdown. */
   onDownload: () => void;
   queued: <T>(fn: () => Promise<T>) => Promise<T>; onClose: () => void; onSaved: () => void;
@@ -501,7 +522,7 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
             {ry != null && e.recon && <StatPill label={`${ry} actual cost`} value={money0(e.recon.total)} sub="a month" />}
             <StatPill label={`${year - 1} estimate · billed now`} value={money0(e.now?.total ?? 0)}
               sub={cost ? `${low ? "LOW · " : ""}costing ${money0(cost.cost)}` : ry != null && e.recon && e.now && Math.abs(e.now.total - e.recon.total) >= 1 ? `${signed(e.now.total - e.recon.total)} vs ${ry}` : "a month"} />
-            <StatPill total label={`${year} estimate`} value={money0(e.next.total)} sub={`${signed(e.change)} vs ${year - 1}`} />
+            <StatPill total label={`${year} estimate`} value={money0(e.next.total)} sub={`${locked ? "locked · " : ""}${signed(e.change)} vs ${year - 1}`} />
           </div>
 
           {why.length > 0 && (
@@ -560,7 +581,7 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, no
           </table>
 
           <details>
-            <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: "var(--fs-14)" }}>Expense by expense · vs {ry ?? "last year"}</summary>
+            <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: "var(--fs-14)" }}>Expense by expense · vs {ry ?? "last year"}{e.drift != null ? ` · as the budget stands now (${money0(e.drift)} a month)` : ""}</summary>
             <div style={{ marginTop: 8 }}><EstimateBreakdown e={e} year={year} ry={ry} notes={notes} /></div>
           </details>
 

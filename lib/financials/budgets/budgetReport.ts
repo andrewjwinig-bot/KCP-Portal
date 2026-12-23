@@ -12,7 +12,7 @@
 
 import type { BudgetDraft, BudgetDraftLine, BudgetDraftSection } from "./draft";
 import type { SectionRole } from "@/lib/financials/operating-statements/types";
-import { keepRowsOf } from "./keptEstimates";
+import { keepRowsOf, type KeptTenant } from "./keptEstimates";
 import { reviewFlag } from "./estimateReviewSummary";
 import type { LineNotes } from "./lineNoteStore";
 
@@ -188,9 +188,11 @@ function rentEvents(d: BudgetDraft): RentEvent[] {
   return out.sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect));
 }
 
-function estimateSummary(d: BudgetDraft): EstimateSummary | null {
+/** `locked` are the estimates signed off (`estimateLock.ts`) — what tenants
+ *  will be billed, whatever the budget has done since. */
+function estimateSummary(d: BudgetDraft, locked?: KeptTenant[] | null): EstimateSummary | null {
   if (!d.tenantRevenue?.length || !d.reimbursementEstimate) return null;
-  const tenants = keepRowsOf(d, (d.notes ?? undefined) as LineNotes | undefined);
+  const tenants = locked ?? keepRowsOf(d, (d.notes ?? undefined) as LineNotes | undefined);
   if (!tenants.length) return null;
   let up = 0, down = 0, flat = 0, now = 0, next = 0;
   const callouts: EstimateCallout[] = [];
@@ -210,7 +212,7 @@ function estimateSummary(d: BudgetDraft): EstimateSummary | null {
 }
 
 /** One property's report. Pure. */
-export function propertyReport(d: BudgetDraft): PropertyReport {
+export function propertyReport(d: BudgetDraft, locked?: KeptTenant[] | null): PropertyReport {
   const secs = (roles: SectionRole[]) => d.sections.filter((s) => roles.includes(s.role));
   const pair = (roles: SectionRole[]): Pair => {
     const ss = secs(roles);
@@ -276,7 +278,7 @@ export function propertyReport(d: BudgetDraft): PropertyReport {
   const top = drivers.filter((x) => x.kind === "revenue" || x.kind === "expense").slice(0, 2).map((x) => `${x.label} ${x.effect >= 0 ? "+" : "-"}${usd(Math.abs(x.effect)).replace("-", "")}`);
   const headline = `NOI ${ch >= 0 ? "up" : "down"} ${usd(Math.abs(ch)).replace("-", "")}${pct != null ? ` (${ch >= 0 ? "+" : "-"}${Math.abs(pct).toFixed(1)}%)` : ""} vs the ${d.basisYear} reprojection${top.length ? ` — mainly ${top.join(", ")}` : ""}.`;
 
-  const rent = rentEvents(d), estimates = estimateSummary(d), occupancy = occupancyOf(d);
+  const rent = rentEvents(d), estimates = estimateSummary(d, locked), occupancy = occupancyOf(d);
   const synopsis = synopsisOf({ year: d.budgetYear, basisYear: d.basisYear, noi, occupancy, drivers, rent, projects, deals, estimates, taxes, retRecovery, retBelowBase, resets, headline });
   return {
     code: d.propertyCode, name: d.propertyName, year: d.budgetYear, basisYear: d.basisYear,
@@ -332,8 +334,8 @@ export function synopsisOf(p: Omit<PropertyReport, "code" | "name" | "revenue" |
 }
 
 /** A book's report: every property, and the totals. Pure. */
-export function bookReport(name: string, drafts: BudgetDraft[]): { name: string; year: number; basisYear: number; properties: PropertyReport[]; total: Pick<PropertyReport, "revenue" | "opex" | "noi" | "capital" | "debt" | "cashFlow"> } {
-  const properties = drafts.map(propertyReport);
+export function bookReport(name: string, drafts: BudgetDraft[], locks?: Record<string, { tenants: KeptTenant[] }>): { name: string; year: number; basisYear: number; properties: PropertyReport[]; total: Pick<PropertyReport, "revenue" | "opex" | "noi" | "capital" | "debt" | "cashFlow"> } {
+  const properties = drafts.map((d) => propertyReport(d, locks?.[d.propertyCode.toUpperCase()]?.tenants));
   const add = (k: "revenue" | "opex" | "noi" | "capital" | "debt" | "cashFlow"): Pair => ({
     basis: sum(properties.map((p) => p[k].basis)), budget: sum(properties.map((p) => p[k].budget)),
   });

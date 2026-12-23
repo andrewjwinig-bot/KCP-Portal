@@ -11,25 +11,27 @@
 // read-modify-write would keep only the last; the old shared
 // `budget-estimates/<year>` doc is still read beneath them.
 //
-// LOCKED ONCE IMPORTED (owner: "they should all automatically be built and
-// live track the budgets but once i import them they should lock"): a property
-// marked imported to Skyline keeps the figures it was imported at. A later
-// build leaves its tenants alone and records only what the budget says now
-// (`live`), so the page can show any drift without moving what Skyline bills.
+// SIGNED OFF IS LOCKED (`estimateLock.ts`; owner, 12/23/26: "i signed off on
+// all properties estimates so they should be locked since thats whats getting
+// imported to skyline"). The lock is a document of ITS OWN
+// (`budget-estimate-locks/<year>-<code>`): a rebuild only ever writes the kept
+// row — always the budget's figures now — so no rebuild, and no failed read,
+// can move or drop what was signed. The pages read the two together
+// (`withLock`).
 
 import "server-only";
-import { getJSON, listJSON, storeJSON } from "@/lib/storage";
+import { deleteJSON, getJSON, listJSON, storeJSON } from "@/lib/storage";
 import type { BudgetDraft } from "./draft";
 import { estimateRows, skylineEstimateRows } from "./estimatesByTenant";
 import type { ThisYearCost } from "./estimateBreakdown";
 import { budgetNoteIndex, currentCost, lowEstimate, plainWhy, speculative } from "./estimateWhy";
 import type { LineNotes } from "./lineNoteStore";
 import type { SkylineChargeRow } from "@/lib/cam/office/exports";
-import { tenantKey } from "./keptDrift";
 import { rollShowsImport } from "./estimateImportCheck";
 import { estimateSupportOf, type EstimateSupport } from "./estimateSupportPdf";
-import { estimateReview, gateOf, gateText, type EstimateReview, type SectionLite, type Signoffs } from "./estimateReview";
+import { estimateReview, gateOf, gateText, PROPERTY_KEY, type EstimateReview, type SectionLite, type Signoffs } from "./estimateReview";
 import { figuresOf, type MovedTenant } from "./signedFigures";
+import { newLock, type EstimateLock } from "./estimateLock";
 
 type Money = { cam: number; ins: number; ret: number; total: number };
 export type KeptTenant = {
@@ -53,16 +55,15 @@ export type KeptTenant = {
 };
 export type KeptProperty = {
   code: string; name: string; year: number; reconYear?: number | null; at: string; tenants: KeptTenant[];
-  /** Imported to Skyline — the figures are frozen at these. `seen` is the
-   *  rent roll that showed the import ("Jan 2027 rent roll"); a lock made by
-   *  hand has none. */
-  locked?: { at: string; by: string; seen?: string };
-  /** The master Skyline import as last downloaded for this property — what
-   *  the rent roll is checked against, and what a lock freezes. */
+  /** Signed off, so locked: `tenants` are the locked figures (`withLock`, set
+   *  on READ). `exported` is the Skyline import that carried them, `seen` the
+   *  rent roll that shows Skyline billing them. */
+  locked?: { at: string; by: string; seen?: string; exported?: { at: string; by: string } };
+  /** On a locked property: what the budget gives each tenant NOW. */
+  live?: { at: string; tenants: { unitRef: string; tenant: string; total: number }[] };
+  /** A Skyline import downloaded before locks had their own document
+   *  (12/23/26) — what a sign-off made before it locks (`lockTenants`). */
   exported?: { at: string; by: string; tenants: KeptTenant[] };
-  /** On a locked property: what the budget says NOW, each tenant's monthly
-   *  total by unit, and when it was read. */
-  live?: { at: string; next: Record<string, number> };
   /** The review before the import (`estimateReview.ts`), from the same build:
    *  the tenants flagged and the tie-out. Joined with the sign-offs on read. */
   review?: EstimateReview;
@@ -121,17 +122,6 @@ async function keptOne(year: number, code: string): Promise<KeptProperty | null>
   return doc?.rows?.[code.toUpperCase()] ?? null;
 }
 
-/** What a later build does to a property already kept: an unlocked one takes
- *  the fresh figures; a locked one keeps its own and records the budget's
- *  current monthly totals beside them. Pure. */
-export function mergeKept(prior: KeptProperty | null, fresh: KeptProperty): KeptProperty {
-  if (!prior?.locked) return prior?.exported ? { ...fresh, exported: prior.exported } : fresh;
-  return {
-    ...prior,
-    live: { at: fresh.at, next: Object.fromEntries(fresh.tenants.map((t) => [tenantKey(t), t.next.total])) },
-  };
-}
-
 export async function keepEstimates(draft: BudgetDraft, notes?: LineNotes): Promise<KeptProperty | null> {
   if (!draft.tenantRevenue?.length || !draft.reimbursementEstimate) return null;
   const est = draft.reimbursementEstimate;
@@ -141,55 +131,72 @@ export async function keepEstimates(draft: BudgetDraft, notes?: LineNotes): Prom
     review: estimateReview(estimateRows(draft.tenantRevenue ?? [], est), draft.tenantRevenue ?? [], draft.sections as unknown as SectionLite[], est?.reconYear ?? null, est?.kind),
   };
   const prior = await keptOne(draft.budgetYear, draft.propertyCode);
-  const row = { ...mergeKept(prior, fresh), review: fresh.review };
+  const row: KeptProperty = { ...fresh, ...(prior?.exported ? { exported: prior.exported } : {}) };
   await storeJSON(PROP_PREFIX, propId(draft.budgetYear, draft.propertyCode), row);
   return row;
 }
 
-/** The master import was downloaded: keep what it carried for each property. */
-export async function markExported(year: number, code: string, by: string): Promise<KeptProperty | null> {
-  const row = await keptOne(year, code);
-  if (!row || row.locked) return row;
-  const next: KeptProperty = { ...row, exported: { at: new Date().toISOString(), by, tenants: row.tenants } };
-  await storeJSON(PROP_PREFIX, propId(year, code), next);
+const LOCK_PREFIX = "budget-estimate-locks";
+// A lock read for a WRITE retries a miss and THROWS on a failed read: a lock
+// that reads as missing would be made again on figures that have since moved.
+const readLock = (year: number, code: string) => getJSON(LOCK_PREFIX, propId(year, code), { retryOnMiss: true }) as Promise<EstimateLock | null>;
+
+export async function getLocks(year: number): Promise<Record<string, EstimateLock>> {
+  const docs = (await listJSON(LOCK_PREFIX, { fresh: true })) as EstimateLock[];
+  return Object.fromEntries(docs.filter((l) => l?.year === year && l.code && l.tenants?.length).map((l) => [l.code.toUpperCase(), l]));
+}
+
+/** The lock on a property, made if its sign-off stands and it has none yet —
+ *  a sign-off, or one given before signing off locked. */
+export async function ensureLock(row: KeptProperty | null, signoffs: Signoffs | null | undefined): Promise<EstimateLock | null> {
+  if (!row || !signoffs?.[PROPERTY_KEY]) return null;
+  const prior = await readLock(row.year, row.code);
+  if (prior) return prior;
+  const fresh = newLock(row, signoffs);
+  if (!fresh) return null;
+  await storeJSON(LOCK_PREFIX, propId(row.year, row.code), fresh);
+  return fresh;
+}
+/** One property's lock, for the budget's card and its sign-off. */
+export async function lockFor(year: number, code: string, signoffs: Signoffs | null | undefined): Promise<EstimateLock | null> {
+  return (await readLock(year, code)) ?? ensureLock(await keptOne(year, code), signoffs);
+}
+/** Drop the lock, keeping a copy — it is what a Skyline import carried. */
+export async function unlock(year: number, code: string): Promise<void> {
+  const lock = await readLock(year, code);
+  if (!lock) return;
+  await storeJSON(`${LOCK_PREFIX}-released`, `${propId(year, code)}-${lock.at.replace(/\D/g, "").slice(0, 14)}`, { ...lock, released: new Date().toISOString() });
+  await deleteJSON(LOCK_PREFIX, propId(year, code));
+}
+
+/** The master import was downloaded: note it on each lock it carried. */
+export async function markExported(year: number, code: string, by: string): Promise<EstimateLock | null> {
+  const lock = await readLock(year, code);
+  if (!lock) return null;
+  const next = { ...lock, exported: { at: new Date().toISOString(), by } };
+  await storeJSON(LOCK_PREFIX, propId(year, code), next);
   return next;
 }
 
-/** Lock every exported property whose budget-year rent roll now bills what
- *  was exported — the import has been loaded into Skyline. It locks at the
- *  EXPORTED figures (what Skyline has), not at whatever the budget says now. */
-export async function lockImported(year: number, rows: Record<string, KeptProperty>,
+/** Note on each lock the rent roll that shows Skyline billing it. */
+export async function markSeen(year: number, locks: Record<string, EstimateLock>,
   rollFor: (code: string) => { month: string; units: { unitRef: string; opexMonth?: number; reTaxMonth?: number }[] } | null,
-): Promise<Record<string, KeptProperty>> {
-  const out: Record<string, KeptProperty> = {};
-  for (const [code, row] of Object.entries(rows)) {
-    if (row.locked || !row.exported?.tenants?.length) continue;
-    const roll = rollFor(code);
+): Promise<Record<string, EstimateLock>> {
+  const out: Record<string, EstimateLock> = {};
+  for (const [code, lock] of Object.entries(locks)) {
+    const roll = lock.seen ? null : rollFor(code);
     if (!roll) continue;
-    const exported = row.exported.tenants.map((t) => ({ unitRef: t.unitRef, charges: t.charges, now: t.now ? { cam: t.now.cam, ret: t.now.ret } : null }));
-    if (!rollShowsImport(exported, roll.units)) continue;
+    const billed = lock.tenants.map((t) => ({ unitRef: t.unitRef, charges: t.charges, now: t.now ? { cam: t.now.cam, ret: t.now.ret } : null }));
+    if (!rollShowsImport(billed, roll.units)) continue;
     const [y, m] = roll.month.split("-").map(Number);
-    const seen = `${new Date(y, m - 1, 1).toLocaleString("en-US", { month: "short" })} ${y} rent roll`;
-    const next: KeptProperty = { ...row, tenants: row.exported.tenants, locked: { at: new Date().toISOString(), by: row.exported.by, seen } };
-    delete next.live;
-    await storeJSON(PROP_PREFIX, propId(year, row.code), next);
+    const next = { ...lock, seen: `${new Date(y, m - 1, 1).toLocaleString("en-US", { month: "short" })} ${y} rent roll` };
+    await storeJSON(LOCK_PREFIX, propId(year, code), next);
     out[code] = next;
   }
   return out;
 }
 
-/** Lock (imported to Skyline) or unlock a property's kept estimates. */
-export async function setLocked(year: number, code: string, lock: { at: string; by: string } | null): Promise<KeptProperty | null> {
-  const row = await keptOne(year, code);
-  if (!row) return null;
-  const next: KeptProperty = { ...row };
-  if (lock) next.locked = lock;
-  else { delete next.locked; delete next.live; }
-  await storeJSON(PROP_PREFIX, propId(year, code), next);
-  return next;
-}
-
-/** Is a kept property's import held? A locked one (already in Skyline) is not;
+/** Is a kept property's import held? A locked one (signed off) is not;
  *  one kept before the review existed is held until it is rebuilt. */
 export function keptGate(p: KeptProperty, signoffs: Signoffs | null | undefined): KeptGate {
   if (p.locked) return { blocked: false, text: "" };

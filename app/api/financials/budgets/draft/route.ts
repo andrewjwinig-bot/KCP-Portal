@@ -16,7 +16,8 @@ function withoutPayroll(d: Draft): Draft {
 }
 import { getLineNotes } from "@/lib/financials/budgets/lineNoteStore";
 import { buildBookDrafts } from "@/lib/financials/budgets/bookDrafts";
-import { keepEstimates } from "@/lib/financials/budgets/keptEstimates";
+import { getLocks, keepEstimates } from "@/lib/financials/budgets/keptEstimates";
+import { lockTotals } from "@/lib/financials/budgets/estimateLock";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,7 +47,10 @@ export async function GET(req: Request) {
     const fundBank = fundKey ? await bankCashFor(fundKey).catch(() => null) : null;
     const all = consolidateDrafts(`All ${book.name}`, drafts, { sharedBank: !!book.sharedBankAccount, fundBank });
     if (!all) return NextResponse.json({ missingBasis: true, key: `book:${bookId}`, year, basisYear: year - 1 }, { status: 200 });
-    return NextResponse.json({ ...all, notes: {}, canEditLines: false, lineEditScope: null });
+    // Properties signed off show their locked estimates on the roll-up too.
+    const locks = await getLocks(year).catch(() => ({}));
+    const estimateLocks = Object.fromEntries(Object.entries(locks).map(([code, l]) => [code, lockTotals(l)]));
+    return NextResponse.json({ ...all, estimateLocks, notes: {}, canEditLines: false, lineEditScope: null });
   }
 
   if (!key) {

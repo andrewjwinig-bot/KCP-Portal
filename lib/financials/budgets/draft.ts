@@ -288,6 +288,9 @@ export type BudgetDraftSection = {
 export type BudgetDraftRollup = { months: number[]; total: number };
 
 export type BudgetDraft = {
+  /** On a book's roll-up: each signed-off property's LOCKED tenant estimates
+   *  added up (`estimateLock.ts`), set by the draft route. */
+  estimateLocks?: Record<string, import("./estimateLock").LockTotals>;
   propertyCode: string;
   propertyName: string;
   budgetYear: number;

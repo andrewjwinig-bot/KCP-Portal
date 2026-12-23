@@ -14,6 +14,7 @@ import { Pill, TONE_AMBER } from "@/app/components/Pill";
 import { th, td, thL, tdL } from "@/app/components/tableStyles";
 import { estimateRows } from "@/lib/financials/budgets/estimatesByTenant";
 import type { TenantRevenueRow } from "@/lib/financials/budgets/draft";
+import type { LockTotals } from "@/lib/financials/budgets/estimateLock";
 
 const money0 = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toLocaleString("en-US");
 const signed = (n: number) => (Math.abs(n) < 0.5 ? "–" : `${n > 0 ? "+" : "−"}$${Math.abs(Math.round(n)).toLocaleString("en-US")}`);
@@ -21,8 +22,10 @@ const pctS = (n: number | null) => (n == null ? "new" : Math.abs(n) < 0.05 ? "0%
 const UP = "var(--c-b45309)", DOWN = "var(--c-15803d)";
 const tone = (n: number) => (n > 0.5 ? UP : n < -0.5 ? DOWN : "var(--muted)");
 
-export function EstimatesByPropertyCard({ rows, properties, year, onOpen }: {
+export function EstimatesByPropertyCard({ rows, properties, year, locks, onOpen }: {
   rows: TenantRevenueRow[];
+  /** Properties signed off: their LOCKED estimates, not the budget's now. */
+  locks?: Record<string, LockTotals>;
   properties: { code: string; name: string }[];
   year: number;
   onOpen: (code: string) => void;
@@ -30,12 +33,14 @@ export function EstimatesByPropertyCard({ rows, properties, year, onOpen }: {
   const list = useMemo(() => {
     const est = estimateRows(rows);
     return properties.map((p) => {
+      const l = locks?.[p.code.toUpperCase()];
+      if (l) return { ...p, ...l, locked: true, change: l.next - l.now, pct: l.now > 0.5 ? ((l.next - l.now) / l.now) * 100 : null };
       const mine = est.filter((r) => r.unitRef.split("-")[0].toUpperCase() === p.code.toUpperCase());
       const now = mine.reduce((a, r) => a + (r.now?.total ?? 0), 0);
       const next = mine.reduce((a, r) => a + r.next.total, 0);
-      return { ...p, tenants: mine.length, jumps: mine.filter((r) => r.jump).length, now, next, change: next - now, pct: now > 0.5 ? ((next - now) / now) * 100 : null };
+      return { ...p, locked: false, tenants: mine.length, jumps: mine.filter((r) => r.jump).length, now, next, change: next - now, pct: now > 0.5 ? ((next - now) / now) * 100 : null };
     }).filter((x) => x.tenants > 0);
-  }, [rows, properties]);
+  }, [rows, properties, locks]);
   // Collapsed by default, like the page's other review sections (owner, 12/17/26).
   const [open, setOpen] = useState(false);
   if (!list.length) return null;
@@ -66,7 +71,7 @@ export function EstimatesByPropertyCard({ rows, properties, year, onOpen }: {
           <tbody>
             {list.map((x) => (
               <tr key={x.code} onClick={() => onOpen(x.code)} style={{ cursor: "pointer" }}>
-                <td style={tdL}><code style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: "var(--brand)" }}>{x.code}</code> <span style={{ fontWeight: 600 }}>{x.name}</span></td>
+                <td style={tdL}><code style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: "var(--brand)" }}>{x.code}</code> <span style={{ fontWeight: 600 }}>{x.name}</span>{x.locked && <span className="muted" style={{ fontSize: "var(--fs-12)" }}> · locked</span>}</td>
                 <td style={{ ...td, color: "var(--muted)" }}>{x.tenants}</td>
                 <td style={td}>{money0(x.now)}</td>
                 <td style={{ ...td, fontWeight: 700 }}>{money0(x.next)}</td>

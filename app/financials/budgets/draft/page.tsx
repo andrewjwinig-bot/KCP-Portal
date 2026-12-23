@@ -600,7 +600,7 @@ export default function BudgetDraftPage() {
       {/* What each tenant is billed a month today vs the budget — the
           change the January estimate letters carry (and the calls they start). */}
       {draft?.consolidated && draft.tenantRevenue?.length ? (
-        <EstimatesByPropertyCard rows={draft.tenantRevenue} properties={draft.consolidated.properties} year={draft.budgetYear}
+        <EstimatesByPropertyCard rows={draft.tenantRevenue} properties={draft.consolidated.properties} year={draft.budgetYear} locks={draft.estimateLocks}
           onOpen={(code) => { const match = props.find((p) => p.propertyCode === code); if (match) { setKey(match.key); window.scrollTo({ top: 0, behavior: "smooth" }); } }} />
       ) : draft?.tenantRevenue?.length ? (
         <div>

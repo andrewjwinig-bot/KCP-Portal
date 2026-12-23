@@ -7,6 +7,7 @@ import { bookById, bookForProperty } from "@/lib/financials/budgets/books";
 import { bookCategory, draftToPropertyBudget } from "@/lib/financials/budgets/publish";
 import { generateBudgetDownloadPdf } from "@/lib/financials/budgets/budgetPdf";
 import { getLineNotes } from "@/lib/financials/budgets/lineNoteStore";
+import { getLocks } from "@/lib/financials/budgets/keptEstimates";
 import { bookReport } from "@/lib/financials/budgets/budgetReport";
 import { budgetReportPdf } from "@/lib/financials/budgets/budgetReportPdf";
 import type { BudgetWorkbook, PropertyBudget } from "@/lib/financials/budgets/types";
@@ -53,7 +54,7 @@ export async function GET(req: Request) {
     await Promise.all(drafts.map(async (d) => { d.notes = await getLineNotes(year, d.propertyCode).catch(() => ({})); }));
 
     const built = now.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" });
-    const summary = await PDFDocument.load(await budgetReportPdf(bookReport(name, drafts), { built }));
+    const summary = await PDFDocument.load(await budgetReportPdf(bookReport(name, drafts, await getLocks(year).catch(() => ({}))), { built }));
 
     // The detail behind it: the draft budget PDF, the roll-up first.
     const wb = { id: `draft-${year}`, label: `${name} ${year} Draft Operating Budget`, kind: "published", category, year, uploadedAt: now.toISOString(), properties: [] } as unknown as BudgetWorkbook;

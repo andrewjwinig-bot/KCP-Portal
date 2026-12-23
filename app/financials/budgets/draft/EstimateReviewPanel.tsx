@@ -7,27 +7,31 @@
 // (`propertyIssues`: an estimate that does not follow its own budget, or
 // estimates that do not add up to the recovery line). It stands until a
 // tenant's own estimate moves, and then says whose, old figure to new
-// (`signedFigures.ts`). The Skyline import waits for it.
+// (`signedFigures.ts`). The Skyline import waits for it. Signing off LOCKS the
+// estimates (`estimateLock.ts`) until someone unlocks them.
 
-import { CircleCheck, TriangleAlert } from "lucide-react";
+import { CircleCheck, Lock, TriangleAlert } from "lucide-react";
 import { StatusBanner } from "@/app/components/StatusBanner";
 import { titleName } from "@/app/components/LastImported";
 import { movedText } from "@/lib/financials/budgets/signedFigures";
 import { type Gate } from "@/lib/financials/budgets/estimateReview";
+import { UnlockButton } from "./UnlockButton";
+import type { EstimateLock } from "@/lib/financials/budgets/estimateLock";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** The sign-off IN THE SECTION HEADING (owner, 12/17/26: "move the sign off
  *  above to tighten it up"): a status in words with its icon, and the one
  *  button. What needs a look (problems, notes) stays in the card below. */
-export function EstimateSignoff({ gate, canSign, busy, error, onSign, onClear }: {
-  gate: Gate; canSign: boolean; busy: boolean; error: string | null;
+export function EstimateSignoff({ gate, lock, canSign, busy, error, onSign, onClear }: {
+  gate: Gate; lock?: EstimateLock | null; canSign: boolean; busy: boolean; error: string | null;
   onSign: () => void; onClear: () => void;
 }) {
-  const s = gate.signoff;
-  const problems = gate.issues.length;
+  const s = lock ?? gate.signoff;
+  const problems = lock ? 0 : gate.issues.length;
   const n = gate.moved.length;
   const [Icon, color, text] = problems ? [TriangleAlert, "var(--c-b42318)", `${problems} problem${problems === 1 ? "" : "s"} to look at`]
+    : lock ? [Lock, "var(--c-067647)", `Locked · signed off by ${titleName(lock.by)} · ${when(lock.at)}`]
     : s ? [CircleCheck, "var(--c-067647)", `Signed off by ${titleName(s.by)} · ${when(s.at)}`]
     : gate.stale ? [TriangleAlert, "var(--c-b54708)", n ? `${n} estimate${n === 1 ? "" : "s"} changed since sign-off` : "Budget changed since sign-off"]
     : [null, "var(--muted)", "Not signed off"];
@@ -36,8 +40,8 @@ export function EstimateSignoff({ gate, canSign, busy, error, onSign, onClear }:
       <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color, fontSize: "var(--fs-14)", fontWeight: 600 }}>
         {Icon && <Icon size={16} strokeWidth={1.75} aria-hidden />}{text}
       </span>
-      {canSign && (s
-        ? <button type="button" className="btn sm" disabled={busy} onClick={onClear}>Reopen</button>
+      {canSign && (lock ? <UnlockButton busy={busy} onUnlock={onClear} />
+        : s ? <button type="button" className="btn sm" disabled={busy} onClick={onClear}>Reopen</button>
         : <button type="button" className="btn sm primary" disabled={busy || problems > 0} onClick={onSign}>Looks good — sign off</button>)}
       {error && <span style={{ color: "var(--c-b42318)", fontSize: "var(--fs-13)" }}>{error}</span>}
     </span>
