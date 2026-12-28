@@ -5471,9 +5471,9 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   the snow paragraph opens "Starting in 2027, snow removal is included in your
   monthly CAM estimate".
   The staff screens keep the dollars. Anything new written for a tenant
-  about their estimate follows the same rule. **NO EXPENSE-BY-EXPENSE BREAKDOWN** (owner: "thats effectively giving
-  away our budget") — it is not in `EstimateSupport` at all, so it is never
-  kept or drawn; never add it back. Built from the card's OWN rows
+  about their estimate follows the same rule. **NO EXPENSE-BY-EXPENSE BREAKDOWN by default** (owner: "thats effectively
+  giving away our budget") — it is not in `EstimateSupport` at all; it prints
+  only as the page someone asks for with PDF with Breakdown (below). Built from the card's OWN rows
   (`estimateSupportOf` over `plainWhy`), so it cannot disagree with the
   screen. **SNOW IS EXPLAINED
   ONCE, FOR EVERY TENANT** (owner: "snow is now being added into 2027
@@ -5525,6 +5525,42 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   "held at today · budget $x"; the staff Why leads "Held at '26 CAM
   ($x/mo; budget $y/mo)" (owner's wording, 12/17/26), and lists NO increases under a held charge (owner: the net is lower / flat — only that part's expense lines go; a base-year reset and a part that rises stay); the tenant PDF says it "stays at the
   current monthly amount".
+- **CLICK A TENANT FOR THE $ BY EXPENSE, TO SHOW THEM** (owner, 12/28/26: "see
+  the $ breakdown by cam expense to show tenants. like of the $65 CAM estimate,
+  snow is $X of that"; `estimateSplit.ts` pure, pinned by its test;
+  `EstimateBreakdownTable`, one table for the CAM / RET Estimates page's tenant
+  window and the budget's CAM Estimates window). Each expense's part of the
+  figure BILLED, to the cent: the tenant's share of each line, the admin fee,
+  then what stands between them and the bill as its OWN row — the $5 rounding,
+  "Kept at your current monthly amount" (held), an adjustment (set by hand) —
+  never spread over the expenses. THE TENANT'S OWN DOLLARS ONLY: no building
+  cost, no share %, no comparison. **PDF with Breakdown** adds it as page 2 of
+  the tenant's backup PDF; every other tenant PDF stays without it. An office
+  tenant's lines are what is over its base year. Parkwood (7010), estimated on
+  the pool's change, splits by the reconciled lines the pool grew from
+  (`reconLines`), its snow named apart. **A LOCKED estimate keeps its
+  breakdown**: stored beside the lock (`budget-estimate-lock-splits`, never in
+  it) the first time the budget still gives exactly the locked figures; where
+  the budget has moved, the difference is "Not in the budget now", with a
+  banner, and the PDF is off until it is signed again.
+- **SNOW A LEASE BILLS DIRECT IS NOT IN THE MONTHLY ESTIMATE** (owner, 12/28/26:
+  "we need to make sure that snow isnt in ther monthly estiamte"). Nancy's 2026
+  leases and renewals: Snow Removal Costs "shall be excluded from the
+  determination and calculation of Operating Costs", billed at the tenant's
+  Proportionate Area "in the month following the Landlord's receipt of
+  invoices". Those tenants are the Snow Base Year Exclusions (`snowOut` on the
+  office method). A base of $0 used to put their FULL share IN the estimate, so
+  it would have billed twice; now the snow line is out of both budget and base
+  from the effective month (`directSnow` in `reimbursementEstimate.ts`), the why
+  says "Snow billed direct per lease, not in the estimate." and the tenant's PDF
+  says it too. The RECONCILIATION still bills them their full snow share at
+  year-end (`compute.ts`) — the owner has not decided that yet. Pinned by
+  `officeBase.test.ts`.
+- **BASE-YEAR RESETS ARE READ FROM THE STORE THE LEASING PAGE WRITES**
+  (`base-year-resets-v2`, `loadBaseYearResets`). The recon and the estimates read
+  the old single document, which that store's migration deletes, so a reset
+  recorded on the page reached neither. The form takes this year or NEXT as the
+  new base (S&S Activewear 4060-402: "reset to 2027 effective 12/1/2026").
 - **CAM ESTIMATES BY TENANT** (`estimatesByTenant.ts`,
   `EstimatesByTenantCard.tsx`, its own card below Revenues). The REVIEW before
   the estimates are imported into Skyline as each tenant's monthly charges,

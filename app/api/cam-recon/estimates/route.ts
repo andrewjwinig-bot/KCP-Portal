@@ -111,5 +111,5 @@ export async function POST(req: Request) {
   const kept = await keepEstimates(draft, notes);
   if (!kept) return NextResponse.json({ kept: null });
   const signoffs = await getSignoffs(year, kept.code).catch(() => ({}));
-  return NextResponse.json({ kept: view(kept, await lockFor(year, kept.code, signoffs), signoffs) });
+  return NextResponse.json({ kept: view(kept, await lockFor(year, kept.code, signoffs, kept), signoffs) });
 }

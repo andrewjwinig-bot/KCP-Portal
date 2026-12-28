@@ -70,13 +70,17 @@ export function breakdownRows(m: EstimateRow["method"], why: WhyPart[]): BRow[] 
       }
       if (b.capped) out.push({ key: `${p}:cap`, label: "Controllable CAM cap", part: p, priorPool: null, pool: b.expense - tot, annual: 0, prior: null, note: "Already taken off each line above" });
     } else if (m?.kind === "office" && (p === "cam" || (p === "ins" && m.insSeparate)) && m.lines?.length) {
+      // There part of the year: its months' part of each line, as retail is cut
+      // above — a full year's line over three months read four times the bill.
+      const months = w.months ?? 12;
+      const yr = w.annual == null && !w.overridden && months > 0 && months < 12 ? months / 12 : 1;
       for (const l of m.lines) {
         if (m.insSeparate && /insurance/i.test(l.label) !== (p === "ins")) continue;
-        const v = l.over > 0 ? (l.over * m.proRataPct) / 100 : 0;
+        const v = l.over > 0 ? ((l.over * m.proRataPct) / 100) * yr : 0;
         sum += v;
         out.push({ key: `${p}:${l.label}`, label: `${l.label}${l.fromLine ? "" : " *"}`, part: p,
           priorPool: null, pool: l.budget, annual: v, prior: null, struck: v === 0,
-          note: v === 0 ? `At or under its ${m.baseYear ?? "base-year"} base of ${money0(l.base)}` : `Over its base of ${money0(l.base)} by ${money0(l.over)}` });
+          note: m.snowOut && SNOW.test(l.label) ? "Billed direct per lease, not in the estimate" : v === 0 ? `At or under its ${m.baseYear ?? "base-year"} base of ${money0(l.base)}` : `Over its base of ${money0(l.base)} by ${money0(l.over)}` });
       }
       // Office recons are not kept line by line, so last year is one row.
       if (priorTotal != null) {

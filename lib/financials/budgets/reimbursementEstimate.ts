@@ -98,8 +98,9 @@ export type ReimbMethod =
       /** Billed insurance as its own charge today, so its estimate is too: the
        *  insurance line is INS, not CAM. */
       insSeparate?: boolean;
-      /** How much of the base year's snow the lease leaves out of the base in
-       *  the budget year (1 = all of it), so the why never reads "none in '22". */
+      /** How much of the budget year's snow the lease bills STRAIGHT to the
+       *  tenant at its share, outside Operating Costs (1 = all of it) — so it
+       *  is in neither the base nor the monthly estimate. */
       snowOut?: number;
       /** A lease NEWER than the reconciliation whose terms are read from the
        *  lease itself (`OFFICE_LEASE_TERMS`) — no recon year of its own, so
@@ -156,6 +157,9 @@ export type RetailBasis = {
   /** A mixed centre's pool other than snow: this budget and this year's
    *  projection, so the rest of its CAM is compared with THIS year too. */
   other?: { budget: number; projected: number };
+  /** The reconciled lines (snow aside) a pool-ratio CAM estimate is grown from
+   *  — what its breakdown is split by (`estimateSplit.ts`). */
+  reconLines?: { label: string; actual: number }[];
 };
 
 export type ReimbTenantEstimate = {
@@ -746,7 +750,14 @@ export async function estimateReimbursements(
       // or later): nothing over it to recover.
       const baseUnknown = !t.noBaseStop && base.parts.length > 0 && base.parts.every((p) => p.year > reconYear + 1);
       const fraction = snowExclusionFraction(snowEx[t.unitRef], budgetYear);
-      if (fraction > 0 && !t.noBaseStop && method.kind === "office") method.snowOut = fraction;
+      // SNOW TAKEN OUT OF OPERATING COSTS (Nancy's 2026 leases: "excluded from
+      // the determination and calculation of Operating Costs … billed to Tenant
+      // in the month following the Landlord's receipt of invoices"). The tenant
+      // pays its share of the actual snow bills as they come, so the monthly
+      // estimate carries NONE of it (owner, 12/28/26) — not the full share a
+      // base of $0 used to put in, which would have billed it twice.
+      const directSnow = t.noBaseStop ? 0 : fraction;
+      if (directSnow > 0 && method.kind === "office") method.snowOut = directSnow;
       // One schedule line can be fed by two GL accounts (`scheduleAccounts`).
       const schedule = (t.opexLines ?? []).map((l) => String(l.glAccount).replace(/-95$/, ""));
       const amountOf = (map: Map<string, number> | null | undefined, acct: string): number | undefined => {
@@ -793,10 +804,11 @@ export async function estimateReimbursements(
         const budget = amountOf(opts.accountBudgets, acct);
         const plain = plainOf(acct);
         const grossedUp = acct !== l.glAccount;
-        const lineBudget = budget == null ? undefined
+        const full = budget == null ? undefined
           : grossedUp && opts.grossUp?.budget ? budget * opts.grossUp.budget
           : plain != null && plain > 0 ? l.actual * (budget / plain)
           : acct === l.glAccount ? budget : undefined;
+        const lineBudget = directSnow > 0 && isSnowLine(String(l.glAccount), l.label) ? (full ?? l.actual * ratios.cam) * (1 - directSnow) : full;
         return { label: l.label, account: acct, actual: l.actual, baseCost: lineBase(String(l.glAccount), l.actual, l.label, lineBudget ?? l.actual * ratios.cam), budget: lineBudget, ...(grossedUp ? { grossedUp: true } : {}) };
       });
       const opexBaseTotal = opexLines.length ? opexLines.reduce((a, l) => a + l.baseCost, 0) : (t.opexBaseTotal ?? 0);
@@ -824,7 +836,9 @@ export async function estimateReimbursements(
         const now = effectiveBase(t.baseYear ?? null, resets[t.unitRef], budgetYear - 1);
         const ex = snowExclusionFraction(snowEx[t.unitRef], budgetYear - 1);
         const over = (t.opexLines ?? []).map((l) => {
-          const account = String(l.glAccount), cost = lineThisYear(account, l.actual);
+          const account = String(l.glAccount);
+          // Snow billed straight to the tenant is not a cost of the estimate.
+          const cost = lineThisYear(account, l.actual) * (isSnowLine(account, l.label) && !t.noBaseStop ? 1 - ex : 1);
           const b = t.noBaseStop ? 0 : now.parts.reduce((a, p) => a + p.weight * lineBaseAt(account, l.actual, l.label, p.year, cost, ex), 0);
           return cost - b;
         });
@@ -916,7 +930,8 @@ function withMixedSnow(
   const line = t.camSchedule?.find((l) => /snow/i.test(l.label));
   if (line && !line.billed) return b;
   const adminExcluded = !!line && (t.adminExcludedLabels ?? []).some((x) => x.trim().toLowerCase() === line.label.trim().toLowerCase());
-  return { ...b, cam: { ...b.cam, snow: { budget: r0(snow.budget), full: r0(snow.full), recon: r0(line?.amount ?? 0), adminExcluded, avg: snow.avg }, ...(snow.other ? { other: snow.other } : {}) } };
+  return { ...b, cam: { ...b.cam, snow: { budget: r0(snow.budget), full: r0(snow.full), recon: r0(line?.amount ?? 0), adminExcluded, avg: snow.avg }, ...(snow.other ? { other: snow.other } : {}),
+    reconLines: (t.camSchedule ?? []).filter((l) => l.billed && l !== line && l.amount > 0).map((l) => ({ label: l.label, actual: r0(l.amount) })) } };
 }
 
 function retailBasis(

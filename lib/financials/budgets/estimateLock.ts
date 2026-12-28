@@ -16,6 +16,7 @@ import { ESTIMATE_JUMP_MIN_DOLLARS, ESTIMATE_JUMP_PCT } from "./estimateJump";
 import { speculative } from "./estimateWhy";
 import type { EstimateRow } from "./estimatesByTenant";
 import type { EstimateSupport } from "./estimateSupportPdf";
+import { estimateSplitOf, fitSplit, type EstimateSplit } from "./estimateSplit";
 import type { KeptProperty, KeptTenant } from "./keptEstimates";
 
 export type EstimateLock = {
@@ -57,8 +58,13 @@ export const billedAtLock = <T extends { unitRef: string; tenant: string }>(tena
  *  own beside them (`live`). */
 export function withLock(row: KeptProperty, lock: EstimateLock | null | undefined): KeptProperty {
   if (!lock) return row;
+  // The breakdown of the locked figure: its own, else the budget's laid over it.
+  const split = (t: KeptTenant): KeptTenant => {
+    const s = t.split ?? fitSplit(row.tenants.find((x) => same(x, t))?.split, t.next);
+    return s ? { ...t, split: s } : t;
+  };
   return {
-    ...row, tenants: billedAtLock(lock.tenants, row.review),
+    ...row, tenants: billedAtLock(lock.tenants, row.review).map(split),
     locked: { at: lock.at, by: lock.by, ...(lock.seen ? { seen: lock.seen } : {}), ...(lock.exported ? { exported: lock.exported } : {}) },
     live: { at: row.at, tenants: row.tenants.map((t) => ({ unitRef: t.unitRef, tenant: t.tenant, total: t.next.total })) },
   };
@@ -85,7 +91,7 @@ export function addedSince(tenants: { unitRef: string; tenant: string }[], live:
  *  reasons and backup, `drift` where the budget has moved, a tenant who has
  *  left the budget kept (the import still bills them), and — last — anyone
  *  `added` since. Whoever is not in yet passes through (`speculative`). */
-export type LockedRow = EstimateRow & { drift?: number | null; added?: boolean; lockedWhy?: string[]; lockedSupport?: EstimateSupport };
+export type LockedRow = EstimateRow & { drift?: number | null; added?: boolean; lockedWhy?: string[]; lockedSupport?: EstimateSupport; lockedSplit?: EstimateSplit | null };
 export function layLock(rows: EstimateRow[], lock: Pick<EstimateLock, "tenants"> | null | undefined): LockedRow[] {
   if (!lock) return rows;
   const real = rows.filter((e) => !speculative(e));
@@ -105,6 +111,7 @@ export function layLock(rows: EstimateRow[], lock: Pick<EstimateLock, "tenants">
     return {
       ...base, tenant: t.tenant, now: t.now, recon: t.recon ?? base.recon, next: t.next, change: t.change, changePct: t.changePct, why, overridden: t.overridden,
       drift: driftOf(t, live), lockedWhy: t.why, ...(t.support ? { lockedSupport: t.support } : {}),
+      lockedSplit: t.split ?? (e ? fitSplit(estimateSplitOf(e), t.next) : null),
     };
   });
   const added = addedSince(locked, live);

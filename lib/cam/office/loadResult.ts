@@ -17,18 +17,22 @@ import { getExpenseOverrides } from "./expenseStore";
 import { finalsFromSummary, mergeExpenseSummary, mergeExpenseSummaryFromPool } from "./expenseSummary";
 import { officeGlYear } from "./glYearLoad";
 import { isDraftReconYear, loadDraftOfficeYear } from "./draftYearLoad";
-import { getJSON } from "@/lib/storage";
 import { createMapStore } from "@/lib/collectionStore";
 import { lockedOrLive } from "../methodologyLock";
 import { poolForYear } from "./billedBases";
 
 const ADJUSTMENTS_FROM_YEAR = 2026;
 
+type StoredReset = { resetDate: string; originalBaseYear: number | null; newBaseYear: number };
+// The SAME store the leasing page writes (/api/base-year-resets). This read the
+// old single document, which that store's migration deletes — so a reset entered
+// on the page reached neither the reconciliation nor the estimates.
+const resetStore = createMapStore<StoredReset>({
+  prefix: "base-year-resets-v2",
+  legacy: { prefix: "base-year-resets", id: "all", extract: (b) => (b as { resets?: Record<string, StoredReset> })?.resets ?? {} },
+});
 export async function loadBaseYearResets(): Promise<Record<string, ResetInfo>> {
-  const s = (await getJSON("base-year-resets", "all")) as
-    | { resets?: Record<string, { resetDate: string; originalBaseYear: number | null; newBaseYear: number }> }
-    | null;
-  return s?.resets ?? {};
+  return resetStore.all();
 }
 
 const snowStore = createMapStore<{ effectiveMonth: number; effectiveYear: number }>({ prefix: "snow-base-exclusions" });

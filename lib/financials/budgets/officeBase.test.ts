@@ -136,14 +136,21 @@ describe("the base year in the budget year", () => {
     expect(t.camAnnual + t.retAnnual).toBe(0);
   });
 
-  it("the snow base exclusion is taken at the budget year's fraction (whole after its year)", async () => {
+  it("snow the lease bills direct is in neither the base nor the estimate", async () => {
     snow.mockResolvedValue({ "4070-1": { effectiveMonth: 7, effectiveYear: 2025 } });
     const t = await run(tenant());
-    // Snow's base is excluded entirely in 2027: (66,000 − 40,000) + 22,000 = 48,000 × 10%.
-    expect(t.camAnnual).toBe(4800);
-    // The why says it is the lease, never "none in '19".
-    const { officeWhy } = await import("./officeWhy");
-    expect(officeWhy(t.method as any, 2027).join(" ")).toContain("**Snow Removal** (+$183/mo) — out of the '19 base, $22K in '27, at half the 3-yr avg.");
+    // (66,000 − 40,000) × 10%, and none of the $22,000 of snow.
+    expect(t.camAnnual).toBe(2600);
+    expect((t.method as any).lines.find((l: any) => /Snow/.test(l.label))).toMatchObject({ budget: 0, base: 0, over: 0 });
+    const { officeNotedLines, SNOW_DIRECT_TENANT } = await import("./officeWhy");
+    expect(officeWhy(t.method as any, 2027)).toContain("**Snow** billed direct per lease, not in the estimate.");
+    expect(officeNotedLines(t.method as any, 2027)).toEqual([SNOW_DIRECT_TENANT]);
+    // From July of the budget year: the estimate carries the half before it.
+    snow.mockResolvedValue({ "4070-1": { effectiveMonth: 7, effectiveYear: 2027 } });
+    // (66,000 − 40,000) + (22,000 − 10,000) ÷ 2 = 32,000 × 10%.
+    expect((await run(tenant())).camAnnual).toBe(3200);
+    // A tenant with no base stop pays its share of everything, as before.
+    expect((await run(tenant({ noBaseStop: true }))).camAnnual).toBe(8800);
   });
 });
 

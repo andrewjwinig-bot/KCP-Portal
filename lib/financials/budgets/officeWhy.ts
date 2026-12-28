@@ -32,8 +32,8 @@ type Part = { name: string; account?: string; monthly: number; base: number; bud
 function cost(p: Part, base: number | null | undefined, budgetYear: number, noBase?: boolean, snowOut = 0): string {
   const snow = /snow/i.test(p.name) && snowEstimateShare(budgetYear) < 1 ? ", at half the 3-yr avg" : "";
   if (noBase) return `building cost ${kUsd(p.budget)}${p.grossedUp ? " at 95% occupied" : ""}${snow}`;
-  // The lease leaves snow out of the base: a renewal's term, not a dry winter.
-  if (snowOut > 0 && /snow/i.test(p.name)) return `${snowOut < 1 ? "partly " : ""}out of the ${yy(base)} base, ${kUsd(p.budget)} in ${yy(budgetYear)}${snow}`;
+  // Billed direct from a month inside the year: only the months before it.
+  if (snowOut > 0 && /snow/i.test(p.name)) return `until billed direct, ${kUsd(p.budget)} of ${yy(budgetYear)}${snow}`;
   if (!(p.base > 0.5)) return `none in ${yy(base)}, ${kUsd(p.budget)} in ${yy(budgetYear)}${snow}`;
   const pct = Math.round((p.budget / p.base - 1) * 100);
   return `${kUsd(p.base)} in ${yy(base)}, ${kUsd(p.budget)} in ${yy(budgetYear)} (${pct >= 0 ? "+" : "−"}${Math.abs(pct)}%)${p.grossedUp ? ", both at 95% occupied" : ""}${snow}`;
@@ -61,13 +61,20 @@ export function officeParts(m: Office): { opex: Part[]; ret: Part | null; aggreg
 /** The staff lines: the base-year reset (when one moved it), then the lines
  *  over base that make up the estimate, biggest first, up to three. */
 export function officeWhy(m: Office, budgetYear: number, notes?: Notes): string[] {
-  return officeLines(m, budgetYear, notes);
+  return [...officeLines(m, budgetYear, notes), ...(m.snowOut ? [SNOW_DIRECT] : [])];
 }
+
+/** The lease takes snow out of Operating Costs and bills the tenant its share
+ *  of each snow invoice, so none of it is in the monthly estimate (owner,
+ *  12/28/26). Said on the row, so nobody adds it back. */
+const SNOW_DIRECT = "**Snow** billed direct per lease, not in the estimate.";
+/** The same, as the tenant's PDF and breakdown say it. */
+export const SNOW_DIRECT_TENANT = "Snow Removal — billed separately under your lease, not part of this estimate.";
 
 /** The lines a budget NOTE explains, for the tenant's PDF: the expense and the
  *  note, never the building's cost (that is our budget). */
 export function officeNotedLines(m: Office, budgetYear: number, notes?: Notes): string[] {
-  return officeLines(m, budgetYear, notes, true).filter((l) => / — /.test(l) && !/^\*\*Base year/.test(l));
+  return [...officeLines(m, budgetYear, notes, true).filter((l) => / — /.test(l) && !/^\*\*Base year/.test(l)), ...(m.snowOut ? [SNOW_DIRECT_TENANT] : [])];
 }
 
 function officeLines(m: Office, budgetYear: number, notes?: Notes, forTenant = false): string[] {

@@ -31,6 +31,7 @@ import { rollShowsImport } from "./estimateImportCheck";
 import { estimateSupportOf, type EstimateSupport } from "./estimateSupportPdf";
 import { estimateReview, gateOf, gateText, PROPERTY_KEY, type EstimateReview, type SectionLite, type Signoffs } from "./estimateReview";
 import { figuresOf, type MovedTenant } from "./signedFigures";
+import { estimateSplitOf, splitMatches, type EstimateSplit } from "./estimateSplit";
 import { billedAtLock, newLock, type EstimateLock } from "./estimateLock";
 
 type Money = { cam: number; ins: number; ret: number; total: number };
@@ -52,6 +53,9 @@ export type KeptTenant = {
    *  page draws the SAME PDF the budget's CAM Estimates card does. Absent on a
    *  property kept before it existed (Refresh fills it). */
   support?: EstimateSupport;
+  /** The estimate expense by expense, in the tenant's own dollars
+   *  (`estimateSplit.ts`). On a locked property, laid over on READ. */
+  split?: EstimateSplit | null;
 };
 export type KeptProperty = {
   code: string; name: string; year: number; reconYear?: number | null; at: string; tenants: KeptTenant[];
@@ -102,6 +106,7 @@ export function keepRowsOf(draft: Pick<BudgetDraft, "tenantRevenue" | "reimburse
         year: draft.budgetYear, reconYear: ry, propertyName: draft.propertyName ?? "", propertyCode: draft.propertyCode ?? "",
         notes: idx, snowAverage,
       }),
+      split: estimateSplitOf(e),
     };
   });
 }
@@ -141,9 +146,51 @@ const LOCK_PREFIX = "budget-estimate-locks";
 // that reads as missing would be made again on figures that have since moved.
 const readLock = (year: number, code: string) => getJSON(LOCK_PREFIX, propId(year, code), { retryOnMiss: true }) as Promise<EstimateLock | null>;
 
+// THE BREAKDOWN BEHIND A LOCKED ESTIMATE (`estimateSplit.ts`). A property
+// locked before breakdowns existed has none in its lock, and a budget rebuild
+// never writes a lock — so it is kept beside it, once, the first time the
+// budget still gives exactly the locked figures. A tenant billed $65 all year
+// can then be shown what that $65 was made of, whatever the budget does after.
+const SPLIT_PREFIX = "budget-estimate-lock-splits";
+type LockSplits = { code: string; year: number; tenants: { unitRef: string; tenant: string; split: EstimateSplit }[] };
+const sameRow = (a: { unitRef: string; tenant: string }, b: { unitRef: string; tenant: string }) => a.unitRef === b.unitRef && a.tenant === b.tenant;
+
+/** A lock with the breakdowns kept beside it, each only where it is of exactly
+ *  the locked figures (a property unlocked and signed again has new ones). */
+export function layKeptSplits<L extends Pick<EstimateLock, "tenants">>(lock: L, kept: LockSplits | null | undefined): L {
+  if (!kept?.tenants?.length) return lock;
+  return { ...lock, tenants: lock.tenants.map((t) => {
+    if (t.split) return t;
+    const k = kept.tenants.find((x) => sameRow(x, t))?.split;
+    return k && splitMatches(k, t.next) ? { ...t, split: k } : t;
+  }) };
+}
+/** The breakdowns a rebuilt property can add for its lock — those of exactly
+ *  the locked figures, beside what was already kept. Null = nothing new. */
+export function newLockSplits(lock: Pick<EstimateLock, "code" | "year" | "tenants">, row: Pick<KeptProperty, "tenants">, prior?: LockSplits | null): LockSplits | null {
+  const have = layKeptSplits(lock, prior).tenants;
+  const add = have.filter((t) => !t.split).flatMap((t) => {
+    const s = row.tenants.find((x) => sameRow(x, t))?.split;
+    return s && splitMatches(s, t.next) ? [{ unitRef: t.unitRef, tenant: t.tenant, split: s }] : [];
+  });
+  if (!add.length) return null;
+  return { code: lock.code, year: lock.year, tenants: [...(prior?.tenants ?? []).filter((x) => !add.some((a) => sameRow(a, x))), ...add] };
+}
+const readSplits = (year: number, code: string) => getJSON(SPLIT_PREFIX, propId(year, code)).catch(() => null) as Promise<LockSplits | null>;
+async function keepLockSplits(lock: EstimateLock, row: KeptProperty): Promise<EstimateLock> {
+  const prior = await readSplits(row.year, row.code);
+  const next = newLockSplits(lock, row, prior);
+  if (next) await storeJSON(SPLIT_PREFIX, propId(row.year, row.code), next);
+  return layKeptSplits(lock, next ?? prior);
+}
+
 export async function getLocks(year: number): Promise<Record<string, EstimateLock>> {
-  const docs = (await listJSON(LOCK_PREFIX, { fresh: true })) as EstimateLock[];
-  return Object.fromEntries(docs.filter((l) => l?.year === year && l.code && l.tenants?.length).map((l) => [l.code.toUpperCase(), l]));
+  const [docs, splits] = await Promise.all([
+    listJSON(LOCK_PREFIX, { fresh: true }) as Promise<EstimateLock[]>,
+    listJSON(SPLIT_PREFIX, { fresh: true }).catch(() => []) as Promise<LockSplits[]>,
+  ]);
+  return Object.fromEntries(docs.filter((l) => l?.year === year && l.code && l.tenants?.length)
+    .map((l) => [l.code.toUpperCase(), layKeptSplits(l, splits.find((x) => x?.year === year && x.code?.toUpperCase() === l.code.toUpperCase()))]));
 }
 
 /** The lock on a property, made if its sign-off stands and it has none yet —
@@ -157,9 +204,13 @@ export async function ensureLock(row: KeptProperty | null, signoffs: Signoffs | 
   await storeJSON(LOCK_PREFIX, propId(row.year, row.code), fresh);
   return fresh;
 }
-/** One property's lock, for the budget's card and its sign-off. */
-export async function lockFor(year: number, code: string, signoffs: Signoffs | null | undefined): Promise<EstimateLock | null> {
-  return (await readLock(year, code)) ?? ensureLock(await keptOne(year, code), signoffs);
+/** One property's lock, for the budget's card and its sign-off. `row` is a
+ *  budget just rebuilt: the breakdowns it has for the locked figures are kept. */
+export async function lockFor(year: number, code: string, signoffs: Signoffs | null | undefined, row?: KeptProperty): Promise<EstimateLock | null> {
+  const lock = (await readLock(year, code)) ?? await ensureLock(row ?? await keptOne(year, code), signoffs);
+  if (!lock) return null;
+  // Never lose the lock's figures to a breakdown that cannot be saved.
+  return row ? keepLockSplits(lock, row).catch(() => lock) : layKeptSplits(lock, await readSplits(year, code));
 }
 /** Drop the lock, keeping a copy — it is what a Skyline import carried. */
 export async function unlock(year: number, code: string): Promise<void> {

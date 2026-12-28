@@ -30,6 +30,8 @@ import { breakdownRows, monthsOf, type BRow } from "@/lib/financials/budgets/est
 import { estimateSupportOf, estimateSupportPdf } from "@/lib/financials/budgets/estimateSupportPdf";
 import { budgetNoteIndex, currentCost, lowEstimate, plainWhy, reconStanding, speculative } from "@/lib/financials/budgets/estimateWhy";
 import WhyText from "@/app/components/WhyText";
+import { EstimateBreakdownTable } from "@/app/components/EstimateBreakdownTable";
+import { estimateSplitOf, splitMoved, type EstimateSplit } from "@/lib/financials/budgets/estimateSplit";
 import { InfoPopover } from "@/app/components/InfoPopover";
 import type { EstimatePart } from "@/lib/financials/budgets/estimateOverrides";
 import { estimateRows, estimateTotals, skylineEstimateRows, type EstimateRow } from "@/lib/financials/budgets/estimatesByTenant";
@@ -136,8 +138,9 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
   const today = () => new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   /** One tenant's backup, or every tenant a section each — what to hand a
    *  tenant who asks why their estimate moved. */
-  const downloadSupport = async (list: LockedRow[]) => {
-    const blob = await estimateSupportPdf(list.map(supportOf), today());
+  const splitOf = (e: LockedRow) => (e.lockedWhy ? e.lockedSplit ?? null : estimateSplitOf(e));
+  const downloadSupport = async (list: LockedRow[], split = false) => {
+    const blob = await estimateSupportPdf(list.map((e) => ({ ...supportOf(e), ...(split ? { split: splitOf(e) } : {}) })), today());
     const one = list.length === 1 ? list[0] : null;
     save(blob, one ? `${one.unitRef} ${one.tenant || "Tenant"} ${year} CAM estimate.pdf` : `${propertyCode} ${year} CAM estimates - tenant backup.pdf`);
   };
@@ -233,7 +236,7 @@ export function EstimatesByTenantCard({ rows, est, year, propertyName, propertyC
 
       {open && (
         <OverrideModal e={open} why={why(open)} year={year} ry={ry} propertyCode={propertyCode} queued={queued} canOverride={canOverride && !lock} locked={!!lock} notes={noteIndex}
-          onDownload={() => downloadSupport([open])}
+          split={splitOf(open)} onDownload={(split) => downloadSupport([open], split)}
           onClose={() => setOpen(null)} onSaved={() => { setOpen(null); onSaved(); }} />
       )}
     </div>}
@@ -380,7 +383,6 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
   const totToday = groups.reduce((a, g) => a + (e.why.find((x) => x.part === g.part)?.now ?? 0), 0);
   return (
     <div style={{ display: "grid", gap: 6 }}>
-      <span style={secLabel}>What makes up the {year} estimate · a month</span>
       <div style={{ maxHeight: 380, overflow: "auto", border: "1px solid var(--border)", borderRadius: 8 }}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead style={{ position: "sticky", top: 0, background: "var(--card)", zIndex: 1 }}>
@@ -452,12 +454,14 @@ function EstimateBreakdown({ e, year, ry, notes }: { e: EstimateRow; year: numbe
 }
 
 /** Set a tenant's monthly estimate by hand — with the reason the tenant will be given. */
-function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, locked, notes, onDownload, onClose, onSaved }: {
+function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, locked, notes, split, onDownload, onClose, onSaved }: {
   /** Signed off: the figures are read-only until the property is unlocked. */
   locked?: boolean;
   e: LockedRow; why: string[]; year: number; ry: number | null; propertyCode: string; canOverride: boolean; notes: ReturnType<typeof budgetNoteIndex>;
-  /** The tenant's backup PDF — the 3-year history, the why and the breakdown. */
-  onDownload: () => void;
+  /** The estimate expense by expense, in the tenant's own dollars. */
+  split: EstimateSplit | null;
+  /** The tenant's backup PDF, with the expense breakdown when asked for. */
+  onDownload: (split: boolean) => void;
   queued: <T>(fn: () => Promise<T>) => Promise<T>; onClose: () => void; onSaved: () => void;
 }) {
   const parts = (["cam", "ins", "ret"] as const);
@@ -582,6 +586,13 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, lo
             </tbody>
           </table>
 
+          {split && (
+            <div style={{ display: "grid", gap: 6 }}>
+              <span style={secLabel}>What makes up the {year} estimate · a month</span>
+              <EstimateBreakdownTable split={split} />
+            </div>
+          )}
+
           <details>
             <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: "var(--fs-14)" }}>Expense by expense · vs {ry ?? "last year"}{e.drift != null ? ` · as the budget stands now (${money0(e.drift)} a month)` : ""}</summary>
             <div style={{ marginTop: 8 }}><EstimateBreakdown e={e} year={year} ry={ry} notes={notes} /></div>
@@ -595,7 +606,8 @@ function OverrideModal({ e, why, year, ry, propertyCode, queued, canOverride, lo
           {err && <div className="small" style={{ color: "var(--c-b91c1c)" }}>{err}</div>}
         </div>
         <div style={{ padding: "12px 18px", borderTop: "1px solid var(--border)", display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button type="button" className="btn sm" onClick={onDownload}><FileText size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0 }} /> PDF for Tenant</button>
+          <button type="button" className="btn sm" onClick={() => onDownload(false)}><FileText size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0 }} /> PDF for Tenant</button>
+          {split && <button type="button" className="btn sm" disabled={splitMoved(split)} onClick={() => onDownload(true)}><FileText size={16} strokeWidth={1.75} aria-hidden style={{ flexShrink: 0 }} /> PDF with Breakdown</button>}
           {canOverride && e.overridden && <button type="button" className="btn sm" disabled={busy} onClick={() => submit(true)}>Back to computed</button>}
           <span style={{ flex: 1 }} />
           <button type="button" className="btn sm" onClick={onClose}>{canOverride && changed ? "Cancel" : "Close"}</button>

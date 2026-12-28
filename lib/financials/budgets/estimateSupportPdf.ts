@@ -4,9 +4,12 @@
 // help back up our numbers"). The reconciled actual, today's estimate and the
 // budget year's, by CAM / insurance / taxes, as a table and a bar chart; and
 // why it moved, in the same words as the Why column (with the budget's notes).
-// NO expense-by-expense breakdown (owner: "thats effectively giving away our
-// budget which is more than we need") — and it is not carried in the data
-// either, so it is never kept anywhere tenant-facing. Built from the SAME rows
+// The PDF itself has NO expense-by-expense breakdown (owner: "thats effectively
+// giving away our budget which is more than we need") and `EstimateSupport`
+// never carries one. When a tenant asks what a figure is made of, the breakdown
+// is a SECOND PAGE someone chooses to add (owner, 12/28/26: "see the $ breakdown
+// by cam expense to show tenants"; `split`) — the tenant's own dollars only,
+// never the building's cost or the share. Built from the SAME rows
 // the CAM Estimates card shows (`plainWhy`), so the document cannot disagree
 // with the screen. The letterhead, tinted bars and footer are the NNN quote's and the
 // tenant statements'.
@@ -16,6 +19,7 @@ import { snowEstimateShare } from "./snowAverage";
 import { plainWhy, whyPlain, type budgetNoteIndex } from "./estimateWhy";
 import type { EstimateRow } from "./estimatesByTenant";
 import type { EstimatePart } from "./estimateOverrides";
+import { SPLIT_NAME, splitDetail, type EstimateSplit } from "./estimateSplit";
 
 export type SupportHistory = { label: string; recon: number | null; now: number | null; next: number; bold?: boolean };
 
@@ -167,7 +171,7 @@ const ESTIMATES_NOTE = (year: number) =>
 
 /** Draw one tenant's support, starting on the current page. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: string) {
+export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: string, split?: EstimateSplit | null) {
   const fill = (c: number[]) => doc.setFillColor(c[0], c[1], c[2]);
   const ink = (c: number[]) => doc.setTextColor(c[0], c[1], c[2]);
   const stroke = (c: number[]) => doc.setDrawColor(c[0], c[1], c[2]);
@@ -177,7 +181,9 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
     stroke(LINE); doc.setLineWidth(0.6); doc.line(L, 752, R, 752);
     ink(MUTED); font("normal", 8);
     doc.text("Korman Commercial Properties  ·  8 Neshaminy Interplex, Suite 400  ·  Trevose, PA 19053  ·  215.638.1050", L, 766);
-    doc.text(`${d.tenant}  ·  ${d.unitRef}`, R, 766, { align: "right" });
+    // A long tenant name ran into the address: the suite alone, then.
+    const who = `${d.tenant}  ·  ${d.unitRef}`;
+    doc.text(doc.getTextWidth(who) <= 118 ? who : `Suite ${d.unitRef}`, R, 766, { align: "right" });
   };
   const letterhead = (small = false) => {
     // A slim band (owner: "keep these as 1 page pdfs … we can tighten the header").
@@ -338,13 +344,47 @@ export function drawEstimateSupport(doc: any, d: EstimateSupport, dateLabel: str
   ink(INK); font("normal", 9); doc.text(el, L + 10, y + 29);
   y += eh;
   footer();
+  if (!split?.parts.length) return;
+
+  // PAGE 2 — the estimate, expense by expense, in the tenant's own dollars.
+  const usd2 = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  doc.addPage(); letterhead(true); y = 78;
+  ink(INK); font("bold", 13); doc.text(`What makes up your ${d.year} estimate`, L, y);
+  y += 14; ink(MUTED); font("normal", 9.5); doc.text(`${d.tenant}  ·  Suite ${d.unitRef}  ·  a month`, L, y);
+  y += 14;
+  for (const p of split.parts) {
+    const billed = Math.abs(p.monthly) >= 0.5;
+    room(20 + 17 * Math.min(3, p.lines.length));
+    fill(TINT); doc.rect(L, y, W, 20, "F");
+    ink(NAVY); font("bold", 9.5); doc.text(SPLIT_NAME[p.part], L + 8, y + 13.5);
+    doc.text(billed ? usd2(p.monthly) : split.quarterly ? "Billed quarterly" : "Settled at reconciliation", R - 8, y + 13.5, { align: "right" });
+    y += 20;
+    if (billed && p.basis) { ink(MUTED); font("italic", 8.5); doc.text(p.basis, L + 8, y + 12); y += 16; }
+    splitDetail(p).forEach((l, i) => {
+      room(17);
+      if (i % 2 === 1) { fill(ZEBRA); doc.rect(L, y, W, 17, "F"); }
+      ink(l.kind && l.kind !== "admin" ? MUTED : INK); font("normal", 9.5);
+      doc.text(l.label, L + 18, y + 12); doc.text(usd2(l.monthly), R - 8, y + 12, { align: "right" });
+      y += 17;
+    });
+    y += 6;
+  }
+  room(60);
+  stroke(INK); doc.setLineWidth(1.2); doc.line(L, y, R, y);
+  ink(INK); font("bold", 10.5); doc.text("Total a month", L + 8, y + 15); doc.text(usd2(split.total), R - 8, y + 15, { align: "right" });
+  y += 32;
+  ink(MUTED); font("normal", 8.5);
+  const foot = [...(split.notes ?? []), `Each amount is your share of that expense, estimated for ${d.year} and reconciled to actual cost after year-end.`];
+  for (const f of foot) { const t = doc.splitTextToSize(f, W); room(t.length * 11); doc.text(t, L, y); y += t.length * 11 + 2; }
+  footer();
 }
 
-/** One PDF for one tenant, or every tenant a page each. */
-export async function estimateSupportPdf(list: EstimateSupport[], dateLabel: string): Promise<Blob> {
+/** One PDF for one tenant, or every tenant a page each. A tenant given with
+ *  its `split` gets the expense breakdown as a second page. */
+export async function estimateSupportPdf(list: (EstimateSupport & { split?: EstimateSplit | null })[], dateLabel: string): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "letter" });
-  list.forEach((d, i) => { if (i) doc.addPage(); drawEstimateSupport(doc, d, dateLabel); });
+  list.forEach((d, i) => { if (i) doc.addPage(); drawEstimateSupport(doc, d, dateLabel, d.split); });
   void PAGE_H;
   return doc.output("blob");
 }
