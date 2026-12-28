@@ -260,7 +260,7 @@ export default function UnitDetailPage() {
   const reset = resets[unit.unitRef];
   const snowExcl = snowExclusions[unit.unitRef];
   const snowExclLabel = snowExcl
-    ? `Snow excluded from base year · ${new Date(snowExcl.effectiveYear, snowExcl.effectiveMonth - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" })}`
+    ? `Snow billed direct · from ${new Date(snowExcl.effectiveYear, snowExcl.effectiveMonth - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" })}`
     : null;
 
   // True PRS = unit sqft ÷ building sqft × 100. Used to pre-fill the

@@ -21,6 +21,7 @@ import {
 } from "@/lib/cam/office/exports";
 import type { BuildingReconResult, TenantReconResult } from "@/lib/cam/office/types";
 import { drawTenantStatement as drawTenantStatementShared } from "@/lib/cam/office/statementPdf";
+import { snowDirectNote } from "@/lib/cam/office/snowDirect";
 import { isDraftRecon } from "@/lib/cam/reconYears";
 import { drawRetailStatement as drawRetailStatementShared } from "@/lib/cam/retail/statementPdf";
 import type { RetailBuildingResult, RetailTenantResult } from "@/lib/cam/retail/types";
@@ -2005,11 +2006,7 @@ function TenantStatement({ t, reconYear, estimate, contact }: {
           Base year was reset on {new Date(t.baseYearResetISO + "T00:00:00").toLocaleDateString("en-US", { month: "numeric", day: "numeric", year: "numeric" })} — occupancy is full-year, but recovery is prorated through the day before the reset (after which the new base year applies and no further increase accrues).
         </p>
       )}
-      {t.snowBaseExcluded && (
-        <p className="small muted" style={{ margin: 0 }}>
-          Snow Removal is excluded from the base year effective {new Date(t.snowBaseExcluded.effectiveYear, t.snowBaseExcluded.effectiveMonth - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" })}: the snow line recovers on a full pro-rata share of the year&rsquo;s snow expense with no base-year offset{t.snowBaseExcluded.fraction < 1 ? ` (prorated to ${Math.round(t.snowBaseExcluded.fraction * 100)}% for ${reconYear})` : ""}. All other lines keep their base year.
-        </p>
-      )}
+      {t.snowDirect && <p className="small muted" style={{ margin: 0 }}>{snowDirectNote(t.snowDirect, reconYear)}</p>}
       {t.aggregateBaseYear && (
         <p className="small muted" style={{ margin: 0 }}>
           This lease&rsquo;s base-year stop is applied to the <b>expense total</b>, not line-by-line — the net increase is total actual minus total base year (a line below its base offsets one above), unlike every other tenant, whose lines are each floored at their base.

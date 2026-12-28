@@ -60,7 +60,7 @@ export type ResetInfo = {
   newBaseYear: number;
 };
 
-/** A snow base-year exclusion (subset of the stored SnowBaseExclusion). */
+/** A lease that bills snow direct, from when (subset of the stored record). */
 export type SnowExclusionInfo = {
   effectiveMonth: number;
   effectiveYear: number;
@@ -154,8 +154,8 @@ export function assembleTenantInputs(
       occPct,
       recoveryPct,
       baseYearResetISO: resetInYear ? reset!.resetDate : null,
-      // Snow exclusion applies to the recon year only if it's effective by then;
-      // the compute prorates the effective year by month.
+      // Snow billed direct applies to the recon year only if it starts by then;
+      // the compute keeps the snow that fell before it (snowDirect.ts).
       snowExclusion: (() => {
         const ex = snowExclusionsByUnit[u.unitRef];
         return ex && year >= ex.effectiveYear ? { effectiveMonth: ex.effectiveMonth, effectiveYear: ex.effectiveYear } : null;

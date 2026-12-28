@@ -35,6 +35,9 @@ export type OfficeExpensePool = {
    *  a brand-new tenant whose base year predates any data pay on the full
    *  pool (base costs = 0). */
   values: Record<string, Record<string, number>>;
+  /** The snow account's cost BY MONTH for one year, where the GL gives it —
+   *  what a lease billing snow direct part-way through the year still shares. */
+  snowMonths?: { year: number; nets: number[] };
   /** Ordered operating-expense schedule. Excludes RET and any separately
    *  billed charge (e.g. electric). */
   opexLines: ReconGLLine[];
@@ -91,10 +94,9 @@ export type OfficeTenantInput = {
   retMonthly?: number;
   /** ISO date the base year was reset, if any — surfaces a footnote. */
   baseYearResetISO?: string | null;
-  /** Snow removal excluded from the base year, effective a given month/year.
-   *  From then on the Snow Removal line's base cost is treated as $0, so the
-   *  tenant recovers its full pro-rata share of current-year snow (prorated by
-   *  month in the effective year). Other base-year lines are unaffected. */
+  /** Snow removal is billed straight to this tenant from a given month/year
+   *  (snowDirect.ts), so from then on none of it is in the reconciliation —
+   *  neither this year's cost nor the base year's. Other lines unaffected. */
   snowExclusion?: { effectiveMonth: number; effectiveYear: number } | null;
   /** Rent commencement date (lease start), "M/D/YYYY" — for partial-year
    *  verification. */
@@ -136,10 +138,10 @@ export type TenantReconResult = {
   aggregateBaseYear?: boolean;
   /** Rent commencement date (lease start), "M/D/YYYY". */
   rcd?: string | null;
-  /** Set when Snow Removal is excluded from this tenant's base year for the
-   *  recon year — drives the CAM-statement footnote. `fraction` is how much of
-   *  the base-year snow was zeroed (1 = full year; <1 = prorated first year). */
-  snowBaseExcluded?: { effectiveMonth: number; effectiveYear: number; fraction: number };
+  /** Set when Snow Removal is billed straight to this tenant in the recon
+   *  year — drives the statement's footnote. `kept` is how much of the year's
+   *  snow is still reconciled (0 = none; the first year, what fell before). */
+  snowDirect?: { effectiveMonth: number; effectiveYear: number; kept: number };
   /** Non-fatal data-integrity warnings surfaced to staff (e.g. a base year
    *  that predates the expense history, which would over-recover). Empty /
    *  absent when the tenant's inputs are clean. */

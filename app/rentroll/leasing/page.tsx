@@ -442,11 +442,11 @@ function BaseYearResets({
   );
 }
 
-// ── Snow Base Year Exclusions ────────────────────────────────────────────────
-// Exclude Snow Removal from a tenant's base year: from the effective month/year
-// on, the snow line's base cost is treated as $0, so the tenant recovers its
-// full pro-rata share of current-year snow (the effective year prorates by
-// month). Every other base-year line is unaffected.
+// ── Snow Billed Direct ───────────────────────────────────────────────────────
+// Leases that take Snow Removal out of Operating Costs: from the effective month
+// the tenant is invoiced its share of each snow bill, so snow is in neither its
+// monthly estimate nor its year-end reconciliation (lib/cam/office/snowDirect.ts).
+// Every other base-year line is unaffected.
 function SnowBaseExclusions({
   rentroll, tenantMeta, exclusions, setExclusions,
 }: {
@@ -493,7 +493,6 @@ function SnowBaseExclusions({
 
   const selectedOption = options.find((o) => o.unitRef === selectedUnitRef) ?? null;
   const currentBaseYear = selectedOption ? (tenantMeta[selectedOption.unitRef]?.baseYear ?? null) : null;
-  const firstYearPct = Math.round(((13 - effMonth) / 12) * 100);
 
   const rows = useMemo(
     () => Object.values(exclusions).sort((a, b) => (b.effectiveYear - a.effectiveYear) || (b.effectiveMonth - a.effectiveMonth)),
@@ -503,11 +502,11 @@ function SnowBaseExclusions({
   async function save() {
     if (!selectedOption) { setError("Pick a tenant."); return; }
     const ok = window.confirm(
-      `Exclude Snow Removal from the base year for ${selectedOption.occupantName} (${selectedOption.unitRef})?\n\n` +
+      `Bill snow directly to ${selectedOption.occupantName} (${selectedOption.unitRef})?\n\n` +
       `• Effective ${MONTH_NAMES[effMonth - 1]} ${effYear}\n` +
-      `• The snow line's base year becomes $0 (${effYear}: ~${firstYearPct}% prorated; 100% thereafter)\n` +
+      `• From then on snow is in neither their monthly estimate nor their year-end reconciliation\n` +
       `• Every other base-year line is unchanged\n\n` +
-      `This increases the tenant's snow recovery from ${effYear} CAM reconciliations onward.`,
+      `They have to be invoiced their share of each snow bill, or it is never recovered.`,
     );
     if (!ok) return;
     setSaving(true); setError(null);
@@ -537,7 +536,7 @@ function SnowBaseExclusions({
   }
 
   async function remove(unitRef: string) {
-    if (!confirm("Remove this snow base-year exclusion? The tenant's snow will go back to a normal base-year stop.")) return;
+    if (!confirm("Stop billing this tenant for snow directly? Snow goes back into their estimate and reconciliation, over their base year.")) return;
     const r = await fetch("/api/snow-base-exclusions", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ unitRef, clear: true }),
@@ -554,9 +553,9 @@ function SnowBaseExclusions({
         style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", background: "transparent", border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: "inherit" }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Snow Base Year Exclusions</h2>
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Snow Billed Direct</h2>
           <div className="muted small" style={{ marginTop: 2 }}>
-            Pull Snow Removal out of a tenant&rsquo;s base year — the snow base becomes $0, so they pay their full pro-rata share of each year&rsquo;s snow (all other base-year lines stay in effect). Recovers more of the variable, unpredictable snow spend. A footnote is added to their CAM statement.
+            Tenants whose lease bills them their share of each snow invoice. From the effective month, snow is left out of their monthly estimate and their year-end reconciliation. All other base-year lines stay in effect, and a footnote is added to their CAM statement.
           </div>
         </div>
         <span style={{ color: "var(--muted)", fontSize: 18, flexShrink: 0 }}>{open ? <ChevronUp size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} /> : <ChevronDown size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} />}</span>
@@ -566,7 +565,7 @@ function SnowBaseExclusions({
       <>
       {!canEdit && (
         <div className="muted small" style={{ marginTop: 12, padding: "8px 12px", borderRadius: 6, background: "var(--tint-neutral-bg, rgba(15,23,42,0.04))", border: "1px solid var(--border)" }}>
-          Read-only view. Only Nancy can record snow base-year exclusions.
+          Read-only view. Only Nancy can change this list.
         </div>
       )}
       <fieldset disabled={!canEdit} style={{ border: "none", padding: 0, margin: 0, display: "contents" }}>
@@ -600,7 +599,7 @@ function SnowBaseExclusions({
           <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. High-snow recovery strategy" />
         </label>
         <button type="button" onClick={save} disabled={saving || !selectedUnitRef} className="btn primary" style={{ fontSize: "var(--fs-13)", padding: "9px 14px", fontWeight: 700 }}>
-          {saving ? "Saving…" : "Exclude snow"}
+          {saving ? "Saving…" : "Bill Snow Direct"}
         </button>
       </div>
       {selectedOption && (
@@ -608,13 +607,10 @@ function SnowBaseExclusions({
           <SnowImpactPanel
             option={selectedOption}
             baseYearRaw={currentBaseYear}
-            effMonth={effMonth}
-            effYear={effYear}
-            firstYearPct={firstYearPct}
             snowData={snowData}
           />
-          <StatusBanner compact tone="info" style={{ marginTop: 10 }} title={<>From {MONTH_NAMES[effMonth - 1]} {effYear}, {selectedOption.occupantName}&rsquo;s Snow Removal base year is $0</>}>
-            They recover their full pro-rata share of snow. In {effYear} it&rsquo;s prorated to <b>~{firstYearPct}%</b> of the exclusion (snow from {MONTH_NAMES[effMonth - 1]}&ndash;December); every {effYear + 1}+ reconciliation is 100%.
+          <StatusBanner compact tone="info" style={{ marginTop: 10 }} title={<>From {MONTH_NAMES[effMonth - 1]} {effYear}, {selectedOption.occupantName} is invoiced for snow directly</>}>
+            Each snow bill from then on has to be invoiced at their share. Snow before {MONTH_NAMES[effMonth - 1]} {effYear} stays in that year&rsquo;s reconciliation, over their base year.
           </StatusBanner>
         </>
       )}
@@ -636,7 +632,7 @@ function SnowBaseExclusions({
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={7} className="muted small" style={{ padding: 14 }}>No snow base-year exclusions recorded yet.</td></tr>
+              <tr><td colSpan={7} className="muted small" style={{ padding: 14 }}>No tenants billed directly for snow yet.</td></tr>
             ) : rows.map((r) => (
               <tr key={r.unitRef} style={{ borderTop: "1px solid var(--border)" }}>
                 <td style={{ padding: "10px 10px" }}>{r.propertyCode ? <code style={{ fontSize: "var(--fs-12)", fontWeight: 700, color: "var(--c-0b4a7d)" }}>{r.propertyCode}</code> : <span className="muted small">—</span>}</td>
@@ -751,16 +747,10 @@ function money0(n: number): string {
 function SnowImpactPanel({
   option,
   baseYearRaw,
-  effMonth,
-  effYear,
-  firstYearPct,
   snowData,
 }: {
   option: { unitRef: string; propertyCode: string; occupantName: string; sqft: number };
   baseYearRaw: number | string | null;
-  effMonth: number;
-  effYear: number;
-  firstYearPct: number;
   snowData: { currentYear: number; buildings: SnowBuilding[] } | null;
 }) {
   if (snowData == null) {
@@ -799,14 +789,13 @@ function SnowImpactPanel({
   const withoutExcl = proRata * Math.max(0, basisSnow - baseSnow); // today's snow recovery
   const withExcl = proRata * basisSnow;                            // recovery once base = $0
   const gain = Math.max(0, withExcl - withoutExcl);                // added recovery / full year
-  const effYearGain = (gain * firstYearPct) / 100;
 
   const fmt = (n: number) => money0(n);
   const pct = (proRata * 100).toFixed(2) + "%";
 
   return (
     <div style={{ marginTop: 16 }}>
-      <span style={fieldLabel}>Impact of excluding snow — added annual recovery</span>
+      <span style={fieldLabel}>Billing snow direct — added annual recovery</span>
       <div className="pills" style={{ marginTop: 6 }}>
         <StatPill label="Pro-rata share" value={pct} />
         <StatPill
@@ -817,10 +806,9 @@ function SnowImpactPanel({
         <StatPill label="Added recovery / yr" value={fmt(gain)} accent={gain > 0 ? "var(--c-15803d)" : undefined} />
       </div>
       <div className="muted small" style={{ marginTop: 6 }}>
-        Excluding snow lifts {option.occupantName}&rsquo;s snow recovery from <b>{fmt(withoutExcl)}</b> to <b>{fmt(withExcl)}</b> —
+        Billing snow direct lifts {option.occupantName}&rsquo;s snow recovery from <b>{fmt(withoutExcl)}</b> to <b>{fmt(withExcl)}</b> —
         an added <b>{fmt(gain)}</b>/yr on {building.code} {building.name}&rsquo;s {basisYear} snow of {fmt(basisSnow)}
         {baseYear != null ? <> (current base year {baseYear}{baseYear === basisYear ? ", so they recover nothing today" : ""})</> : <> (no base year on file — assumes a $0 base today)</>}.
-        {" "}For the {effYear} reconciliation it prorates to ~{firstYearPct}% → <b>{fmt(effYearGain)}</b>; {effYear + 1}+ is the full {fmt(gain)}.
         {!usingLive && <> No {currentYear} GL imported yet — this uses {basisYear} actuals as the estimate.</>}
       </div>
     </div>

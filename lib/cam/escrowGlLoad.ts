@@ -14,6 +14,8 @@ import { identifyTx } from "@/lib/financials/operating-statements/txUnits";
 import { canonicalUnitRef } from "@/lib/financials/operating-statements/tenants";
 import { CASH_BASIS_PROPERTIES, loadRentCheckShared, rollForMonth } from "@/lib/financials/operating-statements/rentCheckRun";
 import { isQuarterlyCharge } from "./retail/quarterly";
+import { isDirectSnowBill } from "./office/snowDirect";
+import { snowExclusionsFor } from "./office/snowDirectStore";
 
 /** From this year the GL's escrow IS the recon's escrow (unless typed over).
  *  2025's recons went out on the hand-keyed figures; they are compared, never
@@ -83,6 +85,8 @@ export async function loadEscrowFromGl(reconKey: string, year: number, roster: E
     if (isQuarterlyCharge(u.unitRef, u.name)) continue;
     windows[canonicalUnitRef(u.unitRef)] = leaseWindow(u.from, u.to, year);
   }
-  const result = escrowFromTransactions(byAccount as any, categoryOf, unitOf, windows);
+  const snow = await snowExclusionsFor(year);
+  const result = escrowFromTransactions(byAccount as any, categoryOf, unitOf, windows,
+    (unit, t) => isDirectSnowBill(snow[unit], year, t.month, `${t.description ?? ""} ${t.ref ?? ""}`));
   return { status: through >= 12 ? "ok" : "partial", through, statementKey, result };
 }

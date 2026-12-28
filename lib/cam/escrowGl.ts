@@ -62,6 +62,10 @@ export type EscrowGlResult = {
   unplaced: { amounts: EscrowAmounts; lines: { account: string; month: number; description: string; amount: number }[] };
   /** Year-end true-ups left out. */
   trueUps: EscrowAmounts;
+  /** Bills sent straight to a tenant for something their lease keeps out of
+   *  CAM (snow — snowDirect.ts), by suite. Never escrow: crediting one against
+   *  the reconciliation would hand the money back. */
+  direct: Record<string, number>;
 };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -72,17 +76,20 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  * @param categoryOf the account → category (null = not an escrow account)
  * @param unitOf     the suite a charge is on (canonical ref), or null
  * @param windows    each roster suite's lease months this year
+ * @param isDirect   true for a bill that is not an estimate (direct snow)
  */
 export function escrowFromTransactions(
   byAccount: Record<string, EscrowTx[]>,
   categoryOf: (account: string) => EscrowCategory | null,
   unitOf: (account: string, t: EscrowTx) => string | null,
   windows: Record<string, LeaseWindow>,
+  isDirect: (unit: string, t: EscrowTx) => boolean = () => false,
 ): EscrowGlResult {
   const byUnit: Record<string, EscrowAmounts> = {};
   const outside: Record<string, EscrowAmounts> = {};
   const unplaced = { amounts: zero(), lines: [] as EscrowGlResult["unplaced"]["lines"] };
   const trueUps = zero();
+  const direct: Record<string, number> = {};
   for (const unit of Object.keys(windows)) byUnit[unit] = zero();
 
   for (const [account, txs] of Object.entries(byAccount)) {
@@ -99,6 +106,7 @@ export function escrowFromTransactions(
         unplaced.lines.push({ account, month: t.month, description: t.description, amount: r2(amount) });
         continue;
       }
+      if (isDirect(unit, t)) { direct[unit] = r2((direct[unit] ?? 0) + amount); continue; }
       const w = windows[unit];
       if (!w) continue; // a suite not on this recon (vacant all year, another pot)
       if (t.month < w.fromMonth || t.month > w.toMonth) {
@@ -113,7 +121,7 @@ export function escrowFromTransactions(
   Object.values(outside).forEach(round);
   round(unplaced.amounts);
   round(trueUps);
-  return { byUnit, outside, unplaced, trueUps };
+  return { byUnit, outside, unplaced, trueUps, direct };
 }
 
 /** Within a dollar per category — the keyed figures are whole dollars. */

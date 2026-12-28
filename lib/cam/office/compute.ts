@@ -9,6 +9,7 @@ import type {
   TenantReconResult,
   BuildingReconResult,
 } from "./types";
+import { isSnowAccount, snowInOpex } from "./snowDirect";
 
 /** Dollars booked to a GL account in a year; missing → $0 (an empty base
  *  year means the tenant reconciles against the full pool). */
@@ -55,16 +56,9 @@ function actualFor(
   return amountFor(pool, account, year);
 }
 
-/** Snow Removal is GL 6370 (any suffix, incl. a "-95" gross-up variant); the
- *  label is a fallback for oddly-numbered pools. */
-function isSnowAccount(account: string, label: string): boolean {
-  return /^6370\b/.test(account) || /snow/i.test(label);
-}
-
-/** How much of the base-year snow to zero out for a given recon year (0 → no
- *  exclusion / full base; 1 → fully excluded). In the effective year it prorates
- *  by month: excluded from the reset month through December, i.e. (13−month)/12.
- *  Every year after the effective year is fully excluded. */
+/** How much of a year's snow a lease bills direct when only the CALENDAR is
+ *  known (a budget year): 0 before the effective year, (13−month)/12 in it, 1
+ *  after. A reconciliation reads the snow's own months (`snowInOpex`). */
 export function snowExclusionFraction(
   ex: { effectiveMonth: number; effectiveYear: number } | null | undefined,
   reconYear: number,
@@ -107,21 +101,23 @@ export function reconcileTenant(
   const noBaseStop = !!t.noBaseStop;
   const futureBase = !noBaseStop && t.baseYear > reconYear;
 
-  // Snow base-year exclusion: zero (or prorate toward zero) the Snow Removal
-  // line's base cost, so the tenant recovers its full share of current-year
-  // snow. Moot for a true-NNN tenant (already no base) or a future base year.
-  const snowFraction = !noBaseStop && !futureBase ? snowExclusionFraction(t.snowExclusion, reconYear) : 0;
+  // Snow billed straight to the tenant leaves BOTH sides of the Snow Removal
+  // line (owner, 12/28/26) — it used to zero the base alone, which billed the
+  // full share here on top of the invoices. A full-NNN tenant's leaves too.
+  const snowEx = t.snowExclusion && reconYear >= t.snowExclusion.effectiveYear ? t.snowExclusion : null;
+  const snowKept = snowInOpex(snowEx, reconYear, pool.snowMonths?.year === reconYear ? pool.snowMonths.nets : null);
 
   const opexLines = pool.opexLines.map((line) => {
     const useGrossUp = t.grossUp && !!line.grossUpAccount;
     const account = useGrossUp ? line.grossUpAccount! : line.glAccount;
     const label = useGrossUp ? `${line.label} (95%)` : line.label;
     const sl = scheduleLine(pool, account, label, t.baseYear, reconYear, finals, noBaseStop);
-    if (futureBase) sl.netIncrease = 0;
-    else if (snowFraction > 0 && isSnowAccount(account, label)) {
-      sl.baseCost = sl.baseCost * (1 - snowFraction);
+    if (snowEx && isSnowAccount(account, label)) {
+      sl.actual *= snowKept.actual;
+      sl.baseCost *= snowKept.base;
       sl.netIncrease = Math.max(0, sl.actual - sl.baseCost);
     }
+    if (futureBase) sl.netIncrease = 0;
     return sl;
   });
 
@@ -174,9 +170,7 @@ export function reconcileTenant(
     futureBaseYear: futureBase,
     noBaseStop: noBaseStop || undefined,
     aggregateBaseYear: t.aggregateBaseYear || undefined,
-    snowBaseExcluded: snowFraction > 0 && t.snowExclusion
-      ? { effectiveMonth: t.snowExclusion.effectiveMonth, effectiveYear: t.snowExclusion.effectiveYear, fraction: snowFraction }
-      : undefined,
+    snowDirect: snowEx ? { effectiveMonth: snowEx.effectiveMonth, effectiveYear: snowEx.effectiveYear, kept: snowKept.actual } : undefined,
     rcd: t.rcd ?? null,
     dataWarnings: dataWarnings.length ? dataWarnings : undefined,
     opexLines,

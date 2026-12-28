@@ -27,6 +27,8 @@ import { type OfficeLeaseConfig } from "@/lib/cam/office/assemble";
 import { getOverrides, mergeConfig } from "@/lib/cam/office/configStore";
 import { getUnitConfigs } from "@/lib/cam/office/unitConfig";
 import { poolForYear } from "@/lib/cam/office/billedBases";
+import { isSnowAccount } from "@/lib/cam/office/snowDirect";
+import { snowExclusionsFor } from "@/lib/cam/office/snowDirectStore";
 import { resolveCurrentRentroll } from "@/lib/rentroll/current";
 import { listJSON } from "@/lib/storage";
 import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
@@ -248,11 +250,17 @@ export async function computeMoveoutStatement(
     for (let mo = startMonth; mo <= effectiveThrough; mo++) s += nets[mo - 1] || 0;
     ytdRawByAccount[account] = s;
   }
+  // Snow a lease bills straight to the tenant is not in their final bill either
+  // (the unpaid snow invoices are, with their other open charges).
+  const snowExclusion = (await snowExclusionsFor(year))[unitRef] ?? null;
 
   const history = poolForYear(fixture.pool, year);
   const pool = JV_III.has(property)
     ? history
     : { ...history, opexLines: history.opexLines.filter((l) => !l.glAccount.startsWith("6990")) };
+
+  const snowLine = pool.opexLines.find((l) => isSnowAccount(l.glAccount, l.label));
+  const snowMonths = snowLine ? (gl.monthly[snowLine.glAccount] ?? []).map((n, i) => (i + 1 >= startMonth && i + 1 <= effectiveThrough ? n || 0 : 0)) : undefined;
 
   const cfg = config[unitRef];
   const summedEsc = await sumRentRollEscrow(unitRef, year, startMonth, effectiveThrough, { cam: opexMonth, ret: reTaxMonth });
@@ -263,10 +271,11 @@ export async function computeMoveoutStatement(
       baseYear: cfg.baseYear, noBaseStop: cfg.noBaseStop, grossUp: cfg.grossUp, proRataPct: cfg.proRataPct,
       sqft, occPct: 1, recoveryPct: 1,
       opexEscrow: summedEsc?.camEscrow ?? opexMonth * occupiedMonths, retEscrow: summedEsc?.retEscrow ?? reTaxMonth * occupiedMonths,
-      camMonthly: opexMonth, retMonthly: reTaxMonth, rcd: leaseFrom,
+      camMonthly: opexMonth, retMonthly: reTaxMonth, rcd: leaseFrom, snowExclusion,
     },
     reconYear: year,
     ytdRawByAccount,
+    snowMonths,
     occupiedMonths,
     asOfMonth,
     unpostedMonths,
