@@ -14,6 +14,7 @@
 
 import WhyText from "@/app/components/WhyText";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, ChevronRight, FileText, Lock } from "lucide-react";
 import { PageHeader } from "@/app/components/PageHeader";
 import { HeaderSelect } from "@/app/components/HeaderSelect";
@@ -25,6 +26,8 @@ import { SkylineLoadSteps } from "./SkylineLoadSteps";
 import { HoverCard } from "@/app/components/HoverCard";
 import { CurrentEstimate } from "@/app/components/CurrentEstimate";
 import LoadingState from "@/app/components/LoadingState";
+import { EstimateBreakdownTable } from "@/app/components/EstimateBreakdownTable";
+import { splitMoved } from "@/lib/financials/budgets/estimateSplit";
 import { th, thL, td, tdL } from "@/app/components/tableStyles";
 import type { KeptProperty, KeptTenant } from "@/lib/financials/budgets/keptEstimates";
 import { addedSince, driftOf, estimatesYear } from "@/lib/financials/budgets/estimateLock";
@@ -62,9 +65,10 @@ function save(data: BlobPart, name: string, type: string) {
 const sum = (ts: KeptTenant[], k: "now" | "next" | "recon") => ts.reduce((a, t) => a + (t[k]?.total ?? 0), 0);
 const today = () => new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 /** A tenant's backup PDF — the same one the budget's CAM Estimates card
- *  draws, from the data kept with the estimate. */
-async function downloadSupport(ts: KeptTenant[], name: string) {
-  const list = ts.map((t) => t.support).filter((x): x is NonNullable<KeptTenant["support"]> => !!x);
+ *  draws, from the data kept with the estimate. `split` adds the expense
+ *  breakdown as a second page; only the tenant's own window asks for it. */
+async function downloadSupport(ts: KeptTenant[], name: string, split = false) {
+  const list = ts.flatMap((t) => (t.support ? [{ ...t.support, ...(split ? { split: t.split } : {}) }] : []));
   if (!list.length) return;
   save(await estimateSupportPdf(list, today()), name, "application/pdf");
 }
@@ -74,6 +78,9 @@ export default function CamEstimatesPage() {
   const [props, setProps] = useState<Prop[] | null>(null);
   const [book, setBook] = useState("all");
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  // The tenant whose breakdown is open: property code + tenant, so it follows
+  // the property as its budget comes back.
+  const [detail, setDetail] = useState<{ code: string; unitRef: string; tenant: string } | null>(null);
   // Properties still being rebuilt from their budgets, and how many are done.
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -172,6 +179,8 @@ export default function CamEstimatesPage() {
     await setLock(ready.filter((p) => p.kept!.locked).map((p) => p.code), "exported");
   };
 
+  const detailOf = detail ? props?.find((p) => p.code === detail.code)?.kept?.tenants.find((t) => t.unitRef === detail.unitRef && t.tenant === detail.tenant) : undefined;
+
   if (!props) return <main><LoadingState status="Loading estimates" /></main>;
 
   const scope = book === "all" ? "All" : book.replace(/\s+/g, "");
@@ -180,7 +189,7 @@ export default function CamEstimatesPage() {
     <main style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <PageHeader
         title="CAM / RET Estimates"
-        info={<>Every office building and shopping centre&rsquo;s monthly CAM, insurance and tax estimate per tenant: {year - 1} is what each tenant is billed today, {year} is its budget&rsquo;s. Export builds ONE Skyline charge import for every property shown — no header row; vacant suites, tenants not in until later in the year and $0 lines left off; effective 1/1/{year}. Figures follow each property&rsquo;s budget draft until it is signed off. Signing off LOCKS that property&rsquo;s estimates: the import carries the locked figures, and a later budget change only shows beside them. Unlock reopens the sign-off. Once a {year} rent roll bills the import, the property reads &ldquo;In Skyline&rdquo;.</>}
+        info={<>Every office building and shopping centre&rsquo;s monthly CAM, insurance and tax estimate per tenant: {year - 1} is what each tenant is billed today, {year} is its budget&rsquo;s. Export builds ONE Skyline charge import for every property shown — no header row; vacant suites, tenants not in until later in the year and $0 lines left off; effective 1/1/{year}. Click a tenant for their estimate expense by expense, in their own dollars, to show them. Figures follow each property&rsquo;s budget draft until it is signed off. Signing off LOCKS that property&rsquo;s estimates: the import carries the locked figures, and a later budget change only shows beside them. Unlock reopens the sign-off. Once a {year} rent roll bills the import, the property reads &ldquo;In Skyline&rdquo;.</>}
         pickers={
           <HeaderSelect value={book} onChange={setBook} displayLabel={book === "all" ? "All Properties" : book} ariaLabel="Properties">
             <option value="all">All Properties</option>
@@ -290,7 +299,8 @@ export default function CamEstimatesPage() {
                       </td>
                     )}
                   </tr>
-                  {isOpen && ts.map((t) => <TenantRow key={t.unitRef + t.tenant} t={t} year={year} drift={p.kept?.locked ? driftOf(t, p.kept.live?.tenants) : null} />)}
+                  {isOpen && ts.map((t) => <TenantRow key={t.unitRef + t.tenant} t={t} year={year} drift={p.kept?.locked ? driftOf(t, p.kept.live?.tenants) : null}
+                    onOpen={() => setDetail({ code: p.code, unitRef: t.unitRef, tenant: t.tenant })} />)}
                 </Fragment>
               );
             })}
@@ -309,6 +319,7 @@ export default function CamEstimatesPage() {
           A month. * {year - 2} is the reconciled actual; {year - 1} and {year} are estimates.
         </div>
       </section>
+      {detail && detailOf && <TenantWindow t={detailOf} year={year} updating={pending.has(detail.code)} onClose={() => setDetail(null)} />}
     </main>
   );
 }
@@ -361,10 +372,45 @@ function LockStatus({ p, busy, onUnlock }: { p: KeptProperty; busy: boolean; onU
   );
 }
 
-function TenantRow({ t, year, drift }: { t: KeptTenant; year: number; drift: number | null }) {
+/** One tenant's estimate, expense by expense — made to be shown to them. */
+function TenantWindow({ t, year, updating, onClose }: { t: KeptTenant; year: number; updating: boolean; onClose: () => void }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onClose]);
+  const name = t.tenant || "Tenant";
+  return createPortal(
+    <div className="modalOverlay" onClick={onClose}>
+      <div className="card" role="dialog" aria-label={`${name} ${year} estimate`} onClick={(e) => e.stopPropagation()}
+        style={{ width: "min(640px, 100%)", maxHeight: "calc(100vh - 60px)", overflowY: "auto", display: "grid", gap: 16, padding: 20 }}>
+        <div>
+          <div style={{ fontSize: 17, fontWeight: 700 }}>{name} <code>{t.unitRef}</code></div>
+          <div className="muted" style={{ fontSize: "var(--fs-14)" }}>What makes up the {year} estimate, a month</div>
+        </div>
+        <div className="pills" style={{ margin: 0, justifyContent: "flex-start" }}>
+          <StatPill label={`${year - 1} · billed now`} value={t.now ? money0(t.now.total) : "—"} sub="a month" />
+          <StatPill total label={`${year} estimate`} value={money0(t.next.total)} sub="a month" />
+        </div>
+        {t.split ? <EstimateBreakdownTable split={t.split} />
+          : <div className="muted">{updating ? "Updating from the budget…" : "No breakdown for this tenant. It comes from the property's budget."}</div>}
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <button type="button" className="btn" onClick={onClose}>Close</button>
+          {t.support && t.split && (
+            <button type="button" className="btn primary" disabled={splitMoved(t.split)}
+              onClick={() => downloadSupport([t], `${t.unitRef} ${name} ${year} CAM estimate - breakdown.pdf`, true)}>
+              <FileText size={16} strokeWidth={1.75} aria-hidden /> PDF with Breakdown
+            </button>
+          )}
+        </div>
+      </div>
+    </div>, document.body);
+}
+
+function TenantRow({ t, year, drift, onOpen }: { t: KeptTenant; year: number; drift: number | null; onOpen: () => void }) {
   const split = (x: KeptTenant["next"] | null) => (x ? (["cam", "ins", "ret"] as const).filter((k) => Math.abs(x[k]) >= 0.5).map((k) => ({ label: LABEL[k], value: money0(x[k]) })) : []);
   return (
-    <tr className="task-row">
+    <tr className="task-row" onClick={onOpen} style={{ cursor: "pointer" }}>
       <td style={{ ...tdL, whiteSpace: "normal", minWidth: 200, paddingLeft: 38 }}>
         <div style={{ fontWeight: 600 }}>{t.tenant || "Spec tenant"}{t.overridden && <span style={{ color: "var(--brand)", fontWeight: 700, fontSize: "var(--fs-12)" }}> · set by hand</span>}</div>
         <div className="muted" style={{ fontSize: "var(--fs-12)" }}><code>{t.unitRef}</code>{t.skip ? ` · not imported — ${t.skip.toLowerCase()}` : ""}</div>
@@ -386,7 +432,7 @@ function TenantRow({ t, year, drift }: { t: KeptTenant; year: number; drift: num
       <td style={{ ...tdL, whiteSpace: "normal", minWidth: 260, fontSize: "var(--fs-13-5)", lineHeight: 1.4 }}>
         {t.why.map((w, i) => <div key={i}><WhyText text={w} /></div>)}
       </td>
-      <td style={{ ...td, paddingRight: 16 }}>
+      <td style={{ ...td, paddingRight: 16 }} onClick={(e) => e.stopPropagation()}>
         {t.support && (
           <button type="button" className="doc-chip icon-tip" data-tip="PDF for tenant" aria-label={`PDF for ${t.tenant || "the tenant"}`}
             onClick={() => downloadSupport([t], `${t.unitRef} ${t.tenant || "Tenant"} ${year} CAM estimate.pdf`)}>

@@ -197,6 +197,10 @@ function BaseYearResets({
   const [open, setOpen] = useState(false);
   const [selectedUnitRef, setSelectedUnitRef] = useState<string>("");
   const [resetDate, setResetDate] = useState<string>(firstOfMonthISO());
+  // This year, or next: a renewal late in the year often resets to the next
+  // one (S&S Activewear 4060-402: "reset to 2027 effective 12/1/2026").
+  const thisYear = new Date().getFullYear();
+  const [newBaseYear, setNewBaseYear] = useState<number>(thisYear);
   const [notes, setNotes] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -211,7 +215,6 @@ function BaseYearResets({
 
   async function save() {
     if (!selectedOption) { setError("Pick a tenant."); return; }
-    const newBaseYear = new Date().getFullYear();
     const when = new Date(Number(resetDate.slice(0, 4)), Number(resetDate.slice(5, 7)) - 1, 1)
       .toLocaleDateString("en-US", { month: "long", year: "numeric" });
     const ok = window.confirm(
@@ -241,7 +244,7 @@ function BaseYearResets({
       if (!r.ok) throw new Error(j.error ?? "Save failed");
       setResets(j.resets ?? {});
 
-      // 2) Also flip the tenant's base year to the current year.
+      // 2) Also flip the tenant's base year to the new one.
       await fetch("/api/tenant-meta", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -255,6 +258,7 @@ function BaseYearResets({
       // Reset form.
       setSelectedUnitRef("");
       setResetDate(firstOfMonthISO());
+      setNewBaseYear(thisYear);
       setNotes("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
@@ -284,7 +288,7 @@ function BaseYearResets({
         <div>
           <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Base Year Resets</h2>
           <div className="muted small" style={{ marginTop: 2 }}>
-            Pick an office tenant, record the reset date, and the base year is flipped to the current year. The rent roll cell will be highlighted with the reset date in a tooltip.
+            Pick an office tenant, the new base year and the reset date. The CAM reconciliation and the estimates follow it. The rent roll cell will be highlighted with the reset date in a tooltip.
           </div>
         </div>
         <span style={{ color: "var(--muted)", fontSize: 18, flexShrink: 0 }}>{open ? <ChevronUp size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} /> : <ChevronDown size={16} strokeWidth={1.75} aria-hidden style={{ verticalAlign: "-3px", flexShrink: 0 }} />}</span>
@@ -299,7 +303,7 @@ function BaseYearResets({
       )}
       {/* Form */}
       <fieldset disabled={!canEditBaseYear} style={{ border: "none", padding: 0, margin: 0, display: "contents" }}>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(240px, 2.2fr) minmax(84px, 0.6fr) minmax(230px, 1.3fr) minmax(190px, 2fr) auto", gap: 10, alignItems: "flex-end", marginTop: 14, opacity: canEditBaseYear ? 1 : 0.55 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 2.2fr) minmax(84px, 0.6fr) minmax(96px, 0.6fr) minmax(230px, 1.3fr) minmax(170px, 2fr) auto", gap: 10, alignItems: "flex-end", marginTop: 14, opacity: canEditBaseYear ? 1 : 0.55 }}>
         <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <span style={fieldLabel}>Tenant (office only)</span>
           <select
@@ -325,6 +329,12 @@ function BaseYearResets({
           }}>
             {currentBaseYear ?? "—"}
           </div>
+        </label>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <span style={fieldLabel}>New B/Y</span>
+          <select value={newBaseYear} onChange={(e) => setNewBaseYear(Number(e.target.value))}>
+            {[thisYear, thisYear + 1].map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
         </label>
         <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
           <span style={fieldLabel}>Reset Month</span>
