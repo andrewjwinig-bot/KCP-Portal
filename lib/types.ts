@@ -15,6 +15,9 @@ export type AllocationEmployee = {
 
   recoverable: boolean;
 
+  /** "budget" = this row came from the LIK payroll budget, not the workbook. */
+  source?: "workbook" | "budget";
+
   /**
    * Preferred allocation map: propertyKey -> fraction (0..1) or percent (0..100)
    */
@@ -29,6 +32,10 @@ export type AllocationEmployee = {
    * Optional grouping map: group name -> fraction (how marketing alloc splits across groups)
    */
   marketingToGroups?: Record<string, number>;
+  /** The payroll budget's ENTITY split (fractions of 1), for the Skyline
+   *  payroll entry's cost pools — a building-level row cannot say what was
+   *  Marketing. Absent on workbook rows (their columns map directly). */
+  pools?: Partial<Record<"lik" | "niLlc" | "jv3" | "sc" | "ow" | "marketing" | "other", number>>;
 
   // These fields are attached after merging with payroll parse results
   payrollName?: string | null;
@@ -101,6 +108,8 @@ export type PropertyInvoice = {
   propertyName?: string;
   propertyCode?: string;
   payDate?: string | null;
+  /** PR<code><MM><YY><payPeriod> — set by buildInvoices. */
+  invoiceNumber?: string;
   lines?: Array<{ description: string; accCode: string; amount: number }>;
   salaryREC: number;
   salaryNR: number;
