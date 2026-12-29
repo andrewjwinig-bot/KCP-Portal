@@ -724,7 +724,7 @@ export async function estimateReimbursements(
           ...tpl, unitRef: row.unitRef, name: row.tenant || tpl.name, sqft: row.sqft,
           proRataPct: unit.proRataPct ?? lease.proRataPct, baseYear: lease.baseYear, grossUp: unit.grossUp ?? lease.grossUp,
           aggregateBaseYear: (unit.aggregateBaseYear ?? lease.aggregateBaseYear) || undefined, noBaseStop: undefined,
-          baseYearResetISO: null, snowBaseExcluded: undefined,
+          baseYearResetISO: null, snowDirect: undefined,
           opexAmountDue: 0, retAmountDue: 0, opexEscrow: 0, retEscrow: 0,
         });
       }
@@ -756,7 +756,7 @@ export async function estimateReimbursements(
       // pays its share of the actual snow bills as they come, so the monthly
       // estimate carries NONE of it (owner, 12/28/26) — not the full share a
       // base of $0 used to put in, which would have billed it twice.
-      const directSnow = t.noBaseStop ? 0 : fraction;
+      const directSnow = fraction;
       if (directSnow > 0 && method.kind === "office") method.snowOut = directSnow;
       // One schedule line can be fed by two GL accounts (`scheduleAccounts`).
       const schedule = (t.opexLines ?? []).map((l) => String(l.glAccount).replace(/-95$/, ""));
@@ -838,7 +838,7 @@ export async function estimateReimbursements(
         const over = (t.opexLines ?? []).map((l) => {
           const account = String(l.glAccount);
           // Snow billed straight to the tenant is not a cost of the estimate.
-          const cost = lineThisYear(account, l.actual) * (isSnowLine(account, l.label) && !t.noBaseStop ? 1 - ex : 1);
+          const cost = lineThisYear(account, l.actual) * (isSnowLine(account, l.label) ? 1 - ex : 1);
           const b = t.noBaseStop ? 0 : now.parts.reduce((a, p) => a + p.weight * lineBaseAt(account, l.actual, l.label, p.year, cost, ex), 0);
           return cost - b;
         });

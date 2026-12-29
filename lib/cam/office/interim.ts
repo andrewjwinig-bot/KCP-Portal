@@ -74,6 +74,9 @@ export function reconcileInterimTenant(args: {
   unpostedMonths?: number;
   opexActualOverride?: number | null;
   retActualOverride?: number | null;
+  /** The snow account by month over the same window (zeros outside it) — for a
+   *  tenant billed for snow directly part-way through it (snowDirect.ts). */
+  snowMonths?: number[];
 }): InterimReconResult {
   const { pool, tenant, reconYear, ytdRawByAccount, occupiedMonths, asOfMonth } = args;
   const fraction = occupiedMonths / 12;
@@ -97,7 +100,7 @@ export function reconcileInterimTenant(args: {
   }
   values[pool.retAccount] = { ...(values[pool.retAccount] ?? {}), [ry]: ytdRawByAccount[pool.retAccount] ?? 0 };
 
-  const scaledPool: OfficeExpensePool = { ...pool, values };
+  const scaledPool: OfficeExpensePool = { ...pool, values, snowMonths: args.snowMonths ? { year: reconYear, nets: args.snowMonths } : undefined };
   // Expenses are already windowed to the occupied months, so occupancy is fully
   // captured — don't double-prorate via occPct/recoveryPct.
   const t: OfficeTenantInput = { ...tenant, occPct: 1, recoveryPct: 1 };

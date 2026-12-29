@@ -16,12 +16,14 @@
 // how far each rose above its base.
 
 import type { BuildingReconResult, OfficeExpensePool, ReconScheduleLine } from "./types";
+import { isSnowAccount } from "./snowDirect";
 import { addPart, addTenant, assembleGroup, finishRow, newRow, type RecoveryGroup, type RowAcc } from "../recoveries";
 
 export const OFFICE_PARTS = {
   base: "Under base years",
   vacancy: "Vacant & not billed",
   grossUp: "Gross-up to 95%",
+  direct: "Snow billed direct",
 } as const;
 
 /** The booked expense on a base account, FINAL first. */
@@ -29,13 +31,15 @@ export function bookedExpense(pool: OfficeExpensePool, account: string, year: nu
   return finals?.[account] ?? pool.values[account]?.[String(year)] ?? 0;
 }
 
-function addLine(acc: RowAcc, sl: ReconScheduleLine, booked: number, weight: number, paid: number, who: { unitRef: string; name: string; building: string }) {
+function addLine(acc: RowAcc, sl: ReconScheduleLine, booked: number, weight: number, paid: number, who: { unitRef: string; name: string; building: string }, kept = 1) {
   addTenant(acc, who, paid);
   // The tenant's slice of what it reconciled on (grossed-up where its lease
   // is) splits into what it paid and what its base absorbed; the slice above
   // the booked figure is the gross-up.
   addPart(acc, OFFICE_PARTS.base, weight * sl.actual - paid);
-  addPart(acc, OFFICE_PARTS.grossUp, -weight * (sl.actual - booked));
+  addPart(acc, OFFICE_PARTS.grossUp, -weight * (sl.actual - booked * kept));
+  // Snow this lease bills straight to the tenant: outside the reconciliation.
+  if (kept < 1) addPart(acc, OFFICE_PARTS.direct, weight * booked * (1 - kept));
 }
 
 export function officeLineRecoveries(
@@ -55,12 +59,13 @@ export function officeLineRecoveries(
     reconciled += 1;
     const who = { unitRef: t.unitRef, name: t.name, building: code };
     const weight = (t.proRataPct / 100) * t.recoveryPct;
+    const kept = (i: number) => (t.snowDirect && isSnowAccount(lines[i].glAccount, lines[i].label) ? t.snowDirect.kept : 1);
     if (t.aggregateBaseYear && !t.futureBaseYear) {
       const rises = t.opexLines.map((sl) => Math.max(0, sl.actual - sl.baseCost));
       const sum = rises.reduce((a, b) => a + b, 0);
-      t.opexLines.forEach((sl, i) => addLine(lines[i], sl, lines[i].expense, weight, sum > 0 ? t.opexAmountDue * (rises[i] / sum) : 0, who));
+      t.opexLines.forEach((sl, i) => addLine(lines[i], sl, lines[i].expense, weight, sum > 0 ? t.opexAmountDue * (rises[i] / sum) : 0, who, kept(i)));
     } else {
-      t.opexLines.forEach((sl, i) => addLine(lines[i], sl, lines[i].expense, weight, sl.netIncrease * weight, who));
+      t.opexLines.forEach((sl, i) => addLine(lines[i], sl, lines[i].expense, weight, sl.netIncrease * weight, who, kept(i)));
     }
     addLine(ret, t.retLine, ret.expense, weight, t.retAmountDue, who);
   }

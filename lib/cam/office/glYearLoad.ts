@@ -11,6 +11,7 @@ import { snapshotMonthKey } from "@/lib/rentroll/snapshot";
 import { markPendingCloseOuts } from "@/lib/rentroll/pendingCloseOuts";
 import { occupancyOf } from "@/lib/properties/portfolioGroups";
 import { grossUpFactor, needsGlYear, poolWithGlYear, scheduleAccounts, type GlYearSource } from "./glYear";
+import { isSnowAccount } from "./snowDirect";
 import type { OfficeExpensePool } from "./types";
 
 /** First year read from the GL (2025 and earlier are the workbooks'). */
@@ -47,8 +48,10 @@ export async function officeGlYear(code: string, pool: OfficeExpensePool, year: 
   if (ret != null) byAccount[pool.retAccount] = ret;
   let through = 0;
   for (const nets of Object.values(gl.monthly) as number[][]) nets.forEach((n, i) => { if (n) through = Math.max(through, i + 1); });
+  const snowLine = pool.opexLines.find((l) => isSnowAccount(l.glAccount, l.label));
+  const snowMonths = snowLine ? (gl.monthly as Record<string, number[]>)[snowLine.glAccount] : undefined;
   const occ = await monthlyOccupancy(code, year);
   const avg = occ.length ? occ.reduce((a, b) => a + b, 0) / occ.length : null;
-  const source: GlYearSource = { year, byAccount, through, factor: grossUpFactor(code, occ), avgOccupancy: avg != null ? Math.round(avg * 10000) / 10000 : null };
+  const source: GlYearSource = { year, byAccount, through, factor: grossUpFactor(code, occ), avgOccupancy: avg != null ? Math.round(avg * 10000) / 10000 : null, ...(snowMonths ? { snowMonths } : {}) };
   return { pool: poolWithGlYear(pool, source), source };
 }

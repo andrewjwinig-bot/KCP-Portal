@@ -5548,14 +5548,28 @@ years, the basis and "not an offer to lease". Only centres with CAM recons carry
   leases and renewals: Snow Removal Costs "shall be excluded from the
   determination and calculation of Operating Costs", billed at the tenant's
   Proportionate Area "in the month following the Landlord's receipt of
-  invoices". Those tenants are the Snow Base Year Exclusions (`snowOut` on the
-  office method). A base of $0 used to put their FULL share IN the estimate, so
+  invoices". Those tenants are Nancy's **Snow Billed Direct** list on the
+  Leasing page (`snow-base-exclusions`; `snowOut` on the office method). A base of $0 used to put their FULL share IN the estimate, so
   it would have billed twice; now the snow line is out of both budget and base
   from the effective month (`directSnow` in `reimbursementEstimate.ts`), the why
   says "Snow billed direct per lease, not in the estimate." and the tenant's PDF
-  says it too. The RECONCILIATION still bills them their full snow share at
-  year-end (`compute.ts`) — the owner has not decided that yet. Pinned by
-  `officeBase.test.ts`.
+  says it too. Pinned by `officeBase.test.ts`.
+- **NOR IS IT IN THE YEAR-END RECONCILIATION OR A MOVE-OUT'S FINAL BILL**
+  (owner, 12/28/26: the direct snow invoices are "going out"; `snowDirect.ts`
+  pure, pinned by `snowExclusion.test.ts`). It used to zero only the BASE year,
+  billing the full share again on top of the invoices. From the lease's
+  effective month snow leaves BOTH sides of the Snow Removal line
+  (`snowInOpex`), NNN and total-stop leases included. In the year the lease
+  changes, the snow posted BEFORE that month (the GL's own months,
+  `snowMonths` on the pool) is still reconciled, over the WHOLE base year: 2026's
+  fell in January–February, before every one of these leases changed, so those
+  tenants still owe it. **A direct snow bill is never ESCROW**
+  (`isDirectSnowBill`, `direct` on the escrow read): the GL carries Skyline's
+  charge CODE ("CAM to 4060-207"), so the charge has to say snow or carry an SN…
+  code; keyed as CAM it reads as an estimate and would be credited back. Every
+  statement carries `snowDirectNote`; Recoveries by line names the part "Snow
+  billed direct". At Buildings 1, 2 and 4 snow is inside the condo fee, which is
+  not split.
 - **BASE-YEAR RESETS ARE READ FROM THE STORE THE LEASING PAGE WRITES**
   (`base-year-resets-v2`, `loadBaseYearResets`). The recon and the estimates read
   the old single document, which that store's migration deletes, so a reset

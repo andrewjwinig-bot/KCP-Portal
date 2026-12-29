@@ -45,6 +45,9 @@ export type GlYearSource = {
   through: number;
   factor: number | null;
   avgOccupancy: number | null;
+  /** The snow account by month — for a lease that starts billing it direct
+   *  part-way through the year (snowDirect.ts). */
+  snowMonths?: number[];
 };
 
 /** The pool with `year` filled from the GL — only accounts the pool keyed no
@@ -65,7 +68,7 @@ export function poolWithGlYear(pool: OfficeExpensePool, src: GlYearSource, opts:
   }
   const ret = src.byAccount[pool.retAccount];
   if (ret != null) set(pool.retAccount, ret);
-  return { ...pool, values };
+  return { ...pool, values, ...(src.snowMonths ? { snowMonths: { year: src.year, nets: src.snowMonths } } : {}) };
 }
 
 /** True when the pool keyed nothing for `year` (a year the GL should fill). */

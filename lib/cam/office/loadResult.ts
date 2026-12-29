@@ -8,7 +8,8 @@
 import "server-only";
 import { reconcileBuilding } from "./compute";
 import type { OfficeExpensePool } from "./types";
-import { assembleTenantInputs, type OfficeLeaseConfig, type ResetInfo, type SnowExclusionInfo } from "./assemble";
+import { assembleTenantInputs, type OfficeLeaseConfig, type ResetInfo } from "./assemble";
+import { snowExclusionsFor } from "./snowDirectStore";
 import { OFFICE_RECON_FIXTURES, type OfficeReconYear } from "./registry";
 import { getOverrides, mergeConfig } from "./configStore";
 import { loadEscrowFromGl, ESCROW_FROM_GL_YEAR } from "../escrowGlLoad";
@@ -35,19 +36,7 @@ export async function loadBaseYearResets(): Promise<Record<string, ResetInfo>> {
   return resetStore.all();
 }
 
-const snowStore = createMapStore<{ effectiveMonth: number; effectiveYear: number }>({ prefix: "snow-base-exclusions" });
-export async function loadSnowExclusions(): Promise<Record<string, SnowExclusionInfo>> {
-  try {
-    const all = await snowStore.all();
-    const out: Record<string, SnowExclusionInfo> = {};
-    for (const [u, ex] of Object.entries(all)) {
-      if (ex && Number.isFinite(ex.effectiveMonth) && Number.isFinite(ex.effectiveYear)) {
-        out[u] = { effectiveMonth: ex.effectiveMonth, effectiveYear: ex.effectiveYear };
-      }
-    }
-    return out;
-  } catch { return {}; }
-}
+export { loadSnowExclusions } from "./snowDirectStore";
 
 export type LoadedOfficeRecon = {
   result: ReturnType<typeof reconcileBuilding>;
@@ -98,7 +87,7 @@ export async function officeReconInputs(property: string, year: number) {
     }
   }
   const resets = { ...reconYear.resets, ...(await lockedOrLive("office-resets", year, () => loadBaseYearResets())) };
-  const snowExclusions = await lockedOrLive("office-snow", year, () => loadSnowExclusions());
+  const snowExclusions = await snowExclusionsFor(year);
   const tenants = assembleTenantInputs(reconYear.roster, year, config, resets, snowExclusions);
 
   const JV_III = new Set(["3610", "3620", "3640"]);

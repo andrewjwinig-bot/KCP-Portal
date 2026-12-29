@@ -3,6 +3,7 @@ import { checkTenantAccess } from "@/lib/cam/tenantLink/access";
 import { logTenantLinkView } from "@/lib/cam/tenantLink/store";
 import { loadRetailRecon } from "@/lib/cam/retail/loadResult";
 import { loadOfficeRecon } from "@/lib/cam/office/loadResult";
+import { snowDirectNote } from "@/lib/cam/office/snowDirect";
 import { camAttachments } from "@/lib/cam/attachments/store";
 import { monthlyRentRollEscrow } from "@/lib/cam/escrowFromRolls";
 import { PROPERTY_DEFS } from "@/lib/properties/data";
@@ -72,7 +73,7 @@ export async function GET(req: NextRequest, { params }: { params: { token: strin
     // Cleaning 6250-8502-95 → 6250-8502, which is where its invoices live).
     lines = t.opexLines.map((l) => { const acct = l.glAccount.replace(/-95$/, ""); return { account: acct, label: l.label, amount: l.actual, backup: backupFor(acct) }; });
     ret = { label: t.retLine.label, amount: t.retLine.actual, backup: backupFor(t.retLine.glAccount.replace(/-95$/, ""), "6410", "6410-8502") };
-    if (t.snowBaseExcluded) notes.push("Snow Removal is excluded from your base year — you recover a full pro-rata share of the year's snow expense.");
+    if (t.snowDirect) notes.push(snowDirectNote(t.snowDirect, payload.y));
     if (t.baseYearResetISO) {
       const rd = new Date(t.baseYearResetISO + "T00:00:00").toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "2-digit" });
       notes.push(`Your base year was reset during this period on ${rd}; recovery is prorated through the reset date.`);

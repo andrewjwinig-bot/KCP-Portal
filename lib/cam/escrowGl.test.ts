@@ -35,6 +35,15 @@ describe("escrowFromTransactions", () => {
   });
 });
 
+describe("a bill sent straight to the tenant", () => {
+  it("is not an estimate they paid — counted apart, never as escrow", () => {
+    const by = { "4910-8502": [tx(11, -120, "CAM to 9510-406"), tx(12, -120, "CAM to 9510-406"), tx(12, -85, "SNO to 9510-406")] };
+    const r = escrowFromTransactions(by, categoryOf, unitOf, { "9510-406": leaseWindow(null, null, 2026) }, (_u, t) => /^SNO/.test(t.description));
+    expect(r.byUnit["9510-406"].cam).toBe(240);
+    expect(r.direct).toEqual({ "9510-406": 85 });
+  });
+});
+
 describe("compareEscrow", () => {
   const gl = escrowFromTransactions(
     { "4910-8502": [tx(1, -6000, "9510-406")], "4930-0000": [tx(1, -300, "9510-406")] },

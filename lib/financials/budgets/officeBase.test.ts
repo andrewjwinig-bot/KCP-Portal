@@ -149,8 +149,9 @@ describe("the base year in the budget year", () => {
     snow.mockResolvedValue({ "4070-1": { effectiveMonth: 7, effectiveYear: 2027 } });
     // (66,000 − 40,000) + (22,000 − 10,000) ÷ 2 = 32,000 × 10%.
     expect((await run(tenant())).camAnnual).toBe(3200);
-    // A tenant with no base stop pays its share of everything, as before.
-    expect((await run(tenant({ noBaseStop: true }))).camAnnual).toBe(8800);
+    // A tenant with no base stop pays its share of everything but the snow it
+    // is invoiced for: half of the 22,000, for the months before July.
+    expect((await run(tenant({ noBaseStop: true }))).camAnnual).toBe(7700);
   });
 });
 
